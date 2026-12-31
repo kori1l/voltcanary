@@ -10,17 +10,19 @@ import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class VclWorkerGrantControllerTest {
 
     @Test
     void exactGrantAndEpochRequireDedicatedMachineAudience() {
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var identity = new VclWorkerIdentityProperties(
             Base64.getEncoder().encodeToString(key),
             "worker-1"
@@ -46,15 +48,11 @@ class VclWorkerGrantControllerTest {
         var controller = new VclWorkerGrantController(owner, policies, identity);
         assertSame(response, controller.grant(token, grant, 3));
         verify(owner).machineGrant(eq(scope), eq(3L));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.grant(token, grant, 4)
-        );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () -> controller.grant(token, grant, 4));
+        assertThrows(ResponseStatusException.class, () ->
             controller.grant(token, UUID.randomUUID(), 3)
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.grant(null, grant, 3)
-        );
+        assertThrows(ResponseStatusException.class, () -> controller.grant(null, grant, 3));
         var policy = UUID.randomUUID();
         var policyPath = "/internal/vcl/evidence-policies/" + policy + "?revision=1";
         var policyScope = new VclWorkerAssertion.Scope(
@@ -72,20 +70,16 @@ class VclWorkerGrantControllerTest {
         when(policies.machinePolicy(any(), eq(policy))).thenReturn(policyResponse);
         assertSame(policyResponse, controller.policy(policyToken, policy, 1));
         verify(policies).machinePolicy(eq(policyScope), eq(policy));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.policy(policyToken, policy, 2)
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.policy(token, policy, 1)
-        );
+        assertThrows(ResponseStatusException.class, () -> controller.policy(token, policy, 1));
         var disabled = new VclWorkerGrantController(
             owner,
             policies,
             new VclWorkerIdentityProperties("", "worker-1")
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            disabled.grant(token, grant, 3)
-        );
+        assertThrows(ResponseStatusException.class, () -> disabled.grant(token, grant, 3));
         verifyNoMoreInteractions(owner);
     }
 }

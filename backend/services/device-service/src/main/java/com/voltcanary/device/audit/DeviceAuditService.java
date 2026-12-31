@@ -1,5 +1,6 @@
 package com.voltcanary.device.audit;
 
+import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -12,15 +13,15 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @lombok.RequiredArgsConstructor
 public class DeviceAuditService {
 
-    private final com.voltcanary.common.web.OrganizationAudit audit;
+    private final OrganizationAudit audit;
 
     public void change(
         AuthenticatedUser user,
         UUID account,
         UUID target,
-        com.voltcanary.common.web.OrganizationAudit.Action action,
-        com.voltcanary.common.web.OrganizationAudit.Snapshot before,
-        com.voltcanary.common.web.OrganizationAudit.Snapshot after
+        OrganizationAudit.Action action,
+        OrganizationAudit.Snapshot before,
+        OrganizationAudit.Snapshot after
     ) {
         audit.record(user.workspaceId(), account, user.id(), target, action, before, after);
     }

@@ -3,6 +3,7 @@ package com.voltcanary.analytics.domain;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public enum MlLifecycleFilter {
     DEFAULT,
@@ -24,7 +25,7 @@ public enum MlLifecycleFilter {
     }
 
     public static MlLifecycleFilter orDefault(MlLifecycleFilter value) {
-        return java.util.Objects.requireNonNullElse(value, DEFAULT);
+        return Objects.requireNonNullElse(value, DEFAULT);
     }
 
     public boolean latestDatasetsOnly() {

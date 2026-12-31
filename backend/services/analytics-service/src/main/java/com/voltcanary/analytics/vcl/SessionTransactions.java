@@ -5,6 +5,7 @@ import com.voltcanary.vcl.VclException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -43,11 +44,11 @@ final class SessionTransactions {
             ownerPinsDigest != null && ownerPinsDigest.matches("[0-9a-f]{64}"),
             "SESSION_PINS_INVALID"
         );
-        this.store = java.util.Objects.requireNonNull(store);
+        this.store = Objects.requireNonNull(store);
         this.key = key;
-        this.authorize = java.util.Objects.requireNonNull(authorize);
-        this.commit = java.util.Objects.requireNonNull(commit);
-        this.timeoutDue = java.util.Objects.requireNonNull(timeoutDue);
+        this.authorize = Objects.requireNonNull(authorize);
+        this.commit = Objects.requireNonNull(commit);
+        this.timeoutDue = Objects.requireNonNull(timeoutDue);
         pins = VclCanonical.sha256(
             String.join("\n", profile, planDigest, key.digest(), ownerPinsDigest)
         );

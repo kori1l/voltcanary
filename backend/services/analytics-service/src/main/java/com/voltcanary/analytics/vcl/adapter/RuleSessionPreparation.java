@@ -16,12 +16,18 @@ import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCoverage;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 final class RuleSessionPreparation {
 
@@ -94,11 +100,7 @@ final class RuleSessionPreparation {
         );
         var journal = snapshot.journals.get(target);
         if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
-        var plan = com.voltcanary.analytics.vcl.VclWindowSessionKernel.compile(
-            compilation,
-            nodeId,
-            snapshot.metadata()
-        );
+        var plan = VclWindowSessionKernel.compile(compilation, nodeId, snapshot.metadata());
         return new RuleSessionBatch(
             snapshot,
             plan,
@@ -113,13 +115,13 @@ final class RuleSessionPreparation {
         RuleDeployment deployment,
         Instant from,
         Instant through,
-        java.util.function.Function<JsonNode, Optional<T>> route
+        Function<JsonNode, Optional<T>> route
     ) {
         var boundary = deployment.start().boundary();
         if (deployment.resumeFrom() != null && deployment.resumeFrom().isAfter(boundary)) boundary =
             deployment.resumeFrom();
         if (from.isBefore(boundary)) from = boundary;
-        var until = through.plus(1, java.time.temporal.ChronoUnit.MICROS);
+        var until = through.plus(1, ChronoUnit.MICROS);
         var result = new ArrayList<T>();
         JournalRangeReader.read(
             journal,
@@ -181,16 +183,11 @@ final class RuleSessionPreparation {
     List<UUID> retainedWindowReferences(JsonNode result, Instant windowStart, Instant now) {
         snapshot.reauthorize();
         if (
-            !now.isBefore(
-                windowStart.plus(
-                    snapshot.policy.retentionDays(),
-                    java.time.temporal.ChronoUnit.DAYS
-                )
-            )
+            !now.isBefore(windowStart.plus(snapshot.policy.retentionDays(), ChronoUnit.DAYS))
         ) return List.of();
         var evidence = result.path("evidence");
         if (!evidence.isArray()) throw new VclException("WINDOW_MEASURE_CHANGED", "");
-        var references = new java.util.LinkedHashSet<UUID>();
+        var references = new LinkedHashSet<UUID>();
         try {
             for (var item : evidence) {
                 references.add(UUID.fromString(item.textValue()));
@@ -204,7 +201,7 @@ final class RuleSessionPreparation {
 
     String sessionEvaluatorPlanDigest(
         VclCompiler compiler,
-        java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles,
+        Supplier<List<SpatialFeatureSnapshot>> circles,
         String bundleDigest
     ) {
         var compilation = snapshot.compile(compiler);
@@ -260,8 +257,8 @@ final class RuleSessionPreparation {
         boolean zone = methods.contains(VclGraphMethod.ZONE_SESSION);
         if (
             methods.size() != REQUIRED_PROFILE_METHODS ||
-            !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of(
+            !Set.copyOf(methods).equals(
+                Set.of(
                     VclGraphMethod.READ_STREAM,
                     zone ? VclGraphMethod.ZONE_SESSION : VclGraphMethod.WINDOW_SESSION,
                     VclGraphMethod.OBSERVED_WITHIN,
@@ -279,7 +276,7 @@ final class RuleSessionPreparation {
         VclCompilation compilation,
         String absenceId,
         RuleOwnerMetadata metadata,
-        java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles
+        Supplier<List<SpatialFeatureSnapshot>> circles
     ) {
         requireOccurrenceRouting(compilation, metadata);
         var plans = new ArrayList<VclSessionAbsenceKernel.Plan>();
@@ -318,9 +315,9 @@ final class RuleSessionPreparation {
                 input.config().path("schemaRevision").longValue()
             )
             .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
-        var routing = com.voltcanary.vcl.VclSourceBindingProfile.occurrenceFields(
-            binding.definition()
-        ).orElseThrow(() -> new VclException("SESSION_OCCURRENCE_ROUTING_UNAVAILABLE", ""));
+        var routing = VclSourceBindingProfile.occurrenceFields(binding.definition()).orElseThrow(
+            () -> new VclException("SESSION_OCCURRENCE_ROUTING_UNAVAILABLE", "")
+        );
         if (
             !routing
                 .subject()
@@ -383,7 +380,7 @@ final class RuleSessionPreparation {
         var facts = readSessionAbsenceInput(
             plan,
             key,
-            window.endExclusive().minus(1, java.time.temporal.ChronoUnit.MICROS),
+            window.endExclusive().minus(1, ChronoUnit.MICROS),
             window.startInclusive(),
             window,
             journal.capturedHeadCheckpoint(),
@@ -447,7 +444,7 @@ final class RuleSessionPreparation {
               : closingCut;
         // The journal range is half-open. Include the actual close observation at microsecond
         // precision.
-        var until = readEnd.plus(1, java.time.temporal.ChronoUnit.MICROS);
+        var until = readEnd.plus(1, ChronoUnit.MICROS);
         var rows = new SessionInputRows(
             plan,
             key,

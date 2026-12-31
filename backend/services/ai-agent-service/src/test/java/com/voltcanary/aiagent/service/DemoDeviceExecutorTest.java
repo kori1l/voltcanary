@@ -20,6 +20,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 
 class DemoDeviceExecutorTest {
 
@@ -117,7 +118,7 @@ class DemoDeviceExecutorTest {
             .andRespond(json("{\"id\":\"" + source + "\",\"externalId\":\"demo-source\"}"));
     }
 
-    private static org.springframework.test.web.client.ResponseCreator json(String body) {
+    private static ResponseCreator json(String body) {
         return withSuccess(body, MediaType.APPLICATION_JSON);
     }
 

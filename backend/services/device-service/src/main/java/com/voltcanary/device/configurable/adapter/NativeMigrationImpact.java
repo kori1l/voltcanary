@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.UUID;
 
@@ -103,7 +104,7 @@ final class NativeMigrationImpact {
         var removed = impact.putArray("removedFieldIds");
         var added = impact.putArray("addedFieldIds");
         var changed = impact.putArray("changedFieldIds");
-        var before = new java.util.LinkedHashMap<String, JsonNode>();
+        var before = new LinkedHashMap<String, JsonNode>();
         previous
             .schema()
             .fields()

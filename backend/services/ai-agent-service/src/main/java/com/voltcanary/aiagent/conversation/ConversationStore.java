@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Conversation;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
@@ -17,12 +18,15 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -102,7 +106,7 @@ public class ConversationStore {
         int size = size(limit);
         Conversation cursor = before == null ? null : get(user, before);
         String where = cursor == null ? "" : " and (created_at<? or (created_at=? and id<?))";
-        var params = new java.util.ArrayList<Object>(
+        var params = new ArrayList<Object>(
             List.of(user.userId(), user.accountId(), time(clock.instant()))
         );
         if (cursor != null) params.addAll(
@@ -355,7 +359,7 @@ public class ConversationStore {
             for (var receipt : receipts) {
                 UUID receiptEvent = UUID.nameUUIDFromBytes(
                     (receipt.plan() + ":" + receipt.status().name()).getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8
+                        StandardCharsets.UTF_8
                     )
                 );
                 append(
@@ -386,7 +390,7 @@ public class ConversationStore {
                 group by p.id,p.result_json order by message_revision desc
                 """,
                 (row, index) -> {
-                    var result = new java.util.ArrayList<ConversationResource>();
+                    var result = new ArrayList<ConversationResource>();
                     try {
                         var receipt = mapper.readValue(
                             row.getString("result_json"),
@@ -406,8 +410,7 @@ public class ConversationStore {
                             if (device == null || action.actionId() == null) continue;
                             String name = AssistantMessages.DEVICE.text() + device;
                             if (
-                                action.result().get("device") instanceof
-                                    java.util.Map<?, ?> value &&
+                                action.result().get("device") instanceof Map<?, ?> value &&
                                 value.get("name") instanceof String label
                             ) name = label;
                             Object source = action.result().get("sourceId");
@@ -422,10 +425,7 @@ public class ConversationStore {
                                 )
                             );
                         }
-                    } catch (
-                        com.fasterxml.jackson.core.JsonProcessingException
-                        | IllegalArgumentException invalid
-                    ) {
+                    } catch (JsonProcessingException | IllegalArgumentException invalid) {
                         // Malformed legacy receipts cannot become resource identities.
                     }
                     return List.copyOf(result);

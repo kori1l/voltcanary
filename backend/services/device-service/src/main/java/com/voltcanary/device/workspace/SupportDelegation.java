@@ -1,5 +1,6 @@
 package com.voltcanary.device.workspace;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -8,6 +9,7 @@ import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
+import com.voltcanary.common.web.ResourceActionJsonDeserializer;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DeviceRepository;
@@ -38,10 +40,7 @@ public class SupportDelegation {
     public record Request(
         UUID support,
         UUID deviceId,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.ResourceActionJsonDeserializer.class
-        )
-        ResourceAction action,
+        @JsonDeserialize(using = ResourceActionJsonDeserializer.class) ResourceAction action,
         String reason,
         Instant expiresAt,
         boolean reviewed

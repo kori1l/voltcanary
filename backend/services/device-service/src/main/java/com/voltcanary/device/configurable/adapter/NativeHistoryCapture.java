@@ -7,6 +7,7 @@ import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -180,7 +181,7 @@ final class NativeHistoryCapture {
 
     static int bytes(NativeRow row) {
         return VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            .getBytes(StandardCharsets.UTF_8)
             .length;
     }
 

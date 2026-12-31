@@ -10,8 +10,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclMetadata;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -67,12 +69,12 @@ class VclTimingPlanTest {
         assertTrue(
             PLAN.requiredInputs()
                 .stream()
-                .anyMatch(input -> input.kind() == com.voltcanary.vcl.VclMetadata.Resource.DATASET)
+                .anyMatch(input -> input.kind() == VclMetadata.Resource.DATASET)
         );
         assertTrue(
             PLAN.requiredInputs()
                 .stream()
-                .anyMatch(input -> input.kind() == com.voltcanary.vcl.VclMetadata.Resource.BINDING)
+                .anyMatch(input -> input.kind() == VclMetadata.Resource.BINDING)
         );
     }
 
@@ -134,7 +136,7 @@ class VclTimingPlanTest {
         assertEquals("TIMING_PROGRESS_REQUIRED", watermark(null).reason());
         assertEquals(
             "TIMING_PROGRESS_REQUIRED",
-            watermark(java.util.Arrays.asList((VclTimingPlan.Progress) null)).reason()
+            watermark(Arrays.asList((VclTimingPlan.Progress) null)).reason()
         );
     }
 

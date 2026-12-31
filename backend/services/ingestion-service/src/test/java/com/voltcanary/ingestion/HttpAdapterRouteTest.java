@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.ProtocolType;
@@ -45,8 +46,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class HttpAdapterRouteTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    com.voltcanary.common.web.CommercialClient commercial;
+    @MockitoBean
+    CommercialClient commercial;
 
     @Autowired
     private TestRestTemplate restTemplate;

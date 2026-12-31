@@ -9,44 +9,82 @@ import static org.mockito.Mockito.doThrow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.common.events.telemetry.SourcePosition;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
+import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.telemetry.observation.ObservationCapture;
 import com.voltcanary.telemetry.observation.ObservationCaptureProperties;
 import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
+import com.voltcanary.telemetry.observation.ObservationGenerations;
+import com.voltcanary.telemetry.observation.ObservationProjection;
+import com.voltcanary.telemetry.observation.ObservationReadiness;
+import com.voltcanary.telemetry.observation.ObservationReads;
 import com.voltcanary.telemetry.observation.ObservationReconciliation;
 import com.voltcanary.telemetry.observation.ObservationSchemaConsumer;
 import com.voltcanary.telemetry.observation.ObservationSchemas;
+import com.voltcanary.telemetry.observation.SourceCoverageAttestations;
+import com.voltcanary.telemetry.observation.SourcePositionProgress;
+import com.voltcanary.telemetry.producer.TelemetryOutboxService;
 import com.voltcanary.telemetry.service.ConfiguredTelemetryHandler;
 import com.voltcanary.telemetry.service.DeviceHistoryDeletion;
 import com.voltcanary.telemetry.service.TelemetryEventProcessor;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageReason;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-@org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate
+@AutoConfigureTestRestTemplate
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -89,25 +127,25 @@ abstract class ObservationCaptureContract {
     ObjectMapper mapper;
 
     @Autowired
-    com.voltcanary.telemetry.observation.ObservationGenerations generations;
+    ObservationGenerations generations;
 
     @Autowired
-    com.voltcanary.telemetry.observation.ObservationReads observationReads;
+    ObservationReads observationReads;
 
     @Autowired
-    com.voltcanary.telemetry.observation.ObservationReadiness readiness;
+    ObservationReadiness readiness;
 
     @Autowired
-    com.voltcanary.telemetry.observation.SourcePositionProgress progress;
+    SourcePositionProgress progress;
 
     @Autowired
-    com.voltcanary.telemetry.observation.SourceCoverageAttestations coverage;
+    SourceCoverageAttestations coverage;
 
     @Autowired
-    org.springframework.transaction.PlatformTransactionManager transactions;
+    PlatformTransactionManager transactions;
 
     @Autowired
-    org.springframework.boot.resttestclient.TestRestTemplate http;
+    TestRestTemplate http;
 
     @MockitoBean
     ObservationReconciliation reconciliation;
@@ -130,7 +168,7 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         schemas.apply(fixture.schema());
         var binding = fixture.schema().pin();
-        var pin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var pin = new VclObservationReadiness.Pin(
             binding.bindingId(),
             binding.accountId(),
             binding.deviceId(),
@@ -162,10 +200,7 @@ abstract class ObservationCaptureContract {
             ObservationCapture.Outcome.ACCEPTED,
             capture.capture(positioned(fixture, epoch, "2"))
         );
-        var rebuilt = new com.voltcanary.telemetry.observation.SourcePositionProgress(
-            jdbc,
-            readiness
-        );
+        var rebuilt = new SourcePositionProgress(jdbc, readiness);
         var completed = rebuilt.read(pin, epoch);
         assertEquals("3", completed.contiguousThrough());
         assertFalse(completed.gapPresent());
@@ -178,7 +213,7 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         schemas.apply(fixture.schema());
         var binding = fixture.schema().pin();
-        var pin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var pin = new VclObservationReadiness.Pin(
             binding.bindingId(),
             binding.accountId(),
             binding.deviceId(),
@@ -193,10 +228,10 @@ abstract class ObservationCaptureContract {
         capture.capture(positioned(fixture, epoch, "3"));
         UUID generation = progress.read(pin, epoch).inputGeneration();
         UUID proofId = UUID.randomUUID();
-        var proof = new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
+        var proof = new SourceCoverageAttestations.Proof(
             proofId,
             generation,
-            new com.voltcanary.common.events.telemetry.SourcePosition(epoch, "3"),
+            new SourcePosition(epoch, "3"),
             first.timestamp().minusSeconds(1),
             first.timestamp().plusSeconds(1)
         );
@@ -210,48 +245,42 @@ abstract class ObservationCaptureContract {
             .put("until", proof.until().toString());
         request.set("pin", mapper.valueToTree(binding));
         String path = "/internal/observations/source-coverage";
-        var headers = new org.springframework.http.HttpHeaders();
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-Coverage-Attestor-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         assertEquals(
-            org.springframework.http.HttpStatus.UNAUTHORIZED,
+            HttpStatus.UNAUTHORIZED,
             http
-                .postForEntity(
-                    path,
-                    new org.springframework.http.HttpEntity<>(request.toString(), headers),
-                    JsonNode.class
-                )
+                .postForEntity(path, new HttpEntity<>(request.toString(), headers), JsonNode.class)
                 .getStatusCode()
         );
         headers.set("X-Coverage-Attestor-Token", "coverage-attestor-test");
-        var entity = new org.springframework.http.HttpEntity<>(request.toString(), headers);
+        var entity = new HttpEntity<>(request.toString(), headers);
         assertEquals(
             "SOURCE_GAP",
             http.postForEntity(path, entity, JsonNode.class).getBody().path("reason").textValue()
         );
         assertEquals(VclSourceCoverageReason.SOURCE_GAP, coverage.read(pin, proofId).reason());
-        var pendingConflict =
-            new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
-                proofId,
-                generation,
-                proof.position(),
-                proof.from().minusSeconds(1),
-                proof.until()
-            );
+        var pendingConflict = new SourceCoverageAttestations.Proof(
+            proofId,
+            generation,
+            proof.position(),
+            proof.from().minusSeconds(1),
+            proof.until()
+        );
         assertEquals(
             "SOURCE_COVERAGE_CONFLICT",
             assertThrows(ObservationCaptureUnavailable.class, () ->
                 coverage.attest(pin, pendingConflict)
             ).getMessage()
         );
-        var wrongGeneration =
-            new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                proof.position(),
-                proof.from(),
-                proof.until()
-            );
+        var wrongGeneration = new SourceCoverageAttestations.Proof(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            proof.position(),
+            proof.from(),
+            proof.until()
+        );
         assertEquals(
             VclSourceCoverageReason.GENERATION_CHANGED,
             coverage.attest(pin, wrongGeneration).reason()
@@ -261,26 +290,22 @@ abstract class ObservationCaptureContract {
             coverage.read(pin, wrongGeneration.proofId()).reason()
         );
         capture.capture(positioned(fixture, epoch, "2"));
-        var recovered = new com.voltcanary.telemetry.observation.SourceCoverageAttestations(
+        var recovered = new SourceCoverageAttestations(
             jdbc,
-            new com.voltcanary.telemetry.observation.SourcePositionProgress(jdbc, readiness)
+            new SourcePositionProgress(jdbc, readiness)
         );
         assertEquals(VclSourceCoverageStatus.COVERED, recovered.read(pin, proofId).coverage());
         var sealed = http.postForEntity(path, entity, JsonNode.class);
-        assertEquals(
-            org.springframework.http.HttpStatus.OK,
-            sealed.getStatusCode(),
-            sealed.getBody().toString()
-        );
+        assertEquals(HttpStatus.OK, sealed.getStatusCode(), sealed.getBody().toString());
         assertEquals("COVERED", sealed.getBody().path("coverage").textValue());
-        var decoded = com.voltcanary.vcl.VclSourceCoverage.parse(
-            sealed.getBody().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var decoded = VclSourceCoverage.parse(
+            sealed.getBody().toString().getBytes(StandardCharsets.UTF_8)
         );
         assertEquals("3", decoded.requiredCheckpoint());
         assertEquals(proof.until(), decoded.evidence().until());
         assertEquals(sealed.getBody(), http.postForEntity(path, entity, JsonNode.class).getBody());
         assertEquals(proof, coverage.read(pin, proofId).evidence());
-        var conflict = new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
+        var conflict = new SourceCoverageAttestations.Proof(
             proofId,
             generation,
             proof.position(),
@@ -324,7 +349,7 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         schemas.apply(fixture.schema());
         var binding = fixture.schema().pin();
-        var pin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var pin = new VclObservationReadiness.Pin(
             binding.bindingId(),
             binding.accountId(),
             binding.deviceId(),
@@ -340,7 +365,7 @@ abstract class ObservationCaptureContract {
         var from = first.timestamp().minusSeconds(1);
         var until = first.timestamp().plusSeconds(1);
         var basis = VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1;
-        var older = new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
+        var older = new SourceCoverageAttestations.Proof(
             UUID.randomUUID(),
             generation,
             first.sourcePosition(),
@@ -369,7 +394,7 @@ abstract class ObservationCaptureContract {
                 second.sourcePosition()
             )
         );
-        var newer = new com.voltcanary.telemetry.observation.SourceCoverageAttestations.Proof(
+        var newer = new SourceCoverageAttestations.Proof(
             UUID.randomUUID(),
             generation,
             second.sourcePosition(),
@@ -380,21 +405,13 @@ abstract class ObservationCaptureContract {
         assertEquals(VclSourceCoverageStatus.COVERED, coverage.attest(pin, newer).coverage());
         assertEquals(
             older.proofId(),
-            coverage.findQualified(
-                new com.voltcanary.vcl.VclCoverageSearch(pin, generation, from, until, 0)
-            )
+            coverage.findQualified(new VclCoverageSearch(pin, generation, from, until, 0))
         );
         assertEquals(
             newer.proofId(),
-            coverage.findQualified(
-                new com.voltcanary.vcl.VclCoverageSearch(pin, generation, from, until, 2)
-            )
+            coverage.findQualified(new VclCoverageSearch(pin, generation, from, until, 2))
         );
-        assertNull(
-            coverage.findQualified(
-                new com.voltcanary.vcl.VclCoverageSearch(pin, generation, from, until, 3)
-            )
-        );
+        assertNull(coverage.findQualified(new VclCoverageSearch(pin, generation, from, until, 3)));
     }
 
     private TelemetryReceivedEvent positioned(Fixture fixture, UUID epoch, String sequence) {
@@ -413,7 +430,7 @@ abstract class ObservationCaptureContract {
             event.occurredAt(),
             event.processingContext(),
             event.bindingSchemaPin(),
-            new com.voltcanary.common.events.telemetry.SourcePosition(epoch, sequence)
+            new SourcePosition(epoch, sequence)
         );
     }
 
@@ -763,9 +780,9 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         schemas.apply(fixture.schema());
         var event = event(fixture, UUID.randomUUID(), true, "x");
-        var original = new java.util.LinkedHashMap<>(event.metrics());
+        var original = new LinkedHashMap<>(event.metrics());
         original.put("counter", 9007199254740992L);
-        var changed = new java.util.LinkedHashMap<>(event.metrics());
+        var changed = new LinkedHashMap<>(event.metrics());
         changed.put("counter", 9007199254740993L);
         var first = new TelemetryReceivedEvent(
             event.eventId(),
@@ -839,21 +856,21 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         String body = mapper.writeValueAsString(fixture.schema().pin());
         assertEquals(
-            org.springframework.http.HttpStatus.UNAUTHORIZED,
+            HttpStatus.UNAUTHORIZED,
             http
                 .postForEntity("/internal/observations/binding-readiness", body, String.class)
                 .getStatusCode()
         );
-        var headers = new org.springframework.http.HttpHeaders();
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         String invalid = body.substring(0, body.length() - 1) + ",\"journalReady\":true}";
         assertEquals(
-            org.springframework.http.HttpStatus.BAD_REQUEST,
+            HttpStatus.BAD_REQUEST,
             http
                 .postForEntity(
                     "/internal/observations/binding-readiness",
-                    new org.springframework.http.HttpEntity<>(invalid, headers),
+                    new HttpEntity<>(invalid, headers),
                     String.class
                 )
                 .getStatusCode()
@@ -861,17 +878,17 @@ abstract class ObservationCaptureContract {
         assertTrue(generations.find(fixture.schema().pin().bindingId()).isEmpty());
     }
 
-    private com.voltcanary.vcl.VclObservationReadiness ownerRead(Fixture fixture) throws Exception {
-        var reads = new com.voltcanary.common.web.ConfigurableOwnerReads(
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+    private VclObservationReadiness ownerRead(Fixture fixture) throws Exception {
+        var reads = new ConfigurableOwnerReads(
+            JacksonRestClients.builder(),
             http.getRootUri(),
-            java.time.Duration.ofSeconds(2)
+            Duration.ofSeconds(2)
         );
-        return com.voltcanary.vcl.VclObservationReadiness.parse(
+        return VclObservationReadiness.parse(
             reads.observationReadiness(
                 IsolatedTestEnvironment.INTERNAL_TOKEN,
                 mapper.writeValueAsBytes(fixture.schema().pin()),
-                System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos()
+                System.nanoTime() + Duration.ofSeconds(5).toNanos()
             )
         );
     }
@@ -910,11 +927,8 @@ abstract class ObservationCaptureContract {
         var event = event(fixture, UUID.randomUUID(), true, "first");
         capture.capture(event);
         var generation = generations.find(binding).orElseThrow();
-        org.junit.jupiter.api.Assertions.assertNotEquals(binding, generation.id());
-        org.junit.jupiter.api.Assertions.assertNotEquals(
-            fixture.schema().pin().snapshotId(),
-            generation.id()
-        );
+        Assertions.assertNotEquals(binding, generation.id());
+        Assertions.assertNotEquals(fixture.schema().pin().snapshotId(), generation.id());
         assertEquals(0, generation.startCheckpoint());
         assertEquals(
             generation.startedAt().toString(),
@@ -928,27 +942,21 @@ abstract class ObservationCaptureContract {
         schemas.apply(fixture.schema());
         capture.capture(event(fixture, UUID.randomUUID(), false, "before"));
         var original = generations.find(fixture.schema().pin().bindingId()).orElseThrow();
-        var rebuiltGenerations = new com.voltcanary.telemetry.observation.ObservationGenerations(
-            jdbc
-        );
-        var fence = new com.voltcanary.common.web.JdbcDeviceFence(jdbc);
+        var rebuiltGenerations = new ObservationGenerations(jdbc);
+        var fence = new JdbcDeviceFence(jdbc);
         var rebuilt = new ObservationCapture(
             jdbc,
             mapper,
             new ObservationSchemas(jdbc, fence),
             properties,
-            new com.voltcanary.telemetry.producer.TelemetryOutboxService(
-                jdbc,
-                mapper,
-                java.time.Clock.systemUTC()
-            ),
+            new TelemetryOutboxService(jdbc, mapper, Clock.systemUTC()),
             fence,
             rebuiltGenerations
         );
         var after = event(fixture, UUID.randomUUID(), true, "after");
-        new org.springframework.transaction.support.TransactionTemplate(
-            transactions
-        ).executeWithoutResult(ignored -> rebuilt.capture(after));
+        new TransactionTemplate(transactions).executeWithoutResult(ignored ->
+            rebuilt.capture(after)
+        );
         assertEquals(
             original,
             rebuiltGenerations.find(fixture.schema().pin().bindingId()).orElseThrow()
@@ -965,14 +973,8 @@ abstract class ObservationCaptureContract {
         var b = event(fixture, UUID.randomUUID(), true, "b");
         var first = CompletableFuture.supplyAsync(() -> capture.capture(a));
         var second = CompletableFuture.supplyAsync(() -> capture.capture(b));
-        assertEquals(
-            ObservationCapture.Outcome.ACCEPTED,
-            first.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        );
-        assertEquals(
-            ObservationCapture.Outcome.ACCEPTED,
-            second.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        );
+        assertEquals(ObservationCapture.Outcome.ACCEPTED, first.get(10, TimeUnit.SECONDS));
+        assertEquals(ObservationCapture.Outcome.ACCEPTED, second.get(10, TimeUnit.SECONDS));
         var generation = generations.find(fixture.schema().pin().bindingId()).orElseThrow();
         assertEquals(0, generation.startCheckpoint());
         assertEquals(generation.id().toString(), observation(a).path("inputGeneration").asText());
@@ -986,7 +988,7 @@ abstract class ObservationCaptureContract {
         schemas.apply(fixture.schema());
         var old = event(fixture, UUID.randomUUID(), false, "legacy");
         var pin = fixture.schema().pin();
-        var now = java.sql.Timestamp.from(Instant.now());
+        var now = Timestamp.from(Instant.now());
         var value = mapper
             .createObjectNode()
             .put("profile", "accepted-boolean-text-1")
@@ -1002,7 +1004,7 @@ abstract class ObservationCaptureContract {
         value.set("bindingSchemaPin", mapper.valueToTree(pin));
         value.set(
             "fields",
-            com.voltcanary.telemetry.observation.ObservationProjection.project(
+            ObservationProjection.project(
                 old,
                 mapper.readTree(fixture.schema().canonicalDefinition())
             )
@@ -1024,7 +1026,7 @@ abstract class ObservationCaptureContract {
             pin.bindingId(),
             pin.schemaRevision(),
             pin.snapshotId(),
-            java.sql.Timestamp.from(old.timestamp()),
+            Timestamp.from(old.timestamp()),
             now,
             canonical
         );
@@ -1079,7 +1081,7 @@ abstract class ObservationCaptureContract {
         capture.capture(eventA);
         capture.capture(event(b, UUID.randomUUID(), false, "b"));
         UUID otherGeneration = generations.find(b.schema().pin().bindingId()).orElseThrow().id();
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+        assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(
                 "UPDATE cfg_observation SET input_generation=? WHERE event_id=?",
                 otherGeneration,
@@ -1093,29 +1095,20 @@ abstract class ObservationCaptureContract {
         var fixture = fixture();
         var envelope = mapper.valueToTree(fixture.schema().envelope());
         var extra = envelope.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) extra).put("ruleExecutionReady", true);
+        ((ObjectNode) extra).put("ruleExecutionReady", true);
         assertThrows(ObservationCaptureUnavailable.class, () -> consumer.consume(extra.toString()));
         var foreign = envelope.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) foreign).put(
-            "accountId",
-            UUID.randomUUID().toString()
-        );
+        ((ObjectNode) foreign).put("accountId", UUID.randomUUID().toString());
         assertThrows(ObservationCaptureUnavailable.class, () ->
             consumer.consume(foreign.toString())
         );
         var fractional = envelope.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) fractional.at("/payload/pin")).put(
-            "schemaRevision",
-            1.5
-        );
+        ((ObjectNode) fractional.at("/payload/pin")).put("schemaRevision", 1.5);
         assertThrows(ObservationCaptureUnavailable.class, () ->
             consumer.consume(fractional.toString())
         );
         var definition = mapper.readTree(fixture.schema().canonicalDefinition());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) definition).put(
-            "ruleExecutionReady",
-            true
-        );
+        ((ObjectNode) definition).put("ruleExecutionReady", true);
         String canonical = VclCanonical.encode(definition);
         var pin = fixture.schema().pin();
         var changed = new SourceBindingSchemaPin(
@@ -1157,9 +1150,9 @@ abstract class ObservationCaptureContract {
         var extra = UUID.randomUUID();
         properties.setBindingIds(Set.of(fixture.schema().pin().bindingId(), extra));
         String expanded = properties.schemaGroup();
-        org.junit.jupiter.api.Assertions.assertNotEquals(initial, expanded);
+        Assertions.assertNotEquals(initial, expanded);
         properties.setBindingIds(
-            new java.util.LinkedHashSet<>(List.of(extra, fixture.schema().pin().bindingId()))
+            new LinkedHashSet<>(List.of(extra, fixture.schema().pin().bindingId()))
         );
         assertEquals(expanded, properties.schemaGroup());
         assertFalse(expanded.contains(extra.toString()));
@@ -1205,7 +1198,7 @@ abstract class ObservationCaptureContract {
             page.observations().getFirst().path("eventTime"),
             remaining.observations().getFirst().path("eventTime")
         );
-        assertEquals(request, com.voltcanary.vcl.VclObservationPage.parse(page.bytes()).request());
+        assertEquals(request, VclObservationPage.parse(page.bytes()).request());
         assertFalse(remaining.ruleExecutionReady());
         assertEquals(VclJournalCoverage.UNKNOWN, remaining.upstreamCoverage());
     }
@@ -1216,7 +1209,7 @@ abstract class ObservationCaptureContract {
         schemas.apply(fixture.schema());
         capture.capture(event(fixture, UUID.randomUUID(), true, "ready"));
         var request = journalRequest(fixture, "0", "1", 1);
-        var foreignGeneration = new com.voltcanary.vcl.VclObservationRead(
+        var foreignGeneration = new VclObservationRead(
             request.pin(),
             UUID.randomUUID(),
             "0",
@@ -1274,7 +1267,7 @@ abstract class ObservationCaptureContract {
         capture.capture(first);
         capture.capture(second);
         var value = observation(first);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) value).put("checkpoint", "9");
+        ((ObjectNode) value).put("checkpoint", "9");
         jdbc.update(
             "UPDATE cfg_observation SET canonical_observation=? WHERE event_id=?",
             VclCanonical.encode(value),
@@ -1380,7 +1373,7 @@ abstract class ObservationCaptureContract {
         assertTrue(page.hasMore());
         assertEquals(VclObservationTruncationReason.PAGE_BYTES, page.truncationReason());
         assertTrue(page.observations().size() < 120);
-        assertTrue(page.bytes().length <= com.voltcanary.vcl.VclObservationPage.MAX_BYTES);
+        assertTrue(page.bytes().length <= VclObservationPage.MAX_BYTES);
         int firstCount = page.observations().size();
         var next = observationReads.read(
             journalRequest(fixture, page.nextCheckpoint(), "120", 128)
@@ -1399,14 +1392,14 @@ abstract class ObservationCaptureContract {
         schemas.apply(fixture.schema());
         capture.capture(event(fixture, UUID.randomUUID(), false, "private observation value"));
         var request = journalRequest(fixture, "0", "1", 1);
-        var headers = new org.springframework.http.HttpHeaders();
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
         assertEquals(
-            org.springframework.http.HttpStatus.UNAUTHORIZED,
+            HttpStatus.UNAUTHORIZED,
             http
                 .postForEntity(
                     "/internal/observations/read",
-                    new org.springframework.http.HttpEntity<>(request.bytes(), headers),
+                    new HttpEntity<>(request.bytes(), headers),
                     String.class
                 )
                 .getStatusCode()
@@ -1414,24 +1407,24 @@ abstract class ObservationCaptureContract {
         headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         var response = http.postForEntity(
             "/internal/observations/read",
-            new org.springframework.http.HttpEntity<>(request.bytes(), headers),
+            new HttpEntity<>(request.bytes(), headers),
             byte[].class
         );
-        assertEquals(org.springframework.http.HttpStatus.OK, response.getStatusCode());
-        var page = com.voltcanary.vcl.VclObservationPage.parse(response.getBody());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        var page = VclObservationPage.parse(response.getBody());
         assertEquals(request, page.request());
         assertEquals(
             "private observation value",
             page.observations().getFirst().at("/fields/1/value").asText()
         );
         var invalid = mapper.readTree(request.bytes());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) invalid).put("ruleExecutionReady", true);
+        ((ObjectNode) invalid).put("ruleExecutionReady", true);
         assertEquals(
-            org.springframework.http.HttpStatus.BAD_REQUEST,
+            HttpStatus.BAD_REQUEST,
             http
                 .postForEntity(
                     "/internal/observations/read",
-                    new org.springframework.http.HttpEntity<>(invalid.toString(), headers),
+                    new HttpEntity<>(invalid.toString(), headers),
                     String.class
                 )
                 .getStatusCode()
@@ -1446,10 +1439,7 @@ abstract class ObservationCaptureContract {
         capture.capture(event);
         var original = observation(event);
         var changed = original.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) changed.at("/fields/0")).put(
-            "value",
-            true
-        );
+        ((ObjectNode) changed.at("/fields/0")).put("value", true);
         jdbc.update(
             "UPDATE cfg_observation SET canonical_observation=? WHERE event_id=?",
             VclCanonical.encode(changed),
@@ -1495,22 +1485,15 @@ abstract class ObservationCaptureContract {
     void v020UpgradePreservesExistingGenerationBearingPayloadsWithoutBackfillingDigests() throws Exception {
         String schema = "obs_upgrade_" + UUID.randomUUID().toString().replace("-", "");
         jdbc.execute("CREATE SCHEMA \"" + schema + "\"");
-        var original = java.util.Objects.requireNonNull(jdbc.getDataSource());
+        var original = Objects.requireNonNull(jdbc.getDataSource());
         var connection = original.getConnection();
         String originalSchema = connection.getSchema();
-        var scoped = new org.springframework.jdbc.datasource.SingleConnectionDataSource(
-            connection,
-            true
-        );
+        var scoped = new SingleConnectionDataSource(connection, true);
         try {
             connection.setSchema(schema);
-            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/V018__accepted_observations.sql"
-                ),
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/V019__observation_input_generation.sql"
-                )
+            new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V018__accepted_observations.sql"),
+                new ClassPathResource("db/migration/V019__observation_input_generation.sql")
             ).execute(scoped);
             var sql = new JdbcTemplate(scoped);
             var fixture = fixture();
@@ -1534,7 +1517,7 @@ abstract class ObservationCaptureContract {
             value.set("bindingSchemaPin", mapper.valueToTree(pin));
             value.set(
                 "fields",
-                com.voltcanary.telemetry.observation.ObservationProjection.project(
+                ObservationProjection.project(
                     event,
                     mapper.readTree(fixture.schema().canonicalDefinition())
                 )
@@ -1546,7 +1529,7 @@ abstract class ObservationCaptureContract {
                 pin.accountId(),
                 pin.deviceId(),
                 generation,
-                java.sql.Timestamp.from(now)
+                Timestamp.from(now)
             );
             sql.update(
                 "INSERT INTO cfg_observation_input(event_id,binding_id,account_id,device_id,input_digest,status,created_at,retry_after) VALUES(?,?,?,?,?,'ACCEPTED',?,?)",
@@ -1555,8 +1538,8 @@ abstract class ObservationCaptureContract {
                 pin.accountId(),
                 pin.deviceId(),
                 VclCanonical.sha256(mapper.writeValueAsString(event)),
-                java.sql.Timestamp.from(now),
-                java.sql.Timestamp.from(now)
+                Timestamp.from(now),
+                Timestamp.from(now)
             );
             sql.update(
                 "INSERT INTO cfg_observation(event_id,binding_id,checkpoint,schema_revision,snapshot_id,occurred_at,recorded_at,canonical_observation,input_generation) VALUES(?,?,1,?,?,?,?,?,?)",
@@ -1564,15 +1547,13 @@ abstract class ObservationCaptureContract {
                 pin.bindingId(),
                 pin.schemaRevision(),
                 pin.snapshotId(),
-                java.sql.Timestamp.from(event.timestamp()),
-                java.sql.Timestamp.from(now),
+                Timestamp.from(event.timestamp()),
+                Timestamp.from(now),
                 canonical,
                 generation
             );
-            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/V020__observation_integrity.sql"
-                )
+            new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V020__observation_integrity.sql")
             ).execute(scoped);
             assertEquals(
                 canonical,
@@ -1615,14 +1596,14 @@ abstract class ObservationCaptureContract {
         }
     }
 
-    private com.voltcanary.vcl.VclObservationRead journalRequest(
+    private VclObservationRead journalRequest(
         Fixture fixture,
         String after,
         String through,
         int limit
     ) {
         var pin = fixture.schema().pin();
-        var actual = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var actual = new VclObservationReadiness.Pin(
             pin.bindingId(),
             pin.accountId(),
             pin.deviceId(),
@@ -1631,7 +1612,7 @@ abstract class ObservationCaptureContract {
             pin.snapshotId(),
             pin.definitionDigest()
         );
-        return new com.voltcanary.vcl.VclObservationRead(
+        return new VclObservationRead(
             actual,
             generations.find(pin.bindingId()).orElseThrow().id(),
             after,
@@ -1691,7 +1672,7 @@ abstract class ObservationCaptureContract {
             UUID.randomUUID(),
             VclCanonical.sha256(canonical)
         );
-        var ids = new java.util.HashSet<>(properties.getBindingIds());
+        var ids = new HashSet<>(properties.getBindingIds());
         ids.add(binding);
         properties.setBindingIds(ids);
         return new Fixture(
@@ -1711,7 +1692,7 @@ abstract class ObservationCaptureContract {
 
     private TelemetryReceivedEvent event(Fixture fixture, UUID id, boolean state, String text) {
         var pin = fixture.schema().pin();
-        var values = new java.util.LinkedHashMap<String, Object>();
+        var values = new LinkedHashMap<String, Object>();
         values.put(
             "switch",
             Map.of(

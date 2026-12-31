@@ -1,6 +1,7 @@
 package com.voltcanary.alert.notification.application;
 
 import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.access.ConfigurationAccount;
 import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.domain.NotificationChannelType;
@@ -11,6 +12,7 @@ import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.repository.NotificationPreferenceRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.security.OrganizationCapability;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -199,11 +201,7 @@ public class NotificationPreferenceService {
     }
 
     private UUID accountScope(String userId, String accountId) {
-        return com.voltcanary.alert.access.ConfigurationAccount.resolve(
-            access,
-            userId,
-            com.voltcanary.common.security.OrganizationCapability.DELIVERY
-        );
+        return ConfigurationAccount.resolve(access, userId, OrganizationCapability.DELIVERY);
     }
 
     private String joinNormalized(Set<String> values, boolean validateSeverity) {

@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -50,7 +53,7 @@ public class NativeDatasetDependencies {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             connection.setReadOnly(true);
-            connection.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             try (
                 var query = connection.prepareStatement(
                     """
@@ -77,7 +80,7 @@ public class NativeDatasetDependencies {
                         if (++scanned > 500) throw unavailable();
                         String payload = rows.getString(4);
                         if (payload == null) throw unavailable();
-                        bytes += payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                        bytes += payload.getBytes(StandardCharsets.UTF_8).length;
                         if (bytes > 8 * 1_048_576L) throw unavailable();
                         JsonNode definition = mapper.readTree(payload);
                         if (
@@ -108,7 +111,7 @@ public class NativeDatasetDependencies {
                 }
             }
             connection.commit();
-        } catch (SQLException | java.io.IOException invalid) {
+        } catch (SQLException | IOException invalid) {
             throw unavailable();
         }
         output.put("cutDigest", QueryHash.of(mapper, dependencies));

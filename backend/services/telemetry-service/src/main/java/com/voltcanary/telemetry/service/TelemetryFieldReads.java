@@ -8,8 +8,10 @@ import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.telemetry.repository.TelemetryReadingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,7 +31,7 @@ public class TelemetryFieldReads {
         Instant recordedAt
     ) {
         public Field {
-            java.util.Objects.requireNonNull(type, "Telemetry field type is required");
+            Objects.requireNonNull(type, "Telemetry field type is required");
         }
     }
 
@@ -38,7 +40,7 @@ public class TelemetryFieldReads {
 
     public List<Field> latest(UUID device, String sourceId) {
         List<Field> result = new ArrayList<>();
-        var seen = new java.util.HashSet<String>();
+        var seen = new HashSet<String>();
         for (var reading : readings.findTop100ByDeviceIdOrderByRecordedAtDesc(device)) {
             if (
                 (sourceId != null && !sourceId.equals(reading.getSourceId())) ||

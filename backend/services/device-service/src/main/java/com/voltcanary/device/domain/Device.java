@@ -11,9 +11,10 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.SQLRestriction;
 
 @Entity
-@org.hibernate.annotations.SQLRestriction("deleted_at is null")
+@SQLRestriction("deleted_at is null")
 @Table(name = "devices")
 @Getter
 @Setter

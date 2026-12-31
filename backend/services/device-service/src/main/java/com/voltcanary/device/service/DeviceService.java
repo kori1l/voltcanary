@@ -1,6 +1,7 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.device.commercial.DeviceAdmission;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
@@ -27,7 +28,7 @@ public class DeviceService {
     private final AccountService accounts;
     private final LocationService locations;
     private final DeviceRepository devices;
-    private final com.voltcanary.device.commercial.DeviceAdmission admission;
+    private final DeviceAdmission admission;
     private final DeviceDescriptions descriptions;
     private final DeviceChanges changes;
     private final Clock clock;
@@ -42,7 +43,7 @@ public class DeviceService {
         AuthenticatedUser user,
         DeviceRequest request,
         Account account,
-        com.voltcanary.device.commercial.DeviceAdmission.Batch batch
+        DeviceAdmission.Batch batch
     ) {
         DeviceType deviceType = descriptions.type(request.type());
         if (request.locationId() != null) {

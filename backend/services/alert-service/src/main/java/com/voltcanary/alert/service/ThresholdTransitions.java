@@ -12,6 +12,7 @@ import com.voltcanary.alert.repository.ThresholdObservationRepository;
 import com.voltcanary.alert.repository.ThresholdObservationRepository.Cursor;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ public class ThresholdTransitions {
                 ? new Cursor(rule.getVersion(), rule.getUpdatedAt(), null)
                 : previous;
         for (var observation : window.observations()) {
-            var at = observation.at().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            var at = observation.at().truncatedTo(ChronoUnit.MICROS);
             if (!at.isAfter(cursor.at())) continue;
             UUID active = cursor.active();
             if (observation.exceeded() && active == null) {

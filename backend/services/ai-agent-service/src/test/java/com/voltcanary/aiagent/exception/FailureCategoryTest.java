@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.web.ApplicationFailureHandler;
 import com.voltcanary.common.web.Commercial;
 import com.voltcanary.common.web.CommercialClient;
 import org.junit.jupiter.api.Test;
@@ -37,8 +38,7 @@ class FailureCategoryTest {
     @ParameterizedTest
     @EnumSource(FailureKind.class)
     void aRecordedCategoryRepeatsTheSameKindOfFailure(FailureKind kind) {
-        var category =
-            "HTTP_" + com.voltcanary.common.web.ApplicationFailureHandler.status(kind).value();
+        var category = "HTTP_" + ApplicationFailureHandler.status(kind).value();
         assertThat(FailureCategory.recorded(category, "again").kind()).isEqualTo(kind);
     }
 

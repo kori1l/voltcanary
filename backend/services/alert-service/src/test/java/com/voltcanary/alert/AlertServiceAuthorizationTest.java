@@ -9,17 +9,21 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.dto.AlertActionResponse;
+import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.common.test.SignedUserTokens;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -33,6 +37,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @AutoConfigureTestRestTemplate
@@ -74,9 +79,7 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
         ownedAccountId = UUID.randomUUID();
         foreignAccountId = UUID.randomUUID();
         when(accessService.accountScope(USER_ID)).thenAnswer(call -> {
-            assertThat(
-                org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
-            ).isFalse();
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return ownedAccountId;
         });
         when(
@@ -140,17 +143,17 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
             "/alerts/page?page=0&size=1",
             HttpMethod.GET,
             userEntity(null),
-            com.voltcanary.alert.dto.AlertPageResponse.class
+            AlertPageResponse.class
         );
         assertThat(page.getBody().content())
             .extracting(AlertResponse::id)
             .containsExactly(owned.id());
         assertThat(page.getBody().totalElements()).isEqualTo(1);
-        org.mockito.Mockito.verify(accessService, org.mockito.Mockito.never()).canReadDevice(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()
+        Mockito.verify(accessService, Mockito.never()).canReadDevice(
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any()
         );
     }
 
@@ -296,11 +299,7 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
     private HttpEntity<Object> userEntity(Object body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
-                UUID.fromString(USER_ID),
-                "actor@example.invalid",
-                ROLE
-            )
+            SignedUserTokens.create(UUID.fromString(USER_ID), "actor@example.invalid", ROLE)
         );
         headers.set("X-User-Role", ROLE.name());
         headers.set("X-Correlation-Id", CORRELATION_ID);

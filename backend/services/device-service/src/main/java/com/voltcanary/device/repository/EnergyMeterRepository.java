@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.CounterEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
+import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -59,10 +61,7 @@ public class EnergyMeterRepository {
         List<Object> args = new ArrayList<>();
         args.add(accountId);
         args.addAll(deviceIds);
-        String placeholders = String.join(
-            ",",
-            java.util.Collections.nCopies(deviceIds.size(), "?")
-        );
+        String placeholders = String.join(",", Collections.nCopies(deviceIds.size(), "?"));
         jdbc.query(
             "SELECT * FROM energy_meter_revisions WHERE account_id=? AND device_id IN (" +
                 placeholders +
@@ -115,7 +114,7 @@ public class EnergyMeterRepository {
         String json;
         try {
             json = mapper.writeValueAsString(meter.counterEvents());
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new IllegalArgumentException("Invalid counter metadata", exception);
         }
         jdbc.update(
@@ -198,7 +197,7 @@ public class EnergyMeterRepository {
                 row.getString("counter_events"),
                 new TypeReference<List<CounterEvent>>() {}
             );
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new SQLException("Invalid stored counter metadata", exception);
         }
         Timestamp until = row.getTimestamp("effective_to");

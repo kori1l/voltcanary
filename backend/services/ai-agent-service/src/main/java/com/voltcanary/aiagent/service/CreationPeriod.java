@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -11,11 +12,7 @@ public final class CreationPeriod {
 
     private CreationPeriod() {}
 
-    public static String explicitOrProposed(
-        String message,
-        String proposed,
-        java.util.List<?> answers
-    ) {
+    public static String explicitOrProposed(String message, String proposed, List<?> answers) {
         for (int index = answers.size() - 1; index >= 0; index--) if (
             answers.get(index) instanceof String answer
         ) {

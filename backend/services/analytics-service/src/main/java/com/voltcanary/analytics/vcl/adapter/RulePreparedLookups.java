@@ -21,7 +21,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 public final class RulePreparedLookups {
 
@@ -50,7 +52,7 @@ public final class RulePreparedLookups {
     }
 
     Map<String, RuleStartCheckpoint.ReferencePin> referenceStartPins() {
-        var result = new java.util.TreeMap<String, RuleStartCheckpoint.ReferencePin>();
+        var result = new TreeMap<String, RuleStartCheckpoint.ReferencePin>();
         pins.forEach((node, pin) ->
             result.put(
                 node,
@@ -196,7 +198,7 @@ public final class RulePreparedLookups {
         VclWindowPlan.Window window,
         Map<String, RuleStartCheckpoint.ReferencePin> expected,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         if (!referenceStartPins().equals(expected)) throw new VclException(
             "INTERVAL_REFERENCE_CHANGED",
@@ -224,7 +226,7 @@ public final class RulePreparedLookups {
         Instant through,
         Map<String, RuleStartCheckpoint.ReferencePin> expected,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         if (!referenceStartPins().equals(expected)) throw new VclException(
             "INTERVAL_REFERENCE_CHANGED",

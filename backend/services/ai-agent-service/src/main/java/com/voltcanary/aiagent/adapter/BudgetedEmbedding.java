@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate;
@@ -14,6 +16,7 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
 import com.voltcanary.aiagent.orchestration.contract.RequestSizePrecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -22,6 +25,7 @@ import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -39,10 +43,10 @@ public final class BudgetedEmbedding {
     public static PrivateKnowledge.Selection searchPrivateKnowledge(
         ObjectMapper mapper,
         PrivateKnowledge knowledge,
-        com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore collaboration,
-        com.voltcanary.aiagent.orchestration.plan.IntentPlans.Token token,
+        CollaborationStore collaboration,
+        IntentPlans.Token token,
         long requirementsRevision,
-        java.util.Set<UUID> corpusRefs,
+        Set<UUID> corpusRefs,
         UUID generation,
         String modelIdentity,
         Function<List<String>, List<float[]>> embed,
@@ -260,7 +264,7 @@ public final class BudgetedEmbedding {
                 reservation.responseJson(),
                 new TypeReference<List<float[]>>() {}
             );
-        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+        } catch (JsonProcessingException invalid) {
             throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
         }
     }

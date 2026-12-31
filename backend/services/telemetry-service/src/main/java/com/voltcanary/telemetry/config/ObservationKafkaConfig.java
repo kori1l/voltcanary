@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class ObservationKafkaConfig {
@@ -25,12 +27,7 @@ public class ObservationKafkaConfig {
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(properties));
         // Corrupt/missing schema must hold its partition for intervention, never silently advance readiness.
         factory.setCommonErrorHandler(
-            new org.springframework.kafka.listener.DefaultErrorHandler(
-                new org.springframework.util.backoff.FixedBackOff(
-                    5000,
-                    org.springframework.util.backoff.FixedBackOff.UNLIMITED_ATTEMPTS
-                )
-            )
+            new DefaultErrorHandler(new FixedBackOff(5000, FixedBackOff.UNLIMITED_ATTEMPTS))
         );
         return factory;
     }

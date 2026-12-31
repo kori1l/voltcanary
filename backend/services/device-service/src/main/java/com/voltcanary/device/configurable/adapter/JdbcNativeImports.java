@@ -7,6 +7,7 @@ import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeImportPolicy;
 import com.voltcanary.device.configurable.domain.NativeImportProgressState;
 import com.voltcanary.device.configurable.domain.NativeImportReviewState;
 import com.voltcanary.device.configurable.domain.NativeImportSaved;
@@ -21,6 +22,7 @@ import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -28,6 +30,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -72,7 +76,7 @@ public final class JdbcNativeImports implements NativeImports {
         VclDocument document
     ) {
         key(key);
-        com.voltcanary.device.configurable.domain.NativeImportPolicy.validate(document, datasetId);
+        NativeImportPolicy.validate(document, datasetId);
         var spec = document.spec();
         String supplied = VclCanonical.encode(document.json());
         String suppliedDigest = VclCanonical.sha256(supplied);
@@ -166,15 +170,11 @@ public final class JdbcNativeImports implements NativeImports {
     ) {
         String plan = VclCanonical.encode(validation.rows());
         require(
-            plan.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
-                NativeImportPlans.MAX_PLAN_BYTES,
+            plan.getBytes(StandardCharsets.UTF_8).length <= NativeImportPlans.MAX_PLAN_BYTES,
             "LIMIT_EXCEEDED"
         );
         String planDigest = VclCanonical.sha256(plan);
-        Instant expires = clock
-            .instant()
-            .plus(REVIEW_TTL)
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant expires = clock.instant().plus(REVIEW_TTL).truncatedTo(ChronoUnit.MICROS);
         String review = NativeImportIntegrity.digest(
             id,
             account,
@@ -301,11 +301,7 @@ public final class JdbcNativeImports implements NativeImports {
                 datasetId,
                 id
             );
-            com.voltcanary.device.configurable.domain.NativeImportPolicy.requireApplicable(
-                saved,
-                clock.instant(),
-                scope
-            );
+            NativeImportPolicy.requireApplicable(saved, clock.instant(), scope);
             String canonical = saved.canonicalDocument(),
                 plan = saved.canonicalPlan();
             require(
@@ -321,10 +317,7 @@ public final class JdbcNativeImports implements NativeImports {
                 datasetId,
                 spec.at("/target/schemaRevision").longValue()
             );
-            com.voltcanary.device.configurable.domain.NativeImportPolicy.requireCurrentTarget(
-                dataset,
-                spec
-            );
+            NativeImportPolicy.requireCurrentTarget(dataset, spec);
             var rows = NativeImportPlans.decode(plan);
             require(!NativeImportPlans.incomplete(rows), "REVIEW_STATE_CONFLICT");
             if (document.importMode() == VclImportMode.CHUNKED_UPSERT) {
@@ -460,13 +453,7 @@ public final class JdbcNativeImports implements NativeImports {
     }
 
     @Override
-    public com.fasterxml.jackson.databind.JsonNode chunks(
-        UUID account,
-        UUID actor,
-        UUID id,
-        int afterChunk,
-        int limit
-    ) {
+    public JsonNode chunks(UUID account, UUID actor, UUID id, int afterChunk, int limit) {
         require(
             afterChunk >= NativeImportLimits.BEFORE_FIRST_CHUNK &&
                 afterChunk <= NativeImportLimits.MAX_CHUNKED_ROWS &&
@@ -515,7 +502,7 @@ public final class JdbcNativeImports implements NativeImports {
         String scope,
         UUID artifact,
         String hash,
-        java.util.Map<UUID, NativeDataset> owners
+        Map<UUID, NativeDataset> owners
     ) {
         return new VclMetadata() {
             public String accessScopeDigest() {

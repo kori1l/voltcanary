@@ -1,14 +1,16 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 
 public record VclType(
     Kind kind,
     boolean nullable,
     String unit,
     VclReferenceTarget referenceTarget,
-    java.util.Set<String> enumValues
+    Set<String> enumValues
 ) {
     public enum Kind {
         BOOLEAN,
@@ -30,11 +32,11 @@ public record VclType(
     public VclType {
         Objects.requireNonNull(kind);
         unit = unit == null ? "1" : unit;
-        enumValues = java.util.Set.copyOf(enumValues);
+        enumValues = Set.copyOf(enumValues);
     }
 
     public VclType(Kind kind, boolean nullable, String unit, VclReferenceTarget referenceTarget) {
-        this(kind, nullable, unit, referenceTarget, java.util.Set.of());
+        this(kind, nullable, unit, referenceTarget, Set.of());
     }
 
     public static VclType from(JsonNode field) {
@@ -52,7 +54,7 @@ public record VclType(
         } catch (IllegalArgumentException invalid) {
             throw new VclException("INVALID_FIELD_TYPE", "");
         }
-        var values = new java.util.LinkedHashSet<String>();
+        var values = new LinkedHashSet<String>();
         field.path("values").forEach(value -> values.add(value.asText()));
         if (kind == Kind.ENUM && field.has("value")) values.add(field.path("value").asText());
         return new VclType(

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /** Opaque restart-safe cursor. Binding is a digest of scope/conversation/plan/step/skill/loader/arguments. */
 @RequiredArgsConstructor
@@ -43,9 +44,7 @@ public final class JdbcContextCursors implements ContextSources.Cursors {
         return rows.getFirst();
     }
 
-    @org.springframework.scheduling.annotation.Scheduled(
-        fixedDelayString = "${app.ai.conversations.cleanup-delay:3600000}"
-    )
+    @Scheduled(fixedDelayString = "${app.ai.conversations.cleanup-delay:3600000}")
     public void purge() {
         jdbc.update(
             "delete from ai_context_cursors where expires_at<?",

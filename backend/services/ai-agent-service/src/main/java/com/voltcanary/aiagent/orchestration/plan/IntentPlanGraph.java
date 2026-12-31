@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
@@ -21,9 +22,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /** Typed graph validation only. No user-language interpretation or external I/O. */
@@ -66,12 +69,12 @@ public final class IntentPlanGraph {
         addSteps(steps, skills, proposal, authorized, capabilities);
         var focus = state.focus();
         if (focus.stepId() != null && superseded.contains(focus.stepId())) {
-            focus = new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus(
+            focus = new AssistantProtocol.Focus(
                 focus.deviceRef(),
                 focus.dashboardRef(),
                 focus.reviewId(),
                 null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
+                FocusOrigin.ACTIVE_PLAN
             );
         }
         var result = state.revise(
@@ -217,7 +220,7 @@ public final class IntentPlanGraph {
         Set<String> roots,
         Map<String, List<String>> dependencies
     ) {
-        var affected = new java.util.LinkedHashSet<>(roots);
+        var affected = new LinkedHashSet<>(roots);
         boolean changed;
         do {
             changed = false;
@@ -250,7 +253,7 @@ public final class IntentPlanGraph {
             .stream()
             .filter(goal -> !(goal.disposition() == GoalDisposition.SUPERSEDED))
             .map(Goal::goalId)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         for (var step : state.steps()) {
             if (step.status() == StepStatus.SUPERSEDED) continue;
             validateDependencies(step, indexed, liveGoals);
@@ -350,7 +353,7 @@ public final class IntentPlanGraph {
                 step -> !Set.of(StepStatus.SUPERSEDED, StepStatus.CANCELLED).contains(step.status())
             )
             .flatMap(step -> step.goalIds().stream())
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         for (var goal : state.goals())
             if (
                 goal.disposition() == GoalDisposition.PENDING && !covered.contains(goal.goalId())
@@ -410,15 +413,13 @@ public final class IntentPlanGraph {
         );
     }
 
-    public void validateStepResponse(
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse response
-    ) {
+    public void validateStepResponse(AssistantProtocol.StepResponse response) {
         validator.validate("stepResponse", mapper.valueToTree(response));
     }
 
     public void validateCommand(
         Manifest skill,
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Command command,
+        AssistantProtocol.Command command,
         Set<String> authorized,
         Set<String> capabilities
     ) {

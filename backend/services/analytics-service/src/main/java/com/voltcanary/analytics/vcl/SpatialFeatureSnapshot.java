@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCircleGeometryPolicy;
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -81,7 +82,7 @@ public final class SpatialFeatureSnapshot {
         this.circles
             .entrySet()
             .stream()
-            .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(UUID::toString)))
+            .sorted(Map.Entry.comparingByKey(Comparator.comparing(UUID::toString)))
             .forEach(entry -> {
                 var circle = entry.getValue();
                 var feature = features

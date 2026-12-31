@@ -2,7 +2,9 @@ package com.voltcanary.ingestion.source;
 
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.ingestion.config.VariableProcessingProperties;
+import java.net.http.HttpClient;
 import java.time.Duration;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,7 @@ public class ProcessingReconciliation {
         this.projection = projection;
         this.properties = properties;
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
         );
         factory.setReadTimeout(Duration.ofSeconds(3));
         client = builder
@@ -51,7 +53,7 @@ public class ProcessingReconciliation {
                 cursor = entry.cursor();
             }
         } catch (RuntimeException failure) {
-            org.slf4j.LoggerFactory.getLogger(getClass()).warn(
+            LoggerFactory.getLogger(getClass()).warn(
                 "Processing reconciliation unavailable cause={}",
                 failure.getClass().getSimpleName()
             );

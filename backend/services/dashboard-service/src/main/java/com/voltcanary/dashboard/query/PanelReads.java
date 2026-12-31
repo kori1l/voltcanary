@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -111,7 +112,7 @@ public class PanelReads {
             .map(DashboardEvidenceReads.Device::id)
             .sorted()
             .toList();
-        Set<String> metrics = new java.util.TreeSet<>();
+        Set<String> metrics = new TreeSet<>();
         if (config.metric() != null) metrics.add(config.metric());
         config.series().forEach(series -> metrics.add(series.metric()));
         return new ReadRequest(

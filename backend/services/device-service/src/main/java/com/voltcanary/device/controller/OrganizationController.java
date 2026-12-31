@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.common.web.OrganizationAccess;
 import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationCapabilityJsonDeserializer;
@@ -16,11 +17,13 @@ import com.voltcanary.device.workspace.OrganizationUnitRepository.Unit;
 import com.voltcanary.device.workspace.OrganizationUnits;
 import com.voltcanary.device.workspace.OrganizationUnits.Edit;
 import com.voltcanary.device.workspace.SupportDelegation;
+import com.voltcanary.device.workspace.WorkspaceResourceAccess;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequiredArgsConstructor
@@ -43,7 +47,7 @@ public class OrganizationController {
     private final OrganizationAccounts organizations;
     private final OrganizationUnits units;
     private final OrganizationPermissions permissions;
-    private final com.voltcanary.device.workspace.WorkspaceResourceAccess resources;
+    private final WorkspaceResourceAccess resources;
 
     private final SupportDelegation support;
     private final OrganizationAudit audit;
@@ -55,9 +59,7 @@ public class OrganizationController {
     ) {
         var binding = organizations.current(users.resolve(headers).id(), workspace);
         if (binding.membership().role() != WorkspaceRole.OWNER) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.FORBIDDEN
-            );
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return binding.accountId();
     }
@@ -131,7 +133,7 @@ public class OrganizationController {
     }
 
     @GetMapping("/access/{capability}")
-    public com.voltcanary.common.web.OrganizationAccess access(
+    public OrganizationAccess access(
         @RequestHeader HttpHeaders headers,
         @PathVariable("workspaceId") UUID workspace,
         @PathVariable("capability") OrganizationCapability capability

@@ -9,9 +9,14 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Combines the business inputs of the device service with the energy of the telemetry service. */
@@ -34,7 +39,7 @@ public class DashboardBusinessReads {
         Function<Function<ReadRequest, JsonNode>, ObjectNode> calculation,
         Function<List<ReadRequest>, List<JsonNode>> batch
     ) {
-        var intervals = new java.util.LinkedHashSet<ReadRequest>();
+        var intervals = new LinkedHashSet<ReadRequest>();
         calculation.apply(request -> {
             intervals.add(request);
             return mapper.createObjectNode().set("period", mapper.createObjectNode());
@@ -48,21 +53,21 @@ public class DashboardBusinessReads {
             DashboardFailureCode.INVALID_READ_RESPONSE,
             "Energy batch interval count differs"
         );
-        var memo = new java.util.HashMap<ReadRequest, JsonNode>();
+        var memo = new HashMap<ReadRequest, JsonNode>();
         for (int i = 0; i < requests.size(); i++) {
             JsonNode result = results.get(i);
             if (result.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
                 DashboardFailureCode.NO_ACCESS,
                 "Energy interval scope changed"
             );
-            var ids = new java.util.HashSet<String>();
+            var ids = new HashSet<String>();
             result.path("authorizedDeviceIds").forEach(id -> ids.add(id.asText()));
             var expected = requests
                 .get(i)
                 .deviceIds()
                 .stream()
                 .map(Object::toString)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
             if (
                 !ids.equals(expected) || result.path("evaluatedCount").asInt(-1) != expected.size()
             ) throw new DashboardFailure(
@@ -95,11 +100,8 @@ public class DashboardBusinessReads {
             var current = result.path("estimate");
             var previous = baseline.path("estimate");
             boolean comparable =
-                java.time.Duration.between(request.time().from(), request.time().to()).equals(
-                    java.time.Duration.between(
-                        baselineRequest.time().from(),
-                        baselineRequest.time().to()
-                    )
+                Duration.between(request.time().from(), request.time().to()).equals(
+                    Duration.between(baselineRequest.time().from(), baselineRequest.time().to())
                 ) &&
                 DashboardCoverage.COMPLETE.matches(current.path("coverage")) &&
                 DashboardCoverage.COMPLETE.matches(previous.path("coverage")) &&

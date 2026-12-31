@@ -9,10 +9,12 @@ import com.voltcanary.alert.configurable.port.RuleReservationStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -76,7 +78,7 @@ public class JdbcRuleReservations implements RuleReservationStore {
             }
             OffsetDateTime now = OffsetDateTime.ofInstant(
                 OwnerDatabaseClock.now(connection),
-                java.time.ZoneOffset.UTC
+                ZoneOffset.UTC
             );
             var outputs = JsonNodeFactory.instance.objectNode();
             keys.stream()
@@ -153,7 +155,7 @@ public class JdbcRuleReservations implements RuleReservationStore {
     private RuleReservation read(ResultSet rows) throws SQLException {
         var outputs = new LinkedHashMap<String, UUID>();
         var json = parser.readJson(
-            rows.getString("output_ids_json").getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            rows.getString("output_ids_json").getBytes(StandardCharsets.UTF_8)
         );
         json.fields().forEachRemaining(field ->
             outputs.put(field.getKey(), UUID.fromString(field.getValue().asText()))
@@ -196,10 +198,7 @@ public class JdbcRuleReservations implements RuleReservationStore {
                     RuleReservationStatus.EXPIRED.name(),
                     account,
                     RuleReservationStatus.RESERVED.name(),
-                    OffsetDateTime.ofInstant(
-                        OwnerDatabaseClock.now(connection),
-                        java.time.ZoneOffset.UTC
-                    )
+                    OffsetDateTime.ofInstant(OwnerDatabaseClock.now(connection), ZoneOffset.UTC)
                 );
                 T result = work.run(connection);
                 connection.commit();

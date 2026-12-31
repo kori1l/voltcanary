@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclDurationUnit;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
+import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclScalarProgram;
 import com.voltcanary.vcl.VclType;
@@ -13,6 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,8 +26,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class VclScalarEvaluator {
 
-    private static final String SUPPORTED_REGISTRY_DIGEST = new com.voltcanary.vcl.VclRegistry(
-        new com.voltcanary.vcl.VclParser()
+    private static final String SUPPORTED_REGISTRY_DIGEST = new VclRegistry(
+        new VclParser()
     ).digest();
     private final VclUnits units;
     private final String registryDigest;
@@ -82,7 +86,7 @@ public final class VclScalarEvaluator {
             "SPATIAL_SNAPSHOT_CHANGED"
         );
         // Copy the owner snapshot once. Unknown/failed fields are data, not omitted map entries.
-        var snapshot = new java.util.LinkedHashMap<UUID, ScalarValue>();
+        var snapshot = new LinkedHashMap<UUID, ScalarValue>();
         for (var fieldId : program.fields().keySet()) {
             var value = record.get(fieldId);
             if (value != null) snapshot.put(fieldId, value);
@@ -330,7 +334,7 @@ public final class VclScalarEvaluator {
     }
 
     private static ScalarValue unknown(List<ScalarValue> args) {
-        var evidence = new java.util.LinkedHashSet<UUID>();
+        var evidence = new LinkedHashSet<UUID>();
         String reason = "NULL_OPERAND";
         for (var value : args) {
             if (value.status() == ScalarValue.Status.UNKNOWN) {

@@ -12,9 +12,11 @@ import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclReferenceTarget;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -100,7 +102,7 @@ public class NativeCollectionReviews {
         UUID account = account(actor);
         var review = reviews.inspect(account, actor.id(), id);
         if (
-            !java.util.List.of(
+            !List.of(
                 NativeReviewStatus.APPLYING,
                 NativeReviewStatus.UNKNOWN,
                 NativeReviewStatus.SUCCEEDED
@@ -149,7 +151,7 @@ public class NativeCollectionReviews {
         JsonNode diff =
             review.canonicalDocument() == null
                 ? null
-                : new com.voltcanary.vcl.VclParser().parse(review.canonicalDocument()).spec();
+                : new VclParser().parse(review.canonicalDocument()).spec();
         return new View(
             review.id(),
             review.revision(),

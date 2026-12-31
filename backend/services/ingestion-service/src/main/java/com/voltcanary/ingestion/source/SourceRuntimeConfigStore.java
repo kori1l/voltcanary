@@ -7,6 +7,7 @@ import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public class SourceRuntimeConfigStore {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " must not be blank");
         }
-        return Enum.valueOf(enumType, value.trim().toUpperCase(java.util.Locale.ROOT));
+        return Enum.valueOf(enumType, value.trim().toUpperCase(Locale.ROOT));
     }
 
     private record Entry(SourceRuntimeConfig config) {}

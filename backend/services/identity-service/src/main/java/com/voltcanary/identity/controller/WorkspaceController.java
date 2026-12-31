@@ -1,6 +1,7 @@
 package com.voltcanary.identity.controller;
 
 import com.voltcanary.common.web.InternalServiceToken;
+import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import com.voltcanary.identity.exception.RejectedRequestException;
 import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.service.AuthService;
@@ -39,7 +40,7 @@ public class WorkspaceController {
     public WorkspaceController(
         AuthService auth,
         WorkspaceAdministration workspaces,
-        com.voltcanary.identity.config.IdentityDownstreamProperties properties
+        IdentityDownstreamProperties properties
     ) {
         this.auth = auth;
         this.workspaces = workspaces;

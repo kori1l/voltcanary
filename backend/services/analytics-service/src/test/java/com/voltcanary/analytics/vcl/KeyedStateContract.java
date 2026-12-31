@@ -11,12 +11,16 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore;
 import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.vcl.VclException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -257,8 +261,8 @@ abstract class KeyedStateContract {
             });
             race.countDown();
             assertEquals(
-                java.util.Set.of("COMMITTED", "KEY_STATE_CONFLICT"),
-                java.util.Set.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS))
+                Set.of("COMMITTED", "KEY_STATE_CONFLICT"),
+                Set.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS))
             );
             assertEquals(1, store.inspect(key, PINS).revision());
         }
@@ -676,7 +680,7 @@ abstract class KeyedStateContract {
         );
         assertThrows(IllegalArgumentException.class, () -> scheduled(input, 0, List.of(a, a)));
         assertThrows(IllegalArgumentException.class, () ->
-            scheduled(input, 0, java.util.Collections.nCopies(65, a))
+            scheduled(input, 0, Collections.nCopies(65, a))
         );
         assertThrows(VclException.class, () ->
             timer(UUID.randomUUID(), Instant.EPOCH.plusNanos(1))
@@ -848,7 +852,7 @@ abstract class KeyedStateContract {
             new WrappedSource(source()) {
                 @Override
                 Connection wrap(Connection connection) {
-                    return (Connection) java.lang.reflect.Proxy.newProxyInstance(
+                    return (Connection) Proxy.newProxyInstance(
                         Connection.class.getClassLoader(),
                         new Class<?>[] { Connection.class },
                         (proxy, method, args) -> {
@@ -859,7 +863,7 @@ abstract class KeyedStateContract {
                                     "08006"
                                 );
                                 return result;
-                            } catch (java.lang.reflect.InvocationTargetException error) {
+                            } catch (InvocationTargetException error) {
                                 throw error.getCause();
                             }
                         }

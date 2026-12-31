@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
@@ -13,6 +14,7 @@ import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -290,14 +292,13 @@ final class NativeSchemaMigrationStages {
         NativeSchemaMigrationReview saved
     ) throws SQLException {
         var reviewedImpact = NativeImportPlans.payload(saved.impactJson(), false);
-        var currentImpact =
-            (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
-                connection,
-                previous,
-                nextSchema,
-                owners,
-                clock.instant()
-            );
+        var currentImpact = (ObjectNode) NativeMigrationImpact.inspect(
+            connection,
+            previous,
+            nextSchema,
+            owners,
+            clock.instant()
+        );
         for (String field : List.of("sourceRows", "validRows", "dataMode", "errors"))
             currentImpact.set(field, reviewedImpact.path(field));
         require(
@@ -349,7 +350,7 @@ final class NativeSchemaMigrationStages {
                     " ORDER BY record_id LIMIT ?"
             )
         ) {
-            var batch = new java.util.HashSet<UUID>();
+            var batch = new HashSet<UUID>();
             int count = 0;
             query.setInt(1, NativeSchemaMigrationLimits.SCAN_ROW_LIMIT);
             try (var rows = query.executeQuery()) {

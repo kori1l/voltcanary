@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.access.ConfigurationAccount;
 import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
 import com.voltcanary.alert.notification.domain.NotificationChannelType;
@@ -13,14 +14,18 @@ import com.voltcanary.alert.notification.dto.NotificationChannelResponse;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
 import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.common.web.OrganizationSelection;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -72,7 +77,7 @@ public class NotificationChannelService {
     }
 
     @Transactional(readOnly = true)
-    public java.util.List<NotificationChannelResponse> list(String userId, String accountId) {
+    public List<NotificationChannelResponse> list(String userId, String accountId) {
         UUID scope = accountScope(userId, accountId);
         return repository
             .findByAccountIdOrderByCreatedAtDesc(scope)
@@ -192,9 +197,9 @@ public class NotificationChannelService {
             !create &&
             request.config() == null &&
             (originalType != channel.getChannelType() ||
-                !java.util.Objects.equals(originalCredentials, channel.getCredentialsRef()))
+                !Objects.equals(originalCredentials, channel.getCredentialsRef()))
         ) {
-            var config = new java.util.LinkedHashMap<>(readConfig(channel.getConfigJson()));
+            var config = new LinkedHashMap<>(readConfig(channel.getConfigJson()));
             if (config.remove("configurableRuleIds") != null) channel.setConfigJson(
                 writeConfig(config)
             );
@@ -207,11 +212,7 @@ public class NotificationChannelService {
     }
 
     UUID accountScope(String userId, String accountId) {
-        return com.voltcanary.alert.access.ConfigurationAccount.resolve(
-            access,
-            userId,
-            com.voltcanary.common.security.OrganizationCapability.DELIVERY
-        );
+        return ConfigurationAccount.resolve(access, userId, OrganizationCapability.DELIVERY);
     }
 
     private static ApplicationFailure invalid(String diagnostic) {
@@ -244,7 +245,7 @@ public class NotificationChannelService {
         validateConfigObject(config);
         if (
             config.containsKey("configurableRuleIds") &&
-            (!(config.get("configurableRuleIds") instanceof java.util.List<?> rules) ||
+            (!(config.get("configurableRuleIds") instanceof List<?> rules) ||
                 rules.size() > NotificationTextLimits.MAX_RULE_SUBSCRIPTIONS ||
                 rules.stream().anyMatch(value -> !isRuleId(value)))
         ) {

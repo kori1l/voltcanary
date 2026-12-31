@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeType;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.Map;
@@ -61,6 +62,6 @@ public final class PlanningContextRead {
         if (response == null) return "EMPTY";
         return response instanceof JsonNode node
             ? node.getNodeType().name()
-            : com.fasterxml.jackson.databind.node.JsonNodeType.OBJECT.name();
+            : JsonNodeType.OBJECT.name();
     }
 }

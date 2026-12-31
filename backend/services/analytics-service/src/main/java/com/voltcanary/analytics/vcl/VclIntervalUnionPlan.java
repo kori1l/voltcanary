@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
@@ -11,10 +12,13 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclScalarCompiler;
 import com.voltcanary.vcl.VclScalarProgram;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -144,41 +148,35 @@ public final class VclIntervalUnionPlan {
         return List.copyOf(result);
     }
 
-    public Instant reportingHorizon(
-        VclWindowPlan.Window window,
-        com.fasterxml.jackson.databind.JsonNode sourceDefinition
-    ) {
+    public Instant reportingHorizon(VclWindowPlan.Window window, JsonNode sourceDefinition) {
         return reportingHorizon(window, window.endExclusive(), sourceDefinition);
     }
 
     public Instant reportingHorizon(
         VclWindowPlan.Window window,
         Instant measuredThrough,
-        com.fasterxml.jackson.databind.JsonNode sourceDefinition
+        JsonNode sourceDefinition
     ) {
         if (!window.equals(windowAt(window.startInclusive()))) throw new VclException(
             "INTERVAL_WINDOW_CHANGED",
             ""
         );
         prefix(window, measuredThrough);
-        var horizon = measuredThrough.plus(
-            reportSpanUs(sourceDefinition),
-            java.time.temporal.ChronoUnit.MICROS
-        );
+        var horizon = measuredThrough.plus(reportSpanUs(sourceDefinition), ChronoUnit.MICROS);
         VclWindowPlan.micros(horizon);
         return horizon;
     }
 
-    public long maximumReportingRangeUs(com.fasterxml.jackson.databind.JsonNode sourceDefinition) {
+    public long maximumReportingRangeUs(JsonNode sourceDefinition) {
         long span = windows.maximumSpanUs();
         if (span > 32L * 86_400_000_000L) throw new VclException("INTERVAL_WINDOW_LIMIT", "");
         return span + reportSpanUs(sourceDefinition);
     }
 
-    private long reportSpanUs(com.fasterxml.jackson.databind.JsonNode sourceDefinition) {
-        var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-            sourceDefinition
-        ).orElseThrow(() -> new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", ""));
+    private long reportSpanUs(JsonNode sourceDefinition) {
+        var contract = VclSourceBindingProfile.intervalFields(sourceDefinition).orElseThrow(() ->
+            new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", "")
+        );
         if (!startField.equals(contract.start()) || !endField.equals(contract.end())) {
             throw new VclException("INTERVAL_REPORT_BOUNDS_CHANGED", "");
         }
@@ -212,7 +210,7 @@ public final class VclIntervalUnionPlan {
             ""
         );
         var inputs = new ArrayList<VclIntervalUnionKernel.Input>();
-        var ids = new java.util.HashSet<UUID>();
+        var ids = new HashSet<UUID>();
         for (var row : rows) {
             if (!ids.add(row.observation())) throw new VclException("INTERVAL_INPUT_DUPLICATE", "");
             var subject = field(row, subjectField);

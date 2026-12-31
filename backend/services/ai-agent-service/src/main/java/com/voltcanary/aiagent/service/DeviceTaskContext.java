@@ -4,6 +4,7 @@ import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -69,7 +70,7 @@ final class DeviceTaskContext {
             AssistantLanguage.PATTERN_DEVICE_FIELD_ASSIGNMENT.value()
         ).matcher(latest);
         while (field.find()) {
-            String word = field.group(1).toLowerCase(java.util.Locale.ROOT);
+            String word = field.group(1).toLowerCase(Locale.ROOT);
             values.put(fieldKey(word), unquote(field.group(2)));
         }
         if (

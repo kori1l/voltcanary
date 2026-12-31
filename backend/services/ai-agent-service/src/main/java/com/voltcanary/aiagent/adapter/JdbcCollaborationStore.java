@@ -5,20 +5,25 @@ import static com.voltcanary.aiagent.orchestration.collaboration.Requirements.in
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPolicy;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -41,11 +46,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         this.transactions = new TransactionTemplate(transactions.getTransactionManager());
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactions.setTimeout(10);
-        this.mapper = mapper
-            .copy()
-            .enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.mapper = mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
         this.postgres = this.jdbc.execute(
-            (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+            (ConnectionCallback<Boolean>) connection ->
                 DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) ==
                 DatabaseDriver.POSTGRESQL
         );
@@ -281,7 +284,7 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 planId
             );
             UUID operationId = UUID.nameUUIDFromBytes(
-                (planId + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                (planId + ":" + key).getBytes(StandardCharsets.UTF_8)
             );
             return persist(planId, operationId, key, digest, states, before, next, now())
                 .consultations()
@@ -295,15 +298,14 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         UUID operationId,
         String requestKey,
         String requestDigest,
-        java.util.List<String> states,
+        List<String> states,
         State before,
         State next,
         Instant now
     ) {
         String encoded = json(next);
         if (
-            encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8).length >
-            com.voltcanary.aiagent.orchestration.contract.ProtocolValidator.MAX_BYTES
+            encoded.getBytes(StandardCharsets.UTF_8).length > ProtocolValidator.MAX_BYTES
         ) throw invalid("COLLABORATION_STATE_SIZE_LIMIT");
         if (states.isEmpty()) {
             jdbc.update(

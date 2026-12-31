@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.service.AlertCreationWrites;
 import com.voltcanary.alert.service.AlertService;
@@ -34,7 +35,7 @@ class AlertDuplicateInsertTest {
     private DeviceHistoryDeletion deletions;
 
     @Mock
-    private com.voltcanary.alert.access.AlertAccessService access;
+    private AlertAccessService access;
 
     @InjectMocks
     private AlertService alerts;

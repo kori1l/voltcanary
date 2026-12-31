@@ -6,6 +6,7 @@ import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.VariableSources;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesData.Descriptor;
+import java.net.http.HttpClient;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -31,7 +32,7 @@ public class VariableSourceAccess implements VariableSources {
         RestClient.Builder builder
     ) {
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
+            HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
         );
         factory.setReadTimeout(properties.getTimeout());
         client = builder

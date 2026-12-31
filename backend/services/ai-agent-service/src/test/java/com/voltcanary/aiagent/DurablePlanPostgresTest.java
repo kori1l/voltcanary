@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.conversation.ConversationCompletion;
+import com.voltcanary.aiagent.conversation.ConversationContracts;
+import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -17,12 +20,16 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
+import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoField;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +41,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -49,7 +58,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.ai.secrets.encryption-key=change_me_32_bytes_minimum_local_dev_key",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DurablePlanPostgresTest {
 
     @Container
@@ -72,17 +81,17 @@ class DurablePlanPostgresTest {
     ObjectMapper mapper;
 
     @Autowired
-    com.voltcanary.aiagent.conversation.ConversationStore conversations;
+    ConversationStore conversations;
 
     @Autowired
-    com.voltcanary.aiagent.conversation.AssistantTraces traces;
+    AssistantTraces traces;
 
     @Test
     void conversationMigrationAndPostgresRevisionLocksSurviveReplicaReads() throws Exception {
         var user = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID());
         UUID id = UUID.randomUUID();
         conversations.create(user, id);
-        var request = new com.voltcanary.aiagent.conversation.ConversationContracts.Submit(
+        var request = new ConversationContracts.Submit(
             UUID.randomUUID(),
             0,
             "bus22 history",
@@ -113,14 +122,10 @@ class DurablePlanPostgresTest {
             ConversationCompletion.FAILED
         );
         var before = conversations.messages(user, id, 0, 100).items();
-        var replica = new com.voltcanary.aiagent.conversation.ConversationStore(
+        var replica = new ConversationStore(
             jdbc,
-            new org.springframework.transaction.support.TransactionTemplate(
-                new org.springframework.jdbc.datasource.DataSourceTransactionManager(
-                    jdbc.getDataSource()
-                )
-            ),
-            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())),
+            new ConversationProperties(),
             mapper,
             Clock.systemUTC()
         );
@@ -158,12 +163,7 @@ class DurablePlanPostgresTest {
             plan,
             new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of())
         );
-        var replica = new JdbcPlanStore(
-            jdbc,
-            mapper,
-            new com.voltcanary.aiagent.settings.AiTaskProperties(),
-            Clock.systemUTC()
-        );
+        var replica = new JdbcPlanStore(jdbc, mapper, new AiTaskProperties(), Clock.systemUTC());
         List<Callable<Boolean>> calls = new ArrayList<>();
         for (int index = 0; index < 12; index++) {
             PlanStore worker = index % 2 == 0 ? store : replica;
@@ -194,7 +194,7 @@ class DurablePlanPostgresTest {
         assertThat(recovered.status()).isEqualTo(ReviewedPlanStatus.SUCCESS);
         assertThat(recovered.execution().actions().getFirst().result()).containsKey("deviceId");
         UUID conversation = conversations.create(scope, UUID.randomUUID()).id();
-        var request = new com.voltcanary.aiagent.conversation.ConversationContracts.Submit(
+        var request = new ConversationContracts.Submit(
             UUID.randomUUID(),
             0,
             "Create fixture",
@@ -270,12 +270,7 @@ class DurablePlanPostgresTest {
             )
         );
         store.save(plan, new AuthorizedPlanningContext.Prepared(scope, input, List.of()));
-        var replica = new JdbcPlanStore(
-            jdbc,
-            mapper,
-            new com.voltcanary.aiagent.settings.AiTaskProperties(),
-            Clock.systemUTC()
-        );
+        var replica = new JdbcPlanStore(jdbc, mapper, new AiTaskProperties(), Clock.systemUTC());
         assertThat(replica.context(plan.id(), scope)).isEqualTo(input);
         assertThatThrownBy(() ->
             replica.context(
@@ -363,12 +358,10 @@ class DurablePlanPostgresTest {
         );
         Instant ownerExpiry = Instant.now()
             .plusSeconds(60)
-            .with(java.time.temporal.ChronoField.NANO_OF_SECOND, 123456789);
+            .with(ChronoField.NANO_OF_SECOND, 123456789);
         var prepared = new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of());
         var saved = store.saveBounded(nativePlan, prepared, ownerExpiry);
-        assertThat(saved.expiresAt()).isEqualTo(
-            ownerExpiry.truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-        );
+        assertThat(saved.expiresAt()).isEqualTo(ownerExpiry.truncatedTo(ChronoUnit.MICROS));
         assertThat(store.claimNativeReceiptInspection(saved, scope)).isFalse();
         jdbc.update(
             "update ai_reviewed_plans set status='UNKNOWN',expires_at=? where id=?",

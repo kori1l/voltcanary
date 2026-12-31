@@ -8,6 +8,7 @@ import com.voltcanary.telemetry.dto.IntervalEvidence.Point;
 import com.voltcanary.telemetry.dto.IntervalEvidence.Series;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +32,7 @@ final class IntervalFacts {
             groups
                 .computeIfAbsent(
                     new Key(value.sourceId(), Objects.requireNonNullElse(value.unit(), "")),
-                    ignored -> new java.util.ArrayList<>()
+                    ignored -> new ArrayList<>()
                 )
                 .add(value);
         }

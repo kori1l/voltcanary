@@ -3,11 +3,13 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
+import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class CreationTaskPlanningTest {
@@ -44,9 +47,9 @@ class CreationTaskPlanningTest {
             mock(DeviceCreationCompiler.class),
             mock(DashboardCreationCompiler.class),
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             service.prepare(
                 user,
                 LanguageFixtures.text(
@@ -120,7 +123,7 @@ class CreationTaskPlanningTest {
             mock(DeviceCreationCompiler.class),
             compiler,
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         var result = service.prepare(
             user,
@@ -169,7 +172,7 @@ class CreationTaskPlanningTest {
         );
         when(contexts.prepare(eq(user), eq("auth"), anyString(), anyMap())).thenReturn(prepared);
         when(catalogue.enrich(eq(prepared), anyMap(), eq("auth"))).thenReturn(prepared);
-        var question = new com.voltcanary.aiagent.model.PlanningQuestion(
+        var question = new PlanningQuestion(
             List.of("name"),
             LanguageFixtures.text(
                 "ai-agent-service-ru-fixtures",
@@ -222,7 +225,7 @@ class CreationTaskPlanningTest {
             mock(DeviceCreationCompiler.class),
             compiler,
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         var result = service.prepare(
             user,
@@ -334,7 +337,7 @@ class CreationTaskPlanningTest {
             devices,
             dashboards,
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         var result = service.prepare(user, "dashboard", Map.of(), null, null, "Bearer current");
         assertThat(result.context().refs())

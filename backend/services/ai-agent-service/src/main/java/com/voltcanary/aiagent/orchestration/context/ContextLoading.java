@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoadedContext;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoaderRequest;
 import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
@@ -13,9 +14,12 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /** Registered read-only capabilities. Arguments and results are validated before a continuation. */
 public final class ContextLoading {
@@ -56,7 +60,7 @@ public final class ContextLoading {
         String id,
         IntentPlans.ModelInput input,
         Session session,
-        java.util.function.Supplier<JsonNode> submitted
+        Supplier<JsonNode> submitted
     ) {
         var registered = loader(id);
         var page = registered.initial(input, session, submitted);
@@ -161,11 +165,7 @@ public final class ContextLoading {
                 budget
             );
             validator.validateRegistered(loader.resultSchema(), page.data());
-            var safe = com.voltcanary.aiagent.domain.ConversationRedaction.value(
-                page.data(),
-                JsonNode.class,
-                mapper
-            );
+            var safe = ConversationRedaction.value(page.data(), JsonNode.class, mapper);
             if (!safe.equals(page.data())) throw IntentPlans.reject("CONTEXT_CONTAINS_CREDENTIALS");
             if (page.asOf().isAfter(clock.instant().plusSeconds(5))) throw IntentPlans.reject(
                 "CONTEXT_SNAPSHOT_INVALID"
@@ -207,7 +207,7 @@ public final class ContextLoading {
         );
     }
 
-    private java.time.Instant expiry(IntentPlans.ModelInput input) {
+    private Instant expiry(IntentPlans.ModelInput input) {
         return input
             .state()
             .expiresAt()
@@ -245,7 +245,7 @@ public final class ContextLoading {
 
     private JsonNode canonical(JsonNode value) {
         if (value.isObject()) {
-            var sorted = new java.util.TreeMap<String, JsonNode>();
+            var sorted = new TreeMap<String, JsonNode>();
             value
                 .fields()
                 .forEachRemaining(entry -> sorted.put(entry.getKey(), canonical(entry.getValue())));

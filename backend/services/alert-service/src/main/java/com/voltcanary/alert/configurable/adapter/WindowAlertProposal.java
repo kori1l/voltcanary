@@ -1,6 +1,7 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -8,6 +9,8 @@ import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 record WindowAlertProposal(
@@ -119,7 +122,7 @@ record WindowAlertProposal(
         if (
             !references.isArray() || references.isEmpty() || references.size() > 100
         ) throw new IllegalArgumentException();
-        var ids = new java.util.HashSet<UUID>();
+        var ids = new HashSet<UUID>();
         for (var reference : references) {
             String text = reference.textValue();
             if (text == null) throw new IllegalArgumentException();
@@ -221,7 +224,7 @@ record WindowAlertProposal(
     JsonNode observationReferences() {
         return payload.has("observationReferences")
             ? payload.path("observationReferences")
-            : com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+            : JsonNodeFactory.instance.arrayNode();
     }
 
     String expectedProofDigest() {
@@ -272,7 +275,7 @@ record WindowAlertProposal(
     }
 
     boolean count() {
-        return java.util.Set.of(COUNT, COUNT_PREFIX, COUNT_RETRACTION, COUNT_CORRECTION).contains(
+        return Set.of(COUNT, COUNT_PREFIX, COUNT_RETRACTION, COUNT_CORRECTION).contains(
             text("profile")
         );
     }
@@ -282,7 +285,7 @@ record WindowAlertProposal(
     }
 
     boolean aggregate() {
-        return java.util.Set.of(AGGREGATE, AGGREGATE_RETRACTION, AGGREGATE_CORRECTION).contains(
+        return Set.of(AGGREGATE, AGGREGATE_RETRACTION, AGGREGATE_CORRECTION).contains(
             text("profile")
         );
     }

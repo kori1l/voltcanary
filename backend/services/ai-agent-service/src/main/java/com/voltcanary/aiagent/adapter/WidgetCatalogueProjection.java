@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ public final class WidgetCatalogueProjection {
         var dictionary = mapper.createObjectNode();
         var ids = new LinkedHashMap<JsonNode, String>();
         var catalogue = context.path("dashboardWidgetTypes").deepCopy();
-        long before = catalogue.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        long before = catalogue.toString().getBytes(StandardCharsets.UTF_8).length;
         for (var widget : catalogue) {
             if (
                 !(widget.path("capabilities") instanceof ObjectNode capability) ||
@@ -69,9 +70,7 @@ public final class WidgetCatalogueProjection {
             capability.set("settingsEnvelope", envelope);
         }
         if (dictionary.isEmpty()) return;
-        long after = (catalogue.toString() + dictionary)
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            .length;
+        long after = (catalogue.toString() + dictionary).getBytes(StandardCharsets.UTF_8).length;
         // Include the dictionary field name and bounded projection metadata in the saving threshold.
         if (after + 256 >= before) return;
         context.set("dashboardWidgetTypes", catalogue);

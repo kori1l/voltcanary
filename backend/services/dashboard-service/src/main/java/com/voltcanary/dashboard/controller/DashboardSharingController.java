@@ -1,6 +1,8 @@
 package com.voltcanary.dashboard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
@@ -36,7 +38,7 @@ public class DashboardSharingController {
     private final DashboardSharing sharing;
     private final DashboardOwnership ownership;
     private final DashboardStorage storage;
-    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final ObjectMapper mapper;
 
     @GetMapping("/dashboards/team")
     public List<Dashboard> list(@RequestHeader("Authorization") String authorization) {
@@ -128,10 +130,10 @@ public class DashboardSharingController {
             .revision(id, dashboard.publishedRevision())
             .orElseThrow()
             .definition();
-        var tree = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(definition);
+        var tree = (ObjectNode) mapper.valueToTree(definition);
         tree.putObject("defaultContext");
         for (var node : tree.path("widgets")) {
-            var widget = (com.fasterxml.jackson.databind.node.ObjectNode) node;
+            var widget = (ObjectNode) node;
             widget.putObject("binding").put("mode", DashboardScopeMode.UNBOUND.name());
             widget.putObject("query");
             widget.putObject("payload");

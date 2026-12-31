@@ -10,11 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.GraphInput;
+import org.bsc.langgraph4j.GraphRunnerException;
+import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.StateGraph;
 import org.bsc.langgraph4j.action.InterruptionMetadata;
@@ -67,7 +71,7 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
     private StateGraph<AgentState> turnGraph(
         Graph definition,
         AtomicInteger transitions
-    ) throws org.bsc.langgraph4j.GraphStateException {
+    ) throws GraphStateException {
         var graph = new StateGraph<>(AgentState::new);
         for (var node : definition.nodes()) {
             graph.addNode(
@@ -199,9 +203,9 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
     private RuntimeException unwrap(RuntimeException failure) {
         Throwable current = failure;
         while (
-            (current instanceof java.util.concurrent.CompletionException ||
-                current instanceof java.util.concurrent.ExecutionException ||
-                current instanceof org.bsc.langgraph4j.GraphRunnerException) &&
+            (current instanceof CompletionException ||
+                current instanceof ExecutionException ||
+                current instanceof GraphRunnerException) &&
             current.getCause() != null
         ) {
             current = current.getCause();

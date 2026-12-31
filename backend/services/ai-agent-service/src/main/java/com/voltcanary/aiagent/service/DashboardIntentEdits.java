@@ -3,9 +3,11 @@ package com.voltcanary.aiagent.service;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Applies explicit changes; absence never means removal or a reset to defaults. */
@@ -68,7 +70,7 @@ final class DashboardIntentEdits {
             ) throw invalid();
             widgets.put(key, copy(panel));
         }
-        var touched = new java.util.HashSet<String>();
+        var touched = new HashSet<String>();
         for (Object item : list(values, "widgetEdits")) {
             if (
                 !(item instanceof Map<?, ?> edit) ||
@@ -92,7 +94,7 @@ final class DashboardIntentEdits {
             List<?> order = list(values, "widgetOrder");
             if (
                 order.size() != widgets.size() ||
-                new java.util.HashSet<>(order).size() != order.size() ||
+                new HashSet<>(order).size() != order.size() ||
                 !widgets.keySet().containsAll(order)
             ) throw invalid();
             ordered = order.stream().map(widgets::get).toList();
@@ -194,7 +196,7 @@ final class DashboardIntentEdits {
             !(move.get("keys") instanceof List<?> keys) ||
             keys.isEmpty() ||
             keys.size() > 12 ||
-            new java.util.HashSet<>(keys).size() != keys.size() ||
+            new HashSet<>(keys).size() != keys.size() ||
             !widgets.keySet().containsAll(keys)
         ) throw invalid();
         String position = String.valueOf(move.get("position"));
@@ -209,7 +211,7 @@ final class DashboardIntentEdits {
         if (position.equals("BEFORE") || position.equals("AFTER")) {
             index = -1;
             for (int i = 0; i < remaining.size(); i++) if (
-                java.util.Objects.equals(remaining.get(i).get("key"), move.get("anchor"))
+                Objects.equals(remaining.get(i).get("key"), move.get("anchor"))
             ) index = i;
             if (index < 0) throw invalid();
             if (position.equals("AFTER")) index++;
@@ -229,7 +231,7 @@ final class DashboardIntentEdits {
         );
         if (edit.containsKey("height")) {
             if (
-                java.util.Objects.equals(prior.get("height"), edit.get("height")) &&
+                Objects.equals(prior.get("height"), edit.get("height")) &&
                 Integer.valueOf(1).equals(edit.get("height"))
             ) notes.add(
                 "«" + title + AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text()
@@ -297,7 +299,7 @@ final class DashboardIntentEdits {
                 .filter(
                     value ->
                         value instanceof Map<?, ?> panel &&
-                        java.util.Objects.equals(panel.get("key"), edit.get("key"))
+                        Objects.equals(panel.get("key"), edit.get("key"))
                 )
                 .map(value -> (Map<?, ?>) value)
                 .findFirst()
@@ -326,7 +328,7 @@ final class DashboardIntentEdits {
 
     private static boolean sameData(Map<?, ?> first, Map<?, ?> second, Map<?, ?> root) {
         if (
-            !java.util.Objects.equals(first.get("type"), second.get("type")) ||
+            !Objects.equals(first.get("type"), second.get("type")) ||
             !(first.containsKey("vehicleField") || first.containsKey("metric"))
         ) return false;
         for (String field : List.of(
@@ -347,9 +349,7 @@ final class DashboardIntentEdits {
                 case "visualization" -> defaultVisualization(first.get("type"));
                 default -> null;
             };
-            if (
-                !java.util.Objects.equals(a == null ? fallback : a, b == null ? fallback : b)
-            ) return false;
+            if (!Objects.equals(a == null ? fallback : a, b == null ? fallback : b)) return false;
         }
         return true;
     }

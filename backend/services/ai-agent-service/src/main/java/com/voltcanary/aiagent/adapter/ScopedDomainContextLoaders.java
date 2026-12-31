@@ -15,14 +15,17 @@ import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.CanonicalUuid;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /** Ordinary authorized domain reads. Capability matrices remain owned by dashboard-service. */
 public final class ScopedDomainContextLoaders {
@@ -98,13 +101,13 @@ public final class ScopedDomainContextLoaders {
                         .put("uniqueItems", true),
                     "period",
                     enumeration(
-                        java.util.Arrays.stream(DashboardOperationValues.Period.values())
+                        Arrays.stream(DashboardOperationValues.Period.values())
                             .map(DashboardOperationValues.Period::wireValue)
                             .toArray(String[]::new)
                     ),
                     "purpose",
                     enumeration(
-                        java.util.Arrays.stream(ScopedDashboardPurpose.values())
+                        Arrays.stream(ScopedDashboardPurpose.values())
                             .map(ScopedDashboardPurpose::wireValue)
                             .toArray(String[]::new)
                     )
@@ -219,7 +222,7 @@ public final class ScopedDomainContextLoaders {
             case DEVICE_CATALOGUE, LOCATION_CATALOGUE -> {
                 String path =
                     id == ScopedDomainLoaderId.DEVICE_CATALOGUE ? "/devices" : "/locations";
-                String query = org.springframework.web.util.UriComponentsBuilder.fromPath(path)
+                String query = UriComponentsBuilder.fromPath(path)
                     .queryParam(
                         "limit",
                         ScopedDomainLoaderLimits.MAX_CHOICES +
@@ -227,7 +230,7 @@ public final class ScopedDomainContextLoaders {
                     )
                     .queryParamIfPresent(
                         "search",
-                        java.util.Optional.ofNullable(
+                        Optional.ofNullable(
                             args.has("search") ? args.path("search").asText() : null
                         )
                     )

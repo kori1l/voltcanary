@@ -5,8 +5,10 @@ import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
 import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.business.OperationalFactKind;
+import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -140,7 +142,7 @@ public class OperationalRepository {
                     r.getTimestamp("effective_from").toInstant(),
                     r.getTimestamp("effective_to").toInstant(),
                     decode(r.getString("week_slots"), OperatingSchedule.Slot.class),
-                    decode(r.getString("holidays"), java.time.LocalDate.class),
+                    decode(r.getString("holidays"), LocalDate.class),
                     r.getString("reason")
                 ),
             arguments.toArray()
@@ -171,7 +173,7 @@ public class OperationalRepository {
     private String encode(Object value) {
         try {
             return mapper.writeValueAsString(value);
-        } catch (java.io.IOException bad) {
+        } catch (IOException bad) {
             throw new IllegalArgumentException("Invalid operational fact", bad);
         }
     }
@@ -179,7 +181,7 @@ public class OperationalRepository {
     private <T> List<T> decode(String json, Class<T> type) {
         try {
             return mapper.readerForListOf(type).readValue(json);
-        } catch (java.io.IOException bad) {
+        } catch (IOException bad) {
             throw new IllegalArgumentException("Invalid stored operating schedule", bad);
         }
     }

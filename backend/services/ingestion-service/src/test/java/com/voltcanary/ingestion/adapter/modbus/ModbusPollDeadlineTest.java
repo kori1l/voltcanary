@@ -15,6 +15,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -55,7 +56,7 @@ class ModbusPollDeadlineTest {
                     return input.read();
                 }
             });
-            java.util.concurrent.Callable<Boolean> serveHealthy = () -> {
+            Callable<Boolean> serveHealthy = () -> {
                 try (var socket = healthy.accept()) {
                     var request = socket.getInputStream().readNBytes(REQUEST_BYTES);
                     reply(request, new DataOutputStream(socket.getOutputStream()));

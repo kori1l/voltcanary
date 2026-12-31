@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.WidgetCatalogueProjection;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class WidgetCatalogueProjectionTest {
@@ -76,7 +77,7 @@ class WidgetCatalogueProjectionTest {
                         parameter.path("hint").deepCopy()
                     );
                 });
-            capability.remove(java.util.List.of("settingRefs", "settingsEnvelope"));
+            capability.remove(List.of("settingRefs", "settingsEnvelope"));
             capability.set("settingsSchema", schema);
             capability.set("settingContracts", contracts);
             if (!hints.isEmpty()) capability.set("settings", hints);

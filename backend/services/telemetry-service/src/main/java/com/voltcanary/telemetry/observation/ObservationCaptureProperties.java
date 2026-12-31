@@ -1,7 +1,9 @@
 package com.voltcanary.telemetry.observation;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -58,10 +60,9 @@ public class ObservationCaptureProperties {
             .stream()
             .map(UUID::toString)
             .sorted()
-            .collect(java.util.stream.Collectors.joining(","));
+            .collect(Collectors.joining(","));
         return (
-            SCHEMA_GROUP_PREFIX +
-            UUID.nameUUIDFromBytes(selection.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            SCHEMA_GROUP_PREFIX + UUID.nameUUIDFromBytes(selection.getBytes(StandardCharsets.UTF_8))
         );
     }
 }

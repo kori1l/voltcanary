@@ -3,8 +3,10 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation;
 import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -27,7 +29,7 @@ public final class AutomationGrantSnapshot {
     }
 
     public void require(VclMetadata.Resource kind, UUID resource, long revision, UUID field) {
-        requireFields(kind, resource, revision, java.util.List.of(field));
+        requireFields(kind, resource, revision, List.of(field));
     }
 
     /** One fresh owner read for a bounded schema; never one network call per field. */
@@ -35,9 +37,9 @@ public final class AutomationGrantSnapshot {
         VclMetadata.Resource kind,
         UUID resource,
         long revision,
-        java.util.List<UUID> fields
+        List<UUID> fields
     ) {
-        var requested = java.util.List.copyOf(fields);
+        var requested = List.copyOf(fields);
         if (requested.isEmpty() || requested.size() > 64) throw new VclException(
             "AUTOMATION_GRANT_SCOPE_DENIED",
             ""
@@ -78,7 +80,7 @@ public final class AutomationGrantSnapshot {
         );
     }
 
-    public void requirePolicy(com.voltcanary.vcl.VclEvidencePolicyDescription policy) {
+    public void requirePolicy(VclEvidencePolicyDescription policy) {
         reauthorize();
         if (
             !original.id().equals(policy.grantId()) ||

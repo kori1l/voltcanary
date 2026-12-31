@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.PlanStore;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.StreamSupport;
 
 /** Structural postconditions, not a claim that the model correctly interpreted natural language. */
 final class PrimaryDashboardVerification {
@@ -199,7 +204,7 @@ final class PrimaryDashboardVerification {
         if (!layouts.isObject()) fail("LAYOUTS_REQUIRED");
         layouts.fields().forEachRemaining(entry -> {
             if (!entry.getValue().isArray()) fail("INVALID_LAYOUT_BREAKPOINT");
-            var rectangles = new java.util.ArrayList<JsonNode>();
+            var rectangles = new ArrayList<JsonNode>();
             var placed = new HashSet<String>();
             for (var rectangle : entry.getValue()) {
                 String widgetId = rectangle.path("widgetId").asText();
@@ -258,12 +263,12 @@ final class PrimaryDashboardVerification {
     }
 
     private static List<String> ordered(JsonNode layout) {
-        var items = new java.util.ArrayList<JsonNode>();
+        var items = new ArrayList<JsonNode>();
         layout.forEach(items::add);
         items.sort(
-            java.util.Comparator.comparingInt((JsonNode item) ->
-                item.path("y").asInt()
-            ).thenComparingInt(item -> item.path("x").asInt())
+            Comparator.comparingInt((JsonNode item) -> item.path("y").asInt()).thenComparingInt(
+                item -> item.path("x").asInt()
+            )
         );
         return items
             .stream()
@@ -273,7 +278,7 @@ final class PrimaryDashboardVerification {
 
     private static List<String> widgetOrder(JsonNode widgets, String key) {
         if (!widgets.isArray()) fail("WIDGETS_REQUIRED");
-        return java.util.stream.StreamSupport.stream(widgets.spliterator(), false)
+        return StreamSupport.stream(widgets.spliterator(), false)
             .map(widget -> widget.path(key).asText())
             .toList();
     }
@@ -290,8 +295,8 @@ final class PrimaryDashboardVerification {
     }
 
     private static void fail(String code) {
-        throw new com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure(
-            new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic(
+        throw new StepPreparationFailure(
+            new AssistantProtocol.Diagnostic(
                 "OUTCOME",
                 code,
                 AssistantMessages.THE_PREPARED_VERSION_VIOLATES_A_CHECKED_CONDITION.text() + code,

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
@@ -27,7 +28,7 @@ class PlannerBindingWireTest {
     void canonicalPolymorphicBindingsRetainTheirWireBytesAndValues(String json) throws Exception {
         var input = mapper.readTree(json);
         var binding = mapper.treeToValue(input, AssistantProtocol.Binding.class);
-        com.fasterxml.jackson.databind.JsonNode output = mapper.valueToTree(binding);
+        JsonNode output = mapper.valueToTree(binding);
         assertThat(output).isEqualTo(input);
     }
 

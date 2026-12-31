@@ -16,8 +16,11 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclWindowEmission;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,9 +73,9 @@ final class IntervalWindowStaging {
             throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
         }
         var definition = journal.binding(target.id(), target.revision()).orElseThrow().definition();
-        var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-            definition
-        ).orElseThrow(() -> new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", ""));
+        var contract = VclSourceBindingProfile.intervalFields(definition).orElseThrow(() ->
+            new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", "")
+        );
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var eventTime = Instant.parse(event.path("eventTime").textValue());
         if (
@@ -176,7 +179,7 @@ final class IntervalWindowStaging {
         RuleDeployment deployment
     ) {
         var assignments = new LinkedHashMap<KeyedStateStore.Key, IntervalWindowSchedule.Recipe>();
-        var unresolvedWindows = new java.util.LinkedHashSet<String>();
+        var unresolvedWindows = new LinkedHashSet<String>();
         int memberships = 0;
         for (var row : rows) {
             var subjectValue = row.fields().get(recipes.plan().subjectField());
@@ -225,17 +228,14 @@ final class IntervalWindowStaging {
         boolean interval
     ) {
         var at = Instant.parse(event.path("eventTime").textValue());
-        if (!interval) return new VclWindowPlan.Window(
-            at,
-            at.plus(1, java.time.temporal.ChronoUnit.MICROS)
-        );
+        if (!interval) return new VclWindowPlan.Window(at, at.plus(1, ChronoUnit.MICROS));
         var definition = journal
             .binding(target.id(), target.revision())
             .orElseThrow(() -> new VclException("SOURCE_CAPTURE_UNAVAILABLE", ""))
             .definition();
-        var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-            definition
-        ).orElseThrow(() -> new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", ""));
+        var contract = VclSourceBindingProfile.intervalFields(definition).orElseThrow(() ->
+            new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", "")
+        );
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var row = new VclIntervalUnionPlan.Row(id, ObservationFields.all(event, id));
         return requireIntervalReport(row, contract, at);
@@ -250,7 +250,7 @@ final class IntervalWindowStaging {
 
     private static VclWindowPlan.Window requireIntervalReport(
         VclIntervalUnionPlan.Row row,
-        com.voltcanary.vcl.VclSourceBindingProfile.IntervalFields contract,
+        VclSourceBindingProfile.IntervalFields contract,
         Instant eventTime
     ) {
         var start = intervalBound(row, contract.start());
@@ -260,8 +260,8 @@ final class IntervalWindowStaging {
             end == null ||
             !start.isBefore(end) ||
             !end.equals(eventTime) ||
-            java.time.Duration.between(start, end).compareTo(
-                java.time.Duration.of(contract.maxSpanUs(), java.time.temporal.ChronoUnit.MICROS)
+            Duration.between(start, end).compareTo(
+                Duration.of(contract.maxSpanUs(), ChronoUnit.MICROS)
             ) > 0
         ) {
             throw new VclException("INTERVAL_REPORT_BOUNDS_CHANGED", "");

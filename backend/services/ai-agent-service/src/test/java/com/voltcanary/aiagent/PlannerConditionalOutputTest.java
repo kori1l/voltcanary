@@ -2,13 +2,23 @@ package com.voltcanary.aiagent;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
+import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class PlannerConditionalOutputTest {
@@ -141,12 +151,8 @@ class PlannerConditionalOutputTest {
 
     @Test
     void springAiSdkKeepsTheDecisionConstraintsInTheActualNativeToolRequest() throws Exception {
-        var captured =
-            new java.util.concurrent.atomic.AtomicReference<com.fasterxml.jackson.databind.JsonNode>();
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new java.net.InetSocketAddress("127.0.0.1", 0),
-            0
-        );
+        var captured = new AtomicReference<JsonNode>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var projection = new StrictOutputProjection(
             mapper,
             validator.projection("plannerResponse")
@@ -154,15 +160,15 @@ class PlannerConditionalOutputTest {
         var wire = mapper.createObjectNode().set("proposal", response("PLAN"));
         server.createContext("/v1/chat/completions", exchange -> {
             captured.set(mapper.readTree(exchange.getRequestBody()));
-            var tool = java.util.Map.of(
+            var tool = Map.of(
                 "id",
                 "call",
                 "type",
                 "function",
                 "function",
-                java.util.Map.of("name", "assistant_proposal", "arguments", wire.toString())
+                Map.of("name", "assistant_proposal", "arguments", wire.toString())
             );
-            var completion = java.util.Map.of(
+            var completion = Map.of(
                 "id",
                 "fixture",
                 "object",
@@ -173,13 +179,13 @@ class PlannerConditionalOutputTest {
                 "fixture",
                 "choices",
                 List.of(
-                    java.util.Map.of(
+                    Map.of(
                         "index",
                         0,
                         "finish_reason",
                         "tool_calls",
                         "message",
-                        java.util.Map.of("role", "assistant", "tool_calls", List.of(tool))
+                        Map.of("role", "assistant", "tool_calls", List.of(tool))
                     )
                 )
             );
@@ -191,13 +197,13 @@ class PlannerConditionalOutputTest {
         });
         server.start();
         try {
-            var provider = new com.voltcanary.aiagent.domain.AiModelProvider();
-            provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+            var provider = new AiModelProvider();
+            provider.setProviderType(AiModelProviderType.OPENAI);
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
-            var config = new com.voltcanary.aiagent.domain.AiModelConfig();
+            var config = new AiModelConfig();
             config.setModelId("fixture");
-            var reply = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(mapper).call(
-                new com.voltcanary.aiagent.llm.AiResolvedModel(provider, config, "fixture"),
+            var reply = new SpringAiExchange(mapper).call(
+                new AiResolvedModel(provider, config, "fixture"),
                 "Route",
                 "request",
                 projection.schema(),

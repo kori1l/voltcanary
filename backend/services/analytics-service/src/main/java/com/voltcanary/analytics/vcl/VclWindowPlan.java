@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
@@ -149,7 +150,7 @@ public final class VclWindowPlan {
         var config = node.config();
         CalendarUnit unit = CalendarUnit.fromIntervalUnion(config.path("window").asText());
         return new VclWindowPlan(
-            com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+            JsonNodeFactory.instance
                 .objectNode()
                 .put("kind", VclWindowKind.CALENDAR.name())
                 .put("unit", unit.name())

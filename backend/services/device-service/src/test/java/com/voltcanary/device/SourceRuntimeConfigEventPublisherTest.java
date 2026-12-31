@@ -15,6 +15,7 @@ import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.event.DeviceOutboxService;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -38,11 +40,11 @@ class SourceRuntimeConfigEventPublisherTest {
             new DeviceKafkaProperties(),
             new ObjectMapper(),
             state,
-            mock(com.voltcanary.device.configurable.port.SourceBindingCatalog.class),
+            mock(SourceBindingCatalog.class),
             Clock.systemUTC()
         );
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void activeOwnerContext() {
         when(state.ownerStatuses(any(), any())).thenReturn(
             Optional.of(new OwnerStatuses(AccountStatus.ACTIVE, DeviceStatus.ACTIVE))

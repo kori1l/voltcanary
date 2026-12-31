@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
@@ -70,9 +71,7 @@ public record PlannerBindingScope(
                 );
                 if (expected == null) continue;
                 String actual = facts.get(input.at("/binding/factId").asText());
-                if (
-                    !expected.equals(actual)
-                ) throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+                if (!expected.equals(actual)) throw new ModelProposalRejected(
                     proposal,
                     "FACT_BINDING_TYPE_MISMATCH: " +
                         step.path("intentId").asText() +

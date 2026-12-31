@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourcePin;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
@@ -15,6 +16,7 @@ import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -176,7 +178,7 @@ public final class RuleCompilationSnapshot {
     record CorrectionCatchup(UUID generation, long scannedHead, long lastRelevant) {}
 
     static long referenceReadDeadline() {
-        return System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+        return System.nanoTime() + Duration.ofSeconds(20).toNanos();
     }
 
     /**
@@ -267,7 +269,7 @@ public final class RuleCompilationSnapshot {
         reauthorize(false);
     }
 
-    void verifyBundleOwners(com.voltcanary.analytics.vcl.CompilationBundle bundle) {
+    void verifyBundleOwners(CompilationBundle bundle) {
         reauthorize();
         bundle.verifyReviewedOwnerPins(grantPin, policyPin);
     }

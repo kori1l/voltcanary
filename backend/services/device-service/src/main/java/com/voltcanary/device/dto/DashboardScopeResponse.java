@@ -1,9 +1,14 @@
 package com.voltcanary.device.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer;
+import com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer;
+import com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer;
 import com.voltcanary.device.domain.DashboardScope;
 import java.time.Instant;
 import java.util.List;
@@ -88,16 +93,10 @@ public record DashboardScopeResponse(
         UUID locationId,
         DeviceStatus registrationStatus,
         Long cadenceSeconds,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer.class
-        )
-        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-            using = com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer.class
-        )
+        @JsonDeserialize(using = DashboardCadenceSourceJsonDeserializer.class)
+        @JsonSerialize(using = DashboardCadenceSourceJsonSerializer.class)
         DashboardCadenceSource cadenceSource,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
-        )
+        @JsonDeserialize(using = DashboardFreshnessPolicyJsonDeserializer.class)
         DashboardFreshnessPolicy sourcePolicy,
         Instant updatedAt,
         List<EnergyMeterDefinition> energyMeters

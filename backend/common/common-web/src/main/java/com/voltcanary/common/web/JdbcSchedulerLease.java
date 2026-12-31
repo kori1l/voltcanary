@@ -5,7 +5,9 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -15,7 +17,7 @@ public final class JdbcSchedulerLease {
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
-    private final java.util.function.BiConsumer<String, Boolean> observer;
+    private final BiConsumer<String, Boolean> observer;
     private final Clock clock;
     private final String ownerId =
         ManagementFactory.getRuntimeMXBean().getName() + ":" + UUID.randomUUID();
@@ -23,7 +25,7 @@ public final class JdbcSchedulerLease {
     public JdbcSchedulerLease(
         JdbcTemplate jdbcTemplate,
         PlatformTransactionManager transactionManager,
-        java.util.function.BiConsumer<String, Boolean> observer
+        BiConsumer<String, Boolean> observer
     ) {
         this(jdbcTemplate, transactionManager, observer, Clock.systemUTC());
     }
@@ -31,7 +33,7 @@ public final class JdbcSchedulerLease {
     public JdbcSchedulerLease(
         JdbcTemplate jdbcTemplate,
         PlatformTransactionManager transactionManager,
-        java.util.function.BiConsumer<String, Boolean> observer,
+        BiConsumer<String, Boolean> observer,
         Clock clock
     ) {
         this.clock = clock;
@@ -63,11 +65,11 @@ public final class JdbcSchedulerLease {
                 return true;
             }
             return (
-                com.voltcanary.common.web.JdbcInsertIfAbsent.insert(
+                JdbcInsertIfAbsent.insert(
                     jdbcTemplate,
                     "scheduler_locks",
-                    java.util.List.of("lock_name", "locked_until", "locked_at", "locked_by"),
-                    java.util.List.of("lock_name"),
+                    List.of("lock_name", "locked_until", "locked_at", "locked_by"),
+                    List.of("lock_name"),
                     lockName,
                     Timestamp.from(lockedUntil),
                     Timestamp.from(now),

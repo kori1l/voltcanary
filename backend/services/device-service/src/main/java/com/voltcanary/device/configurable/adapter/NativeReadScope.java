@@ -8,6 +8,7 @@ import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -86,7 +87,7 @@ record NativeReadScope(
         policy.recordIds().stream().sorted().forEach(parameters::add);
         return (
             "record_id IN (" +
-            String.join(",", java.util.Collections.nCopies(policy.recordIds().size(), "?")) +
+            String.join(",", Collections.nCopies(policy.recordIds().size(), "?")) +
             ")"
         );
     }

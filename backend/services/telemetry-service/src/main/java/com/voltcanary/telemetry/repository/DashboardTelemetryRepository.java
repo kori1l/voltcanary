@@ -9,8 +9,10 @@ import com.voltcanary.telemetry.domain.MetricCatalog;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -232,7 +234,7 @@ public class DashboardTelemetryRepository {
             Timestamp.from(from),
             Timestamp.from(to),
             Timestamp.from(from),
-            java.time.Duration.between(from, to).toNanos() / 1_000_000_000.0
+            Duration.between(from, to).toNanos() / 1_000_000_000.0
         );
         ArrayNode states = booleanStates(request, selection);
         if (!states.isEmpty() && states.size() <= MAX_BOOLEAN_STATES) {
@@ -286,6 +288,6 @@ public class DashboardTelemetryRepository {
     }
 
     private String placeholders(int count) {
-        return String.join(",", java.util.Collections.nCopies(count, "?"));
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 }

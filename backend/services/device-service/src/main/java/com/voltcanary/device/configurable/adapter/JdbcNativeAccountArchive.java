@@ -2,6 +2,8 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.port.NativeAccountArchive;
+import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,12 +12,10 @@ import org.springframework.stereotype.Service;
 /** Joins account deletion's transaction and row fence; retained evidence cannot become active again. */
 @Service
 @RequiredArgsConstructor
-public class JdbcNativeAccountArchive
-    implements com.voltcanary.device.configurable.port.NativeAccountArchive
-{
+public class JdbcNativeAccountArchive implements NativeAccountArchive {
 
     private final JdbcTemplate jdbc;
-    private final jakarta.persistence.EntityManager entities;
+    private final EntityManager entities;
 
     public void archive(UUID accountId) {
         // Flush the managed DELETED status first: native jobs lock/check this same account row.

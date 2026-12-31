@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.llm;
 
+import com.voltcanary.aiagent.model.PlanningQuestion;
 import java.util.List;
 
 public record LlmPlanDraft(
@@ -8,7 +9,7 @@ public record LlmPlanDraft(
     String summary,
     String explanation,
     List<LlmActionDraft> actions,
-    com.voltcanary.aiagent.model.PlanningQuestion clarification
+    PlanningQuestion clarification
 ) {
     public LlmPlanDraft(
         String provider,

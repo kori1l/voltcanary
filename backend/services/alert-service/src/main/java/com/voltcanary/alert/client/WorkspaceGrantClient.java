@@ -8,10 +8,12 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.ResourceAuthorizationPolicy;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -82,7 +84,7 @@ public class WorkspaceGrantClient {
                 AlertFailure.WORKSPACE_ACTION_DENIED,
                 "Current workspace actor mismatch"
             );
-            Set<UUID> permitted = new java.util.HashSet<>();
+            Set<UUID> permitted = new HashSet<>();
             response
                 .path("devices")
                 .forEach(device -> permitted.add(UUID.fromString(device.path("id").asText())));
@@ -91,7 +93,7 @@ public class WorkspaceGrantClient {
                 "Unexpected workspace resource subset"
             );
             return Set.copyOf(permitted);
-        } catch (org.springframework.web.client.HttpClientErrorException denied) {
+        } catch (HttpClientErrorException denied) {
             throw new ApplicationFailure(
                 AlertFailure.WORKSPACE_ACTION_DENIED,
                 "Current workspace capability unavailable"

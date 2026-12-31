@@ -1,9 +1,11 @@
 package com.voltcanary.aiagent.vehicle;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.business.source.SourceStatus;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -91,11 +93,8 @@ public class VehicleMonitoringExecutor {
         );
     }
 
-    private static void check(
-        com.fasterxml.jackson.databind.JsonNode expected,
-        com.fasterxml.jackson.databind.JsonNode actual
-    ) {
-        for (String key : java.util.List.of(
+    private static void check(JsonNode expected, JsonNode actual) {
+        for (String key : List.of(
             "id",
             "deviceId",
             "baseRevision",

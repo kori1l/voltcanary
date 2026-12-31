@@ -1,10 +1,14 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -145,14 +149,14 @@ public record VclObservationPage(
 
     /** Cross-check values against the separately authenticated source schema, not just self-described row types. */
     public void requireSchema(JsonNode definition) {
-        var expected = new java.util.HashMap<String, String>();
+        var expected = new HashMap<String, String>();
         for (var field : definition.path("fields")) {
             if (
                 expected.putIfAbsent(field.path("id").asText(), fieldIdentity(field)) != null
             ) invalid();
         }
         for (var observation : observations) {
-            var actual = new java.util.HashMap<String, String>();
+            var actual = new HashMap<String, String>();
             observation
                 .path("fields")
                 .forEach(field -> actual.put(field.path("fieldId").asText(), fieldIdentity(field)));
@@ -334,11 +338,7 @@ public record VclObservationPage(
             }
             case DECIMAL -> {
                 String text = field.path("value").textValue();
-                if (
-                    !com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalDecimal(
-                        text
-                    ).equals(text)
-                ) invalid();
+                if (!ConfiguredFields.canonicalDecimal(text).equals(text)) invalid();
             }
             case POINT -> {
                 var point = field.path("value");
@@ -352,24 +352,18 @@ public record VclObservationPage(
                         .decimalValue()
                         .abs()
                         .compareTo(
-                            java.math.BigDecimal.valueOf(
-                                TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES
-                            )
+                            BigDecimal.valueOf(TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES)
                         ) > 0 ||
                     latitude
                         .decimalValue()
                         .abs()
                         .compareTo(
-                            java.math.BigDecimal.valueOf(
-                                TelemetryFieldConstraints.MAX_LATITUDE_DEGREES
-                            )
+                            BigDecimal.valueOf(TelemetryFieldConstraints.MAX_LATITUDE_DEGREES)
                         ) > 0
                 ) invalid();
             }
             case REF -> uuid(field.path("value"));
-            case INSTANT -> com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalInstant(
-                field.path("value").textValue()
-            );
+            case INSTANT -> ConfiguredFields.canonicalInstant(field.path("value").textValue());
             case TEXT -> {
                 String text = field.path("value").textValue();
                 if (
@@ -420,7 +414,7 @@ public record VclObservationPage(
     private static void instant(JsonNode value, boolean microseconds) {
         if (!value.isTextual()) invalid();
         Instant instant = Instant.parse(value.textValue());
-        int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
+        int year = instant.atOffset(ZoneOffset.UTC).getYear();
         if (
             !instant.toString().equals(value.textValue()) ||
             year < TelemetryFieldConstraints.MIN_INSTANT_YEAR ||

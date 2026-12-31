@@ -3,6 +3,7 @@ package com.voltcanary.dashboard;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -53,11 +54,11 @@ class WidgetMetadataContractTest {
         for (String field : new String[] { "resultType", "timeBasis" }) {
             assertThatThrownBy(() ->
                 mapper.readValue("{\"" + field + "\":" + value + "}", QueryTypes.Manifest.class)
-            ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+            ).isInstanceOf(JsonMappingException.class);
         }
         assertThatThrownBy(() ->
             mapper.readValue("{\"comparisonBasis\":" + value + "}", QueryTypes.Frame.class)
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
     }
 
     @Test

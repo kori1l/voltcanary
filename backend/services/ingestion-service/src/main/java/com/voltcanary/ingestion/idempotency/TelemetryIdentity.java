@@ -2,6 +2,7 @@ package com.voltcanary.ingestion.idempotency;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.DecimalNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
@@ -34,9 +35,7 @@ final class TelemetryIdentity {
             return result;
         }
         if (value.isNumber()) {
-            return com.fasterxml.jackson.databind.node.DecimalNode.valueOf(
-                value.decimalValue().stripTrailingZeros()
-            );
+            return DecimalNode.valueOf(value.decimalValue().stripTrailingZeros());
         }
         return value;
     }

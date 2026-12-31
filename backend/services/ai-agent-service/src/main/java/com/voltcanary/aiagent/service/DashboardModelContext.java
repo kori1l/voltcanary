@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Keep legacy validation context server-side, without competing template instructions in model input. */
 final class DashboardModelContext {
@@ -32,9 +33,9 @@ final class DashboardModelContext {
                         if (key instanceof String field && value != null) copy.put(field, value);
                     });
                     // A redundant local period should inherit the global period on later global edits.
-                    if (
-                        java.util.Objects.equals(copy.get("period"), previous.get("period"))
-                    ) copy.remove("period");
+                    if (Objects.equals(copy.get("period"), previous.get("period"))) copy.remove(
+                        "period"
+                    );
                     choices.add(copy);
                 }
             hint.put("widgets", choices);

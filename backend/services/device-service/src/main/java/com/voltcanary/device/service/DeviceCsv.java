@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.commercial.DeviceAdmission;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.dto.DeviceImportResponse;
@@ -35,7 +36,7 @@ public class DeviceCsv {
     private final DeviceDescriptions descriptions;
     private final LocationService locations;
     private final AccountService accounts;
-    private final com.voltcanary.device.commercial.DeviceAdmission admission;
+    private final DeviceAdmission admission;
 
     @Transactional
     public DeviceImportResponse importCsv(AuthenticatedUser user, String csv) {

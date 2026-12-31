@@ -9,12 +9,15 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Status;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /** One root question for the nearest unresolved slot group; duplicates are not independent evidence. */
@@ -38,7 +41,7 @@ public final class QuestionArbiter {
         Instant now,
         Instant expiresAt
     ) {
-        var groups = new java.util.TreeMap<String, List<Candidate>>();
+        var groups = new TreeMap<String, List<Candidate>>();
         for (var task : waiting) {
             if (
                 task.status() != Consultations.Status.WAITING_USER ||
@@ -54,11 +57,11 @@ public final class QuestionArbiter {
                 if (!currentEvidence.containsAll(evidence)) throw Requirements.invalid(
                     "QUESTION_EVIDENCE_REVOKED"
                 );
-                ids.sort(java.util.Comparator.comparing(id -> before.slots().get(id).path()));
+                ids.sort(Comparator.comparing(id -> before.slots().get(id).path()));
                 String key = ids
                     .stream()
                     .map(id -> before.slots().get(id).path())
-                    .collect(java.util.stream.Collectors.joining("\n"));
+                    .collect(Collectors.joining("\n"));
                 var choices = choices(candidate, ids);
                 groups
                     .computeIfAbsent(key, ignored -> new ArrayList<>())
@@ -170,7 +173,7 @@ public final class QuestionArbiter {
     }
 
     private Set<Map<UUID, JsonNode>> bindingSets(List<Choice> choices) {
-        return choices.stream().map(Choice::bindings).collect(java.util.stream.Collectors.toSet());
+        return choices.stream().map(Choice::bindings).collect(Collectors.toSet());
     }
 
     private record Candidate(

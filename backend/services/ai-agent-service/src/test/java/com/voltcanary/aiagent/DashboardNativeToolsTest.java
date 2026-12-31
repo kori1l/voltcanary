@@ -3,16 +3,21 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
 import com.voltcanary.aiagent.llm.springai.ReviewedProposalTool;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.service.DashboardOperationProtocol;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.DashboardSkillGuide;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -57,7 +62,7 @@ class DashboardNativeToolsTest {
                 .putObject("data")
                 .putObject("context")
                 .putArray("dashboardDataChoices");
-            var refs = new java.util.LinkedHashSet<String>();
+            var refs = new LinkedHashSet<String>();
             for (var example : DashboardSkillGuide.examples(mapper, intent)) {
                 for (var operation : example.at("/response/command/payload/operations")) {
                     if (operation.hasNonNull("dataRef")) refs.add(
@@ -78,11 +83,7 @@ class DashboardNativeToolsTest {
             for (var example : DashboardSkillGuide.examples(mapper, intent)) {
                 var wire = mapper.createObjectNode().set("proposal", example.path("response"));
                 var reply = transport.complete(
-                    new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
-                        wire.toString(),
-                        null,
-                        null
-                    ),
+                    new SpringAiExchange.Result(wire.toString(), null, null),
                     ModelOutputMode.NATIVE_TOOLS,
                     serialized
                 );
@@ -105,10 +106,7 @@ class DashboardNativeToolsTest {
             """
         );
         // Use the production protocol constant rather than a parallel test contract.
-        ((com.fasterxml.jackson.databind.node.ObjectNode) payload).put(
-            "protocol",
-            com.voltcanary.aiagent.service.DashboardOperationProtocol.VERSION
-        );
+        ((ObjectNode) payload).put("protocol", DashboardOperationProtocol.VERSION);
         var context = Map.<String, Object>of(
             "previousDashboardIntent",
             Map.of("widgets", List.of(Map.of("key", "speed_now")))
@@ -123,9 +121,7 @@ class DashboardNativeToolsTest {
                 mapper.valueToTree(DashboardSkillContract.domainPayload(mapper, intent, payload))
             );
             var invalid = payload.deepCopy();
-            (
-                (com.fasterxml.jackson.databind.node.ArrayNode) invalid.at("/operations/0/targets")
-            ).set(0, mapper.valueToTree("unknown"));
+            ((ArrayNode) invalid.at("/operations/0/targets")).set(0, mapper.valueToTree("unknown"));
             assertThrows(IllegalArgumentException.class, () ->
                 DashboardSkillContract.validate(mapper, validator, intent, invalid, context)
             );

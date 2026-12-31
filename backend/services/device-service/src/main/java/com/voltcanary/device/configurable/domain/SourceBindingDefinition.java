@@ -13,6 +13,7 @@ import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingGap;
 import com.voltcanary.vcl.VclUnits;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,7 +35,7 @@ public final class SourceBindingDefinition {
                 .stream()
                 .filter(TelemetryFieldPolicy.Field::store)
                 .toList();
-        } catch (java.io.IOException | IllegalArgumentException failure) {
+        } catch (IOException | IllegalArgumentException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");
         }
     }
@@ -169,7 +170,7 @@ public final class SourceBindingDefinition {
             var value = PlainJson.MAPPER.readTree(json);
             if (!value.isObject()) throw new VclException("BINDING_CONFIGURATION_INVALID", "");
             return value;
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");
         }
     }

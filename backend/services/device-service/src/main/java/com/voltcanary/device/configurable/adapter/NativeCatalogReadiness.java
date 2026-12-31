@@ -1,8 +1,10 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -160,7 +162,7 @@ final class NativeCatalogReadiness {
                     );
                 }
             }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+        } catch (JsonProcessingException error) {
             throw new SQLException("Invalid PostgreSQL catalog result", error);
         }
         verify(physical, layout);
@@ -181,7 +183,7 @@ final class NativeCatalogReadiness {
                             rows.getString("TYPE_NAME").toUpperCase(Locale.ROOT),
                             rows.getInt("COLUMN_SIZE"),
                             rows.getInt("DECIMAL_DIGITS"),
-                            rows.getInt("NULLABLE") != java.sql.DatabaseMetaData.columnNoNulls
+                            rows.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls
                         )
                     );
         }

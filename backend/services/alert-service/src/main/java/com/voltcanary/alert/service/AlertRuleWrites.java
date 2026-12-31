@@ -9,8 +9,10 @@ import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.common.web.OrganizationSelection;
+import java.sql.SQLException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,9 +66,9 @@ public class AlertRuleWrites {
     private AlertRule persist(AlertRule rule) {
         try {
             return repository.saveAndFlush(rule);
-        } catch (org.springframework.dao.DataIntegrityViolationException failure) {
+        } catch (DataIntegrityViolationException failure) {
             if (
-                failure.getMostSpecificCause() instanceof java.sql.SQLException sql &&
+                failure.getMostSpecificCause() instanceof SQLException sql &&
                 UNIQUE_VIOLATION_SQL_STATE.equals(sql.getSQLState())
             ) {
                 throw new ApplicationFailure(

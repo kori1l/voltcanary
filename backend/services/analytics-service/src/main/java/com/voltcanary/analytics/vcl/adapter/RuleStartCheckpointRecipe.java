@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
@@ -9,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Credential-free input identities for rebuilding a reviewed RULE start checkpoint. */
@@ -106,9 +109,9 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
                 value.path("checkpointDigest").textValue(),
                 Instant.parse(value.path("from").textValue()),
                 Instant.parse(value.path("boundary").textValue()),
-                java.util.Map.copyOf(cuts),
-                java.util.List.copyOf(proofs),
-                java.util.Map.copyOf(references)
+                Map.copyOf(cuts),
+                List.copyOf(proofs),
+                Map.copyOf(references)
             );
         } catch (RuntimeException invalid) {
             throw new VclException("START_CHECKPOINT_RECIPE_INVALID", "");
@@ -120,14 +123,12 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
         String checkpointDigest,
         Instant from,
         Instant boundary,
-        java.util.Map<SourceBindingSnapshots.Target, RuleStartCheckpoint.JournalCut> cuts,
-        java.util.List<RuleStartCheckpoint.SourceProof> proofs,
-        java.util.Map<String, RuleCompilationSnapshot.LookupSelection> references
+        Map<SourceBindingSnapshots.Target, RuleStartCheckpoint.JournalCut> cuts,
+        List<RuleStartCheckpoint.SourceProof> proofs,
+        Map<String, RuleCompilationSnapshot.LookupSelection> references
     ) {}
 
-    static java.util.Map<String, RuleStartCheckpoint.ReferencePin> referencePins(
-        com.fasterxml.jackson.databind.JsonNode node
-    ) {
+    static Map<String, RuleStartCheckpoint.ReferencePin> referencePins(JsonNode node) {
         if (!node.isObject() || node.isEmpty() || node.size() > 2) throw new VclException(
             "INTERVAL_REFERENCE_CHANGED",
             ""
@@ -149,11 +150,11 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
                 )
             );
         });
-        return java.util.Map.copyOf(pins);
+        return Map.copyOf(pins);
     }
 
-    static java.util.Map<String, RuleCompilationSnapshot.LookupSelection> selections(
-        java.util.Map<String, RuleStartCheckpoint.ReferencePin> pins
+    static Map<String, RuleCompilationSnapshot.LookupSelection> selections(
+        Map<String, RuleStartCheckpoint.ReferencePin> pins
     ) {
         var selections = new LinkedHashMap<String, RuleCompilationSnapshot.LookupSelection>();
         pins.forEach((id, pin) ->
@@ -165,6 +166,6 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
                 )
             )
         );
-        return java.util.Map.copyOf(selections);
+        return Map.copyOf(selections);
     }
 }

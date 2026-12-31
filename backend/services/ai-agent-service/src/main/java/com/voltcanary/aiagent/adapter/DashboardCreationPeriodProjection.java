@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.service.DashboardOperationProtocol;
 import java.util.HashSet;
 
 /** Explicit model choice on the wire; existing reviewed operation payloads never change shape. */
@@ -14,7 +15,7 @@ final class DashboardCreationPeriodProjection {
     static final String GUIDANCE =
         "Creation PREPARED.command.payload.dashboardPeriod explicitly sets the WHOLE dashboard period. " +
         "Use an explicitly requested global period, or " +
-        com.voltcanary.aiagent.service.DashboardOperationProtocol.DEFAULT_PERIOD +
+        DashboardOperationProtocol.DEFAULT_PERIOD +
         " when none is specified. " +
         "show_history.period overrides only that chart; it cannot set the dashboard default. " +
         "The server converts dashboardPeriod to the canonical global set_period operation before creating widgets.";

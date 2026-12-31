@@ -1,16 +1,24 @@
 package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Sealed static IR plus owner pins. It is neither a review nor permission to activate. */
@@ -18,7 +26,7 @@ public final class CompilationBundle {
 
     public static final int MAX_BYTES = 8_388_608;
     public static final String VERSION = "vcl-owner-compiled-bundle-1";
-    private static final com.voltcanary.vcl.VclParser PARSER = new com.voltcanary.vcl.VclParser();
+    private static final VclParser PARSER = new VclParser();
     private final UUID accountId;
     private final UUID id;
     private final String payload;
@@ -34,8 +42,8 @@ public final class CompilationBundle {
         CompilationOwnerValidation ownerValidation,
         VclCompilation compilation
     ) {
-        this.accountId = java.util.Objects.requireNonNull(accountId);
-        this.id = java.util.Objects.requireNonNull(id);
+        this.accountId = Objects.requireNonNull(accountId);
+        this.id = Objects.requireNonNull(id);
         this.payload = payload;
         this.digest = digest;
         this.ownerValidation = ownerValidation;
@@ -48,7 +56,7 @@ public final class CompilationBundle {
         VclCompilation compilation,
         CompilationOwnerValidation validation
     ) {
-        if (compilation.kind() != com.voltcanary.vcl.VclDocument.Kind.RULE) throw new VclException(
+        if (compilation.kind() != VclDocument.Kind.RULE) throw new VclException(
             "RULE_REQUIRED",
             ""
         );
@@ -74,11 +82,9 @@ public final class CompilationBundle {
         for (var node : typed.path("graph")) {
             node.path("fields").forEach(field -> {
                 if (field.path("enumValues").isArray()) {
-                    var values = new java.util.ArrayList<String>();
+                    var values = new ArrayList<String>();
                     field.path("enumValues").forEach(value -> values.add(value.asText()));
-                    var sorted = ((com.fasterxml.jackson.databind.node.ObjectNode) field).putArray(
-                        "enumValues"
-                    );
+                    var sorted = ((ObjectNode) field).putArray("enumValues");
                     values.stream().sorted().forEach(sorted::add);
                 }
             });
@@ -228,8 +234,8 @@ public final class CompilationBundle {
         return digest;
     }
 
-    public java.util.List<VclCompilation.Dependency> dependencies() {
-        return java.util.List.copyOf(compilation.dependencies());
+    public List<VclCompilation.Dependency> dependencies() {
+        return List.copyOf(compilation.dependencies());
     }
 
     /** Return a detached view of the verified bundle envelope. */
@@ -242,13 +248,10 @@ public final class CompilationBundle {
     }
 
     /** A reviewed start must use the boundary and input generations sealed at compilation. */
-    public void verifyStartInputs(
-        java.time.Instant boundary,
-        java.util.Map<UUID, UUID> bindingGenerations
-    ) {
+    public void verifyStartInputs(Instant boundary, Map<UUID, UUID> bindingGenerations) {
         var execution = ownerValidation.execution();
         if (
-            !java.time.Instant.parse(execution.startBoundary()).equals(boundary) ||
+            !Instant.parse(execution.startBoundary()).equals(boundary) ||
             !execution.bindingGenerations().equals(bindingGenerations)
         ) {
             throw new VclException("BUNDLE_START_INPUTS_CHANGED", "");

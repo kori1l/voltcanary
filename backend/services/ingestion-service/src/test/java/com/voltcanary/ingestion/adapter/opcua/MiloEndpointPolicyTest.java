@@ -8,20 +8,25 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.sdk.client.identity.IdentityProvider;
 import org.eclipse.milo.opcua.stack.core.types.builtin.DataValue;
 import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
+import org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode;
 import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class MiloEndpointPolicyTest {
 
@@ -30,8 +35,8 @@ class MiloEndpointPolicyTest {
         var handler = mock(OpcUaValueChangeHandler.class);
         var value = new DataValue(StatusCode.UNCERTAIN);
         MiloOpcUaClientOperations.handleValue(config().nodes().getFirst(), value, handler);
-        verify(handler).onFailure(org.mockito.ArgumentMatchers.any(IllegalStateException.class));
-        org.mockito.Mockito.verifyNoMoreInteractions(handler);
+        verify(handler).onFailure(ArgumentMatchers.any(IllegalStateException.class));
+        Mockito.verifyNoMoreInteractions(handler);
     }
 
     @Test
@@ -41,14 +46,14 @@ class MiloEndpointPolicyTest {
         var gate = new MiloOpcUaClientOperations.SubscriptionGate(config, handler);
         var node = config.nodes().getFirst();
         gate.receive(node, new DataValue(StatusCode.GOOD));
-        org.mockito.Mockito.verifyNoInteractions(handler);
+        Mockito.verifyNoInteractions(handler);
         gate.activate();
-        verify(handler).onValue(org.mockito.ArgumentMatchers.any(OpcUaNodeValue.class));
+        verify(handler).onValue(ArgumentMatchers.any(OpcUaNodeValue.class));
         gate.onTransferFailed(null, StatusCode.BAD);
         gate.onWatchdogTimerElapsed(null);
         gate.receive(node, new DataValue(StatusCode.GOOD));
-        verify(handler).onFailure(org.mockito.ArgumentMatchers.any(IllegalStateException.class));
-        org.mockito.Mockito.verifyNoMoreInteractions(handler);
+        verify(handler).onFailure(ArgumentMatchers.any(IllegalStateException.class));
+        Mockito.verifyNoMoreInteractions(handler);
     }
 
     @Test
@@ -60,7 +65,7 @@ class MiloEndpointPolicyTest {
             gate.receive(config.nodes().getFirst(), new DataValue(StatusCode.GOOD));
         }
         assertThatThrownBy(gate::activate).isInstanceOf(IllegalStateException.class);
-        org.mockito.Mockito.verifyNoInteractions(handler);
+        Mockito.verifyNoInteractions(handler);
     }
 
     private OpcUaAdapterConfig config() {
@@ -100,15 +105,15 @@ class MiloEndpointPolicyTest {
     @Test
     void deniesMissingApplicationGrantBeforeDiscovery() {
         var operations = new MiloOpcUaClientOperations(
-            (reference, access) -> java.util.Optional.empty(),
+            (reference, access) -> Optional.empty(),
             host -> {}
         );
         assertThatThrownBy(() -> operations.subscribe(config(), null)).isInstanceOfSatisfying(
-            com.voltcanary.ingestion.adapter.api.AdapterFailure.class,
+            AdapterFailure.class,
             failure ->
-                assertThat(
-                    com.voltcanary.ingestion.adapter.api.AdapterFailure.classify(failure)
-                ).isEqualTo(com.voltcanary.ingestion.adapter.api.AdapterFailure.Code.ACCESS_DENIED)
+                assertThat(AdapterFailure.classify(failure)).isEqualTo(
+                    AdapterFailure.Code.ACCESS_DENIED
+                )
         );
     }
 
@@ -120,7 +125,7 @@ class MiloEndpointPolicyTest {
             CompletableFuture.failedFuture(new IllegalStateException("Session rejected"))
         );
         var operations = new MiloOpcUaClientOperations(
-            (reference, access) -> java.util.Optional.empty(),
+            (reference, access) -> Optional.empty(),
             host -> {}
         ) {
             @Override
@@ -172,9 +177,7 @@ class MiloEndpointPolicyTest {
         );
         var required = mock(EndpointDescription.class);
         when(required.getEndpointUrl()).thenReturn(config.endpoint().toString());
-        when(required.getSecurityMode()).thenReturn(
-            org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode.Sign
-        );
+        when(required.getSecurityMode()).thenReturn(MessageSecurityMode.Sign);
         when(required.getSecurityPolicyUri()).thenReturn(
             "http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256"
         );

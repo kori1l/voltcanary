@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.contract.MatrixColumn;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
@@ -23,7 +24,7 @@ class WidgetQueryContractTest {
     private final WidgetQueryDecoder decoder = new WidgetQueryDecoder(mapper);
     private final WidgetManifests manifests = new WidgetManifests();
 
-    private com.voltcanary.dashboard.contract.QueryTypes.Config decode(JsonNode query) {
+    private QueryTypes.Config decode(JsonNode query) {
         var widget = new Widget(
             "matrix",
             "location-matrix",

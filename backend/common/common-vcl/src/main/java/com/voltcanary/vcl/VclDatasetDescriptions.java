@@ -1,8 +1,11 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /** Shared strict decoding for the implemented native owner profile. It does not establish access. */
 public final class VclDatasetDescriptions {
@@ -14,7 +17,7 @@ public final class VclDatasetDescriptions {
     public static VclDatasetDescription parse(byte[] bytes) {
         try {
             var json = PARSER.readJson(bytes);
-            var keys = new java.util.HashSet<String>();
+            var keys = new HashSet<String>();
             json.fieldNames().forEachRemaining(keys::add);
             if (
                 !keys.equals(
@@ -52,19 +55,15 @@ public final class VclDatasetDescriptions {
                 !value.storageProfile().equals("native-dense-1") ||
                 !VclStorageMode.NATIVE.matches(definition.at("/storage/mode"))
             ) throw new IllegalArgumentException();
-            var systemId = java.util.UUID.fromString(
-                definition.at("/systemFields/recordIdFieldId").asText()
-            );
-            var logical = new java.util.HashSet<java.util.UUID>();
+            var systemId = UUID.fromString(definition.at("/systemFields/recordIdFieldId").asText());
+            var logical = new HashSet<UUID>();
             definition
                 .path("fields")
-                .forEach(field ->
-                    logical.add(java.util.UUID.fromString(field.path("id").asText()))
-                );
-            var declared = new java.util.HashSet<java.util.UUID>();
+                .forEach(field -> logical.add(UUID.fromString(field.path("id").asText())));
+            var declared = new HashSet<UUID>();
             definition
                 .at("/storage/indexedFieldIds")
-                .forEach(id -> declared.add(java.util.UUID.fromString(id.asText())));
+                .forEach(id -> declared.add(UUID.fromString(id.asText())));
             if (
                 logical.contains(systemId) ||
                 !logical.containsAll(declared) ||
@@ -83,7 +82,7 @@ public final class VclDatasetDescriptions {
             ) throw new IllegalArgumentException();
             return value;
         } catch (
-            java.io.IOException
+            IOException
             | IllegalArgumentException
             | NullPointerException
             | ClassCastException failure

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -232,7 +233,7 @@ public class EnergyPeriodReadService {
                     null,
                     null
                 ),
-                java.util.Set.of(),
+                Set.of(),
                 List.of(),
                 1,
                 0,

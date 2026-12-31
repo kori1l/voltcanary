@@ -4,6 +4,7 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -31,14 +32,14 @@ public class DeviceCreation {
         }
     }
 
-    public java.util.Optional<DeviceResponse> lookup(
+    public Optional<DeviceResponse> lookup(
         AuthenticatedUser actor,
         DeviceRequest request,
         String key
     ) {
         validateKey(key);
         if (actor.workspaceId() == null && accounts.findByUserId(actor.id()).isEmpty()) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         return receipts.lookup(actor, accounts.currentAccount(actor).getId(), request, key);
     }

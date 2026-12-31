@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -206,7 +207,7 @@ public class CompactDashboardEvidence {
     public QueryTypes.Panel details(
         String authorization,
         DashboardActor actor,
-        java.util.UUID id,
+        UUID id,
         String hash,
         String widgetId,
         DashboardWidgetQueries queries

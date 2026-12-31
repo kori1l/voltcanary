@@ -7,11 +7,13 @@ import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 
@@ -101,7 +103,7 @@ public final class TracePayload {
             return result;
         }
         if (value instanceof Collection<?> list) {
-            var result = new java.util.ArrayList<>(
+            var result = new ArrayList<>(
                 (list instanceof Set<?> set ? StableOrder.of(set) : list)
                     .stream()
                     .limit(40)
@@ -116,7 +118,7 @@ public final class TracePayload {
             return safe.length() > 2000 ? safe.substring(0, 2000) + "[truncated]" : safe;
         }
         if (value == null || value instanceof Number || value instanceof Boolean) return value;
-        if (value instanceof java.util.UUID || value instanceof Enum<?>) return value.toString();
+        if (value instanceof UUID || value instanceof Enum<?>) return value.toString();
         return clean(mapper.convertValue(value, Object.class), depth + 1);
     }
 }

@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
@@ -101,7 +102,7 @@ final class NativeSchemaArchive {
         JsonNode owners,
         NativeSchemaMigrationReview saved
     ) throws SQLException {
-        var impact = (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
+        var impact = (ObjectNode) NativeMigrationImpact.inspect(
             connection,
             previous,
             null,

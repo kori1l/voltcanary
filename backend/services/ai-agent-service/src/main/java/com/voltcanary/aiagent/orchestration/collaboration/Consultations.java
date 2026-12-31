@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -206,7 +207,7 @@ public final class Consultations {
         }
 
         public Tree replace(Task task) {
-            var next = new java.util.LinkedHashMap<>(tasks);
+            var next = new LinkedHashMap<>(tasks);
             next.put(task.id(), task);
             if (revision == Requirements.MAX_REVISION) throw Requirements.invalid(
                 "CONSULTATION_REVISION_LIMIT"

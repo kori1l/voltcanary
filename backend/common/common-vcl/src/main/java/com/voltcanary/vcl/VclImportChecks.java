@@ -1,6 +1,9 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -131,8 +134,8 @@ final class VclImportChecks {
                     VclImportInstantFormat.LOCAL_DATE_TIME
             ) {
                 try {
-                    java.time.ZoneId.of(config.path("timezone").asText());
-                } catch (java.time.DateTimeException invalid) {
+                    ZoneId.of(config.path("timezone").asText());
+                } catch (DateTimeException invalid) {
                     throw new VclException("TIMEZONE_INVALID", path);
                 }
             }
@@ -180,7 +183,7 @@ final class VclImportChecks {
             input.compatible(field, path);
             VclException.require(
                 VclCompiler.strings(dataset.path("keyFieldIds")).equals(
-                    java.util.List.of(config.path("keyFieldId").asText())
+                    List.of(config.path("keyFieldId").asText())
                 ),
                 "REF_AMBIGUOUS",
                 path

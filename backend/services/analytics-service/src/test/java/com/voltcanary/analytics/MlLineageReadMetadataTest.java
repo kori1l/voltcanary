@@ -9,6 +9,7 @@ import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.service.MlDatasetResponseMapper;
 import com.voltcanary.analytics.service.MlModelRegistryResponseMapper;
 import java.util.UUID;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class MlLineageReadMetadataTest {
@@ -29,9 +30,7 @@ class MlLineageReadMetadataTest {
         MlModelVersion model = new MlModelVersion();
         model.setModelKey("lineage-test");
         model.setTrainingRunId(run);
-        var mapper = new MlModelRegistryResponseMapper(
-            new com.fasterxml.jackson.databind.ObjectMapper()
-        );
+        var mapper = new MlModelRegistryResponseMapper(new ObjectMapper());
         assertThat(
             json.valueToTree(mapper.modelResponse(model)).get("trainingRunId").asText()
         ).isEqualTo(run.toString());
@@ -63,7 +62,7 @@ class MlLineageReadMetadataTest {
         ).isFalse();
         assertThat(response.has("evaluationMetricsJson")).isFalse();
         model.setEvaluationMetricsJson("[1,2]");
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () ->
+        Assertions.assertThrows(IllegalStateException.class, () ->
             new MlModelRegistryResponseMapper(json).modelResponse(model)
         );
     }

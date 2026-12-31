@@ -3,6 +3,8 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.aiagent.port.TelemetryEvidenceReads;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +33,7 @@ public final class PrimaryTelemetryHttpReads
             "/telemetry/devices/" +
             deviceId +
             "/latest?metric=" +
-            java.net.URLEncoder.encode(metric, java.nio.charset.StandardCharsets.UTF_8);
+            URLEncoder.encode(metric, StandardCharsets.UTF_8);
         return PlanningContextRead.read(client, path, authorization, false);
     }
 
@@ -65,7 +67,7 @@ public final class PrimaryTelemetryHttpReads
             "/telemetry/devices/" +
             deviceId +
             "/readings/interval?metric=" +
-            java.net.URLEncoder.encode(metric, java.nio.charset.StandardCharsets.UTF_8) +
+            URLEncoder.encode(metric, StandardCharsets.UTF_8) +
             "&from=" +
             from +
             "&to=" +

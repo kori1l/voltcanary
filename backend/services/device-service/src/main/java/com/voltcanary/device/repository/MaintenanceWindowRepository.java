@@ -2,6 +2,7 @@ package com.voltcanary.device.repository;
 
 import com.voltcanary.device.domain.MaintenanceWindow;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,9 +21,7 @@ public interface MaintenanceWindowRepository
         UUID accountId
     );
 
-    List<MaintenanceWindow> findByOperationIdInOrderByStartAtAsc(
-        java.util.Collection<UUID> operationIds
-    );
+    List<MaintenanceWindow> findByOperationIdInOrderByStartAtAsc(Collection<UUID> operationIds);
 
     List<MaintenanceWindow> findByOperationIdOrderByStartAtAsc(UUID operationId);
 

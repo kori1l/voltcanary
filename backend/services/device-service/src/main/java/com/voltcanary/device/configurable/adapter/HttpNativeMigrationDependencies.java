@@ -8,7 +8,10 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -37,7 +40,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             properties.timeout() == null ||
             properties.timeout().isNegative() ||
             properties.timeout().isZero() ||
-            properties.timeout().compareTo(java.time.Duration.ofSeconds(10)) > 0
+            properties.timeout().compareTo(Duration.ofSeconds(10)) > 0
         ) {
             throw new IllegalArgumentException("Native dependency owner configuration is invalid");
         }
@@ -46,7 +49,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
         clients.put("analytics", client(properties.analytics(), properties));
         clients.put("alerts", client(properties.alerts(), properties));
         clients.put("dashboards", client(properties.dashboards(), properties));
-        owners = java.util.Collections.unmodifiableMap(clients);
+        owners = Collections.unmodifiableMap(clients);
     }
 
     private static RestClient client(URI base, NativeDependencyProperties properties) {
@@ -54,7 +57,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             base == null ||
             base.getHost() == null ||
             base.getUserInfo() != null ||
-            !java.util.List.of("http", "https").contains(base.getScheme())
+            !List.of("http", "https").contains(base.getScheme())
         ) {
             throw new IllegalArgumentException("Native dependency owner URI is invalid");
         }

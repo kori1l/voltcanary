@@ -14,6 +14,7 @@ import com.voltcanary.simulator.dto.ValidateConfigResponse;
 import com.voltcanary.simulator.dto.ValidationError;
 import com.voltcanary.simulator.repository.SimulationConfigRepository;
 import com.voltcanary.simulator.yaml.SimulationTemplates;
+import com.voltcanary.simulator.yaml.SimulationYamlParser;
 import com.voltcanary.simulator.yaml.SimulationYamlValidator;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +34,7 @@ public class SimulationProfileService {
     private final SimulationYamlValidator validator;
     private final SimulationTemplates templates;
     private final VehicleSimulationTarget target;
-    private final com.voltcanary.simulator.yaml.SimulationYamlParser parser;
+    private final SimulationYamlParser parser;
     private final Clock clock;
 
     @Transactional(readOnly = true)

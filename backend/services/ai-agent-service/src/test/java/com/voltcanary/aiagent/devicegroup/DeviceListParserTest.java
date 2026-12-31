@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +27,7 @@ class DeviceListParserTest {
     }
 
     private static List<DeviceGroupCheck.Checked> check(List<DeviceGroupRow> rows) {
-        return new DeviceGroupCheck(java.util.Set.of("FRIDGE"), (name, type) ->
+        return new DeviceGroupCheck(Set.of("FRIDGE"), (name, type) ->
             name.equals("Registered")
         ).check(new DeviceGroupDraft(rows, Map.of(), null));
     }

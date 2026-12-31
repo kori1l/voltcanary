@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.port.AssistantTraceRecorder.Event;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -49,7 +50,7 @@ public class AssistantTraceController {
     }
 
     @GetMapping("/export")
-    public ResponseEntity<java.util.List<Event>> export(
+    public ResponseEntity<List<Event>> export(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("conversationId") UUID conversationId,
         @PathVariable("turnId") UUID turnId

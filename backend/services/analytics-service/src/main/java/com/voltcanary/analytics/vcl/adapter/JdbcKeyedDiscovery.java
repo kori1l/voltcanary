@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import static com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.MAX_CORRECTED_WINDOWS;
 
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore.DueTimer;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Key;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
@@ -13,7 +14,11 @@ import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Focused discovery operations sharing the original state-store transaction boundary. */
@@ -25,8 +30,8 @@ final class JdbcKeyedDiscovery {
         this.store = store;
     }
 
-    public java.util.List<DueTimer> dueTimers(UUID accountId, int limit) {
-        java.util.Objects.requireNonNull(accountId);
+    public List<DueTimer> dueTimers(UUID accountId, int limit) {
+        Objects.requireNonNull(accountId);
         if (limit < 1 || limit > 128) throw new IllegalArgumentException(
             "Invalid timer discovery limit"
         );
@@ -42,16 +47,11 @@ final class JdbcKeyedDiscovery {
         }
     }
 
-    public java.util.List<DueTimer> dueTimers(
-        UUID accountId,
-        UUID ruleId,
-        UUID deploymentEpoch,
-        int limit
-    ) {
+    public List<DueTimer> dueTimers(UUID accountId, UUID ruleId, UUID deploymentEpoch, int limit) {
         return dueTimers(accountId, ruleId, deploymentEpoch, null, null, limit);
     }
 
-    public java.util.List<DueTimer> dueTimers(
+    public List<DueTimer> dueTimers(
         UUID accountId,
         UUID ruleId,
         UUID deploymentEpoch,
@@ -59,9 +59,9 @@ final class JdbcKeyedDiscovery {
         DueTimer after,
         int limit
     ) {
-        java.util.Objects.requireNonNull(accountId);
-        java.util.Objects.requireNonNull(ruleId);
-        java.util.Objects.requireNonNull(deploymentEpoch);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(ruleId);
+        Objects.requireNonNull(deploymentEpoch);
         if (limit < 1 || limit > 128) throw new IllegalArgumentException(
             "Invalid timer discovery limit"
         );
@@ -90,7 +90,7 @@ final class JdbcKeyedDiscovery {
         }
     }
 
-    java.util.Optional<OutputStatus> latestSessionMeasure(Key key, Lease lease) {
+    Optional<OutputStatus> latestSessionMeasure(Key key, Lease lease) {
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             JdbcKeyedStateStore.requireLease(row, lease, JdbcKeyedStateStore.now(connection));
@@ -102,11 +102,11 @@ final class JdbcKeyedDiscovery {
         });
     }
 
-    java.util.List<SessionCandidate> sessionCandidates(
+    List<SessionCandidate> sessionCandidates(
         RuleDeployment deployment,
         RuleSessionPreparation.UnresolvedSessionInput input
     ) {
-        var earliest = input.at().minus(input.maximumAgeUs(), java.time.temporal.ChronoUnit.MICROS);
+        var earliest = input.at().minus(input.maximumAgeUs(), ChronoUnit.MICROS);
         try (
             var connection = store.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -130,7 +130,7 @@ final class JdbcKeyedDiscovery {
             query.setString(7, input.occurrence());
             query.setInt(8, MAX_CORRECTED_WINDOWS + 1);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<SessionCandidate>();
+                var result = new ArrayList<SessionCandidate>();
                 while (rows.next()) {
                     var key = new Key(
                         deployment.account(),
@@ -152,24 +152,20 @@ final class JdbcKeyedDiscovery {
                         )
                     );
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    java.util.Optional<com.voltcanary.analytics.vcl.DurableZoneSession.GeometryPin> zonePin(
-        Key key
-    ) {
+    Optional<DurableZoneSession.GeometryPin> zonePin(Key key) {
         try (var connection = store.connection()) {
             var snapshot = store.load(connection, key, false).snapshot();
-            if (snapshot.revision() == 0) return java.util.Optional.empty();
-            return java.util.Optional.of(
-                com.voltcanary.analytics.vcl.DurableZoneSession.geometryPin(key, snapshot.state())
-            );
+            if (snapshot.revision() == 0) return Optional.empty();
+            return Optional.of(DurableZoneSession.geometryPin(key, snapshot.state()));
         } catch (VclException missing) {
-            if ("KEY_UNAVAILABLE".equals(missing.code())) return java.util.Optional.empty();
+            if ("KEY_UNAVAILABLE".equals(missing.code())) return Optional.empty();
             throw missing;
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);

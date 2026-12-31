@@ -9,7 +9,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.TreeSet;
+import java.util.UUID;
 
 /** Confirmed observation, never measurement absence, defines an uptime denominator. */
 public final class OperationalWindows {
@@ -66,7 +69,7 @@ public final class OperationalWindows {
     }
 
     public List<Interval> scheduled(List<OperatingSchedule> schedules, Instant from, Instant to) {
-        var boundaries = new java.util.TreeSet<Instant>(List.of(from, to));
+        var boundaries = new TreeSet<Instant>(List.of(from, to));
         for (var schedule : schedules) {
             if (
                 schedule.effectiveFrom().isAfter(from) && schedule.effectiveFrom().isBefore(to)
@@ -80,7 +83,7 @@ public final class OperationalWindows {
         for (int i = 1; i < edges.size(); i++) {
             Instant left = edges.get(i - 1),
                 right = edges.get(i);
-            var latest = new java.util.HashMap<java.util.UUID, OperatingSchedule>();
+            var latest = new HashMap<UUID, OperatingSchedule>();
             schedules
                 .stream()
                 .filter(s -> !s.effectiveFrom().isAfter(left) && !s.effectiveTo().isBefore(right))

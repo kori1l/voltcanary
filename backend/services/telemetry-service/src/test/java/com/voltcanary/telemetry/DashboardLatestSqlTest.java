@@ -2,30 +2,41 @@ package com.voltcanary.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.web.DashboardOwnerReadRequest;
+import com.voltcanary.telemetry.domain.MetricCatalog;
+import com.voltcanary.telemetry.repository.DashboardTelemetryRepository;
 import com.voltcanary.telemetry.repository.LatestTelemetrySql;
+import com.voltcanary.telemetry.service.DashboardTelemetryReads;
+import com.voltcanary.telemetry.variable.VariableDashboardSeries;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DashboardLatestSqlTest {
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-        org.testcontainers.utility.DockerImageName.parse(
-            "timescale/timescaledb:2.17.2-pg16"
-        ).asCompatibleSubstituteFor("postgres")
+        DockerImageName.parse("timescale/timescaledb:2.17.2-pg16").asCompatibleSubstituteFor(
+            "postgres"
+        )
     );
 
     static JdbcTemplate jdbc;
@@ -134,7 +145,7 @@ class DashboardLatestSqlTest {
             assertThat(plan)
                 .doesNotContain("external merge")
                 .doesNotContain("\"Sort Space Type\": \"Disk\"");
-            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(plan).get(0);
+            var json = new ObjectMapper().readTree(plan).get(0);
             assertThat(plan).contains("Index Only Scan");
             assertThat(sequentialRows(json)).isLessThan(1000);
             String baseline = jdbc.queryForObject(
@@ -142,7 +153,7 @@ class DashboardLatestSqlTest {
                 String.class,
                 args
             );
-            var old = new com.fasterxml.jackson.databind.ObjectMapper().readTree(baseline).get(0);
+            var old = new ObjectMapper().readTree(baseline).get(0);
             System.out.println(
                 "Latest plan run" +
                     i +
@@ -158,7 +169,7 @@ class DashboardLatestSqlTest {
         }
     }
 
-    private long sequentialRows(com.fasterxml.jackson.databind.JsonNode node) {
+    private long sequentialRows(JsonNode node) {
         long count = "Seq Scan".equals(node.path("Node Type").asText())
             ? (node.path("Actual Rows").asLong() + node.path("Rows Removed by Filter").asLong()) *
               node.path("Actual Loops").asLong()
@@ -169,35 +180,30 @@ class DashboardLatestSqlTest {
 
     @Test
     void seriesProjectionDoesNotExecuteLatestOrSummaryOrQualityReads() {
-        var mock = org.mockito.Mockito.mock(JdbcTemplate.class);
+        var mock = Mockito.mock(JdbcTemplate.class);
         var repository = dashboard(mock);
-        var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var request = new DashboardOwnerReadRequest(
             UUID.randomUUID(),
             account,
             List.of(device),
-            new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
+            new DashboardOwnerReadRequest.TimeFrame(
                 asOf.minusSeconds(3600),
                 asOf,
                 asOf,
                 null,
                 null
             ),
-            java.util.Set.of("activePowerW"),
+            Set.of("activePowerW"),
             List.of(),
             1,
             0,
             "ACTIVE",
-            List.of(
-                new com.voltcanary.common.web.DashboardOwnerReadRequest.Series(
-                    device,
-                    "activePowerW"
-                )
-            ),
+            List.of(new DashboardOwnerReadRequest.Series(device, "activePowerW")),
             null,
-            java.util.Set.of("series")
+            Set.of("series")
         );
         var result = repository.read(request, List.of(device));
-        var calls = org.mockito.Mockito.mockingDetails(mock)
+        var calls = Mockito.mockingDetails(mock)
             .getInvocations()
             .stream()
             .filter(call -> call.getMethod().getName().equals("query"))
@@ -229,25 +235,19 @@ class DashboardLatestSqlTest {
             Timestamp.from(asOf.minusSeconds(1)),
             Timestamp.from(asOf)
         );
-        var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var request = new DashboardOwnerReadRequest(
             UUID.randomUUID(),
             account,
             List.of(bus),
-            new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
-                asOf.minusSeconds(60),
-                asOf,
-                asOf,
-                null,
-                null
-            ),
-            java.util.Set.of(metric),
+            new DashboardOwnerReadRequest.TimeFrame(asOf.minusSeconds(60), asOf, asOf, null, null),
+            Set.of(metric),
             List.of(bus),
             20,
             0,
             null,
-            List.of(new com.voltcanary.common.web.DashboardOwnerReadRequest.Series(bus, metric)),
+            List.of(new DashboardOwnerReadRequest.Series(bus, metric)),
             null,
-            java.util.Set.of("series")
+            Set.of("series")
         );
         var repository = dashboard(jdbc);
         var result = repository.read(request, List.of(bus));
@@ -261,23 +261,15 @@ class DashboardLatestSqlTest {
         assertThat(series.path("points").get(1).path("value").asDouble()).isEqualTo(1);
     }
 
-    private static com.voltcanary.telemetry.service.DashboardTelemetryReads dashboard(
-        JdbcTemplate jdbc
-    ) {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        var catalog = new com.voltcanary.telemetry.domain.MetricCatalog();
-        return new com.voltcanary.telemetry.service.DashboardTelemetryReads(
-            new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
-                jdbc,
-                mapper,
-                catalog
-            ),
-            org.mockito.Mockito.mock(
-                com.voltcanary.telemetry.variable.VariableDashboardSeries.class
-            ),
+    private static DashboardTelemetryReads dashboard(JdbcTemplate jdbc) {
+        var mapper = new ObjectMapper();
+        var catalog = new MetricCatalog();
+        return new DashboardTelemetryReads(
+            new DashboardTelemetryRepository(jdbc, mapper, catalog),
+            Mockito.mock(VariableDashboardSeries.class),
             mapper,
             catalog,
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
     }
 }

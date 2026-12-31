@@ -18,6 +18,7 @@ import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -97,7 +98,7 @@ final class NativeMutationValidation {
         NativeReadScope access
     ) throws SQLException {
         var references = new LinkedHashMap<UUID, VclType>();
-        for (String group : java.util.List.of("key", "values")) {
+        for (String group : List.of("key", "values")) {
             for (var pair : document.spec().path(group)) {
                 UUID fieldId = UUID.fromString(pair.path("fieldId").asText());
                 if (VclType.from(pair.path("literal")).kind() == VclType.Kind.REF) {
@@ -198,7 +199,7 @@ final class NativeMutationValidation {
     }
 
     private static void encodable(NativeDataset dataset, JsonNode spec) {
-        for (String group : java.util.List.of("key", "values")) {
+        for (String group : List.of("key", "values")) {
             for (var pair : spec.path(group)) {
                 UUID id = UUID.fromString(pair.path("fieldId").asText());
                 if (!id.equals(dataset.recordIdFieldId())) NativeRowCodec.encode(

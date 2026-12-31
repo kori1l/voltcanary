@@ -8,6 +8,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.EnumSet;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +33,7 @@ public class AnalyticsOperationalMetrics {
     }
 
     private void registerOutbox(MeterRegistry meterRegistry) {
-        for (EventOutboxStatus status : java.util.EnumSet.of(
+        for (EventOutboxStatus status : EnumSet.of(
             EventOutboxStatus.PENDING,
             EventOutboxStatus.PROCESSING,
             EventOutboxStatus.FAILED
@@ -80,7 +81,7 @@ public class AnalyticsOperationalMetrics {
     }
 
     private void registerJobs(MeterRegistry meterRegistry) {
-        for (AnalyticsJobStatus status : java.util.EnumSet.of(
+        for (AnalyticsJobStatus status : EnumSet.of(
             AnalyticsJobStatus.PENDING,
             AnalyticsJobStatus.RUNNING,
             AnalyticsJobStatus.FAILED

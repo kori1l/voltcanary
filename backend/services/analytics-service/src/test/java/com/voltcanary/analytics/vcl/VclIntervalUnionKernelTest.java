@@ -16,6 +16,7 @@ import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -275,7 +276,7 @@ class VclIntervalUnionKernelTest {
             "INTERVAL_INPUT_REQUIRED",
             evaluate(
                 microContext(0, 20),
-                java.util.Arrays.asList((VclIntervalUnionKernel.Input) null)
+                Arrays.asList((VclIntervalUnionKernel.Input) null)
             ).reason()
         );
         assertThrows(NullPointerException.class, () ->

@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 public final class ConversationRedaction {
@@ -30,10 +31,7 @@ public final class ConversationRedaction {
     }
 
     public static boolean marked(String original, String safe) {
-        return (
-            !java.util.Objects.equals(original, safe) ||
-            (safe != null && safe.contains("[redacted]"))
-        );
+        return !Objects.equals(original, safe) || (safe != null && safe.contains("[redacted]"));
     }
 
     public static <T> T value(T value, Class<T> type, ObjectMapper mapper) {

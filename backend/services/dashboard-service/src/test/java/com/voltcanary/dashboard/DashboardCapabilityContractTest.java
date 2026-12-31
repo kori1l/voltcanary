@@ -8,17 +8,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.common.business.dashboard.WidgetDataKind;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
 import com.voltcanary.dashboard.controller.DashboardCapabilitiesController;
+import com.voltcanary.dashboard.controller.DashboardErrorHandler;
 import com.voltcanary.dashboard.domain.CapabilityPeriod;
 import com.voltcanary.dashboard.domain.CapabilityPurpose;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDataChoices;
 import com.voltcanary.dashboard.domain.WidgetCapabilities;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,8 +30,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class DashboardCapabilityContractTest {
@@ -35,9 +42,7 @@ class DashboardCapabilityContractTest {
     @ParameterizedTest
     @ValueSource(strings = { "number", "boolean", "string", "coordinates", "domain-facts" })
     void capabilityValueTypesRetainTheirOwnWireVocabulary(String value) throws Exception {
-        var json = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
-            choiceWithFamily("\"DOMAIN_EVIDENCE\"")
-        );
+        var json = (ObjectNode) mapper.readTree(choiceWithFamily("\"DOMAIN_EVIDENCE\""));
         json.put("valueType", value);
         var choice = mapper.treeToValue(json, DashboardDataChoices.Choice.class);
         assertThat(mapper.valueToTree(choice).path("valueType").textValue()).isEqualTo(value);
@@ -56,13 +61,11 @@ class DashboardCapabilityContractTest {
         }
     )
     void ownerOnlyAndMalformedValueTypesCannotBecomeCapabilityTypes(String value) throws Exception {
-        var json = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
-            choiceWithFamily("\"DOMAIN_EVIDENCE\"")
-        );
+        var json = (ObjectNode) mapper.readTree(choiceWithFamily("\"DOMAIN_EVIDENCE\""));
         json.set("valueType", mapper.readTree(value));
         assertThatThrownBy(() ->
             mapper.treeToValue(json, DashboardDataChoices.Choice.class)
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
     }
 
     @ParameterizedTest
@@ -72,13 +75,10 @@ class DashboardCapabilityContractTest {
     ) throws Exception {
         for (String field : List.of("currentStatus", "sourceFreshness", "historyStatus")) {
             var json = mapper.readTree(choiceWithFamily("\"DOMAIN_EVIDENCE\""));
-            ((com.fasterxml.jackson.databind.node.ObjectNode) json).set(
-                field,
-                mapper.readTree(value)
-            );
+            ((ObjectNode) json).set(field, mapper.readTree(value));
             assertThatThrownBy(() ->
                 mapper.treeToValue(json, DashboardDataChoices.Choice.class)
-            ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+            ).isInstanceOf(JsonMappingException.class);
         }
     }
 
@@ -95,15 +95,12 @@ class DashboardCapabilityContractTest {
     private final DashboardCapabilityResolution resolver = mock(
         DashboardCapabilityResolution.class
     );
-    private final org.springframework.test.web.servlet.MockMvc mvc =
-        MockMvcBuilders.standaloneSetup(new DashboardCapabilitiesController(ownership, resolver))
-            .setControllerAdvice(
-                new com.voltcanary.dashboard.controller.DashboardErrorHandler(
-                    java.time.Clock.systemUTC()
-                )
-            )
-            .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
-            .build();
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
+        new DashboardCapabilitiesController(ownership, resolver)
+    )
+        .setControllerAdvice(new DashboardErrorHandler(Clock.systemUTC()))
+        .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+        .build();
 
     @ParameterizedTest
     @ValueSource(
@@ -128,9 +125,7 @@ class DashboardCapabilityContractTest {
                 )
                 .andReturn()
                 .getResponse();
-            assertThat(response.getStatus()).isEqualTo(
-                org.springframework.http.HttpStatus.BAD_REQUEST.value()
-            );
+            assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
             assertThat(
                 mapper.readTree(response.getContentAsByteArray()).path("code").asText()
             ).isEqualTo("VALIDATION_ERROR");
@@ -144,9 +139,9 @@ class DashboardCapabilityContractTest {
         when(ownership.resolveReadOnly("auth")).thenReturn(actor);
         when(
             resolver.resolve(
-                org.mockito.ArgumentMatchers.eq(actor),
-                org.mockito.ArgumentMatchers.eq("auth"),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.eq(actor),
+                ArgumentMatchers.eq("auth"),
+                ArgumentMatchers.any()
             )
         ).thenReturn(new DashboardDataChoices.Resolution(1, "snapshot", List.of(), List.of()));
         var response = mvc
@@ -160,12 +155,12 @@ class DashboardCapabilityContractTest {
             )
             .andReturn()
             .getResponse();
-        assertThat(response.getStatus()).isEqualTo(org.springframework.http.HttpStatus.OK.value());
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         var captured = ArgumentCaptor.forClass(DashboardCapabilityResolution.Request.class);
         verify(resolver).resolve(
-            org.mockito.ArgumentMatchers.eq(actor),
-            org.mockito.ArgumentMatchers.eq("auth"),
+            ArgumentMatchers.eq(actor),
+            ArgumentMatchers.eq("auth"),
             captured.capture()
         );
         assertThat(captured.getValue().period()).isEqualTo(CapabilityPeriod.LAST_7_DAYS);
@@ -202,7 +197,7 @@ class DashboardCapabilityContractTest {
                 choiceWithFamily("\"OPERATOR_TEXT\""),
                 DashboardDataChoices.Choice.class
             )
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
         assertThat(DashboardDataFamily.values()).hasSize(3);
     }
 
@@ -211,10 +206,10 @@ class DashboardCapabilityContractTest {
     void malformedOwnerMetadataCannotBecomeTypedCapabilities(String value) {
         assertThatThrownBy(() ->
             mapper.readValue(choiceWithFamily(value), DashboardDataChoices.Choice.class)
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
         assertThatThrownBy(() ->
             mapper.readValue("{\"dataKind\":" + value + "}", WidgetCapabilities.Descriptor.class)
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
         for (String field : List.of("purpose", "readiness")) {
             String counterpart = field.equals("purpose")
                 ? "\"readiness\":\"COMPATIBLE\""
@@ -224,7 +219,7 @@ class DashboardCapabilityContractTest {
                     "{\"" + field + "\":" + value + "," + counterpart + "}",
                     DashboardDataChoices.View.class
                 )
-            ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+            ).isInstanceOf(JsonMappingException.class);
         }
     }
 }

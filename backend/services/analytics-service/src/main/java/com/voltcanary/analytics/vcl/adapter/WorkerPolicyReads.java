@@ -22,9 +22,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public final class WorkerPolicyReads {
 
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;

@@ -12,6 +12,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -114,9 +115,9 @@ public class DataSource {
     }
 
     public void advanceRuntimeVersion(Instant now) {
-        Instant next = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant next = now.truncatedTo(ChronoUnit.MICROS);
         if (updatedAt != null && !next.isAfter(updatedAt)) {
-            next = updatedAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusNanos(1_000);
+            next = updatedAt.truncatedTo(ChronoUnit.MICROS).plusNanos(1_000);
         }
         updatedAt = next;
     }

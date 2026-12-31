@@ -2,6 +2,7 @@ package com.voltcanary.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
 import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
@@ -19,6 +20,7 @@ import com.voltcanary.alert.service.AlertAnalyticsEventReconciliationService;
 import com.voltcanary.alert.service.AlertEscalationService;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.alert.service.AnalyticsAlertEventHandler;
+import com.voltcanary.alert.service.DeviceHistoryDeletion;
 import com.voltcanary.alert.service.MaintenanceWindowProjectionService;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
@@ -26,6 +28,8 @@ import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.common.test.SignedUserTokens;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +39,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -45,6 +51,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -63,7 +70,7 @@ import org.springframework.http.ResponseEntity;
 class AlertServiceApiTest extends SignedUserTest {
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private JdbcTemplate jdbc;
 
     @Test
     void anOldInboxAttemptCannotCompleteOrFailANewerSuccessfulAttempt() {
@@ -88,7 +95,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(alertAnalyticsEventInboxService.markProcessing(entry.getId())).isNull();
         jdbc.update(
             "update alert_analytics_event_inbox set processing_started_at=? where id=?",
-            java.sql.Timestamp.from(Instant.now().minusSeconds(86400)),
+            Timestamp.from(Instant.now().minusSeconds(86400)),
             entry.getId()
         );
         var replacement = alertAnalyticsEventInboxService.markProcessing(entry.getId());
@@ -203,14 +210,14 @@ class AlertServiceApiTest extends SignedUserTest {
         }
     }
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateApi() {
         restTemplate.getRestTemplate().setInterceptors(
             List.of((request, body, execution) -> {
                 request
                     .getHeaders()
                     .setBearerAuth(
-                        com.voltcanary.common.test.SignedUserTokens.create(
+                        SignedUserTokens.create(
                             UUID.fromString("11111111-1111-1111-1111-111111111111"),
                             "actor@example.invalid",
                             "USER"
@@ -285,9 +292,7 @@ class AlertServiceApiTest extends SignedUserTest {
 
     @Test
     void theContractListsEveryAlertFilterAsAnOptionalQueryParameter() {
-        var paths = restTemplate
-            .getForObject("/v3/api-docs", com.fasterxml.jackson.databind.JsonNode.class)
-            .path("paths");
+        var paths = restTemplate.getForObject("/v3/api-docs", JsonNode.class).path("paths");
         var filters = List.of(
             "deviceId",
             "status",
@@ -315,12 +320,12 @@ class AlertServiceApiTest extends SignedUserTest {
     }
 
     private static void assertFilters(
-        com.fasterxml.jackson.databind.JsonNode paths,
+        JsonNode paths,
         String path,
         List<String> filters,
         List<String> others
     ) {
-        var names = new java.util.ArrayList<String>();
+        var names = new ArrayList<String>();
         for (var parameter : paths.path(path).path("get").path("parameters")) {
             if (!"query".equals(parameter.path("in").asText())) continue;
             assertThat(parameter.path("required").asBoolean()).isFalse();
@@ -329,7 +334,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(names)
             .as(path)
             .containsExactlyInAnyOrderElementsOf(
-                java.util.stream.Stream.concat(filters.stream(), others.stream()).toList()
+                Stream.concat(filters.stream(), others.stream()).toList()
             );
     }
 
@@ -1021,7 +1026,7 @@ class AlertServiceApiTest extends SignedUserTest {
     }
 
     @Autowired
-    private com.voltcanary.alert.service.DeviceHistoryDeletion deviceHistoryDeletion;
+    private DeviceHistoryDeletion deviceHistoryDeletion;
 
     @Autowired
     private AnalyticsAlertEventHandler analyticsEventHandler;

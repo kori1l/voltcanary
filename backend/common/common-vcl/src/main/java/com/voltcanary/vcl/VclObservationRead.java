@@ -1,7 +1,12 @@
 package com.voltcanary.vcl;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -13,14 +18,8 @@ public record VclObservationRead(
     String afterCheckpoint,
     String throughCheckpoint,
     int limit,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-    )
-    String eventFrom,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-    )
-    String eventUntil
+    @JsonInclude(JsonInclude.Include.NON_NULL) String eventFrom,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String eventUntil
 ) {
     public static final int MIN_PAGE_ROWS = 1;
     public static final int MAX_PAGE_ROWS = 128;
@@ -51,16 +50,15 @@ public record VclObservationRead(
             throw new IllegalArgumentException("Invalid observation read");
         }
         if (eventFrom != null || eventUntil != null) {
-            var from = java.time.Instant.parse(Objects.requireNonNull(eventFrom));
-            var until = java.time.Instant.parse(Objects.requireNonNull(eventUntil));
+            var from = Instant.parse(Objects.requireNonNull(eventFrom));
+            var until = Instant.parse(Objects.requireNonNull(eventUntil));
             if (
                 !from.isBefore(until) ||
                 from.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
                 until.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0 ||
                 !from.toString().equals(eventFrom) ||
                 !until.toString().equals(eventUntil) ||
-                java.time.Duration.between(from, until).compareTo(VclCoverageSearch.MAX_INTERVAL) >
-                    0
+                Duration.between(from, until).compareTo(VclCoverageSearch.MAX_INTERVAL) > 0
             ) {
                 throw new IllegalArgumentException("Invalid event-time interval");
             }
@@ -76,7 +74,7 @@ public record VclObservationRead(
             .put("limit", limit);
         value.set("pin", VclJson.PLAIN.valueToTree(pin));
         if (eventFrom != null) value.put("eventFrom", eventFrom).put("eventUntil", eventUntil);
-        return VclCanonical.encode(value).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return VclCanonical.encode(value).getBytes(StandardCharsets.UTF_8);
     }
 
     public static VclObservationRead parse(byte[] bytes) {
@@ -85,9 +83,9 @@ public record VclObservationRead(
                 bytes == null || bytes.length > MAX_REQUEST_BYTES
             ) throw new IllegalArgumentException();
             var value = PARSER.readJson(bytes);
-            var fields = new java.util.HashSet<String>();
+            var fields = new HashSet<String>();
             value.fieldNames().forEachRemaining(fields::add);
-            var required = new java.util.HashSet<>(
+            var required = new HashSet<>(
                 Set.of("pin", "inputGeneration", "afterCheckpoint", "throughCheckpoint", "limit")
             );
             boolean ranged = value.has("eventFrom") || value.has("eventUntil");
@@ -109,9 +107,7 @@ public record VclObservationRead(
                 !generation.toString().equals(value.path("inputGeneration").textValue())
             ) throw new IllegalArgumentException();
             var pin = VclObservationReadiness.parsePin(
-                VclCanonical.encode(value.path("pin")).getBytes(
-                    java.nio.charset.StandardCharsets.UTF_8
-                )
+                VclCanonical.encode(value.path("pin")).getBytes(StandardCharsets.UTF_8)
             );
             return new VclObservationRead(
                 pin,

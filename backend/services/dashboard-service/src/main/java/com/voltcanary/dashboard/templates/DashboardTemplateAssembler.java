@@ -22,8 +22,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
-@org.springframework.stereotype.Component
+@Component
 @RequiredArgsConstructor
 public class DashboardTemplateAssembler {
 
@@ -169,7 +170,7 @@ public class DashboardTemplateAssembler {
     private JsonNode canonical(JsonNode value) {
         if (value.isObject()) {
             ObjectNode sorted = mapper.createObjectNode();
-            var names = new java.util.ArrayList<String>();
+            var names = new ArrayList<String>();
             value.fieldNames().forEachRemaining(names::add);
             names
                 .stream()

@@ -6,6 +6,8 @@ import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +47,7 @@ final class DeviceOutputNormalization {
             action.parameters() == null
         ) return action;
         var parameters = new LinkedHashMap<>(action.parameters());
-        var changed = new java.util.ArrayList<String>();
+        var changed = new ArrayList<String>();
         renameAliases(parameters, changed);
         resolveType(parameters, context, changed);
         dropRepeatedConnection(parameters, context, changed);
@@ -60,7 +62,7 @@ final class DeviceOutputNormalization {
             action.tool(),
             action.title(),
             action.description(),
-            java.util.Collections.unmodifiableMap(parameters)
+            Collections.unmodifiableMap(parameters)
         );
     }
 
@@ -86,7 +88,7 @@ final class DeviceOutputNormalization {
     ) {
         if (
             parameters.get("typeRef") instanceof String supplied &&
-            context.get("deviceTypes") instanceof java.util.List<?> types
+            context.get("deviceTypes") instanceof List<?> types
         ) {
             var matches = types
                 .stream()

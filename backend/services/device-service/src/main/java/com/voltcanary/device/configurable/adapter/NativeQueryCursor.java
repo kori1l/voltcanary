@@ -6,10 +6,13 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -47,7 +50,7 @@ public final class NativeQueryCursor {
     }
 
     Instant now() {
-        return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     public String encode(
@@ -121,7 +124,7 @@ public final class NativeQueryCursor {
                 json.path("drifted").asBoolean(),
                 expires
             );
-        } catch (java.time.DateTimeException invalid) {
+        } catch (DateTimeException invalid) {
             throw invalid();
         } catch (IllegalArgumentException invalid) {
             if (invalid instanceof VclException typed) throw typed;
@@ -134,7 +137,7 @@ public final class NativeQueryCursor {
             var mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return mac.doFinal(bytes);
-        } catch (java.security.GeneralSecurityException impossible) {
+        } catch (GeneralSecurityException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

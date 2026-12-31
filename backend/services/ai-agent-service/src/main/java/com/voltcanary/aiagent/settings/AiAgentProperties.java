@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.settings;
 
+import java.util.HashMap;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -78,6 +80,6 @@ public class AiAgentProperties {
 
         @Getter
         @Setter
-        private java.util.Map<String, String> previousKeys = new java.util.HashMap<>();
+        private Map<String, String> previousKeys = new HashMap<>();
     }
 }

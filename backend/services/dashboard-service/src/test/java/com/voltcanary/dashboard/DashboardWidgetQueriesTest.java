@@ -11,14 +11,19 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.access.DashboardAccess;
+import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.PanelStatus;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
@@ -37,6 +42,7 @@ import com.voltcanary.dashboard.query.DashboardEvidenceExecution;
 import com.voltcanary.dashboard.query.DashboardQueryCache;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import com.voltcanary.dashboard.query.PanelReads;
+import com.voltcanary.dashboard.query.QueryDefinitionReader;
 import com.voltcanary.dashboard.query.QueryReadScheduler;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetEvidenceProjection;
@@ -46,15 +52,26 @@ import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import com.voltcanary.dashboard.query.WidgetQueryPreparation;
 import com.voltcanary.dashboard.query.WidgetScopeResolver;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class DashboardWidgetQueriesTest {
 
@@ -102,9 +119,9 @@ class DashboardWidgetQueriesTest {
             )
         );
         when(reads.scope(anyString(), any(), any())).thenAnswer(call -> {
-            var scope = (com.voltcanary.dashboard.contract.QueryTypes.Scope) call.getArgument(2);
+            var scope = (QueryTypes.Scope) call.getArgument(2);
             var selected =
-                scope.mode() == com.voltcanary.common.business.dashboard.DashboardScopeMode.UNBOUND
+                scope.mode() == DashboardScopeMode.UNBOUND
                     ? List.<DashboardEvidenceReads.Device>of()
                     : scope.deviceIds().isEmpty()
                       ? devices
@@ -137,10 +154,7 @@ class DashboardWidgetQueriesTest {
         var clock = Clock.systemUTC();
         var compact = new CompactDashboardEvidence(mapper, clock);
         queries = new DashboardWidgetQueries(
-            new com.voltcanary.dashboard.query.QueryDefinitionReader(
-                new DashboardAccess(storage, null),
-                storage
-            ),
+            new QueryDefinitionReader(new DashboardAccess(storage, null), storage),
             new WidgetQueryPreparation(
                 manifests,
                 decoder,
@@ -167,9 +181,7 @@ class DashboardWidgetQueriesTest {
         scheduler.close();
     }
 
-    private com.fasterxml.jackson.databind.node.ObjectNode evidence(
-        DashboardEvidenceReads.ReadRequest request
-    ) {
+    private ObjectNode evidence(DashboardEvidenceReads.ReadRequest request) {
         var node = mapper
             .createObjectNode()
             .put("evaluatedCount", request.deviceIds().size())
@@ -181,11 +193,7 @@ class DashboardWidgetQueriesTest {
         return node;
     }
 
-    private Widget widget(
-        String widgetId,
-        String type,
-        com.fasterxml.jackson.databind.JsonNode binding
-    ) {
+    private Widget widget(String widgetId, String type, JsonNode binding) {
         return new Widget(widgetId, type, 1, type, binding, null, null, null, null);
     }
 
@@ -218,7 +226,7 @@ class DashboardWidgetQueriesTest {
             preview.panels().getFirst().data().path("counts").path("registered").asInt()
         ).isEqualTo(250);
         assertThat(preview.panels().getFirst().provenance().has("detailsPath")).isFalse();
-        org.mockito.Mockito.verifyNoInteractions(storage);
+        Mockito.verifyNoInteractions(storage);
         denied = true;
         var revoked = queries.preview("Bearer current", actor, definition);
         assertThat(revoked.panels().getFirst().status()).isEqualTo(PanelStatus.NO_ACCESS);
@@ -257,10 +265,10 @@ class DashboardWidgetQueriesTest {
             )
         );
         var binding = mapper.valueToTree(
-            java.util.Map.of("mode", "FIXED", "deviceIds", List.of(first, second))
+            Map.of("mode", "FIXED", "deviceIds", List.of(first, second))
         );
         var query = mapper.valueToTree(
-            java.util.Map.of("vehicleSources", java.util.Map.of(first, "gps-a", second, "gps-b"))
+            Map.of("vehicleSources", Map.of(first, "gps-a", second, "gps-b"))
         );
         definition(
             List.of(
@@ -310,7 +318,7 @@ class DashboardWidgetQueriesTest {
     @Test
     void irrelevantPaginationSharesOneCountRead() {
         definition(
-            java.util.stream.IntStream.range(0, 24)
+            IntStream.range(0, 24)
                 .mapToObj(index ->
                     new Widget(
                         "count-" + index,
@@ -341,7 +349,7 @@ class DashboardWidgetQueriesTest {
         var device = devices.getFirst().id();
         var account = actor.accountId();
         var asOf = Instant.now();
-        var frame = new com.voltcanary.dashboard.contract.QueryTypes.Frame(
+        var frame = new QueryTypes.Frame(
             asOf.minusSeconds(3600),
             asOf,
             asOf,
@@ -349,11 +357,9 @@ class DashboardWidgetQueriesTest {
             false,
             null,
             null,
-            com.voltcanary.dashboard.contract.ComparisonIntervalBasis.NONE
+            ComparisonIntervalBasis.NONE
         );
-        var series = List.of(
-            new com.voltcanary.dashboard.contract.QueryTypes.Series(device, "activePowerW")
-        );
+        var series = List.of(new QueryTypes.Series(device, "activePowerW"));
         var request = new DashboardEvidenceReads.ReadRequest(
             List.of(device),
             account,
@@ -382,10 +388,7 @@ class DashboardWidgetQueriesTest {
             null,
             Set.of(TelemetryProjection.SERIES)
         );
-        var memo = new java.util.HashMap<
-            QueryReadScheduler.Key,
-            java.util.concurrent.CompletableFuture<com.fasterxml.jackson.databind.JsonNode>
-        >();
+        var memo = new HashMap<QueryReadScheduler.Key, CompletableFuture<JsonNode>>();
         scheduler.read(EvidenceOwner.TELEMETRY, request, "Bearer a", actor, memo).join();
         scheduler.read(EvidenceOwner.TELEMETRY, other, "Bearer a", actor, memo).join();
         verify(reads, times(1)).telemetry(
@@ -400,11 +403,10 @@ class DashboardWidgetQueriesTest {
 
     @Test
     void progressiveFastPanelDoesNotWaitForSlowOwner() throws Exception {
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var fast =
-            new java.util.concurrent.CompletableFuture<com.voltcanary.dashboard.contract.QueryTypes.Batch>();
-        org.mockito.Mockito.doAnswer(call -> {
-            release.await(3, java.util.concurrent.TimeUnit.SECONDS);
+        var release = new CountDownLatch(1);
+        var fast = new CompletableFuture<QueryTypes.Batch>();
+        Mockito.doAnswer(call -> {
+            release.await(3, TimeUnit.SECONDS);
             var source = evidence(call.getArgument(2));
             source.put("total", 1);
             source.putArray("rows");
@@ -415,7 +417,7 @@ class DashboardWidgetQueriesTest {
         definition(
             List.of(widget("slow", "incident-list", null), widget("fast", "fleet-count", null))
         );
-        try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor()) {
             var result = executor.submit(() ->
                 queries.query("Bearer test", actor, id, request(true), false, group -> {
                     if (
@@ -427,11 +429,11 @@ class DashboardWidgetQueriesTest {
                 })
             );
             try {
-                var first = fast.get(2, java.util.concurrent.TimeUnit.SECONDS);
+                var first = fast.get(2, TimeUnit.SECONDS);
                 assertThat(result.isDone()).isFalse();
                 assertThat(first.panels().getFirst().status()).isEqualTo(PanelStatus.READY);
                 release.countDown();
-                var batch = result.get(3, java.util.concurrent.TimeUnit.SECONDS);
+                var batch = result.get(3, TimeUnit.SECONDS);
                 assertThat(batch.asOf()).isEqualTo(first.asOf());
                 assertThat(batch.contextHash()).isEqualTo(first.contextHash());
             } finally {
@@ -462,7 +464,7 @@ class DashboardWidgetQueriesTest {
 
     @Test
     void businessCacheRevalidatesVersionAndForceRefresh() {
-        var version = new java.util.concurrent.atomic.AtomicInteger(1);
+        var version = new AtomicInteger(1);
         when(reads.businessVersion(anyString(), any(), any(), any())).thenAnswer(call ->
             mapper.createObjectNode().put("version", version.get())
         );
@@ -524,13 +526,7 @@ class DashboardWidgetQueriesTest {
             assertThat(panel.status()).isEqualTo(PanelStatus.NO_ACCESS);
             assertThat(panel.data()).isNull();
         });
-        verify(storage, never()).audit(
-            any(),
-            any(),
-            org.mockito.ArgumentMatchers.anyInt(),
-            any(),
-            any()
-        );
+        verify(storage, never()).audit(any(), any(), ArgumentMatchers.anyInt(), any(), any());
         verify(storage, never()).saveDraft(any());
         verify(storage, never()).appendRevision(any());
     }
@@ -687,7 +683,7 @@ class DashboardWidgetQueriesTest {
                 widget("future", "future-widget", null)
             )
         );
-        org.mockito.Mockito.doThrow(
+        Mockito.doThrow(
             new DashboardFailure(DashboardFailureCode.DEPENDENCY_UNAVAILABLE, "Fixture outage")
         )
             .when(reads)
@@ -732,9 +728,9 @@ class DashboardWidgetQueriesTest {
 
     @Test
     void concurrentOwnerReadsNeverExceedSixAndValidationDoesNotReadFacts() {
-        var active = new java.util.concurrent.atomic.AtomicInteger();
-        var maximum = new java.util.concurrent.atomic.AtomicInteger();
-        org.mockito.Mockito.doAnswer(call -> {
+        var active = new AtomicInteger();
+        var maximum = new AtomicInteger();
+        Mockito.doAnswer(call -> {
             int current = active.incrementAndGet();
             maximum.accumulateAndGet(current, Math::max);
             try {
@@ -782,7 +778,7 @@ class DashboardWidgetQueriesTest {
 
     @Test
     void timeoutKeepsIndependentPanelsAndDoesNotFabricateZero() {
-        org.mockito.Mockito.doAnswer(call -> {
+        Mockito.doAnswer(call -> {
             Thread.sleep(10000);
             return evidence(call.getArgument(2));
         })
@@ -796,10 +792,7 @@ class DashboardWidgetQueriesTest {
         );
         long start = System.nanoTime();
         var result = queries.query("Bearer fixture", actor, id, request(true));
-        assertThat(java.time.Duration.ofNanos(System.nanoTime() - start).toMillis()).isBetween(
-            4900L,
-            6000L
-        );
+        assertThat(Duration.ofNanos(System.nanoTime() - start).toMillis()).isBetween(4900L, 6000L);
         assertThat(result.panels().getFirst().errorCode()).isEqualTo("READ_TIMEOUT");
         assertThat(result.panels().getFirst().data()).isNull();
         assertThat(result.panels().get(1).status()).isEqualTo(PanelStatus.READY);
@@ -818,7 +811,7 @@ class DashboardWidgetQueriesTest {
                 new Widget("doors", "time-series", 1, "Doors", binding, query, null, null, null)
             )
         );
-        org.mockito.Mockito.doAnswer(call -> {
+        Mockito.doAnswer(call -> {
             DashboardEvidenceReads.ReadRequest read = call.getArgument(2);
             var node = evidence(read);
             var metrics = node.putArray("registeredMetrics");
@@ -922,8 +915,8 @@ class DashboardWidgetQueriesTest {
         definition(
             List.of(widget("fleet", "fleet-count", mapper.createObjectNode().put("mode", "ALL")))
         );
-        var released = new java.util.concurrent.CountDownLatch(1);
-        org.mockito.Mockito.doAnswer(call -> {
+        var released = new CountDownLatch(1);
+        Mockito.doAnswer(call -> {
             released.await();
             return null;
         })

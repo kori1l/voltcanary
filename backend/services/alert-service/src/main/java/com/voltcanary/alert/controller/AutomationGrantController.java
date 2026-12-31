@@ -4,8 +4,10 @@ import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.alert.configurable.domain.GrantRevocationStatus;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
+import java.util.EnumSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -98,12 +100,12 @@ public class AutomationGrantController {
         AutomationGrantReviews.View value
     ) {
         if (
-            java.util.EnumSet.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
+            EnumSet.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
                 value.status()
             )
         ) return ResponseEntity.accepted()
             .header(
-                org.springframework.http.HttpHeaders.RETRY_AFTER,
+                HttpHeaders.RETRY_AFTER,
                 Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
             )
             .body(value);
@@ -117,13 +119,12 @@ public class AutomationGrantController {
         AutomationGrantReviews.RevocationView value
     ) {
         if (
-            java.util.EnumSet.of(
-                GrantRevocationStatus.PENDING,
-                GrantRevocationStatus.UNKNOWN
-            ).contains(value.status())
+            EnumSet.of(GrantRevocationStatus.PENDING, GrantRevocationStatus.UNKNOWN).contains(
+                value.status()
+            )
         ) return ResponseEntity.accepted()
             .header(
-                org.springframework.http.HttpHeaders.RETRY_AFTER,
+                HttpHeaders.RETRY_AFTER,
                 Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
             )
             .body(value);

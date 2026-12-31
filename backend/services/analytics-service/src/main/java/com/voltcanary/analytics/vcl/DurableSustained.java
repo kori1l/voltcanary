@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -127,7 +129,7 @@ public final class DurableSustained {
         var cursor = VclSustainedPlan.Cursor.empty();
         var previousCursor = VclSustainedPlan.Cursor.empty();
         boolean seen = false;
-        var ids = new java.util.HashSet<UUID>();
+        var ids = new HashSet<UUID>();
         for (var row : rows
             .stream()
             .sorted(
@@ -245,9 +247,7 @@ public final class DurableSustained {
         );
     }
 
-    private static com.fasterxml.jackson.databind.node.ObjectNode episodePayload(
-        VclDurationWitnessKernel.Episode episode
-    ) {
+    private static ObjectNode episodePayload(VclDurationWitnessKernel.Episode episode) {
         return JsonNodeFactory.instance
             .objectNode()
             .put("occurrence", episode.occurrenceDigest())

@@ -1,7 +1,10 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.VclWindowPlan;
+import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -18,7 +21,7 @@ final class JdbcJournalWatermarks {
         Instant until,
         Instant watermark,
         String evidenceDigest,
-        com.voltcanary.analytics.vcl.VclWindowPlan.Window finalizing
+        VclWindowPlan.Window finalizing
     ) {}
 
     static void requireFinalizationFrontier(
@@ -56,7 +59,7 @@ final class JdbcJournalWatermarks {
                 ) return;
             }
         }
-        throw new com.voltcanary.vcl.VclException("WINDOW_FRONTIER_PENDING", "");
+        throw new VclException("WINDOW_FRONTIER_PENDING", "");
     }
 
     /** The caller holds the deployment row lock. State, output and progress commit together. */
@@ -132,7 +135,7 @@ final class JdbcJournalWatermarks {
     }
 
     private static void bind(
-        java.sql.PreparedStatement statement,
+        PreparedStatement statement,
         KeyedStateStore.Key key,
         Candidate candidate
     ) throws SQLException {

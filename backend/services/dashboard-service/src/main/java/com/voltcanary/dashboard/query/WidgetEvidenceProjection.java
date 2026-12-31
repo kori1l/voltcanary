@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
@@ -13,8 +14,11 @@ import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import com.voltcanary.dashboard.domain.WidgetLimits;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Presentation projections retain owner counts and provenance; pages never stand in for totals. */
@@ -72,8 +76,8 @@ public class WidgetEvidenceProjection {
             .devices()
             .stream()
             .map(device -> device.id().toString())
-            .collect(java.util.stream.Collectors.toSet());
-        var actual = new java.util.HashSet<String>();
+            .collect(Collectors.toSet());
+        var actual = new HashSet<String>();
         source.path("authorizedDeviceIds").forEach(id -> actual.add(id.asText()));
         if (
             !source.path("authorizedDeviceIds").isArray() ||
@@ -102,8 +106,7 @@ public class WidgetEvidenceProjection {
             .put("singleAccount", true)
             .put(
                 "scopeOverride",
-                decoder.scope(widget.binding()).mode() ==
-                    com.voltcanary.common.business.dashboard.DashboardScopeMode.FIXED
+                decoder.scope(widget.binding()).mode() == DashboardScopeMode.FIXED
             );
         result.set("devices", mapper.valueToTree(scope.devices()));
         result.set("locations", mapper.valueToTree(scope.locations()));
@@ -211,7 +214,7 @@ public class WidgetEvidenceProjection {
     }
 
     public void registered(Config config, JsonNode source) {
-        java.util.Set<String> keys = new java.util.HashSet<>();
+        Set<String> keys = new HashSet<>();
         source.path("registeredMetrics").forEach(metric -> keys.add(metric.path("key").asText()));
         if (
             (config.metric() != null && !keys.contains(config.metric())) ||

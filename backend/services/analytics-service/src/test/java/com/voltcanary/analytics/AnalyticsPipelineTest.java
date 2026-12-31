@@ -33,6 +33,7 @@ import com.voltcanary.analytics.producer.AnalyticsEventPublisher;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.TelemetryValidatedEventHandler;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
@@ -40,6 +41,7 @@ import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
+import com.voltcanary.common.web.JacksonRestClients;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,10 +50,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
 
 class AnalyticsPipelineTest {
@@ -92,7 +97,7 @@ class AnalyticsPipelineTest {
         assertThatThrownBy(() -> consumer.consume("{not-json"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Invalid TelemetryValidatedEvent payload");
-        org.mockito.Mockito.verifyNoInteractions(eventHandler);
+        Mockito.verifyNoInteractions(eventHandler);
     }
 
     @Test
@@ -153,7 +158,7 @@ class AnalyticsPipelineTest {
 
     @Test
     void analyticsAuthorizationRejectsForeignDevice() {
-        RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        RestClient.Builder builder = JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AnalyticsAuthorizationProperties properties = new AnalyticsAuthorizationProperties();
         properties.setDeviceServiceBaseUrl("http://device-service");
@@ -179,12 +184,7 @@ class AnalyticsPipelineTest {
                 )
             )
             .andExpect(method(HttpMethod.GET))
-            .andRespond(
-                withSuccess(
-                    "{\"allowed\":false}",
-                    org.springframework.http.MediaType.APPLICATION_JSON
-                )
-            );
+            .andRespond(withSuccess("{\"allowed\":false}", MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() ->
             accessService.requireReadAccess(deviceId, userId.toString(), UserRole.USER, "corr-1")
@@ -196,7 +196,7 @@ class AnalyticsPipelineTest {
 
     @Test
     void telemetryClientMapsServerFailureToServiceUnavailable() {
-        RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        RestClient.Builder builder = JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AnalyticsDownstreamProperties downstreamProperties = new AnalyticsDownstreamProperties();
         downstreamProperties.setTelemetryService(
@@ -240,7 +240,7 @@ class AnalyticsPipelineTest {
 
     @Test
     void metricDiscoveryCarriesTheCalculationWindowAndInternalIdentity() {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var client = new TelemetryClient(
             builder,
@@ -262,33 +262,28 @@ class AnalyticsPipelineTest {
                         to
                 )
             )
+            .andExpect(MockRestRequestMatchers.header("X-Source-Service", "analytics-service"))
             .andExpect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.header(
-                    "X-Source-Service",
-                    "analytics-service"
-                )
-            )
-            .andExpect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.header(
+                MockRestRequestMatchers.header(
                     "X-Internal-Service-Token",
                     IsolatedTestEnvironment.INTERNAL_TOKEN
                 )
             )
             .andRespond(
-                org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                MockRestResponseCreators.withSuccess(
                     "[{\"name\":\"speedKmh\",\"unit\":\"km/h\",\"type\":\"number\",\"min\":0,\"max\":200,\"displayName\":\"Speed\"}]",
-                    org.springframework.http.MediaType.APPLICATION_JSON
+                    MediaType.APPLICATION_JSON
                 )
             );
         assertThat(client.metrics(device, from, to))
-            .extracting(com.voltcanary.analytics.telemetry.TelemetryMetricResponse::name)
+            .extracting(TelemetryMetricResponse::name)
             .containsExactly("speedKmh");
         server.verify();
     }
 
     @Test
     void mlClientReturnsNullWhenInferenceIsUnavailable() {
-        RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        RestClient.Builder builder = JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AnalyticsDownstreamProperties downstreamProperties = new AnalyticsDownstreamProperties();
         downstreamProperties.setMlService(
@@ -321,7 +316,7 @@ class AnalyticsPipelineTest {
 
     @Test
     void mlClientSendsInternalBoundaryHeadersForInference() {
-        RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        RestClient.Builder builder = JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AnalyticsInternalProperties internalProperties =
             InternalPropertiesFixture.internalProperties();
@@ -379,7 +374,7 @@ class AnalyticsPipelineTest {
 
     @Test
     void mlClientSendsInternalBoundaryHeadersForTraining() {
-        RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        RestClient.Builder builder = JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AnalyticsInternalProperties internalProperties =
             InternalPropertiesFixture.internalProperties();

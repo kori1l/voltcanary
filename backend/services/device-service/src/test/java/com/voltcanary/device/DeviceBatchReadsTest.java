@@ -11,6 +11,7 @@ import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
@@ -64,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -627,11 +629,7 @@ class DeviceBatchReadsTest extends SignedUserTest {
         );
     }
 
-    private com.voltcanary.common.events.device.SourceProcessingConfigEvent rebuild(
-        AuthenticatedUser owner,
-        UUID device,
-        UUID source
-    ) {
+    private SourceProcessingConfigEvent rebuild(AuthenticatedUser owner, UUID device, UUID source) {
         UUID account = accounts.currentAccount(owner).getId();
         return transactions.execute(status ->
             bundles.rebuild(bindingAccess.source(account, device, source, true))
@@ -739,7 +737,7 @@ class DeviceBatchReadsTest extends SignedUserTest {
         );
     }
 
-    private static <T> Set<T> many(java.util.function.Supplier<T> item) {
+    private static <T> Set<T> many(Supplier<T> item) {
         return Stream.generate(item).limit(MANY).collect(Collectors.toSet());
     }
 

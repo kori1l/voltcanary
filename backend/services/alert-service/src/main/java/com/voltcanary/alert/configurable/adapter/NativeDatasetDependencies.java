@@ -8,6 +8,8 @@ import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.alert.configurable.port.DatasetDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -41,7 +43,7 @@ public class NativeDatasetDependencies implements DatasetDependencies {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             connection.setReadOnly(true);
-            connection.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             var now = GrantSql.now(connection).atOffset(ZoneOffset.UTC);
             try (
                 var query = connection.prepareStatement(
@@ -74,9 +76,7 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                         ) {
                             throw new VclException("GRANT_STATE_CORRUPT", "");
                         }
-                        bytes += definition
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                            .length;
+                        bytes += definition.getBytes(StandardCharsets.UTF_8).length;
                         if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""
@@ -131,9 +131,7 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                         );
                         String definition = rows.getString(6);
                         if (definition == null) throw new VclException("GRANT_STATE_CORRUPT", "");
-                        bytes += definition
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                            .length;
+                        bytes += definition.getBytes(StandardCharsets.UTF_8).length;
                         if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
                             "DEPENDENCY_SCAN_LIMIT",
                             ""

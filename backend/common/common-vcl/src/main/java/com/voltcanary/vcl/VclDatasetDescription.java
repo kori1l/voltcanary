@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,8 +21,8 @@ public record VclDatasetDescription(
     JsonNode queryCapabilities
 ) {
     public VclDatasetDescription {
-        java.util.Objects.requireNonNull(id);
-        java.util.Objects.requireNonNull(generation);
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(generation);
         if (
             schemaRevision < 1 ||
             dataVersion < 1 ||

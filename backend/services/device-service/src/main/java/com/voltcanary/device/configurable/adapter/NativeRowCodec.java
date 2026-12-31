@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Exact typed wire/SQL boundary after common-vcl validation. No numeric double coercions. */
@@ -41,10 +42,7 @@ final class NativeRowCodec {
         var values = new ArrayList<Object>();
         if (VclType.from(literal).kind() == VclType.Kind.NULL) {
             values.add(null);
-            if (
-                kind == com.voltcanary.vcl.VclType.Kind.POINT ||
-                kind == com.voltcanary.vcl.VclType.Kind.INTERVAL
-            ) values.add(null);
+            if (kind == VclType.Kind.POINT || kind == VclType.Kind.INTERVAL) values.add(null);
             return values;
         }
         var value = literal.path("value");
@@ -158,7 +156,7 @@ final class NativeRowCodec {
         return result;
     }
 
-    static String keyTuple(NativeSchema schema, java.util.Map<UUID, JsonNode> values) {
+    static String keyTuple(NativeSchema schema, Map<UUID, JsonNode> values) {
         var tuple = JsonNodeFactory.instance.arrayNode().add(KEY_TUPLE_PROFILE);
         for (UUID key : schema.keys()) {
             var value = values.get(key);

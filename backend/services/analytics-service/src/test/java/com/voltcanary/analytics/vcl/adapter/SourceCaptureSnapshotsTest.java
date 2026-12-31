@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
@@ -17,7 +18,9 @@ import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclSourceBindingDescription;
@@ -34,12 +37,13 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class SourceCaptureSnapshotsTest {
 
     private static final ObjectMapper JSON = new ObjectMapper()
         .findAndRegisterModules()
-        .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private static final UUID ID = UUID.randomUUID(),
         ACCOUNT = UUID.randomUUID(),
         ACTOR = UUID.randomUUID(),
@@ -53,8 +57,8 @@ class SourceCaptureSnapshotsTest {
     private byte[] body;
     private int status, requests;
     private String authorization, path;
-    private com.voltcanary.vcl.VclObservationRead pageRequest;
-    private java.util.function.Consumer<ObjectNode> pageMutation;
+    private VclObservationRead pageRequest;
+    private Consumer<ObjectNode> pageMutation;
     private Runnable afterPage;
     private int pageStatus = 200;
 
@@ -116,9 +120,7 @@ class SourceCaptureSnapshotsTest {
             path = exchange.getRequestURI().toString();
             byte[] response = body;
             if (path.endsWith("/observations")) {
-                pageRequest = com.voltcanary.vcl.VclObservationRead.parse(
-                    exchange.getRequestBody().readAllBytes()
-                );
+                pageRequest = VclObservationRead.parse(exchange.getRequestBody().readAllBytes());
                 var row = JSON.createObjectNode()
                     .put("profile", VclObservationProfile.VERSION)
                     .put("inputEventId", UUID.randomUUID().toString())
@@ -140,7 +142,7 @@ class SourceCaptureSnapshotsTest {
                     .putNull("reason")
                     .put("value", false);
                 var value = (ObjectNode) JSON.valueToTree(
-                    com.voltcanary.vcl.VclObservationPage.of(
+                    VclObservationPage.of(
                         pageRequest,
                         List.of(row),
                         VclObservationTruncationReason.PAGE_ROWS
@@ -356,9 +358,7 @@ class SourceCaptureSnapshotsTest {
     @Test
     void pageGenerationFlagsOrFieldsCannotReplaceTheAuthenticatedReadSet() {
         var value = capture();
-        for (java.util.function.Consumer<ObjectNode> change : List.<
-            java.util.function.Consumer<ObjectNode>
-        >of(
+        for (Consumer<ObjectNode> change : List.<Consumer<ObjectNode>>of(
             json -> json.put("ruleExecutionReady", true),
             json ->
                 ((ObjectNode) json.at("/request/pin")).put(
@@ -437,7 +437,7 @@ class SourceCaptureSnapshotsTest {
         return value.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 }

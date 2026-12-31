@@ -11,11 +11,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -41,7 +45,7 @@ class VclConformanceTest {
             "DELETE",
             "09355758a1fe447f9e6b104a805b6fb93cc7e3371646ae30b86a80e31205fdf5"
         );
-        for (String operation : java.util.List.of("INSERT", "UPDATE", "DELETE")) {
+        for (String operation : List.of("INSERT", "UPDATE", "DELETE")) {
             var value = (ObjectNode) examples.at("/documents/9").deepCopy();
             var spec = (ObjectNode) value.path("spec");
             spec.put("operation", operation);
@@ -67,7 +71,7 @@ class VclConformanceTest {
         assertThrows(IllegalStateException.class, () ->
             parser.parse(examples.at("/documents/0").toString()).mutationOperation()
         );
-        for (String operation : java.util.List.of(
+        for (String operation : List.of(
             "\"UPSERT\"",
             "\"READ\"",
             "\"insert\"",
@@ -78,7 +82,7 @@ class VclConformanceTest {
             var value = (ObjectNode) examples.at("/documents/9").deepCopy();
             try {
                 ((ObjectNode) value.path("spec")).set("operation", mapper.readTree(operation));
-            } catch (java.io.IOException invalidFixture) {
+            } catch (IOException invalidFixture) {
                 throw new AssertionError(invalidFixture);
             }
             assertThrows(VclException.class, () -> parser.parse(value.toString()));
@@ -87,7 +91,7 @@ class VclConformanceTest {
 
     @TestFactory
     Stream<DynamicTest> positiveDocuments() {
-        return java.util.stream.IntStream.range(0, examples.path("documents").size()).mapToObj(i ->
+        return IntStream.range(0, examples.path("documents").size()).mapToObj(i ->
             DynamicTest.dynamicTest("document " + i, () -> {
                 var result = compiler.compile(
                     parser.parse(examples.path("documents").get(i).toString()),
@@ -102,7 +106,7 @@ class VclConformanceTest {
     @TestFactory
     Stream<DynamicTest> negativeDocuments() {
         var cases = read("configurable-operations-language.conformance.json").path("cases");
-        return java.util.stream.StreamSupport.stream(cases.spliterator(), false).map(test ->
+        return StreamSupport.stream(cases.spliterator(), false).map(test ->
             DynamicTest.dynamicTest(test.path("id").asText(), () -> {
                 var document = patch(test);
                 var error = assertThrows(VclException.class, () ->
@@ -184,7 +188,7 @@ class VclConformanceTest {
                 compiler.compile(parser.parse(document.toString()), metadata)
             ).code()
         );
-        var count = new java.util.concurrent.atomic.AtomicInteger();
+        var count = new AtomicInteger();
         VclMetadata changing = new Fixtures() {
             @Override
             public String accessScopeDigest() {
@@ -350,10 +354,7 @@ class VclConformanceTest {
 
         @Override
         public Optional<String> artifactSha256(UUID id) {
-            return java.util.stream.StreamSupport.stream(
-                examples.path("fixtureArtifacts").spliterator(),
-                false
-            )
+            return StreamSupport.stream(examples.path("fixtureArtifacts").spliterator(), false)
                 .filter(a -> a.path("artifactId").asText().equals(id.toString()))
                 .map(a -> VclCanonical.sha256(a.path("contentUtf8").asText()))
                 .findFirst();
@@ -365,7 +366,7 @@ class VclConformanceTest {
             long revision,
             String revisionField
         ) {
-            return java.util.stream.StreamSupport.stream(
+            return StreamSupport.stream(
                 examples.at("/fixtureRegistry/" + group).spliterator(),
                 false
             )

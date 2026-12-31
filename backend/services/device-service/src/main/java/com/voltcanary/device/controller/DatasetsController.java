@@ -1,8 +1,12 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
+import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclDatasetDescription;
+import com.voltcanary.vcl.VclException;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -27,7 +31,7 @@ public class DatasetsController {
         @PathVariable UUID id,
         @RequestParam(required = false) Long schemaRevision
     ) {
-        if (schemaRevision != null && schemaRevision < 1) throw new com.voltcanary.vcl.VclException(
+        if (schemaRevision != null && schemaRevision < 1) throw new VclException(
             "TARGET_INVALID",
             ""
         );
@@ -42,21 +46,19 @@ public class DatasetsController {
     public DatasetDescriptions.Capabilities capabilities(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        jakarta.servlet.http.HttpServletResponse response
+        HttpServletResponse response
     ) {
         response.setHeader("Cache-Control", "no-store");
         return descriptions.capabilities(users.resolve(headers), id);
     }
 
     @GetMapping
-    public java.util.List<DatasetDescriptions.Summary> list(@RequestHeader HttpHeaders headers) {
+    public List<DatasetDescriptions.Summary> list(@RequestHeader HttpHeaders headers) {
         return descriptions.list(users.resolve(headers));
     }
 
     @GetMapping("/archived")
-    public java.util.List<com.voltcanary.device.configurable.port.NativeDatasetCatalog.ArchivedTable> archived(
-        @RequestHeader HttpHeaders headers
-    ) {
+    public List<NativeDatasetCatalog.ArchivedTable> archived(@RequestHeader HttpHeaders headers) {
         return descriptions.archived(users.resolve(headers));
     }
 }

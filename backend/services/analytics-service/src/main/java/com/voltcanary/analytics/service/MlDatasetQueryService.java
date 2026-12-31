@@ -14,6 +14,7 @@ import com.voltcanary.analytics.repository.MlValidationReportRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -65,7 +66,7 @@ public class MlDatasetQueryService {
         var datasets = datasetRepository
             .findAllById(versions.stream().map(MlDatasetVersion::getDatasetId).distinct().toList())
             .stream()
-            .collect(java.util.stream.Collectors.toMap(MlDataset::getId, dataset -> dataset));
+            .collect(Collectors.toMap(MlDataset::getId, dataset -> dataset));
         return versions
             .stream()
             .map(version -> {

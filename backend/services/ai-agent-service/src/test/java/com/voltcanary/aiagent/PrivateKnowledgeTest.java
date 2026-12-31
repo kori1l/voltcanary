@@ -10,25 +10,39 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.BudgetedEmbedding;
+import com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
+import com.voltcanary.aiagent.orchestration.context.ContextLoading;
+import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
+import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 class PrivateKnowledgeTest {
 
@@ -43,32 +57,22 @@ class PrivateKnowledgeTest {
     @Test
     void enablingKnowledgePreservesPinnedSkillDigestAndExistingCommandContracts() {
         var mapper = new ObjectMapper();
-        var validator = new com.voltcanary.aiagent.orchestration.contract.ProtocolValidator(mapper);
-        var clock = java.time.Clock.systemUTC();
+        var validator = new ProtocolValidator(mapper);
+        var clock = Clock.systemUTC();
         var store = mock(CollaborationStore.class);
         var knowledge = mock(PrivateKnowledge.class);
-        var disabled = new com.voltcanary.aiagent.orchestration.contract.SkillRegistry(
+        var disabled = new SkillRegistry(
             validator,
-            com.voltcanary.aiagent.service.PrimarySkillPackages.build(mapper, validator, List.of())
+            PrimarySkillPackages.build(mapper, validator, List.of())
         );
-        var enabled = new com.voltcanary.aiagent.orchestration.contract.SkillRegistry(
+        var enabled = new SkillRegistry(
             validator,
-            com.voltcanary.aiagent.service.PrimarySkillPackages.build(
+            PrimarySkillPackages.build(
                 mapper,
                 validator,
                 List.of(
-                    com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.definition(
-                        mapper,
-                        clock,
-                        store,
-                        knowledge
-                    ),
-                    com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.resolveDefinition(
-                        mapper,
-                        clock,
-                        store,
-                        knowledge
-                    )
+                    PrivateKnowledgeSearchLoader.definition(mapper, clock, store, knowledge),
+                    PrivateKnowledgeSearchLoader.resolveDefinition(mapper, clock, store, knowledge)
                 )
             )
         );
@@ -104,7 +108,7 @@ class PrivateKnowledgeTest {
     @Test
     void registeredRuleLoaderReturnsOnlyMetadataAndRejectsUnconfirmedCorpora() {
         var mapper = new ObjectMapper();
-        var validator = new com.voltcanary.aiagent.orchestration.contract.ProtocolValidator(mapper);
+        var validator = new ProtocolValidator(mapper);
         var owner = new AuthorizedPlanningContext.Scope(scope.principalId(), scope.accountId());
         var plan = UUID.randomUUID();
         var token = new IntentPlans.Token(
@@ -145,12 +149,12 @@ class PrivateKnowledgeTest {
                     null,
                     List.of()
                 ),
-                new Consultations.Tree(plan, 0, java.time.Instant.MAX, Map.of())
+                new Consultations.Tree(plan, 0, Instant.MAX, Map.of())
             )
         );
         var index = mock(PrivateKnowledge.CandidateIndex.class);
         when(index.searchIds(scope, "temperature", 4)).thenReturn(List.of(current));
-        var hydrationCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var hydrationCalls = new AtomicInteger();
         var grant = new AtomicReference<>(Set.of(current));
         var access = new PrivateKnowledge.OwnerAccess() {
             @Override
@@ -170,19 +174,15 @@ class PrivateKnowledgeTest {
             hydrationCalls.incrementAndGet();
             return List.of(new PrivateKnowledge.Evidence(current, "temperature policy"));
         });
-        var definition = com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.definition(
+        var definition = PrivateKnowledgeSearchLoader.definition(
             mapper,
-            java.time.Clock.systemUTC(),
+            Clock.systemUTC(),
             store,
             knowledge
         );
-        var registry = new com.voltcanary.aiagent.orchestration.contract.SkillRegistry(
+        var registry = new SkillRegistry(
             validator,
-            com.voltcanary.aiagent.service.PrimarySkillPackages.build(
-                mapper,
-                validator,
-                List.of(definition)
-            )
+            PrimarySkillPackages.build(mapper, validator, List.of(definition))
         );
         var authorized = Set.of("CREATE_ALERT_RULE", "CREATE_DEVICE");
         var argumentsSchema = registry.loaderSchema(
@@ -204,19 +204,15 @@ class PrivateKnowledgeTest {
         args.putArray("corpusRefs").add(corpus.toString());
         validator.validateRegistered(argumentsSchema, args);
         var input = new IntentPlans.ModelInput(token, null, Map.of(), null);
-        var session = new com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session(
-            null,
-            owner,
-            null
-        );
+        var session = new OrchestrationPorts.Session(null, owner, null);
         var page = definition.loader().load(input, session, args, null);
         var result = page.data();
         validator.validateRegistered(definition.loader().resultSchema(), result);
         assertThat(result.at("/hits/0")).isEqualTo(mapper.valueToTree(current));
         assertThat(hydrationCalls.get()).isZero();
-        var resolve = com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.resolveDefinition(
+        var resolve = PrivateKnowledgeSearchLoader.resolveDefinition(
             mapper,
-            java.time.Clock.systemUTC(),
+            Clock.systemUTC(),
             store,
             knowledge
         );
@@ -234,13 +230,13 @@ class PrivateKnowledgeTest {
         var resolved = resolve.loader().load(input, session, resolveArgs, null, previous).data();
         validator.validateRegistered(resolve.loader().resultSchema(), resolved);
         assertThat(resolved.at("/evidence/0/text").asText()).isEqualTo("temperature policy");
-        var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+        var loading = new ContextLoading(
             mapper,
             registry,
             validator,
             null,
             List.of(definition.loader(), resolve.loader()),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
         var dispatch = mapper.createArrayNode();
         dispatch.addObject().put("loaderId", resolve.id()).set("data", resolved);
@@ -259,12 +255,12 @@ class PrivateKnowledgeTest {
         assertThatThrownBy(() ->
             definition.loader().load(input, session, args, null)
         ).hasMessageContaining("KNOWLEDGE_CORPUS_SCOPE_DENIED");
-        org.mockito.Mockito.verify(index).searchIds(scope, "temperature", 4);
+        Mockito.verify(index).searchIds(scope, "temperature", 4);
 
         args.putArray("corpusRefs").add(corpus.toString());
         grant.set(Set.of(current));
         var generation = UUID.randomUUID();
-        var embedder = mock(com.voltcanary.aiagent.port.CapabilityEmbeddings.class);
+        var embedder = mock(CapabilityEmbeddings.class);
         when(embedder.identity()).thenReturn("fixture");
         var ledger = mock(AttemptLedger.class);
         var turn = new AttemptLedger.Turn(owner, token.conversationId(), plan, token.requestId());
@@ -283,15 +279,10 @@ class PrivateKnowledgeTest {
             null,
             null
         );
-        var budget = new com.voltcanary.aiagent.orchestration.context.ContextSources.ModelBudget(
-            ledger,
-            policy,
-            "rule",
-            UUID.randomUUID()
-        );
-        var hybrid = com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.definition(
+        var budget = new ContextSources.ModelBudget(ledger, policy, "rule", UUID.randomUUID());
+        var hybrid = PrivateKnowledgeSearchLoader.definition(
             mapper,
-            java.time.Clock.systemUTC(),
+            Clock.systemUTC(),
             store,
             knowledge,
             generation,
@@ -310,18 +301,18 @@ class PrivateKnowledgeTest {
         assertThat(hybridPage.data().path("mode").asText()).isEqualTo("HYBRID");
         assertThat(hybridPage.data().at("/hits/0")).isEqualTo(mapper.valueToTree(current));
         assertThat(hydrationCalls.get()).isEqualTo(1);
-        var ordered = org.mockito.Mockito.inOrder(ledger, embedder, index);
+        var ordered = Mockito.inOrder(ledger, embedder, index);
         ordered.verify(ledger).reserve(eq(turn), any());
         ordered.verify(embedder).embed(List.of("temperature"));
         ordered.verify(index).searchVectorIds(scope, generation, vector, 40);
-        org.mockito.Mockito.verify(index).searchIds(scope, "temperature", 40);
+        Mockito.verify(index).searchIds(scope, "temperature", 40);
         grant.set(Set.of());
-        org.mockito.Mockito.clearInvocations(ledger, embedder);
+        Mockito.clearInvocations(ledger, embedder);
         assertThatThrownBy(() ->
             hybrid.loader().load(input, session, args, null, null, budget)
         ).hasMessage("KNOWLEDGE_CORPUS_ACCESS_CHANGED");
         verifyNoInteractions(ledger, embedder);
-        org.mockito.Mockito.verifyNoMoreInteractions(index);
+        Mockito.verifyNoMoreInteractions(index);
     }
 
     @Test
@@ -355,7 +346,7 @@ class PrivateKnowledgeTest {
             Requirements.Origin.OWNER_EVIDENCE
         );
         var store = mock(CollaborationStore.class);
-        var tree = new Consultations.Tree(plan, 0, java.time.Instant.MAX, Map.of());
+        var tree = new Consultations.Tree(plan, 0, Instant.MAX, Map.of());
         var before = new Requirements.Snapshot(
             Requirements.VERSION,
             plan,
@@ -440,7 +431,7 @@ class PrivateKnowledgeTest {
         );
         var generation = UUID.randomUUID();
         var call = UUID.randomUUID();
-        java.util.function.Function<List<String>, List<float[]>> forbidden = texts -> {
+        Function<List<String>, List<float[]>> forbidden = texts -> {
             throw new AssertionError("Embedding provider must not be called");
         };
         var wrongScope = new PrivateKnowledge.Scope(
@@ -518,7 +509,7 @@ class PrivateKnowledgeTest {
         );
         var generation = UUID.randomUUID();
         var call = UUID.randomUUID();
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var calls = new AtomicInteger();
         when(ledger.reserve(eq(turn), any())).thenReturn(
             new AttemptLedger.Receipt(true, ModelAttemptStatus.STARTED, null),
             new AttemptLedger.Receipt(false, ModelAttemptStatus.SUCCEEDED, "[[1.0]]")
@@ -550,16 +541,13 @@ class PrivateKnowledgeTest {
             ).isEqualTo(expected);
         }
         assertThat(calls.get()).isEqualTo(1);
-        var attempts = org.mockito.ArgumentCaptor.forClass(AttemptLedger.Attempt.class);
-        org.mockito.Mockito.verify(ledger, org.mockito.Mockito.times(2)).reserve(
-            eq(turn),
-            attempts.capture()
-        );
+        var attempts = ArgumentCaptor.forClass(AttemptLedger.Attempt.class);
+        Mockito.verify(ledger, Mockito.times(2)).reserve(eq(turn), attempts.capture());
         assertThat(attempts.getAllValues())
             .extracting(AttemptLedger.Attempt::callId)
             .containsOnly(attempts.getValue().callId());
         assertThat(attempts.getValue().purpose()).isEqualTo(
-            com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING
+            ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING
         );
     }
 

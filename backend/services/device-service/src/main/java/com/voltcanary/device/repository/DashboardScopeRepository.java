@@ -8,6 +8,7 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.device.domain.DashboardCadencePolicy;
 import com.voltcanary.device.domain.DashboardScope;
 import com.voltcanary.device.domain.DashboardScope.Cadence;
@@ -17,10 +18,12 @@ import com.voltcanary.device.domain.DashboardScopeSelection;
 import com.voltcanary.device.domain.DeviceFailure;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +73,7 @@ public class DashboardScopeRepository {
         devices
             .stream()
             .map(ScopedDevice::locationId)
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
             .forEach(relevantLocations::add);
         return new DashboardScope(
             count,
@@ -128,13 +131,10 @@ public class DashboardScopeRepository {
             Long.class,
             filter.parameters()
         );
-        if (
-            count >
-            com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
-        ) {
+        if (count > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION) {
             throw DeviceFailure.DASHBOARD_SCOPE_TOO_LARGE.because(
                 "Scope exceeds " +
-                    com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
+                    ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
                     " devices; choose a narrower binding"
             );
         }
@@ -281,7 +281,7 @@ public class DashboardScopeRepository {
                 .stream()
                 .filter(entry -> entry.policy() == DashboardFreshnessPolicy.PERIODIC)
                 .map(Cadence::seconds)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .min(Long::compareTo)
                 .orElse(null);
             result.put(id, new Cadence(seconds, policy));
@@ -332,6 +332,6 @@ public class DashboardScopeRepository {
     }
 
     private String placeholders(int count) {
-        return String.join(",", java.util.Collections.nCopies(count, "?"));
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 }

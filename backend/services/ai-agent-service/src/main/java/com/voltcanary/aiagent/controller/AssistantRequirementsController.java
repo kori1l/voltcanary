@@ -11,6 +11,8 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.ApplicationFailureHandler;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +45,7 @@ public final class AssistantRequirementsController {
         Consultations.Status status,
         long revision,
         int exchanges,
-        java.util.List<UUID> children
+        List<UUID> children
     ) {}
 
     @GetMapping("/requirements")
@@ -99,7 +101,7 @@ public final class AssistantRequirementsController {
     }
 
     @GetMapping("/consultations")
-    public java.util.List<ConsultationStatus> consultations(
+    public List<ConsultationStatus> consultations(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("planId") UUID planId
     ) {
@@ -109,7 +111,7 @@ public final class AssistantRequirementsController {
             .tasks()
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(Consultations.Task::id))
+            .sorted(Comparator.comparing(Consultations.Task::id))
             .map(AssistantRequirementsController::status)
             .toList();
     }

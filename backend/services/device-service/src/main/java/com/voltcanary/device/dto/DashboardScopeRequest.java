@@ -1,15 +1,18 @@
 package com.voltcanary.device.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.web.DashboardScopeModeJsonDeserializer;
+import com.voltcanary.common.web.ResourceActionJsonDeserializer;
+import com.voltcanary.common.web.ResourceActionJsonSerializer;
 import com.voltcanary.device.domain.DashboardScopeSelection;
 import java.util.Set;
 import java.util.UUID;
 
 public record DashboardScopeRequest(
-    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-        using = com.voltcanary.common.web.DashboardScopeModeJsonDeserializer.class
-    )
-    DashboardScopeMode mode,
+    @JsonDeserialize(using = DashboardScopeModeJsonDeserializer.class) DashboardScopeMode mode,
     Set<UUID> deviceIds,
     Set<UUID> locationIds,
     boolean includeSubtree,
@@ -17,13 +20,9 @@ public record DashboardScopeRequest(
     Set<String> locationTags,
     UUID workspaceId,
     UUID accountId,
-    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-        using = com.voltcanary.common.web.ResourceActionJsonDeserializer.class
-    )
-    @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-        using = com.voltcanary.common.web.ResourceActionJsonSerializer.class
-    )
-    com.voltcanary.common.security.ResourceAction action
+    @JsonDeserialize(using = ResourceActionJsonDeserializer.class)
+    @JsonSerialize(using = ResourceActionJsonSerializer.class)
+    ResourceAction action
 ) {
     public DashboardScopeRequest(
         DashboardScopeMode mode,

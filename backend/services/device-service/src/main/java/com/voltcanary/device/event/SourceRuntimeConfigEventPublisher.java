@@ -5,13 +5,16 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import com.voltcanary.device.settings.DeviceKafkaProperties;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -21,8 +24,7 @@ import org.springframework.stereotype.Component;
 public class SourceRuntimeConfigEventPublisher {
 
     public static final String TOPIC = "source.runtime-config.v1";
-    public static final String BINDING_SCHEMA_TOPIC =
-        com.voltcanary.common.events.device.SourceBindingSchemaEvent.TOPIC;
+    public static final String BINDING_SCHEMA_TOPIC = SourceBindingSchemaEvent.TOPIC;
     private static final String VERSION = "v1";
     private static final String PROCESSING_GENERATION = "processingGeneration";
     private static final String PROCESSING_DIGEST = "processingDigest";
@@ -99,7 +101,7 @@ public class SourceRuntimeConfigEventPublisher {
                 schema.eventId().toString(),
                 BINDING_SCHEMA_TOPIC,
                 source.getId() + ":" + schema.pin().schemaRevision(),
-                new com.voltcanary.common.events.device.SourceBindingSchemaEvent(
+                new SourceBindingSchemaEvent(
                     schema.eventId(),
                     schema.eventVersion(),
                     schema.pin(),
@@ -141,9 +143,7 @@ public class SourceRuntimeConfigEventPublisher {
         if (source.getCredentialsRef() == null || source.getCredentialsRef().isBlank()) {
             return configuredReferences;
         }
-        java.util.LinkedHashMap<String, String> references = new java.util.LinkedHashMap<>(
-            configuredReferences
-        );
+        LinkedHashMap<String, String> references = new LinkedHashMap<>(configuredReferences);
         references.putIfAbsent("ingestionToken", source.getCredentialsRef());
         return Map.copyOf(references);
     }
@@ -157,11 +157,9 @@ public class SourceRuntimeConfigEventPublisher {
 
     private Map<String, Object> processingMapping(
         DataSource source,
-        java.util.Optional<com.voltcanary.common.events.device.SourceBindingSchemaEvent> publication
+        Optional<SourceBindingSchemaEvent> publication
     ) {
-        var mapping = new java.util.LinkedHashMap<String, Object>(
-            objectMap(source.getMappingJson())
-        );
+        var mapping = new LinkedHashMap<String, Object>(objectMap(source.getMappingJson()));
         mapping.remove(PROCESSING_GENERATION);
         mapping.remove(PROCESSING_DIGEST);
         mapping.remove(BINDING_SCHEMA_PIN);

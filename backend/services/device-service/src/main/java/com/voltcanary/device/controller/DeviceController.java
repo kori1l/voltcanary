@@ -7,6 +7,7 @@ import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.service.DeviceCreation;
 import com.voltcanary.device.service.DeviceCsv;
 import com.voltcanary.device.service.DeviceReads;
 import com.voltcanary.device.service.DeviceService;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -38,7 +40,7 @@ public class DeviceController {
     private final DeviceCsv csvExchange;
     private final DeviceStatusTransitions transitions;
     private final AuthenticatedUserResolver userResolver;
-    private final com.voltcanary.device.service.DeviceCreation creation;
+    private final DeviceCreation creation;
 
     @PostMapping
     public DeviceResponse create(
@@ -50,15 +52,15 @@ public class DeviceController {
     }
 
     @PostMapping("/creation-receipts/lookup")
-    public org.springframework.http.ResponseEntity<DeviceResponse> receipt(
+    public ResponseEntity<DeviceResponse> receipt(
         @RequestHeader HttpHeaders headers,
         @RequestHeader("Idempotency-Key") String key,
         @Valid @RequestBody DeviceRequest request
     ) {
         return creation
             .lookup(user(headers), request, key)
-            .map(org.springframework.http.ResponseEntity::ok)
-            .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PostMapping(value = "/imports/csv", consumes = MediaType.TEXT_PLAIN_VALUE)

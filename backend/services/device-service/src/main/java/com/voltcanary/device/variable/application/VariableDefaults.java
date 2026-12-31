@@ -14,6 +14,7 @@ import com.voltcanary.device.variable.port.VariableDefaultStore;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ public class VariableDefaults {
         if (definition.archived() || definition.version() != edit.expectedVersion()) {
             throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed or archived");
         }
-        java.util.Objects.requireNonNull(edit.sourceType(), "Source type is required");
+        Objects.requireNonNull(edit.sourceType(), "Source type is required");
         var revision = variables.revision(variable, edit.revision());
         if (
             revision.state() != VariableRevisionState.PUBLISHED ||

@@ -2,6 +2,7 @@ package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
@@ -25,11 +26,11 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.timeout());
         factory.setReadTimeout(properties.timeout());
-        devices = com.voltcanary.common.web.JacksonRestClients.builder()
+        devices = JacksonRestClients.builder()
             .baseUrl(properties.deviceBaseUrl().toString())
             .requestFactory(factory)
             .build();
-        telemetry = com.voltcanary.common.web.JacksonRestClients.builder()
+        telemetry = JacksonRestClients.builder()
             .baseUrl(properties.telemetryBaseUrl().toString())
             .requestFactory(factory)
             .build();

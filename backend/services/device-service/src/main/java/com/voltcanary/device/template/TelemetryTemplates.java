@@ -1,6 +1,8 @@
 package com.voltcanary.device.template;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +27,7 @@ public class TelemetryTemplates {
     private static final int MAX_DEVICE_TYPE_CODE_LENGTH = 64;
     private static final int INITIAL_TEMPLATE_VERSION = 1;
     private static final String TEMPLATE_REFERENCE_KEY = "telemetryTemplateId";
-    private static final java.util.regex.Pattern DEVICE_TYPE_CODE = java.util.regex.Pattern.compile(
+    private static final Pattern DEVICE_TYPE_CODE = Pattern.compile(
         "[A-Z_]{1," + MAX_DEVICE_TYPE_CODE_LENGTH + "}"
     );
     private static final int MAX_ASSIGNMENT_TARGETS = 500;
@@ -161,8 +164,8 @@ public class TelemetryTemplates {
             target.deviceId(),
             target.sourceId(),
             new DataSourceRequest(
-                com.voltcanary.common.events.device.DataSourceType.valueOf(source.sourceType()),
-                com.voltcanary.common.events.device.DataSourceProtocol.valueOf(source.protocol()),
+                DataSourceType.valueOf(source.sourceType()),
+                DataSourceProtocol.valueOf(source.protocol()),
                 source.externalId(),
                 mapping,
                 source.adapterConfig(),

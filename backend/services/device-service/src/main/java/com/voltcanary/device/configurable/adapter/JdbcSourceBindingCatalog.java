@@ -1,11 +1,15 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.domain.SourceBindingDefinition;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
@@ -15,9 +19,15 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,7 +63,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
-    private final jakarta.persistence.EntityManager entities;
+    private final EntityManager entities;
     private final Clock clock;
     private final VclParser parser = new VclParser();
 
@@ -85,12 +95,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         var fields = SourceBindingDefinition.fields(current.source());
         var identities = identities(
             source.getId(),
-            fields
-                .stream()
-                .map(com.voltcanary.common.events.telemetry.TelemetryFieldPolicy.Field::key)
-                .toList()
+            fields.stream().map(TelemetryFieldPolicy.Field::key).toList()
         );
-        var created = new java.util.ArrayList<Object[]>();
+        var created = new ArrayList<Object[]>();
         for (var field : fields) {
             identities.computeIfAbsent(field.key(), key -> {
                 UUID id = UUID.randomUUID();
@@ -109,7 +116,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
             current.configurationDigest()
         );
         // Check Unicode and safe metadata values before the canonicalizer can reinterpret them.
-        parser.readJson(projected.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        parser.readJson(projected.toString().getBytes(StandardCharsets.UTF_8));
         String canonical = VclCanonical.encode(projected);
         UUID snapshotId = UUID.randomUUID();
         String definitionDigest = VclCanonical.sha256(canonical);
@@ -133,17 +140,17 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     }
 
     private String normalization(DataSource source) {
-        var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var payload = JsonNodeFactory.instance.objectNode();
         if (source.getMappingJson() != null) {
             try {
                 var mapping = PlainJson.MAPPER.readTree(source.getMappingJson());
-                for (String key : java.util.List.of(
+                for (String key : List.of(
                     "telemetryPolicy",
                     VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS
                 )) {
                     if (mapping.has(key)) payload.set(key, mapping.path(key));
                 }
-            } catch (java.io.IOException failure) {
+            } catch (IOException failure) {
                 throw new VclException("BINDING_CONFIGURATION_INVALID", "");
             }
         }
@@ -180,9 +187,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         ) {
             throw new VclException("MAPPING_RECEIPT_INTEGRITY", "");
         }
-        return parser.readJson(
-            snapshot.normalization().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-        );
+        return parser.readJson(snapshot.normalization().getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
@@ -239,13 +244,10 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     @Override
     @Transactional(readOnly = true)
-    public java.util.Optional<com.voltcanary.common.events.device.SourceBindingSchemaEvent> publication(
-        UUID accountId,
-        UUID sourceId
-    ) {
+    public Optional<SourceBindingSchemaEvent> publication(UUID accountId, UUID sourceId) {
         Current current = current(accountId, sourceId);
         Stored head = stored(sourceId, null);
-        if (head == null) return java.util.Optional.empty();
+        if (head == null) return Optional.empty();
         if (
             !definition(head)
                 .path("configurationDigest")
@@ -254,7 +256,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         ) {
             throw new VclException("BINDING_METADATA_STALE", "");
         }
-        var pin = new com.voltcanary.common.events.telemetry.SourceBindingSchemaPin(
+        var pin = new SourceBindingSchemaPin(
             sourceId,
             accountId,
             current.source().getDeviceId(),
@@ -267,8 +269,8 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
             current.deviceStatus() == DeviceStatus.ACTIVE &&
             current.source().isEnabled() &&
             current.source().getStatus() == SourceStatus.ACTIVE;
-        return java.util.Optional.of(
-            new com.voltcanary.common.events.device.SourceBindingSchemaEvent(
+        return Optional.of(
+            new SourceBindingSchemaEvent(
                 UUID.randomUUID(),
                 "v1",
                 pin,
@@ -351,7 +353,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         );
     }
 
-    private Map<String, UUID> identities(UUID sourceId, java.util.List<String> keys) {
+    private Map<String, UUID> identities(UUID sourceId, List<String> keys) {
         var ids = new LinkedHashMap<String, UUID>();
         if (keys.isEmpty()) return ids;
         named.query(
@@ -397,9 +399,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         if (
             !VclCanonical.sha256(stored.canonical()).equals(stored.digest())
         ) throw new VclException("BINDING_SNAPSHOT_INTEGRITY", "");
-        JsonNode value = parser.readJson(
-            stored.canonical().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-        );
+        JsonNode value = parser.readJson(stored.canonical().getBytes(StandardCharsets.UTF_8));
         if (
             !VclCanonical.encode(value).equals(stored.canonical()) ||
             value.path("schemaRevision").asLong() != stored.revision() ||

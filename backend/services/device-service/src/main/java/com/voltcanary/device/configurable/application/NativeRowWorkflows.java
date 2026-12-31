@@ -13,6 +13,7 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -151,7 +152,7 @@ public class NativeRowWorkflows {
         if (review.resultJson() != null) {
             try {
                 result = PlainJson.MAPPER.readTree(review.resultJson());
-            } catch (java.io.IOException invalid) {
+            } catch (IOException invalid) {
                 throw new VclException("RECEIPT_INTEGRITY", "");
             }
         }

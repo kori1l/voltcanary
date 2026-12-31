@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,7 +42,7 @@ final class AlertRuleReview {
 
     static Reviewed prepare(Map<String, Object> proposed, Facts facts) {
         var payload = new LinkedHashMap<>(proposed);
-        payload.values().removeIf(java.util.Objects::isNull);
+        payload.values().removeIf(Objects::isNull);
         var condition = AlertRuleConditionType.valueOf(payload.get("conditionType").toString());
         boolean limit = LIMITS.contains(condition);
         if (limit && !(payload.get("threshold") instanceof Number)) throw blocked(

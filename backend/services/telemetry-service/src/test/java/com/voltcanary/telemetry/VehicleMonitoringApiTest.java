@@ -11,8 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
+import com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringRepository;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringSettings;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,7 @@ class VehicleMonitoringApiTest extends SignedUserTest {
     VehicleMonitoringRepository repository;
 
     @Autowired
-    com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring monitoring;
+    ReviewedVehicleMonitoring monitoring;
 
     @MockitoBean
     TelemetryAccessService access;
@@ -95,20 +97,17 @@ class VehicleMonitoringApiTest extends SignedUserTest {
         var review = monitoring.prepare(
             owner,
             device,
-            new com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring.Proposal(
+            new ReviewedVehicleMonitoring.Proposal(
                 0,
                 "numeric",
-                new VehicleMonitoringSettings(35.5, 1, java.util.List.of())
+                new VehicleMonitoringSettings(35.5, 1, List.of())
             )
         );
         monitoring.confirm(
             owner,
             device,
             review.id(),
-            new com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring.Confirmation(
-                review.digest(),
-                review.idempotencyKey()
-            )
+            new ReviewedVehicleMonitoring.Confirmation(review.digest(), review.idempotencyKey())
         );
         mvc.perform(get(path()).header("Authorization", bearer(owner)))
             .andExpect(status().isOk())

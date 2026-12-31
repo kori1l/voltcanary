@@ -13,6 +13,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -68,7 +69,7 @@ public class DashboardIdempotency {
         return result;
     }
 
-    public <T> java.util.Optional<T> lookup(
+    public <T> Optional<T> lookup(
         DashboardActor actor,
         String route,
         String key,

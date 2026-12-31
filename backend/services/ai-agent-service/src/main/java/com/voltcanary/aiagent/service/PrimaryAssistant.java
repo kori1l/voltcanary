@@ -7,7 +7,9 @@ import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationResourceStatus;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
+import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
+import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
@@ -22,32 +24,37 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.trace.AssistantBoundary;
+import com.voltcanary.aiagent.vehicle.VehicleMonitoringPoint;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.JsonIntegerRange;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 
 /** Primary HTTP/application bridge. Legacy generation is never a fallback for a v2 error. */
 @RequiredArgsConstructor
 public class PrimaryAssistant {
 
-    private static final java.time.Duration MIN_SESSION_REMAINING = java.time.Duration.ofMinutes(5);
+    private static final Duration MIN_SESSION_REMAINING = Duration.ofMinutes(5);
     private static final int MAX_CONTEXT_CORPUS_REFERENCES = 32;
     private static final String PRIMARY_POLICY_PREFIX = "primary-";
-    private static final java.util.regex.Pattern SOURCE_BINDING_FORMAT =
-        java.util.regex.Pattern.compile(
-            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?<revision>[1-9][0-9]{0,15})"
-        );
+    private static final Pattern SOURCE_BINDING_FORMAT = Pattern.compile(
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?<revision>[1-9][0-9]{0,15})"
+    );
 
     private final PrimaryRuntime runtime;
     private final PrimaryOrchestrationJournal journal;
@@ -77,7 +84,7 @@ public class PrimaryAssistant {
             "modelJudge",
             profile.modelJudge(),
             "projectionVersion",
-            com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection.VERSION,
+            StrictOutputProjection.VERSION,
             "graphEngine",
             runtime.graphEngine(),
             "graphDefinition",
@@ -99,11 +106,7 @@ public class PrimaryAssistant {
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.PREPARE)
-    public PlanResponse create(
-        AuthenticatedUser user,
-        com.voltcanary.aiagent.dto.PlanRequest request,
-        String authorization
-    ) {
+    public PlanResponse create(AuthenticatedUser user, PlanRequest request, String authorization) {
         requireEnabled();
         var session = session(user, authorization);
         UUID requestId = request.requestId() == null ? UUID.randomUUID() : request.requestId();
@@ -135,7 +138,7 @@ public class PrimaryAssistant {
         AuthenticatedUser user,
         UUID parent,
         String message,
-        com.voltcanary.aiagent.dto.DashboardTurnMetadata metadata,
+        DashboardTurnMetadata metadata,
         String authorization
     ) {
         var session = session(user, authorization);
@@ -206,19 +209,15 @@ public class PrimaryAssistant {
         ).plan();
     }
 
-    public java.util.Optional<PlanResponse> readPlan(
-        AuthenticatedUser user,
-        UUID id,
-        String authorization
-    ) {
+    public Optional<PlanResponse> readPlan(AuthenticatedUser user, UUID id, String authorization) {
         var session = session(user, authorization);
         try {
-            return java.util.Optional.of(
+            return Optional.of(
                 detail(user, plans.read(session.owner(), id).conversationId(), authorization).plan()
             );
         } catch (IntentPlans.Rejected missing) {
             if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 
@@ -352,9 +351,7 @@ public class PrimaryAssistant {
         if (supplied.containsKey("vehiclePoint")) selection.add(
             new AssistantProtocol.TurnSubmitSelectionItem(
                 "vehiclePoint",
-                com.voltcanary.aiagent.vehicle.VehicleMonitoringPoint.selection(
-                    supplied.get("vehiclePoint")
-                )
+                VehicleMonitoringPoint.selection(supplied.get("vehiclePoint"))
             )
         );
         if (supplied.containsKey("sourceBinding")) {
@@ -628,7 +625,7 @@ public class PrimaryAssistant {
                 .asLong();
         } catch (IntentPlans.Rejected missing) {
             if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");
         }
         var request = new AssistantProtocol.ConfirmationRequest(

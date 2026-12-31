@@ -13,6 +13,7 @@ import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.device.domain.AccountOwnership;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
@@ -34,10 +35,14 @@ import com.voltcanary.device.workspace.OrganizationUnits.Edit;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
 import com.voltcanary.device.workspace.ResourceScopeKind;
 import com.voltcanary.device.workspace.ResourceSubjectKind;
+import com.voltcanary.device.workspace.SupportDelegation;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -82,10 +87,10 @@ class OrganizationPostgresTest {
     OrganizationAccounts organizations;
 
     @Autowired
-    com.voltcanary.device.workspace.SupportDelegation support;
+    SupportDelegation support;
 
     @Autowired
-    com.voltcanary.common.web.OrganizationAudit audit;
+    OrganizationAudit audit;
 
     @Test
     void supportRequiresCurrentApprovalAndExpiryDenialsAreDurable() {
@@ -115,12 +120,12 @@ class OrganizationPostgresTest {
         var action = ResourceAction.DEVICE_READ;
         Runnable read = () -> support.read(helper, north, device, action);
         assertThatThrownBy(read::run).isInstanceOf(ApplicationFailure.class);
-        var request = new com.voltcanary.device.workspace.SupportDelegation.Request(
+        var request = new SupportDelegation.Request(
             helper.id(),
             device,
             action,
             "private ticket",
-            java.time.Instant.now().plus(java.time.Duration.ofHours(1)),
+            Instant.now().plus(Duration.ofHours(1)),
             true
         );
         var grant = support.approve(actor, north, request);
@@ -144,9 +149,7 @@ class OrganizationPostgresTest {
         assertThatThrownBy(read::run).isInstanceOf(ApplicationFailure.class);
         assertThat(audit.recent(south, account)).isEmpty();
         var entries = audit.recent(north, account);
-        assertThat(entries.getFirst().action()).isEqualTo(
-            com.voltcanary.common.web.OrganizationAudit.Action.SUPPORT_DENIED
-        );
+        assertThat(entries.getFirst().action()).isEqualTo(OrganizationAudit.Action.SUPPORT_DENIED);
         assertThat(entries.toString()).doesNotContain("private ticket", email);
     }
 
@@ -254,7 +257,7 @@ class OrganizationPostgresTest {
         ).isInstanceOf(ApplicationFailure.class);
         var barrier = new CyclicBarrier(RACE_PARTIES);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            java.util.concurrent.Callable<OrganizationAccounts.Binding> create = () -> {
+            Callable<OrganizationAccounts.Binding> create = () -> {
                 barrier.await(START_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 return organizations.provision(actor, north, "North", true);
             };

@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 abstract class KeyedRekeyContract extends KeyedOutputContract {
@@ -653,7 +654,7 @@ abstract class KeyedRekeyContract extends KeyedOutputContract {
         );
     }
 
-    private static void code(String code, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 }

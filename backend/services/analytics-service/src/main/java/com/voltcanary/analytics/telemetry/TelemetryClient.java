@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -65,9 +66,7 @@ public class TelemetryClient {
     private final String internalServiceName;
 
     public TelemetryClient(
-        @org.springframework.beans.factory.annotation.Qualifier(
-            "telemetryRestClientBuilder"
-        ) RestClient.Builder restClientBuilder,
+        @Qualifier("telemetryRestClientBuilder") RestClient.Builder restClientBuilder,
         AnalyticsDownstreamProperties downstreamProperties,
         AnalyticsInternalProperties internalProperties,
         MeterRegistry meterRegistry

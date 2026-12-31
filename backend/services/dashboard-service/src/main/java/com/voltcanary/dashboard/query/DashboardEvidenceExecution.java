@@ -14,6 +14,7 @@ import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.query.WidgetQueryPreparation.Prepared;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -170,7 +171,7 @@ public class DashboardEvidenceExecution {
         }
         var order = new HashMap<String, Integer>();
         for (int i = 0; i < prepared.size(); i++) order.put(prepared.get(i).widget().id(), i);
-        panels.sort(java.util.Comparator.comparingInt(panel -> order.get(panel.widgetId())));
+        panels.sort(Comparator.comparingInt(panel -> order.get(panel.widgetId())));
         return batch(run, contextHash, List.copyOf(panels));
     }
 

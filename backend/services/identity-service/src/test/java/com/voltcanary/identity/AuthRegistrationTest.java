@@ -19,14 +19,27 @@ import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.RefreshTokenService;
 import com.voltcanary.identity.service.DeviceAccountLifecycleClient;
 import com.voltcanary.identity.service.IdentityLifecycleOutboxService;
+import com.voltcanary.identity.service.RecoveryMail;
+import com.voltcanary.identity.service.RecoveryTokenCleanup;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -34,6 +47,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @AutoConfigureTestRestTemplate
@@ -50,7 +64,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class AuthRegistrationTest {
 
     @Autowired
-    private com.voltcanary.identity.service.RecoveryTokenCleanup recoveryTokenCleanup;
+    private RecoveryTokenCleanup recoveryTokenCleanup;
 
     @Test
     void recoveryCleanupRemovesExpiredTokensAndKeepsUnexpiredTokens() {
@@ -64,10 +78,7 @@ class AuthRegistrationTest {
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
         var now = Instant.now();
-        for (String table : java.util.List.of(
-            "password_reset_tokens",
-            "email_verification_tokens"
-        )) {
+        for (String table : List.of("password_reset_tokens", "email_verification_tokens")) {
             for (int index = 0; index < 3; index++) {
                 jdbc.update(
                     "insert into " +
@@ -76,19 +87,14 @@ class AuthRegistrationTest {
                     UUID.randomUUID(),
                     user.getId(),
                     UUID.randomUUID().toString(),
-                    java.sql.Timestamp.from(now.minusSeconds(120)),
-                    java.sql.Timestamp.from(
-                        index < 2 ? now.minusSeconds(60) : now.plusSeconds(600)
-                    ),
-                    index == 0 ? null : java.sql.Timestamp.from(now.minusSeconds(90))
+                    Timestamp.from(now.minusSeconds(120)),
+                    Timestamp.from(index < 2 ? now.minusSeconds(60) : now.plusSeconds(600)),
+                    index == 0 ? null : Timestamp.from(now.minusSeconds(90))
                 );
             }
         }
         recoveryTokenCleanup.deleteExpired();
-        for (String table : java.util.List.of(
-            "password_reset_tokens",
-            "email_verification_tokens"
-        )) {
+        for (String table : List.of("password_reset_tokens", "email_verification_tokens")) {
             assertThat(
                 jdbc.queryForObject(
                     "select count(*) from " + table + " where user_id=?",
@@ -100,7 +106,7 @@ class AuthRegistrationTest {
                 jdbc
                     .queryForObject(
                         "select expires_at from " + table + " where user_id=?",
-                        java.sql.Timestamp.class,
+                        Timestamp.class,
                         user.getId()
                     )
                     .toInstant()
@@ -108,14 +114,14 @@ class AuthRegistrationTest {
         }
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private com.voltcanary.identity.service.RecoveryMail recoveryMail;
+    @MockitoBean
+    private RecoveryMail recoveryMail;
 
     private String deliveredCode(String email, String purpose) {
-        var code = org.mockito.ArgumentCaptor.forClass(String.class);
-        org.mockito.Mockito.verify(recoveryMail).queue(
-            org.mockito.ArgumentMatchers.eq(email),
-            org.mockito.ArgumentMatchers.eq(purpose),
+        var code = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(recoveryMail).queue(
+            ArgumentMatchers.eq(email),
+            ArgumentMatchers.eq(purpose),
             code.capture()
         );
         return code.getValue();
@@ -130,7 +136,7 @@ class AuthRegistrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    @MockitoBean
     private DeviceAccountLifecycleClient deviceLifecycle;
 
     @Autowired
@@ -157,7 +163,7 @@ class AuthRegistrationTest {
         assertThat(payloads).anySatisfy(payload ->
             assertThat(payload).contains("\"status\":\"" + status + "\"")
         );
-        org.mockito.Mockito.verifyNoInteractions(deviceLifecycle);
+        Mockito.verifyNoInteractions(deviceLifecycle);
     }
 
     @Test
@@ -208,9 +214,9 @@ class AuthRegistrationTest {
         block.setStatus(UserStatus.DISABLED);
         userRepository.saveAndFlush(block);
         passwordChange.setPasswordHash("stale-password-hash");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             userRepository.saveAndFlush(passwordChange)
-        ).isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+        ).isInstanceOf(OptimisticLockingFailureException.class);
         assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo(
             UserStatus.DISABLED
         );
@@ -283,10 +289,10 @@ class AuthRegistrationTest {
     @Test
     void simultaneousRegistrationsReturnOneSuccessAndOneConflict() throws Exception {
         String email = "registration-race-" + UUID.randomUUID() + "@example.test";
-        var barrier = new java.util.concurrent.CyclicBarrier(2);
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Callable<HttpStatus> registration = () -> {
-                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        var barrier = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<HttpStatus> registration = () -> {
+                barrier.await(5, TimeUnit.SECONDS);
                 return HttpStatus.valueOf(
                     restTemplate
                         .postForEntity(
@@ -301,10 +307,7 @@ class AuthRegistrationTest {
             var first = executor.submit(registration);
             var second = executor.submit(registration);
             assertThat(
-                java.util.List.of(
-                    first.get(15, java.util.concurrent.TimeUnit.SECONDS),
-                    second.get(15, java.util.concurrent.TimeUnit.SECONDS)
-                )
+                List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))
             ).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
         }
     }
@@ -465,7 +468,7 @@ class AuthRegistrationTest {
         headers.setBearerAuth(tokens.accessToken());
         ResponseEntity<MeResponse> response = restTemplate.exchange(
             "/auth/me",
-            org.springframework.http.HttpMethod.GET,
+            HttpMethod.GET,
             new HttpEntity<>(headers),
             MeResponse.class
         );
@@ -560,7 +563,7 @@ class AuthRegistrationTest {
         var tokens = login("role-contract-admin@example.invalid", "Password123!").getBody();
         var headers = new HttpHeaders();
         headers.setBearerAuth(tokens.accessToken());
-        for (Object role : java.util.List.of(
+        for (Object role : List.of(
             0,
             1,
             true,
@@ -676,9 +679,9 @@ class AuthRegistrationTest {
         User managed = userRepository.findByEmail("rollback-managed@example.com").orElseThrow();
         var adminTokens = login(admin.getEmail(), "Password123!").getBody();
         var managedTokens = login(managed.getEmail(), "Password123!").getBody();
-        org.mockito.Mockito.doThrow(new IllegalStateException("outbox unavailable"))
+        Mockito.doThrow(new IllegalStateException("outbox unavailable"))
             .when(lifecycleOutbox)
-            .enqueueAccountLifecycle(org.mockito.ArgumentMatchers.any());
+            .enqueueAccountLifecycle(ArgumentMatchers.any());
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(adminTokens.accessToken());
         var response = restTemplate.exchange(
@@ -703,7 +706,7 @@ class AuthRegistrationTest {
                 )
                 .getStatusCode()
         ).isEqualTo(HttpStatus.OK);
-        org.mockito.Mockito.verifyNoInteractions(deviceLifecycle);
+        Mockito.verifyNoInteractions(deviceLifecycle);
     }
 
     @Test
@@ -1003,10 +1006,10 @@ class AuthRegistrationTest {
     void concurrentRefreshCanConsumeTheOriginalTokenOnlyOnce() throws Exception {
         register("concurrent-refresh@example.com", "Password123!");
         var original = login("concurrent-refresh@example.com", "Password123!").getBody();
-        var barrier = new java.util.concurrent.CyclicBarrier(2);
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Callable<HttpStatus> refresh = () -> {
-                barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        var barrier = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<HttpStatus> refresh = () -> {
+                barrier.await(5, TimeUnit.SECONDS);
                 var response = restTemplate.postForEntity(
                     "/auth/refresh",
                     Map.of("refreshToken", original.refreshToken()),
@@ -1017,10 +1020,7 @@ class AuthRegistrationTest {
             var first = executor.submit(refresh);
             var second = executor.submit(refresh);
             assertThat(
-                java.util.List.of(
-                    first.get(15, java.util.concurrent.TimeUnit.SECONDS),
-                    second.get(15, java.util.concurrent.TimeUnit.SECONDS)
-                )
+                List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))
             ).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.UNAUTHORIZED);
         }
     }

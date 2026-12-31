@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.routing;
 
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Request-local authority issued only after the durable reservation and required start. */
@@ -12,8 +13,7 @@ public final class DispatchPermit {
 
     DispatchPermit(String digest, long timeoutMillis) {
         this.digest = digest;
-        deadline =
-            System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
     }
 
     public void verifyBody(String body) {

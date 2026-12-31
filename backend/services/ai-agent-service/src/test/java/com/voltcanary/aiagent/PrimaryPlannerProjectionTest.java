@@ -5,10 +5,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.aiagent.adapter.PlannerBindingScope;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
@@ -26,8 +32,11 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.PrimaryPlannerGuide;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -36,6 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class PrimaryPlannerProjectionTest {
 
@@ -69,19 +80,12 @@ class PrimaryPlannerProjectionTest {
             .put("field", "deviceIds")
             .putArray("value")
             .add(DEVICE);
-        var scope = new com.voltcanary.aiagent.adapter.PlannerBindingScope(
-            java.util.Map.of(
+        var scope = new PlannerBindingScope(
+            Map.of(
                 "CREATE_DASHBOARD",
-                java.util.Map.of(
-                    "deviceId",
-                    "device-id",
-                    "deviceIds",
-                    "array",
-                    "sourceId",
-                    "source-id"
-                )
+                Map.of("deviceId", "device-id", "deviceIds", "array", "sourceId", "source-id")
             ),
-            java.util.Map.of(
+            Map.of(
                 "created-dashboard",
                 "dashboard-id",
                 "created-device",
@@ -148,19 +152,12 @@ class PrimaryPlannerProjectionTest {
             .put("factId", "created-device")
             .put("field", "deviceId")
             .put("value", DEVICE);
-        var scope = new com.voltcanary.aiagent.adapter.PlannerBindingScope(
-            java.util.Map.of(
+        var scope = new PlannerBindingScope(
+            Map.of(
                 "CREATE_DASHBOARD",
-                java.util.Map.of(
-                    "deviceId",
-                    "device-id",
-                    "deviceIds",
-                    "array",
-                    "sourceId",
-                    "source-id"
-                )
+                Map.of("deviceId", "device-id", "deviceIds", "array", "sourceId", "source-id")
             ),
-            java.util.Map.of("created-dashboard", "dashboard-id", "created-device", "device-id")
+            Map.of("created-dashboard", "dashboard-id", "created-device", "device-id")
         );
         var config = new AiModelConfig();
         config.setModelId("pinned-fixture");
@@ -238,10 +235,7 @@ class PrimaryPlannerProjectionTest {
         var network = new AtomicInteger();
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new java.net.InetSocketAddress("127.0.0.1", 0),
-            0
-        );
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/chat/completions", exchange -> {
             int invocation = network.incrementAndGet();
             assertEquals(
@@ -252,12 +246,12 @@ class PrimaryPlannerProjectionTest {
             String tool = requestBody.at("/tools/0/function/name").asText();
             entered.countDown();
             try {
-                if (!release.await(10, TimeUnit.SECONDS)) throw new java.io.IOException(
+                if (!release.await(10, TimeUnit.SECONDS)) throw new IOException(
                     "Test response gate timed out"
                 );
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                throw new java.io.IOException(interrupted);
+                throw new IOException(interrupted);
             }
             var reply = mapper
                 .createObjectNode()
@@ -293,7 +287,7 @@ class PrimaryPlannerProjectionTest {
                     message.put("content", proposal);
                 }
             } catch (Exception invalidFixture) {
-                throw new java.io.IOException(invalidFixture);
+                throw new IOException(invalidFixture);
             }
             byte[] bytes = mapper.writeValueAsBytes(reply);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -303,27 +297,25 @@ class PrimaryPlannerProjectionTest {
         });
         server.start();
         try {
-            var provider = new com.voltcanary.aiagent.domain.AiModelProvider();
-            provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+            var provider = new AiModelProvider();
+            provider.setProviderType(AiModelProviderType.OPENAI);
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             var config = new AiModelConfig();
             config.setModelId("pinned-fixture");
             config.setMaxOutputTokens(1000);
             config.setTimeoutMs(20_000);
-            var runs = org.mockito.Mockito.mock(
-                com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder.class
-            );
-            org.mockito.Mockito.doThrow(new IllegalStateException("fixture diagnostic outage"))
+            var runs = Mockito.mock(AiAgentModelRunRecorder.class);
+            Mockito.doThrow(new IllegalStateException("fixture diagnostic outage"))
                 .when(runs)
                 .record(
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.anyLong(),
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any()
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.anyLong(),
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.any(),
+                    ArgumentMatchers.any()
                 );
             var transport = new PrimaryModelTransport(
                 mapper,
@@ -813,7 +805,7 @@ class PrimaryPlannerProjectionTest {
                     ? wire.toString()
                     : mapper.createObjectNode().set("proposal", wire).toString();
             var decoded = transport.complete(
-                new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(text, null, null),
+                new SpringAiExchange.Result(text, null, null),
                 mode,
                 body
             );
@@ -1182,11 +1174,7 @@ class PrimaryPlannerProjectionTest {
             proposal.withObject("/steps/0").putArray("inputs");
             validator.validateRegistered(schema, envelope);
             var decoded = transport.complete(
-                new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
-                    envelope.toString(),
-                    null,
-                    null
-                ),
+                new SpringAiExchange.Result(envelope.toString(), null, null),
                 mode,
                 serialized
             );

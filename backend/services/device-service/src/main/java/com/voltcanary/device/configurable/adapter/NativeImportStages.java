@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
@@ -346,9 +347,10 @@ final class NativeImportStages {
             if (row.has("document")) receipts.addObject().set("recordId", row.path("recordId"));
         int index = 0;
         for (var row : rows)
-            if (row.has("document")) (
-                (com.fasterxml.jackson.databind.node.ObjectNode) receipts.get(index++)
-            ).put("recordVersion", Long.toString(NativeStageRows.version(row)));
+            if (row.has("document")) ((ObjectNode) receipts.get(index++)).put(
+                "recordVersion",
+                Long.toString(NativeStageRows.version(row))
+            );
         result.set("removed", rows.get(NativeImportLimits.PLAN_HEADER_INDEX).path("removed"));
         return result;
     }

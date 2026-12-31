@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.PlanStore;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Checks the owner registry before a device or source review can be persisted. */
@@ -73,7 +74,7 @@ public record PrimaryDeviceReviewGuard(AuthorizedPlanningContext authority, Plan
             .filter(AssistantProtocol.BindingStepOutput.class::isInstance)
             .map(AssistantProtocol.BindingStepOutput.class::cast)
             .map(binding -> input.state().reviews().get(binding.stepId()))
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
             .findFirst()
             .flatMap(review ->
                 HslReviewTarget.from(

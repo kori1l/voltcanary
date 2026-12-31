@@ -29,9 +29,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 
@@ -577,17 +579,14 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         boolean ascending = spec.at("/order/0/direction").asText().equals("ASC");
         var fields = new ArrayList<UUID>();
         spec.path("select").forEach(value -> fields.add(UUID.fromString(value.asText())));
-        var columns = new java.util.LinkedHashSet<String>(List.of("record_id", "record_version"));
+        var columns = new LinkedHashSet<String>(List.of("record_id", "record_version"));
         fields.forEach(field -> columns.addAll(NativeRowCodec.columns(dataset, field)));
         String sql =
             state.cte() +
             ", historical_state AS (SELECT h.* FROM chosen c JOIN " +
             state.table() +
             " h ON h.record_id=c.record_id AND h.record_version=c.record_version) SELECT " +
-            columns
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            columns.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM historical_state WHERE deleted=FALSE AND (" +
             predicate +
             ")" +

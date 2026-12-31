@@ -3,6 +3,7 @@ package com.voltcanary.analytics.repository;
 import com.voltcanary.analytics.domain.MlLabel;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,7 +13,7 @@ public interface MlLabelRepository extends JpaRepository<MlLabel, UUID> {
     List<MlLabel> findByAccountIdAndDatasetVersionIdAndDeletedAtIsNull(
         UUID accountId,
         UUID datasetVersionId,
-        org.springframework.data.domain.Pageable page
+        Pageable page
     );
     List<MlLabel> findByAccountIdAndDatasetVersionIdAndDeletedAtIsNull(
         UUID accountId,

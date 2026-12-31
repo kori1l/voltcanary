@@ -1,5 +1,6 @@
 package com.voltcanary.device.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.application.NativeImportWorkflows;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
@@ -9,16 +10,22 @@ import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclImportFormat;
 import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclImportProfile;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,8 +40,8 @@ public class NativeImportsController {
     public NativeImports.Artifact upload(
         @RequestHeader HttpHeaders headers,
         @RequestHeader("Idempotency-Key") String key,
-        jakarta.servlet.http.HttpServletRequest request
-    ) throws java.io.IOException {
+        HttpServletRequest request
+    ) throws IOException {
         var actor = users.resolve(headers);
         // Bound the read before allocating or decoding an attacker-controlled body.
         return imports.upload(
@@ -63,14 +70,14 @@ public class NativeImportsController {
     }
 
     @PostMapping("/datasets/{dataset}/import-reviews/{id}/apply")
-    public org.springframework.http.ResponseEntity<NativeImport> apply(
+    public ResponseEntity<NativeImport> apply(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID dataset,
         @PathVariable UUID id,
         @RequestBody byte[] body
     ) {
         var result = imports.apply(users.resolve(headers), dataset, id, body);
-        return org.springframework.http.ResponseEntity.status(
+        return ResponseEntity.status(
             result.status() == NativeImportStatus.RUNNING ? HttpStatus.ACCEPTED : HttpStatus.OK
         ).body(result);
     }
@@ -99,29 +106,25 @@ public class NativeImportsController {
     }
 
     @GetMapping("/jobs/{id}/chunks")
-    public com.fasterxml.jackson.databind.JsonNode chunks(
+    public JsonNode chunks(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestParam(
-            defaultValue = "" + NativeImportLimits.BEFORE_FIRST_CHUNK
-        ) int afterChunk,
-        @org.springframework.web.bind.annotation.RequestParam(
-            defaultValue = "" + NativeImportLimits.MAX_CHUNK_PAGE_SIZE
-        ) int limit
+        @RequestParam(defaultValue = "" + NativeImportLimits.BEFORE_FIRST_CHUNK) int afterChunk,
+        @RequestParam(defaultValue = "" + NativeImportLimits.MAX_CHUNK_PAGE_SIZE) int limit
     ) {
         return imports.chunks(users.resolve(headers), id, afterChunk, limit);
     }
 
     @GetMapping("/import-capabilities")
-    public java.util.Map<String, Object> capabilities(@RequestHeader HttpHeaders headers) {
+    public Map<String, Object> capabilities(@RequestHeader HttpHeaders headers) {
         users.resolve(headers);
-        return java.util.Map.of(
+        return Map.of(
             "profile",
             "native-import-2",
             "modes",
-            java.util.List.of(VclImportMode.values()),
+            List.of(VclImportMode.values()),
             "formats",
-            java.util.List.of(VclImportFormat.values()),
+            List.of(VclImportFormat.values()),
             "maxSourceBytes",
             NativeImportLimits.MAX_SOURCE_BYTES,
             "maxPlanBytes",
@@ -135,7 +138,7 @@ public class NativeImportsController {
             "chunkRows",
             NativeImportLimits.CHUNK_ROWS,
             "references",
-            java.util.Map.of(
+            Map.of(
                 "maxOwners",
                 NativeImportLimits.MAX_REFERENCE_OWNERS,
                 "maxKeys",

@@ -6,9 +6,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.voltcanary.analytics.controller.MlLifecycleExceptionHandler;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.RollbackException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,9 +52,9 @@ class MlLifecycleExceptionHandlerTest {
 
         @GetMapping("/commit-conflict")
         void commitConflict() {
-            throw new org.springframework.transaction.TransactionSystemException(
+            throw new TransactionSystemException(
                 "Commit failed",
-                new jakarta.persistence.RollbackException(
+                new RollbackException(
                     "Rolled back",
                     new OptimisticLockException("Internal persistence details")
                 )

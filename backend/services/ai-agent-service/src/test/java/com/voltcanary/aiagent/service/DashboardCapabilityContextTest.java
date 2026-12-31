@@ -16,15 +16,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 
 class DashboardCapabilityContextTest {
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(
-        strings = { "0", "true", "null", "\"0\"", "\"UNKNOWN\"", "\"OPERATOR_TEXT\"" }
-    )
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "true", "null", "\"0\"", "\"UNKNOWN\"", "\"OPERATOR_TEXT\"" })
     void rejectsMalformedOrDescriptorOnlyFamilyAtTheOwnerReadBoundary(String family) {
         var fixture = new Fixture(
             "{\"snapshotId\":\"snapshot\",\"choices\":[{\"choiceId\":\"choice\",\"deviceId\":\"DEVICE\",\"family\":" +

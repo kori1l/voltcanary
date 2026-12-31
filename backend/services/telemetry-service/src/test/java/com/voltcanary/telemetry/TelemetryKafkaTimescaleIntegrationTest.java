@@ -2,28 +2,40 @@ package com.voltcanary.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.DashboardEnergyReadRequest;
+import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
 import com.voltcanary.telemetry.dto.TelemetryExportResponse;
+import com.voltcanary.telemetry.service.DashboardTelemetryReads;
+import com.voltcanary.telemetry.service.EnergyPeriodReadService;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.assertj.core.data.Offset;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,19 +63,19 @@ import org.testcontainers.utility.DockerImageName;
         "spring.jpa.hibernate.ddl-auto=none",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateUserReads() {
         restTemplate.getRestTemplate().setInterceptors(
-            java.util.List.of((request, body, execution) -> {
+            List.of((request, body, execution) -> {
                 if (request.getURI().getPath().startsWith("/telemetry/")) {
                     request
                         .getHeaders()
                         .setBearerAuth(
-                            com.voltcanary.common.test.SignedUserTokens.create(
-                                java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                            SignedUserTokens.create(
+                                UUID.fromString("11111111-1111-1111-1111-111111111111"),
                                 "actor@example.invalid",
                                 "USER"
                             )
@@ -102,20 +114,18 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private com.voltcanary.telemetry.service.DashboardTelemetryReads dashboardReads;
+    private DashboardTelemetryReads dashboardReads;
 
     @Autowired
-    private com.voltcanary.telemetry.service.EnergyPeriodReadService energyReads;
+    private EnergyPeriodReadService energyReads;
 
     @Autowired
-    private com.fasterxml.jackson.databind.ObjectMapper energyMapper;
+    private ObjectMapper energyMapper;
 
     @Test
     void booleanHistoryMigrationUsesStoredTrueFalseAndPreservesRejectedRowsAndSourceTime() throws Exception {
         UUID device = UUID.randomUUID();
-        Instant start = Instant.now()
-            .minusSeconds(100)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant start = Instant.now().minusSeconds(100).truncatedTo(ChronoUnit.MILLIS);
         for (int index = 0; index < 3; index++) {
             UUID reading = UUID.randomUUID();
             String json =
@@ -140,9 +150,9 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 Timestamp.from(start)
             );
         }
-        String migration = new org.springframework.core.io.ClassPathResource(
+        String migration = new ClassPathResource(
             "db/vendor/postgresql/V014__configured_boolean_state_history.sql"
-        ).getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        ).getContentAsString(StandardCharsets.UTF_8);
         jdbc.execute(migration);
         jdbc.execute(migration);
         assertThat(
@@ -168,9 +178,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
             foreign = UUID.randomUUID(),
             counter = UUID.randomUUID(),
             power = UUID.randomUUID();
-        Instant from = Instant.now()
-                .minusSeconds(7200)
-                .truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
+        Instant from = Instant.now().minusSeconds(7200).truncatedTo(ChronoUnit.MILLIS),
             to = from.plusSeconds(7200);
         List<Object[]> values = List.of(
             new Object[] {
@@ -241,7 +249,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
         var scope = energyMapper.createObjectNode();
         var devices = scope.putArray("devices");
         for (UUID id : List.of(counter, power)) {
-            var definition = new com.voltcanary.common.business.EnergyMeterDefinition(
+            var definition = new EnergyMeterDefinition(
                 1,
                 UUID.randomUUID(),
                 null,
@@ -260,26 +268,26 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 .put("name", "DEMO energy meter");
             device.set("energyMeters", energyMapper.valueToTree(List.of(definition)));
         }
-        var frame = new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
+        var frame = new DashboardOwnerReadRequest.TimeFrame(
             from,
             to,
             to.plusSeconds(1),
             null,
             null
         );
-        var base = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var base = new DashboardOwnerReadRequest(
             UUID.randomUUID(),
             account,
             List.of(counter, power),
             frame,
-            java.util.Set.of(),
+            Set.of(),
             List.of(),
             20,
             0,
             "ACTIVE",
             List.of()
         );
-        var request = new com.voltcanary.common.web.DashboardEnergyReadRequest(base, true);
+        var request = new DashboardEnergyReadRequest(base, true);
         var result = energyReads.read(request, scope);
         assertThat(result.path("period").path("energyKWh").asDouble()).isEqualTo(2.5);
         assertThat(result.path("period").path("coverage").asText()).isEqualTo("COMPLETE");
@@ -292,12 +300,12 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
             restTemplate
                 .postForEntity("/internal/dashboard/energy", request, String.class)
                 .getStatusCode()
-        ).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+        ).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(
             restTemplate
                 .postForEntity("/internal/dashboard/energy-validation", request, String.class)
                 .getStatusCode()
-        ).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+        ).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -352,29 +360,18 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
             "insert into telemetry.measurements(account_id,device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at) values(?,?,?,?,?,?,?,?,?,?)",
             rows
         );
-        var frame = new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
-            from,
-            to,
-            to,
-            null,
-            null
-        );
-        var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var frame = new DashboardOwnerReadRequest.TimeFrame(from, to, to, null, null);
+        var request = new DashboardOwnerReadRequest(
             user,
             account,
             devices,
             frame,
-            java.util.Set.of("activePowerW"),
+            Set.of("activePowerW"),
             List.of(devices.getLast()),
             20,
             0,
             "ACTIVE",
-            List.of(
-                new com.voltcanary.common.web.DashboardOwnerReadRequest.Series(
-                    devices.getLast(),
-                    "activePowerW"
-                )
-            )
+            List.of(new DashboardOwnerReadRequest.Series(devices.getLast(), "activePowerW"))
         );
         var result = dashboardReads.read(request, devices);
         var summary = result.path("summaries").get(0);
@@ -399,9 +396,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     @Test
     void simultaneousSourcesDoNotTurnNormalCadenceIntoMissingDataGaps() {
         UUID device = UUID.randomUUID();
-        Instant from = Instant.now()
-            .minusSeconds(3600)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant from = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MILLIS);
         List<Object[]> rows = new ArrayList<>();
         for (int index = 0; index < 7; index++) for (String source : List.of(
             "source-A",
@@ -512,10 +507,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
         ).contains(90.0, -20.0, 100.0, 0.0);
         assertThat(response.summary().min()).isEqualTo(-20);
         assertThat(response.summary().max()).isEqualTo(100);
-        assertThat(response.summary().average()).isCloseTo(
-            170.0 / 2400,
-            org.assertj.core.data.Offset.offset(0.000001)
-        );
+        assertThat(response.summary().average()).isCloseTo(170.0 / 2400, Offset.offset(0.000001));
         assertThat(response.summary().gapCount()).isEqualTo(1);
         assertThat(response.qualityCounts()).containsEntry("BACKFILL", 2400L);
         assertThat(

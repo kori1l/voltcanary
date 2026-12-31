@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -53,7 +54,7 @@ class DeviceDeletionFenceTest {
             });
             assertThat(closing.await(3, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> deletion.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(
-                java.util.concurrent.TimeoutException.class
+                TimeoutException.class
             );
             release.countDown();
             writer.get(5, TimeUnit.SECONDS);

@@ -1,14 +1,20 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +25,7 @@ import org.springframework.stereotype.Component;
 public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     static final int MAX_CORRECTED_WINDOWS = 128;
-    static final com.voltcanary.vcl.VclParser ALERT_PARSER = new com.voltcanary.vcl.VclParser();
+    static final VclParser ALERT_PARSER = new VclParser();
     final DataSource source;
     private final JdbcKeyedDiscovery discovery;
     private final JdbcKeyedDelivery delivery;
@@ -133,22 +139,17 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     @Override
-    public java.util.List<DueTimer> dueTimers(UUID accountId, int limit) {
+    public List<DueTimer> dueTimers(UUID accountId, int limit) {
         return discovery.dueTimers(accountId, limit);
     }
 
     @Override
-    public java.util.List<DueTimer> dueTimers(
-        UUID accountId,
-        UUID ruleId,
-        UUID deploymentEpoch,
-        int limit
-    ) {
+    public List<DueTimer> dueTimers(UUID accountId, UUID ruleId, UUID deploymentEpoch, int limit) {
         return discovery.dueTimers(accountId, ruleId, deploymentEpoch, limit);
     }
 
     @Override
-    public java.util.List<DueTimer> dueTimers(
+    public List<DueTimer> dueTimers(
         UUID accountId,
         UUID ruleId,
         UUID deploymentEpoch,
@@ -160,15 +161,15 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     @Override
-    public java.util.Optional<InputReceipt> inputReceipt(
+    public Optional<InputReceipt> inputReceipt(
         Key key,
         String pinsDigest,
         InputKind kind,
         UUID inputId,
         long inputRevision
     ) {
-        java.util.Objects.requireNonNull(kind);
-        java.util.Objects.requireNonNull(inputId);
+        Objects.requireNonNull(kind);
+        Objects.requireNonNull(inputId);
         if (inputRevision < 1) throw new IllegalArgumentException("Invalid input revision");
         return transaction(connection -> {
             var row = load(connection, key, true);
@@ -185,7 +186,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     @Override
-    public java.util.List<OutputStatus> pendingOutputs(Key key, String pinsDigest, int limit) {
+    public List<OutputStatus> pendingOutputs(Key key, String pinsDigest, int limit) {
         return delivery.pendingOutputs(key, pinsDigest, limit);
     }
 
@@ -194,12 +195,12 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return delivery.inspectOutput(key, pinsDigest, outputId);
     }
 
-    java.util.Optional<OutputStatus> latestSessionMeasure(Key key, Lease lease) {
+    Optional<OutputStatus> latestSessionMeasure(Key key, Lease lease) {
         return discovery.latestSessionMeasure(key, lease);
     }
 
     @Override
-    public int acknowledge(Key key, Lease lease, java.util.List<Acknowledgement> acknowledgements) {
+    public int acknowledge(Key key, Lease lease, List<Acknowledgement> acknowledgements) {
         return delivery.acknowledge(key, lease, acknowledgements);
     }
 
@@ -224,7 +225,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         UUID correction,
         String confirmationDigest,
         String payload,
-        java.util.List<Output> outputs,
+        List<Output> outputs,
         RuleCompilationSnapshot.CorrectionCatchup catchup
     ) {
         return new JdbcKeyedCorrections(this).appendWindowCorrection(
@@ -244,24 +245,17 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         JdbcKeyedCorrections.requireCorrectedWindowBudget(connection, key);
     }
 
-    java.util.List<CorrectedWindow> correctedWindows(
-        RuleDeployment deployment,
-        Instant from,
-        Instant until
-    ) {
+    List<CorrectedWindow> correctedWindows(RuleDeployment deployment, Instant from, Instant until) {
         return new JdbcKeyedCorrections(this).correctedWindows(deployment, from, until);
     }
 
-    java.util.List<CorrectedWindow> registeredWindows(
-        RuleDeployment deployment,
-        java.util.List<String> occurrences
-    ) {
+    List<CorrectedWindow> registeredWindows(RuleDeployment deployment, List<String> occurrences) {
         return new JdbcKeyedCorrections(this).registeredWindows(deployment, occurrences);
     }
 
     record SessionCandidate(Key key, String pins, Instant openedAt) {}
 
-    java.util.List<SessionCandidate> sessionCandidates(
+    List<SessionCandidate> sessionCandidates(
         RuleDeployment deployment,
         RuleSessionPreparation.UnresolvedSessionInput input
     ) {
@@ -278,15 +272,11 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return JdbcPausedRuleState.sustainedCandidatePattern();
     }
 
-    java.util.List<PendingSustained> pendingSustained(
-        RuleDeployment deployment,
-        int limit,
-        int offset
-    ) {
+    List<PendingSustained> pendingSustained(RuleDeployment deployment, int limit, int offset) {
         return new JdbcPausedRuleState(this).pendingSustained(deployment, limit, offset);
     }
 
-    java.util.List<PendingSustained> pausedSustained(int limit, int offset) {
+    List<PendingSustained> pausedSustained(int limit, int offset) {
         return new JdbcPausedRuleState(this).pausedSustained(limit, offset);
     }
 
@@ -296,7 +286,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     record PausedWindow(Key key, UUID timerId) {}
 
-    java.util.List<PausedWindow> pausedWindows(int limit, int offset) {
+    List<PausedWindow> pausedWindows(int limit, int offset) {
         return new JdbcPausedRuleState(this).pausedWindows(limit, offset);
     }
 
@@ -319,9 +309,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return JdbcPausedRuleState.pauseId(key, purpose);
     }
 
-    java.util.Optional<com.voltcanary.analytics.vcl.DurableZoneSession.GeometryPin> zonePin(
-        Key key
-    ) {
+    Optional<DurableZoneSession.GeometryPin> zonePin(Key key) {
         return discovery.zonePin(key);
     }
 
@@ -431,14 +419,14 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return JdbcOpeningCheckpoints.referenceCorrectionRevision(connection, deployment);
     }
 
-    java.util.List<PendingAlert> pendingAlerts(int limit, int offset) {
+    List<PendingAlert> pendingAlerts(int limit, int offset) {
         return delivery.pendingAlerts(limit, offset);
     }
 
     void deliverAlert(
         PendingAlert pending,
         RuleDeployment deployment,
-        java.util.function.BiFunction<Output, Output, Acknowledgement> send
+        BiFunction<Output, Output, Acknowledgement> send
     ) {
         delivery.deliverAlert(pending, deployment, send);
     }
@@ -569,7 +557,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return transactions.transaction(work);
     }
 
-    static void bindKey(java.sql.PreparedStatement statement, Key key) throws SQLException {
+    static void bindKey(PreparedStatement statement, Key key) throws SQLException {
         JdbcKeyedTransactions.bindKey(statement, key);
     }
 
@@ -581,10 +569,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return JdbcKeyedTransactions.now(connection);
     }
 
-    static java.sql.PreparedStatement prepare(
-        Connection connection,
-        String sql
-    ) throws SQLException {
+    static PreparedStatement prepare(Connection connection, String sql) throws SQLException {
         return JdbcKeyedTransactions.prepare(connection, sql);
     }
 

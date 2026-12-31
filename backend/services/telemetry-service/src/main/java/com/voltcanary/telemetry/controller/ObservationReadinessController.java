@@ -1,10 +1,18 @@
 package com.voltcanary.telemetry.controller;
 
 import com.voltcanary.common.web.InternalServiceToken;
+import com.voltcanary.telemetry.config.ObservationOwnerProperties;
+import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
 import com.voltcanary.telemetry.observation.ObservationReadiness;
+import com.voltcanary.telemetry.observation.ObservationReads;
 import com.voltcanary.telemetry.observation.SourcePositionProgress;
+import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
+import java.time.DateTimeException;
 import java.util.UUID;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,13 +28,13 @@ public class ObservationReadinessController {
 
     private final ObservationReadiness readiness;
     private final String token;
-    private final com.voltcanary.telemetry.observation.ObservationReads reads;
+    private final ObservationReads reads;
     private final SourcePositionProgress progress;
 
     public ObservationReadinessController(
         ObservationReadiness readiness,
-        com.voltcanary.telemetry.config.ObservationOwnerProperties properties,
-        com.voltcanary.telemetry.observation.ObservationReads reads,
+        ObservationOwnerProperties properties,
+        ObservationReads reads,
         SourcePositionProgress progress
     ) {
         this.readiness = readiness;
@@ -45,12 +53,12 @@ public class ObservationReadinessController {
         VclObservationReadiness.Pin pin;
         try {
             pin = VclObservationReadiness.parsePin(body);
-        } catch (com.voltcanary.vcl.VclException invalid) {
+        } catch (VclException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.code());
         }
         try {
             return progress.read(pin, producerEpoch);
-        } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
+        } catch (ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 unavailable.code().name()
@@ -67,20 +75,17 @@ public class ObservationReadinessController {
         VclObservationReadiness.Pin pin;
         try {
             pin = VclObservationReadiness.parsePin(body);
-        } catch (com.voltcanary.vcl.VclException invalid) {
+        } catch (VclException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.code());
         }
         try {
             return readiness.read(pin);
-        } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
+        } catch (ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 unavailable.code().name()
             );
-        } catch (
-            org.springframework.dao.DataAccessException
-            | com.voltcanary.vcl.VclException unavailable
-        ) {
+        } catch (DataAccessException | VclException unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 OWNER_UNAVAILABLE_REASON
@@ -89,20 +94,20 @@ public class ObservationReadinessController {
     }
 
     @PostMapping("/internal/observations/read")
-    public com.voltcanary.vcl.VclObservationPage observations(
+    public VclObservationPage observations(
         @RequestHeader(value = "X-Internal-Service-Token", required = false) String actual,
         @RequestBody byte[] body
     ) {
         requireToken(actual);
-        com.voltcanary.vcl.VclObservationRead request;
+        VclObservationRead request;
         try {
-            request = com.voltcanary.vcl.VclObservationRead.parse(body);
-        } catch (com.voltcanary.vcl.VclException invalid) {
+            request = VclObservationRead.parse(body);
+        } catch (VclException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.code());
         }
         try {
             return reads.read(request);
-        } catch (com.voltcanary.telemetry.observation.ObservationCaptureUnavailable unavailable) {
+        } catch (ObservationCaptureUnavailable unavailable) {
             HttpStatus status = switch (unavailable.code()) {
                 case OBSERVATION_READ_CONFLICT -> HttpStatus.CONFLICT;
                 case
@@ -116,11 +121,7 @@ public class ObservationReadinessController {
                     ? OWNER_UNAVAILABLE_REASON
                     : unavailable.code().name()
             );
-        } catch (
-            org.springframework.dao.DataAccessException
-            | com.voltcanary.vcl.VclException
-            | java.time.DateTimeException unavailable
-        ) {
+        } catch (DataAccessException | VclException | DateTimeException unavailable) {
             throw new ResponseStatusException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 OWNER_UNAVAILABLE_REASON

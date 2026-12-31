@@ -14,31 +14,42 @@ import com.voltcanary.analytics.domain.MlDeploymentScope;
 import com.voltcanary.analytics.domain.MlHorizonLabelGenerationJob;
 import com.voltcanary.analytics.domain.MlHorizonLabelGenerationStatus;
 import com.voltcanary.analytics.domain.MlLifecycleFilter;
+import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.analytics.domain.MlTrainingRun;
+import com.voltcanary.analytics.domain.MlTrainingRunStatus;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
 import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.domain.PredictionResult;
 import com.voltcanary.analytics.domain.PredictionStatus;
 import com.voltcanary.analytics.dto.MlDeploymentPolicyRequest;
+import com.voltcanary.analytics.dto.MlTrainingRunDto;
 import com.voltcanary.analytics.repository.MlCanonicalMetricRowRepository;
 import com.voltcanary.analytics.repository.MlDatasetRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlHorizonLabelGenerationJobRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
+import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.service.MlDatasetQueryService;
 import com.voltcanary.analytics.service.MlDeploymentPolicyService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
+import com.voltcanary.analytics.service.MlTrainingService;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.assertj.core.api.Assertions;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @SpringBootTest(
@@ -59,7 +70,7 @@ class MlAuditPersistenceTest {
     private PredictionResultRepository predictions;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private JdbcTemplate jdbc;
 
     @Test
     void predictionFallbackEnumsPreserveStoredWireValuesAndRejectUnknownCodes() {
@@ -102,7 +113,7 @@ class MlAuditPersistenceTest {
                 "UNKNOWN",
                 prediction.getId()
             );
-            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            Assertions.assertThatThrownBy(() ->
                 predictions.findById(prediction.getId())
             ).hasRootCauseInstanceOf(IllegalArgumentException.class);
             jdbc.update("delete from prediction_results where id = ?", prediction.getId());
@@ -149,7 +160,7 @@ class MlAuditPersistenceTest {
         assertThat(one).hasSize(1);
         assertThat(two).hasSize(1);
         assertThat(
-            java.util.stream.Stream.concat(one.stream(), two.stream())
+            Stream.concat(one.stream(), two.stream())
                 .map(item -> item.datasetVersionId())
                 .toList()
         ).containsExactlyInAnyOrder(latest.getId(), second.getId());
@@ -158,12 +169,12 @@ class MlAuditPersistenceTest {
             .extracting("datasetVersionId")
             .containsExactly(archived.getId());
         assertThat(queries.list(account, MlLifecycleFilter.ALL, 0, 100)).hasSize(4);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             queries.list(account, MlLifecycleFilter.ALL, 0, 101)
         ).isInstanceOf(ApplicationFailure.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-            MlLifecycleFilter.parse("unknown")
-        ).isInstanceOf(IllegalArgumentException.class);
+        Assertions.assertThatThrownBy(() -> MlLifecycleFilter.parse("unknown")).isInstanceOf(
+            IllegalArgumentException.class
+        );
     }
 
     @Test
@@ -230,9 +241,7 @@ class MlAuditPersistenceTest {
                 );
             }
         }
-        var statistics = entityManagerFactory
-            .unwrap(org.hibernate.SessionFactory.class)
-            .getStatistics();
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         boolean previous = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
         try {
@@ -260,7 +269,7 @@ class MlAuditPersistenceTest {
             true,
             "Concurrency regression"
         );
-        var start = new java.util.concurrent.CountDownLatch(1);
+        var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
         try {
             var first = executor.submit(() -> {
@@ -281,55 +290,43 @@ class MlAuditPersistenceTest {
     }
 
     @Autowired
-    private com.voltcanary.analytics.repository.MlTrainingRunRepository trainingRuns;
+    private MlTrainingRunRepository trainingRuns;
 
     @Autowired
-    private com.voltcanary.analytics.service.MlTrainingService training;
+    private MlTrainingService training;
 
     @Test
     void trainingPagesFilterBeforePaginationAndKeepOwnerScopedDetail() {
         UUID account = UUID.randomUUID();
         var version = dataset(account, "pagination");
         long namespace = UUID.randomUUID().getMostSignificantBits();
-        var completed = trainingRun(
-            new UUID(namespace, 1),
-            version,
-            com.voltcanary.analytics.domain.MlTrainingRunStatus.SUCCEEDED
-        );
-        var failed = trainingRun(
-            new UUID(namespace, 2),
-            version,
-            com.voltcanary.analytics.domain.MlTrainingRunStatus.FAILED
-        );
-        var archived = trainingRun(
-            new UUID(namespace, 3),
-            version,
-            com.voltcanary.analytics.domain.MlTrainingRunStatus.ARCHIVED
-        );
+        var completed = trainingRun(new UUID(namespace, 1), version, MlTrainingRunStatus.SUCCEEDED);
+        var failed = trainingRun(new UUID(namespace, 2), version, MlTrainingRunStatus.FAILED);
+        var archived = trainingRun(new UUID(namespace, 3), version, MlTrainingRunStatus.ARCHIVED);
         archived.setCreatedAt(archived.getCreatedAt().plusSeconds(1));
         trainingRuns.saveAllAndFlush(List.of(completed, failed, archived));
 
         assertThat(training.list(account, MlLifecycleFilter.DEFAULT, 0, 1))
-            .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
+            .extracting(MlTrainingRunDto::id)
             .containsExactly(failed.getId());
         assertThat(training.list(account, MlLifecycleFilter.ACTIVE, 1, 1))
-            .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
+            .extracting(MlTrainingRunDto::id)
             .containsExactly(completed.getId());
         assertThat(training.list(account, MlLifecycleFilter.FAILED, 0, 1))
-            .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
+            .extracting(MlTrainingRunDto::id)
             .containsExactly(failed.getId());
         assertThat(training.list(account, MlLifecycleFilter.ALL, 0, 1))
-            .extracting(com.voltcanary.analytics.dto.MlTrainingRunDto::id)
+            .extracting(MlTrainingRunDto::id)
             .containsExactly(archived.getId());
         assertThat(training.get(account, completed.getId()).id()).isEqualTo(completed.getId());
         assertThat(training.list(UUID.randomUUID(), MlLifecycleFilter.ALL, 0, 100)).isEmpty();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             training.get(UUID.randomUUID(), completed.getId())
         ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
             assertThat(failure.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         for (MlLifecycleFilter filter : MlLifecycleFilter.values()) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            Assertions.assertThatThrownBy(() ->
                 training.list(account, filter, -1, 100)
             ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
                 assertThat(failure.kind()).isEqualTo(FailureKind.INVALID_REQUEST)
@@ -337,16 +334,16 @@ class MlAuditPersistenceTest {
         }
     }
 
-    private com.voltcanary.analytics.domain.MlTrainingRun trainingRun(
+    private MlTrainingRun trainingRun(
         UUID id,
         MlDatasetVersion version,
-        com.voltcanary.analytics.domain.MlTrainingRunStatus status
+        MlTrainingRunStatus status
     ) {
-        var run = new com.voltcanary.analytics.domain.MlTrainingRun();
+        var run = new MlTrainingRun();
         run.setId(id);
         run.setAccountId(version.getAccountId());
         run.setDatasetVersionId(version.getId());
-        run.setModelFamily(com.voltcanary.analytics.domain.MlModelFamily.ANOMALY_DETECTION);
+        run.setModelFamily(MlModelFamily.ANOMALY_DETECTION);
         run.setAlgorithm("quality-test");
         run.setHyperparametersJson("{}");
         run.setStatus(status);

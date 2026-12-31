@@ -1,9 +1,12 @@
 package com.voltcanary.telemetry.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.business.position.PositionFreshness;
+import com.voltcanary.common.web.PositionFreshnessJsonDeserializer;
 import com.voltcanary.telemetry.domain.PositionPoint;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 public final class PositionEvidence {
@@ -16,14 +19,12 @@ public final class PositionEvidence {
         UUID deviceId,
         String sourceId,
         Instant asOf,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.PositionFreshnessJsonDeserializer.class
-        )
+        @JsonDeserialize(using = PositionFreshnessJsonDeserializer.class)
         PositionFreshness freshness,
         PositionPoint position
     ) {
         public Latest {
-            java.util.Objects.requireNonNull(freshness, "Position freshness is required");
+            Objects.requireNonNull(freshness, "Position freshness is required");
         }
     }
 

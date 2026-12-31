@@ -1,7 +1,11 @@
 package com.voltcanary.telemetry.observation;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,11 +17,11 @@ public class ObservationReconciliation {
 
     private static final int INITIAL_RECONCILE_DELAY_MS = 5000;
     private static final int MAX_RECOVERY_EVENTS = 20;
-    private static final java.time.Duration RECOVERY_RETRY_DELAY = java.time.Duration.ofSeconds(5);
+    private static final Duration RECOVERY_RETRY_DELAY = Duration.ofSeconds(5);
     private final JdbcTemplate jdbc;
     private final ObservationCapture capture;
     private final ObservationCaptureProperties properties;
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     @Scheduled(
         fixedDelayString = "${app.observations.reconcile-delay:5s}",
@@ -34,7 +38,7 @@ public class ObservationReconciliation {
             try {
                 capture.retry(id);
             } catch (RuntimeException failure) {
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn(
+                LoggerFactory.getLogger(getClass()).warn(
                     "Observation recovery held eventId={} code={}",
                     id,
                     failure instanceof ObservationCaptureUnavailable unavailable
@@ -44,7 +48,7 @@ public class ObservationReconciliation {
             } finally {
                 jdbc.update(
                     "UPDATE cfg_observation_input SET retry_after=? WHERE event_id=? AND status=?",
-                    java.sql.Timestamp.from(clock.instant().plus(RECOVERY_RETRY_DELAY)),
+                    Timestamp.from(clock.instant().plus(RECOVERY_RETRY_DELAY)),
                     id,
                     ObservationInputStatus.PENDING.name()
                 );

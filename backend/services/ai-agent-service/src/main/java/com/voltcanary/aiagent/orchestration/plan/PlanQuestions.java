@@ -13,7 +13,9 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -22,7 +24,7 @@ import java.util.UUID;
 /** Pure question selection and requirement projection; the store owns atomic persistence. */
 public final class PlanQuestions {
 
-    private static final java.time.Duration QUESTION_TTL = java.time.Duration.ofMinutes(10);
+    private static final Duration QUESTION_TTL = Duration.ofMinutes(10);
     private static final int UNAMBIGUOUS_STEP_COUNT = 1;
     private static final int SINGLE_NAME_SLOT_COUNT = 1;
     private static final long INITIAL_SLOT_REVISION = 0L;
@@ -69,7 +71,7 @@ public final class PlanQuestions {
                     token.requestId().equals(task.assignment().originatingTurnId()) &&
                     task.request().inputRefs().isEmpty()
             )
-            .sorted(java.util.Comparator.comparing(Consultations.Task::id))
+            .sorted(Comparator.comparing(Consultations.Task::id))
             .toList();
         if (waiting.isEmpty() || snapshot.requirements().question() != null) return null;
         var eligibleSteps = state

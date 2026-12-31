@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Choice;
@@ -307,10 +308,7 @@ class RequirementChangesTest {
             Map.of(id, literal)
         );
         literal.put("value", "mutated");
-        ((com.fasterxml.jackson.databind.node.ObjectNode) next.slots().get(id).value()).put(
-            "value",
-            "also-mutated"
-        );
+        ((ObjectNode) next.slots().get(id).value()).put("value", "also-mutated");
         assertThat(next.slots().get(id).value()).isEqualTo(text("original"));
         assertThat(
             validator.projection("plannerResponse").path("$defs").has("collab.WorkerResponse")

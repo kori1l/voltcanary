@@ -17,6 +17,7 @@ import com.voltcanary.vcl.VclReferenceResourceKind;
 import com.voltcanary.vcl.VclReferenceTarget;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 
@@ -148,7 +149,7 @@ final class NativeSharedMutationChecks {
             );
             return;
         }
-        var grants = new java.util.ArrayList<UUID>();
+        var grants = new ArrayList<UUID>();
         try (
             var query = connection.prepareStatement(
                 "SELECT id,subject_kind,subject_id FROM cfg_native_access_grant WHERE account_id=? AND workspace_id=? AND dataset_id=? AND status=? ORDER BY id LIMIT ?"

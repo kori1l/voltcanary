@@ -10,6 +10,7 @@ import com.voltcanary.vcl.VclCanonical;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Focused leases operations sharing the original state-store transaction boundary. */
@@ -79,7 +80,7 @@ final class JdbcKeyedLeases {
     }
 
     public Lease acquire(Key key, String pinsDigest, UUID holderId) {
-        java.util.Objects.requireNonNull(holderId);
+        Objects.requireNonNull(holderId);
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             JdbcKeyedStateStore.require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");

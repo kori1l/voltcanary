@@ -17,8 +17,12 @@ import com.voltcanary.dashboard.domain.DashboardSharingPolicy;
 import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +69,7 @@ public class DashboardSharing {
             )
             .flatMap(entry -> entry.capabilities().stream())
             .distinct()
-            .sorted(java.util.Comparator.comparing(DashboardCapability::name))
+            .sorted(Comparator.comparing(DashboardCapability::name))
             .toList();
     }
 
@@ -145,7 +149,7 @@ public class DashboardSharing {
             DashboardFailureCode.CONFLICT,
             "Audience changed; reload and review"
         );
-        Set<RecipientIdentity> identities = new java.util.HashSet<>();
+        Set<RecipientIdentity> identities = new HashSet<>();
         for (Audience entry : recipients) {
             if (
                 entry == null ||
@@ -153,7 +157,7 @@ public class DashboardSharing {
                 entry.subjectKind() == null ||
                 entry.capabilities() == null ||
                 entry.capabilities().isEmpty() ||
-                entry.capabilities().stream().anyMatch(java.util.Objects::isNull) ||
+                entry.capabilities().stream().anyMatch(Objects::isNull) ||
                 !entry.capabilities().contains(DashboardCapability.VIEW) ||
                 entry.capabilities().stream().distinct().count() != entry.capabilities().size() ||
                 !identities.add(new RecipientIdentity(entry.subjectKind(), entry.subjectId()))
@@ -193,7 +197,7 @@ public class DashboardSharing {
             .candidates(actor.userId())
             .stream()
             .map(storage::findAny)
-            .flatMap(java.util.Optional::stream)
+            .flatMap(Optional::stream)
             .filter(dashboard -> {
                 try {
                     return permissions(actor, dashboard).contains(DashboardCapability.VIEW);

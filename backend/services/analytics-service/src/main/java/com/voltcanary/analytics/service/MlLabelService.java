@@ -16,7 +16,9 @@ import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -239,16 +241,16 @@ public class MlLabelService {
         return value.trim();
     }
 
-    private java.util.Map<String, Object> dependency(
+    private Map<String, Object> dependency(
         String type,
         UUID id,
         String source,
         String lineageHash
     ) {
-        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        Map<String, Object> details = new LinkedHashMap<>();
         details.put("source", source);
         details.put("lineageHash", lineageHash == null ? "" : lineageHash);
-        java.util.Map<String, Object> value = new java.util.LinkedHashMap<>();
+        Map<String, Object> value = new LinkedHashMap<>();
         value.put("type", type);
         value.put("id", id.toString());
         value.put("details", details);

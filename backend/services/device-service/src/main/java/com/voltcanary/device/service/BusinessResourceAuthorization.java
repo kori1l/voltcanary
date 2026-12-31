@@ -7,6 +7,7 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +77,7 @@ public class BusinessResourceAuthorization {
     ) {
         UUID account = account(actor, accountId, workspaceId, action);
         if (workspaceId == null) return devices.findIdsInAccount(account, requested);
-        Set<UUID> result = new java.util.HashSet<>(requested);
+        Set<UUID> result = new HashSet<>(requested);
         result.retainAll(workspace.resolve(workspaceId, account, actor.id(), action).deviceIds());
         return Set.copyOf(result);
     }

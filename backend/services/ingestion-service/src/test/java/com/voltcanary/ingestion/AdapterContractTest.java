@@ -32,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -179,7 +180,7 @@ class AdapterContractTest {
     void httpPollingAdapterRegistersPollingManifest() {
         HttpPollingTelemetryAdapter adapter = new HttpPollingTelemetryAdapter(
             HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
-            (ignored, access) -> java.util.Optional.empty(),
+            (ignored, access) -> Optional.empty(),
             new HttpPollingResponseMapper(new ObjectMapper(), Clock.systemUTC()),
             host -> {}
         );

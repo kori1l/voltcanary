@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Bounded supplied-batch witness arithmetic. It supplies no source coverage, finalization or effect permit. */
 public final class VclDurationWitnessKernel {
@@ -32,10 +34,7 @@ public final class VclDurationWitnessKernel {
     /** An explicitly approved owner hold contract, not a policy inferred from observation spacing. */
     public record HoldContract(String version, long maxHoldUs) {
         public HoldContract {
-            if (
-                !com.voltcanary.vcl.VclSourceBindingProfile.SAMPLE_HOLD_VERSION.equals(version) ||
-                maxHoldUs < 1
-            ) {
+            if (!VclSourceBindingProfile.SAMPLE_HOLD_VERSION.equals(version) || maxHoldUs < 1) {
                 throw new IllegalArgumentException("Invalid hold contract");
             }
         }
@@ -121,10 +120,7 @@ public final class VclDurationWitnessKernel {
                 ),
                 "WITNESS_OPERATOR_REQUIRED"
             );
-            var authored = java.util.stream.StreamSupport.stream(
-                document.spec().path("nodes").spliterator(),
-                false
-            )
+            var authored = StreamSupport.stream(document.spec().path("nodes").spliterator(), false)
                 .filter(value -> value.path("id").asText().equals(nodeId))
                 .findFirst()
                 .orElseThrow(() -> new VclException("WITNESS_DOCUMENT_CHANGED", ""));

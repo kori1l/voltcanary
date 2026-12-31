@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.PlanStore;
@@ -24,11 +25,14 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -97,7 +101,7 @@ public class JdbcPlanStore implements PlanStore {
         AuthorizedPlanningContext.Prepared context,
         Instant ownerExpiresAt
     ) {
-        return saveChecked(plan, context, java.util.Objects.requireNonNull(ownerExpiresAt));
+        return saveChecked(plan, context, Objects.requireNonNull(ownerExpiresAt));
     }
 
     private Stored saveChecked(
@@ -109,9 +113,7 @@ public class JdbcPlanStore implements PlanStore {
         String digest = digest(plan.actions());
         Instant expires = now.plus(expiry);
         if (ownerExpiresAt != null && ownerExpiresAt.isBefore(expires)) expires = ownerExpiresAt;
-        if (ownerExpiresAt != null) expires = expires.truncatedTo(
-            java.time.temporal.ChronoUnit.MICROS
-        );
+        if (ownerExpiresAt != null) expires = expires.truncatedTo(ChronoUnit.MICROS);
         if (!expires.isAfter(now)) throw AiAgentFailure.OWNING_REVIEW_EXPIRED.because(
             "Owning review expired; prepare again"
         );
@@ -370,10 +372,9 @@ public class JdbcPlanStore implements PlanStore {
     public boolean claimNativeReceiptInspection(Stored saved, Scope scope) {
         if (
             saved.plan().actions().size() != SINGLE_REVIEW_ACTION_COUNT ||
-            !java.util.Set.of(
-                com.voltcanary.aiagent.model.AgentTool.CREATE_NATIVE_TABLE,
-                com.voltcanary.aiagent.model.AgentTool.UPDATE_VEHICLE_MONITORING
-            ).contains(saved.plan().actions().getFirst().tool())
+            !Set.of(AgentTool.CREATE_NATIVE_TABLE, AgentTool.UPDATE_VEHICLE_MONITORING).contains(
+                saved.plan().actions().getFirst().tool()
+            )
         ) {
             throw new IllegalArgumentException("Native receipt inspection required");
         }

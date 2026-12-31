@@ -7,6 +7,7 @@ import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -102,7 +103,7 @@ public class EnergyReadingRepository {
         parameters.add(EnergyReadPolicy.MAX_RAW_SAMPLES + EnergyReadPolicy.OVERFLOW_ROWS);
         String values = String.join(
             ",",
-            java.util.Collections.nCopies(
+            Collections.nCopies(
                 merged.size(),
                 "(?::uuid,?::text,?::text,?::timestamp,?::timestamp,?::boolean)"
             )

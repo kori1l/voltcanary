@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -40,7 +41,7 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
     ) {
         this.resolver = resolver;
         this.user = user;
-        var copy = new java.util.HashMap<String, Set<ModelOutputMode>>();
+        var copy = new HashMap<String, Set<ModelOutputMode>>();
         modes.forEach((key, value) -> copy.put(key, Set.copyOf(value)));
         this.modes = Map.copyOf(copy);
         this.qualifications = Set.copyOf(qualifications);

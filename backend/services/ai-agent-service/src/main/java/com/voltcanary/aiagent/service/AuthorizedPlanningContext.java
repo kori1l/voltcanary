@@ -1,9 +1,11 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -13,13 +15,18 @@ import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.web.OrganizationSelection;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,11 +58,11 @@ public class AuthorizedPlanningContext {
         Map<String, Object> summary
     ) {
         public ResourceRef {
-            java.util.Objects.requireNonNull(kind, "Resource kind is required");
+            Objects.requireNonNull(kind, "Resource kind is required");
         }
     }
 
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record AccountScopeSnapshot(UUID id, UUID userId, AccountStatus status) {}
 
     public record Scope(UUID userId, UUID accountId) {}
@@ -124,7 +131,7 @@ public class AuthorizedPlanningContext {
     }
 
     public Scope scope(AuthenticatedUser user, String authorization) {
-        UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
+        UUID selected = OrganizationSelection.current();
         if (selected != null) {
             var organization = PlanningContextRead.read(
                 devices,
@@ -201,7 +208,7 @@ public class AuthorizedPlanningContext {
             )
         );
         guard.inspect(context);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "CONTEXT",
             TraceStatus.SUCCEEDED,
             null,
@@ -292,7 +299,7 @@ public class AuthorizedPlanningContext {
 
     public void revalidate(List<ResourceRef> refs, String authorization) {
         JsonNode widgetTypes = null;
-        var checkedPaths = new java.util.HashSet<String>();
+        var checkedPaths = new HashSet<String>();
         for (ResourceRef ref : refs) {
             switch (ref.kind()) {
                 case TYPE, TEMPLATE, METRIC -> {
@@ -514,9 +521,8 @@ public class AuthorizedPlanningContext {
                     if (
                         name.strip().equalsIgnoreCase(device.path("name").asText().strip()) &&
                         deviceType.equals(device.path("type").asText()) &&
-                        com.voltcanary.common.events.device.DeviceStatus.valueOf(
-                            device.path("status").asText()
-                        ) != com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED
+                        DeviceStatus.valueOf(device.path("status").asText()) !=
+                            DeviceStatus.DECOMMISSIONED
                     ) {
                         found.add(existingDevice(device, "id", "name"));
                         if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) return List.copyOf(found);
@@ -536,7 +542,7 @@ public class AuthorizedPlanningContext {
         String authorization
     ) {
         try (
-            var lookup = com.voltcanary.aiagent.trace.AssistantTrace.start(
+            var lookup = AssistantTrace.start(
                 "CONTEXT_READ",
                 Map.of("path", "/devices/data-source-matches")
             )
@@ -593,10 +599,7 @@ public class AuthorizedPlanningContext {
         );
     }
 
-    public void revalidateCreatedDevices(
-        com.voltcanary.aiagent.dto.ExecutePlanResponse execution,
-        String authorization
-    ) {
+    public void revalidateCreatedDevices(ExecutePlanResponse execution, String authorization) {
         if (execution == null) return;
         for (var action : execution.actions()) {
             Object id = action.result().get("deviceId");

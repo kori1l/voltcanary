@@ -2,16 +2,23 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
+import com.voltcanary.analytics.vcl.VclZoneSessionKernel;
+import com.voltcanary.common.test.OwnerMigrationChain;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +28,7 @@ abstract class TemporalRuntimeContract {
     abstract DataSource source();
 
     static void migrate(DataSource source) throws Exception {
-        com.voltcanary.common.test.OwnerMigrationChain.apply(source, "vcl_");
+        OwnerMigrationChain.apply(source, "vcl_");
     }
 
     private record Fixture(
@@ -250,30 +257,22 @@ abstract class TemporalRuntimeContract {
         var key = fixture.key();
         UUID zone = UUID.randomUUID();
         String scope = "e".repeat(64);
-        var centre = new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot.Point(24, 60);
-        var circle = new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot.Circle(
-            zone,
-            1,
-            centre,
-            java.math.BigDecimal.valueOf(30)
-        );
-        var geometry = new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot(
-            scope,
-            java.util.Map.of(zone, circle)
-        );
-        var plan = new com.voltcanary.analytics.vcl.VclZoneSessionKernel.Plan(
+        var centre = new SpatialFeatureSnapshot.Point(24, 60);
+        var circle = new SpatialFeatureSnapshot.Circle(zone, 1, centre, BigDecimal.valueOf(30));
+        var geometry = new SpatialFeatureSnapshot(scope, Map.of(zone, circle));
+        var plan = new VclZoneSessionKernel.Plan(
             "f".repeat(64),
             scope,
             active.rule(),
             circle,
-            java.math.BigDecimal.ONE,
+            BigDecimal.ONE,
             true,
             10_000_000,
             2_000_000,
             1_000_000,
             2
         );
-        var session = new com.voltcanary.analytics.vcl.DurableZoneSession(
+        var session = new DurableZoneSession(
             store,
             plan,
             key,
@@ -281,37 +280,37 @@ abstract class TemporalRuntimeContract {
             () -> {},
             (target, lease, transition, openedAt) ->
                 store.commitSession(target, lease, transition, openedAt, active),
-            java.util.function.UnaryOperator.identity(),
+            UnaryOperator.identity(),
             () -> geometry
         );
         var at = fixture.recipe().window().startInclusive();
         session.observe(
-            new com.voltcanary.analytics.vcl.VclZoneSessionKernel.Observation(
+            new VclZoneSessionKernel.Observation(
                 UUID.randomUUID(),
                 at,
                 key,
                 zone,
-                new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot.Point(24.01, 60),
-                java.math.BigDecimal.ONE
+                new SpatialFeatureSnapshot.Point(24.01, 60),
+                BigDecimal.ONE
             ),
             fixture.holder()
         );
         session.observe(
-            new com.voltcanary.analytics.vcl.VclZoneSessionKernel.Observation(
+            new VclZoneSessionKernel.Observation(
                 UUID.randomUUID(),
                 at.plusSeconds(1),
                 key,
                 zone,
                 centre,
-                java.math.BigDecimal.ONE
+                BigDecimal.ONE
             ),
             fixture.holder()
         );
-        var open = com.voltcanary.analytics.vcl.DurableZoneSession.sessionState(
+        var open = DurableZoneSession.sessionState(
             key,
             store.inspect(key, session.pinsDigest()).state()
         );
-        assertEquals(com.voltcanary.analytics.vcl.VclZoneSessionKernel.Phase.OPEN, open.phase());
+        assertEquals(VclZoneSessionKernel.Phase.OPEN, open.phase());
 
         new JdbcTemplate(source()).update(
             """
@@ -345,14 +344,8 @@ abstract class TemporalRuntimeContract {
         restarted.closePausedWindow(pending, paused);
         new JdbcKeyedStateStore(source()).closePausedWindow(pending, paused);
         var saved = restarted.inspect(key, session.pinsDigest());
-        var outcome = com.voltcanary.analytics.vcl.DurableZoneSession.sessionState(
-            key,
-            saved.state()
-        );
-        assertEquals(
-            com.voltcanary.analytics.vcl.VclZoneSessionKernel.Phase.UNKNOWN,
-            outcome.phase()
-        );
+        var outcome = DurableZoneSession.sessionState(key, saved.state());
+        assertEquals(VclZoneSessionKernel.Phase.UNKNOWN, outcome.phase());
         assertEquals("PAUSED", outcome.reason());
         assertNull(outcome.exitWitness());
         var outputs = restarted.pendingOutputs(key, session.pinsDigest(), 16);

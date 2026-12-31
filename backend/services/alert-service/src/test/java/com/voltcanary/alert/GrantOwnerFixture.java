@@ -13,6 +13,7 @@ import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.Set;
@@ -113,7 +114,7 @@ final class GrantOwnerFixture {
                 }
             });
             SERVER.start();
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new ExceptionInInitializerError(failure);
         }
     }

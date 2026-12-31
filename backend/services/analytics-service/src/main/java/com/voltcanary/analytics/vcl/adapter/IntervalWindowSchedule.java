@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
@@ -9,7 +10,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,11 +24,7 @@ final class IntervalWindowSchedule {
     private static final int PREFIX_STEPS = 16;
 
     record Route(UUID binding, UUID eventId, String eventDigest, Runnable reauthorize) {
-        static Route from(
-            UUID binding,
-            com.fasterxml.jackson.databind.JsonNode event,
-            Runnable reauthorize
-        ) {
+        static Route from(UUID binding, JsonNode event, Runnable reauthorize) {
             return new Route(
                 binding,
                 UUID.fromString(event.path("inputEventId").textValue()),
@@ -81,13 +80,10 @@ final class IntervalWindowSchedule {
 
         Instant measuredThrough() {
             if (prefixIndex == 0) return window.endExclusive();
-            long micros = java.time.temporal.ChronoUnit.MICROS.between(
-                window.startInclusive(),
-                window.endExclusive()
-            );
+            long micros = ChronoUnit.MICROS.between(window.startInclusive(), window.endExclusive());
             return window
                 .startInclusive()
-                .plus((micros * prefixIndex) / PREFIX_STEPS, java.time.temporal.ChronoUnit.MICROS);
+                .plus((micros * prefixIndex) / PREFIX_STEPS, ChronoUnit.MICROS);
         }
 
         Recipe next(UUID matchedMeasure) {
@@ -131,7 +127,7 @@ final class IntervalWindowSchedule {
         );
     }
 
-    static boolean terminalMeasure(com.fasterxml.jackson.databind.JsonNode result) {
+    static boolean terminalMeasure(JsonNode result) {
         return (
             MEASURE.equals(result.path("profile").textValue()) &&
             (result.path("finalized").booleanValue() ||
@@ -209,10 +205,7 @@ final class IntervalWindowSchedule {
     }
 
     static KeyedStateStore.Timer timer(String pins, Recipe recipe) {
-        var offset = java.time.Duration.between(
-            recipe.measuredThrough(),
-            recipe.window().endExclusive()
-        );
+        var offset = Duration.between(recipe.measuredThrough(), recipe.window().endExclusive());
         var purpose =
             recipe.previousFinal() != null
                 ? "correct:" + recipe.previousFinal()

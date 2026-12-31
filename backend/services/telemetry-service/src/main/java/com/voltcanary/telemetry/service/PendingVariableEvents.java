@@ -12,6 +12,7 @@ import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -55,7 +56,7 @@ public class PendingVariableEvents {
                     store.attempted(id);
                 });
             } catch (RuntimeException failure) {
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn(
+                LoggerFactory.getLogger(getClass()).warn(
                     "Pending variable event retry failed eventId={} cause={}",
                     id,
                     failure.getClass().getSimpleName()

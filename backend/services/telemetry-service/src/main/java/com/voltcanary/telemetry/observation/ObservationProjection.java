@@ -15,14 +15,20 @@ import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingGap;
+import com.voltcanary.vcl.VclUnits;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Projects explicit typed source fields without inferring conversions. */
 public final class ObservationProjection {
 
-    private static final com.voltcanary.vcl.VclUnits UNITS = com.voltcanary.vcl.VclUnits.standard();
+    private static final VclUnits UNITS = VclUnits.standard();
 
     private ObservationProjection() {}
 
@@ -204,7 +210,7 @@ public final class ObservationProjection {
     }
 
     private static JsonNode field(JsonNode definition, UUID id) {
-        return java.util.stream.StreamSupport.stream(definition.path("fields").spliterator(), false)
+        return StreamSupport.stream(definition.path("fields").spliterator(), false)
             .filter(value -> value.path("id").asText().equals(id.toString()))
             .findFirst()
             .orElseThrow();
@@ -221,7 +227,7 @@ public final class ObservationProjection {
             .orElseGet(Set::of);
         for (var field : definition.path("fields")) {
             String id = field.path("id").asText();
-            var mapping = java.util.stream.StreamSupport.stream(
+            var mapping = StreamSupport.stream(
                 definition.path("fieldMappings").spliterator(),
                 false
             )
@@ -270,7 +276,7 @@ public final class ObservationProjection {
     private static void requireDeclaredType(
         JsonNode field,
         JsonNode mapping,
-        java.util.Map<String, Object> descriptor
+        Map<String, Object> descriptor
     ) {
         VclSourceFieldType type = fieldType(field.path("type"));
         Object value = descriptor.get(ConfiguredFields.VALUE);
@@ -294,7 +300,7 @@ public final class ObservationProjection {
     private static void requireInterval(
         JsonNode values,
         VclSourceBindingProfile.IntervalFields contract,
-        java.time.Instant timestamp
+        Instant timestamp
     ) {
         var start = intervalBound(values, contract.start());
         var end = intervalBound(values, contract.end());
@@ -303,8 +309,8 @@ public final class ObservationProjection {
             end == null ||
             !start.isBefore(end) ||
             !end.equals(timestamp) ||
-            java.time.Duration.between(start, end).compareTo(
-                java.time.Duration.of(contract.maxSpanUs(), java.time.temporal.ChronoUnit.MICROS)
+            Duration.between(start, end).compareTo(
+                Duration.of(contract.maxSpanUs(), ChronoUnit.MICROS)
             ) > 0
         ) {
             throw new ObservationCaptureUnavailable(
@@ -313,14 +319,14 @@ public final class ObservationProjection {
         }
     }
 
-    private static java.time.Instant intervalBound(JsonNode values, UUID field) {
+    private static Instant intervalBound(JsonNode values, UUID field) {
         for (var value : values) {
             if (
                 field.toString().equals(value.path("fieldId").textValue()) &&
                 VclObservationKnowledge.fromWire(value.path("knowledge").textValue()) ==
                     VclObservationKnowledge.KNOWN
             ) {
-                return java.time.Instant.parse(value.path("value").textValue());
+                return Instant.parse(value.path("value").textValue());
             }
         }
         return null;

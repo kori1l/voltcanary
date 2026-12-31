@@ -1,6 +1,8 @@
 package com.voltcanary.telemetry.observation;
 
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -83,7 +85,7 @@ public class ObservationGenerations {
         return new Generation(id, head, now);
     }
 
-    private static Optional<Generation> read(java.sql.ResultSet row) throws java.sql.SQLException {
+    private static Optional<Generation> read(ResultSet row) throws SQLException {
         UUID id = row.getObject("input_generation", UUID.class);
         Long start = row.getObject("generation_start_checkpoint", Long.class);
         OffsetDateTime time = row.getObject("generation_started_at", OffsetDateTime.class);

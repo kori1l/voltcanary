@@ -5,6 +5,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
@@ -12,6 +14,7 @@ import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Metadata pin at a captured head, not a sealed row snapshot or an evaluator readiness acknowledgement. */
@@ -20,21 +23,15 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     private final VclSourceCaptureDescription original;
     private final String capturedHead;
     private final Supplier<VclSourceCaptureDescription> refresh;
-    private final java.util.function.Function<
-        com.voltcanary.vcl.VclObservationRead,
-        com.voltcanary.vcl.VclObservationPage
-    > reader;
-    private final java.util.function.Function<UUID, VclSourceCoverage> coverageReader;
+    private final Function<VclObservationRead, VclObservationPage> reader;
+    private final Function<UUID, VclSourceCoverage> coverageReader;
 
     SourceCaptureSnapshot(
         VclSourceCaptureDescription original,
         RuleStartCheckpoint.JournalCut cut,
         Supplier<VclSourceCaptureDescription> refresh,
-        java.util.function.Function<
-            com.voltcanary.vcl.VclObservationRead,
-            com.voltcanary.vcl.VclObservationPage
-        > reader,
-        java.util.function.Function<UUID, VclSourceCoverage> coverageReader
+        Function<VclObservationRead, VclObservationPage> reader,
+        Function<UUID, VclSourceCoverage> coverageReader
     ) {
         this(
             original,
@@ -58,11 +55,8 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     private SourceCaptureSnapshot(
         VclSourceCaptureDescription original,
         Supplier<VclSourceCaptureDescription> refresh,
-        java.util.function.Function<
-            com.voltcanary.vcl.VclObservationRead,
-            com.voltcanary.vcl.VclObservationPage
-        > reader,
-        java.util.function.Function<UUID, VclSourceCoverage> coverageReader,
+        Function<VclObservationRead, VclObservationPage> reader,
+        Function<UUID, VclSourceCoverage> coverageReader,
         String head
     ) {
         this.original = original;
@@ -161,18 +155,13 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     }
 
     /** Read the original captured prefix, retaining conservative quality flags and fresh owner fences. */
-    public com.voltcanary.vcl.VclObservationPage readPage(String afterCheckpoint, int limit) {
+    public VclObservationPage readPage(String afterCheckpoint, int limit) {
         return readPage(afterCheckpoint, limit, null, null);
     }
 
-    com.voltcanary.vcl.VclObservationPage readPage(
-        String afterCheckpoint,
-        int limit,
-        Instant from,
-        Instant until
-    ) {
+    VclObservationPage readPage(String afterCheckpoint, int limit, Instant from, Instant until) {
         reauthorize();
-        com.voltcanary.vcl.VclObservationRead request;
+        VclObservationRead request;
         try {
             if (
                 VclObservationReadiness.checkpoint(afterCheckpoint) <
@@ -180,7 +169,7 @@ public final class SourceCaptureSnapshot implements VclMetadata {
             ) {
                 throw new VclException("OBSERVATION_READ_INVALID", "");
             }
-            request = new com.voltcanary.vcl.VclObservationRead(
+            request = new VclObservationRead(
                 original.capture().pin(),
                 original.capture().inputGeneration(),
                 afterCheckpoint,

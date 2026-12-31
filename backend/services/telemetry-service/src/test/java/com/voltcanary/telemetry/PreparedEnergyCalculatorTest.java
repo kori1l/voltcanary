@@ -2,6 +2,7 @@ package com.voltcanary.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.Method;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class PreparedEnergyCalculatorTest {
@@ -26,7 +28,7 @@ class PreparedEnergyCalculatorTest {
 
     @Test
     void overlappingCyclesNormalizeRawSamplesOnce() {
-        List<Reading> values = java.util.stream.IntStream.range(0, 20000)
+        List<Reading> values = IntStream.range(0, 20000)
             .mapToObj(index -> new Reading(base.plusSeconds(index), index, "Wh", "canonical", "OK"))
             .toList();
         var samples = new CountingList<>(values);
@@ -66,9 +68,9 @@ class PreparedEnergyCalculatorTest {
                     List.of()
                 )
             );
-            assertThat(
-                mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(actual)
-            ).isEqualTo(mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(expected));
+            assertThat(mapper.<JsonNode>valueToTree(actual)).isEqualTo(
+                mapper.<JsonNode>valueToTree(expected)
+            );
         }
         assertThat(samples.visits).isEqualTo(20000);
         assertThat(oldSamples.visits).isEqualTo(640000);
@@ -195,11 +197,9 @@ class PreparedEnergyCalculatorTest {
                     to,
                     policy
                 );
-                assertThat(mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(actual))
+                assertThat(mapper.<JsonNode>valueToTree(actual))
                     .as("%s window%d", method, iteration)
-                    .isEqualTo(
-                        mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(expected)
-                    );
+                    .isEqualTo(mapper.<JsonNode>valueToTree(expected));
             }
         }
     }

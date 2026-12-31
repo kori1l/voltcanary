@@ -15,6 +15,7 @@ import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -56,8 +57,8 @@ final class RuleSustainedPreparation {
             .toList();
         if (
             methods.size() != REQUIRED_PROFILE_METHODS ||
-            !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of(
+            !Set.copyOf(methods).equals(
+                Set.of(
                     VclGraphMethod.READ_STREAM,
                     VclGraphMethod.SUSTAINED,
                     VclGraphMethod.EMIT_ALERT
@@ -149,7 +150,7 @@ final class RuleSustainedPreparation {
         Instant through
     ) {
         var rows = new ArrayList<VclSustainedPlan.Sample>();
-        var until = through.plus(1, java.time.temporal.ChronoUnit.MICROS);
+        var until = through.plus(1, ChronoUnit.MICROS);
         JournalRangeReader.read(
             journal,
             from,
@@ -236,7 +237,7 @@ final class RuleSustainedPreparation {
         if (journal == null || !journal.accountId().equals(key.accountId())) {
             throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
         }
-        var until = window.endExclusive().plus(1, java.time.temporal.ChronoUnit.MICROS);
+        var until = window.endExclusive().plus(1, ChronoUnit.MICROS);
         String cut = journal.cutDigest();
         var fingerprints = new StringBuilder(
             String.join(

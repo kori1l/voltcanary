@@ -7,12 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 import org.erdtman.jcs.JsonCanonicalizer;
 
 public final class VclCanonical {
 
     private static final int SHA256_HEX_LENGTH = 64;
-    private static final java.util.regex.Pattern SHA256_DIGEST = java.util.regex.Pattern.compile(
+    private static final Pattern SHA256_DIGEST = Pattern.compile(
         "[0-9a-f]{" + SHA256_HEX_LENGTH + "}"
     );
 

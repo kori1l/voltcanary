@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class SourceBindingSnapshotsTest {
 
@@ -191,7 +192,7 @@ class SourceBindingSnapshotsTest {
         );
     }
 
-    private void code(String code, org.junit.jupiter.api.function.Executable action) {
+    private void code(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 

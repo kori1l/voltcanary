@@ -3,6 +3,7 @@ package com.voltcanary.vcl;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.UUID;
 
 /** Bounded lookup for an event-time-qualified statement covering an exact interval. */
@@ -65,9 +66,7 @@ public record VclCoverageSearch(
                 Instant.parse(value.path("until").textValue()),
                 VclObservationReadiness.checkpoint(value.path("minimumCheckpoint").textValue())
             );
-            if (
-                !java.util.Arrays.equals(body, request.bytes())
-            ) throw new IllegalArgumentException();
+            if (!Arrays.equals(body, request.bytes())) throw new IllegalArgumentException();
             return request;
         } catch (RuntimeException invalid) {
             throw new VclException("SOURCE_COVERAGE_SEARCH_INVALID", "");

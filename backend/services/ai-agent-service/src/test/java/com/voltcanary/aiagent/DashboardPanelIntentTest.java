@@ -14,7 +14,9 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -60,7 +62,7 @@ class DashboardPanelIntentTest {
         );
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
         for (var row : fixture.path("cases")) {
@@ -183,7 +185,7 @@ class DashboardPanelIntentTest {
             List.of(action),
             Instant.now()
         );
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
@@ -216,7 +218,7 @@ class DashboardPanelIntentTest {
             )
         ).isEqualTo(panels);
         server.verify();
-        var invalid = new java.util.LinkedHashMap<>(fields);
+        var invalid = new LinkedHashMap<>(fields);
         invalid.put("panelLayout", List.of(Map.of("key", "temperature-series", "x", 0)));
         var bad = new AgentPlan(
             plan.id(),

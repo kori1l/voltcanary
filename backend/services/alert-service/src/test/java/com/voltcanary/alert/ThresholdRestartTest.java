@@ -26,17 +26,21 @@ import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.CommercialClient;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -72,7 +76,7 @@ class ThresholdRestartTest {
         @Bean
         @Primary
         CommercialClient localCommercial() {
-            return org.mockito.Mockito.mock(CommercialClient.class);
+            return Mockito.mock(CommercialClient.class);
         }
     }
 
@@ -137,8 +141,8 @@ class ThresholdRestartTest {
         var logs = Thread.startVirtualThread(() -> {
             try (var reader = process.inputReader()) {
                 reader.lines().forEach(System.out::println);
-            } catch (java.io.IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
         });
         try {
@@ -252,7 +256,7 @@ class ThresholdRestartTest {
             channel.setChannelType(
                 context.getBean(WebhookNotificationProviderAdapter.class).channelType()
             );
-            channel.setConfigJson(JSON.writeValueAsString(java.util.Map.of("url", base + path)));
+            channel.setConfigJson(JSON.writeValueAsString(Map.of("url", base + path)));
             channel.setCreatedAt(Instant.now());
             channel.setUpdatedAt(channel.getCreatedAt());
             channels.saveAndFlush(channel);

@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Static front end over owner-authorized immutable metadata snapshots; no SQL/network/runtime effects. */
 public final class VclCompiler {
@@ -318,10 +320,7 @@ public final class VclCompiler {
                 path
             );
             if (id.equals(dataset.at("/systemFields/recordIdFieldId").asText())) return;
-            var definition = java.util.stream.StreamSupport.stream(
-                dataset.path("fields").spliterator(),
-                false
-            )
+            var definition = StreamSupport.stream(dataset.path("fields").spliterator(), false)
                 .filter(f -> f.path("id").asText().equalsIgnoreCase(id))
                 .findFirst()
                 .orElseThrow();
@@ -339,7 +338,7 @@ public final class VclCompiler {
                 path
             );
             if (target.kind() == VclType.Kind.DECIMAL && definition.has("precision")) {
-                var number = new java.math.BigDecimal(literal.path("value").asText());
+                var number = new BigDecimal(literal.path("value").asText());
                 VclException.require(
                     Math.max(0, number.scale()) <= definition.path("scale").asInt() &&
                         number.setScale(definition.path("scale").asInt()).precision() <=

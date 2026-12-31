@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
@@ -26,7 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class EnergyPeriodReadServiceTest {
 
@@ -44,9 +48,9 @@ class EnergyPeriodReadServiceTest {
         );
         when(repository.readSelected(any(), anyList())).thenReturn(samples);
         var original = request(List.of(device), false);
-        var intervals = java.util.stream.IntStream.range(0, 32)
+        var intervals = IntStream.range(0, 32)
             .mapToObj(i ->
-                new com.voltcanary.common.web.DashboardEnergyBatchReadRequest.Interval(
+                new DashboardEnergyBatchReadRequest.Interval(
                     "interval-" + i,
                     List.of(device),
                     from.plusSeconds(i * 100),
@@ -56,16 +60,10 @@ class EnergyPeriodReadServiceTest {
             )
             .toList();
         var batch = service.readBatch(
-            new com.voltcanary.common.web.DashboardEnergyBatchReadRequest(
-                original.scope(),
-                intervals
-            ),
+            new DashboardEnergyBatchReadRequest(original.scope(), intervals),
             scope(history)
         );
-        org.mockito.Mockito.verify(repository, org.mockito.Mockito.times(1)).readSelected(
-            any(),
-            anyList()
-        );
+        Mockito.verify(repository, Mockito.times(1)).readSelected(any(), anyList());
         for (var interval : intervals) {
             var frame = new DashboardOwnerReadRequest.TimeFrame(
                 interval.from(),
@@ -102,7 +100,7 @@ class EnergyPeriodReadServiceTest {
     void batchRejectsForeignDeviceAndDuplicateIntervalBeforeRawRead() {
         UUID device = UUID.randomUUID();
         var request = request(List.of(device), false);
-        var foreign = new com.voltcanary.common.web.DashboardEnergyBatchReadRequest.Interval(
+        var foreign = new DashboardEnergyBatchReadRequest.Interval(
             "foreign",
             List.of(UUID.randomUUID()),
             from,
@@ -111,10 +109,7 @@ class EnergyPeriodReadServiceTest {
         );
         assertThatThrownBy(() ->
             service.readBatch(
-                new com.voltcanary.common.web.DashboardEnergyBatchReadRequest(
-                    request.scope(),
-                    List.of(foreign)
-                ),
+                new DashboardEnergyBatchReadRequest(request.scope(), List.of(foreign)),
                 scope(Map.of(device, List.of()))
             )
         ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
@@ -213,10 +208,7 @@ class EnergyPeriodReadServiceTest {
             )
         );
         var period = service.read(request(List.of(device), false), scope(history)).path("period");
-        assertThat(period.path("energyKWh").asDouble()).isCloseTo(
-            0.5,
-            org.assertj.core.data.Offset.offset(0.000001)
-        );
+        assertThat(period.path("energyKWh").asDouble()).isCloseTo(0.5, Offset.offset(0.000001));
         assertThat(period.path("coverage").asText()).isEqualTo("PARTIAL");
         assertThat(period.path("coverageFraction").asDouble()).isEqualTo(0.75);
     }

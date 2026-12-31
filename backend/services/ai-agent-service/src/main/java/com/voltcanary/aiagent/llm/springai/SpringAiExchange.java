@@ -2,15 +2,20 @@ package com.voltcanary.aiagent.llm.springai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openai.models.completions.CompletionUsage;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import io.micrometer.observation.ObservationRegistry;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.google.genai.metadata.GoogleGenAiUsage;
 
 /** Exactly one model call; continuation, correction and tools return through the durable application loop. */
 public final class SpringAiExchange {
@@ -95,7 +100,7 @@ public final class SpringAiExchange {
                 );
             }
             var result = decode(request.call().chatResponse(), nativeTools, toolName);
-            var diagnostics = new java.util.LinkedHashMap<String, Object>();
+            var diagnostics = new LinkedHashMap<String, Object>();
             diagnostics.put("providerStatus", result.failure() == null ? "completed" : "rejected");
             diagnostics.put(
                 "finalTextCharacters",
@@ -107,7 +112,7 @@ public final class SpringAiExchange {
                 diagnostics.put("cachedInputTokens", result.usage().cachedInputTokens());
                 diagnostics.put("internalTokenCount", result.usage().reasoningTokens());
             }
-            com.voltcanary.aiagent.trace.AssistantTrace.event(
+            AssistantTrace.event(
                 "PROVIDER_USAGE",
                 TraceStatus.OBSERVED,
                 result.failure(),
@@ -130,7 +135,7 @@ public final class SpringAiExchange {
         var usage = usage(response);
         var generation = response.getResult();
         String finish = generation.getMetadata().getFinishReason();
-        if (finish != null) finish = finish.toLowerCase(java.util.Locale.ROOT);
+        if (finish != null) finish = finish.toLowerCase(Locale.ROOT);
         if (
             finish != null && Set.of("length", "max_tokens", "incomplete").contains(finish)
         ) return new Result("", usage, "PROVIDER_RESPONSE_INCOMPLETE");
@@ -169,9 +174,7 @@ public final class SpringAiExchange {
         long cached = value.getCacheReadInputTokens() == null ? 0 : value.getCacheReadInputTokens();
         long reasoning = 0;
         // Read typed accounting fields only; never serialize an SDK response graph.
-        if (
-            value.getNativeUsage() instanceof com.openai.models.completions.CompletionUsage openai
-        ) {
+        if (value.getNativeUsage() instanceof CompletionUsage openai) {
             reasoning = openai
                 .completionTokensDetails()
                 .flatMap(details -> details.reasoningTokens())
@@ -183,9 +186,7 @@ public final class SpringAiExchange {
                     .flatMap(details -> details.cachedTokens())
                     .orElse(0L)
             );
-        } else if (
-            value instanceof org.springframework.ai.google.genai.metadata.GoogleGenAiUsage google
-        ) {
+        } else if (value instanceof GoogleGenAiUsage google) {
             reasoning = google.getThoughtsTokenCount() == null ? 0 : google.getThoughtsTokenCount();
         }
         return new Usage(

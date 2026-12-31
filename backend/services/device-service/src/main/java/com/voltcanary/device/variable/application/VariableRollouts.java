@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -45,7 +46,7 @@ public class VariableRollouts {
         VariableBindings bindings,
         VariableBindingAccess rows,
         VariableRolloutStore store,
-        org.springframework.transaction.PlatformTransactionManager transactionManager
+        PlatformTransactionManager transactionManager
     ) {
         this.variables = variables;
         this.accounts = accounts;

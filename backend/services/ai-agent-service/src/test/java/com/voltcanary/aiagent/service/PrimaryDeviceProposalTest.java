@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -80,7 +81,7 @@ class PrimaryDeviceProposalTest {
     @Test
     void rejectsReplacingAnExplicitSelectionWithAnotherAuthorizedLocation() {
         String selectedId = UUID.randomUUID().toString();
-        var available = new java.util.ArrayList<>(catalogue);
+        var available = new ArrayList<>(catalogue);
         available.add(
             new AuthorizedPlanningContext.ResourceRef(
                 "selected",

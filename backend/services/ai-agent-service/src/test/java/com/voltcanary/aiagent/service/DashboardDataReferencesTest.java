@@ -3,7 +3,11 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -129,7 +133,7 @@ class DashboardDataReferencesTest {
                 List.of(Map.of("widgetType", "time-series", "visualizations", List.of("line")))
             )
         );
-        var refs = new java.util.ArrayList<>(context.refs());
+        var refs = new ArrayList<>(context.refs());
         refs.add(metric);
         var prepared = new AuthorizedPlanningContext.Prepared(
             context.scope(),
@@ -148,7 +152,7 @@ class DashboardDataReferencesTest {
                 prepared
             )
         ).isInstanceOf(DashboardPreparationRejected.class);
-        var ambiguous = new java.util.LinkedHashMap<>(context.refs().getLast().summary());
+        var ambiguous = new LinkedHashMap<>(context.refs().getLast().summary());
         ambiguous.put("requiresSourceChoice", true);
         ambiguous.put("externalSourceId", "source-A");
         ambiguous.put("deviceRef", "device-ref");
@@ -160,7 +164,7 @@ class DashboardDataReferencesTest {
                 ambiguous
             )
         );
-        var second = new java.util.LinkedHashMap<>(ambiguous);
+        var second = new LinkedHashMap<>(ambiguous);
         second.put("sourceId", "second");
         second.put("externalSourceId", "source-B");
         refs.add(
@@ -182,7 +186,7 @@ class DashboardDataReferencesTest {
                 unresolved
             )
         ).isInstanceOfSatisfying(DashboardSourceChoiceRequired.class, required -> {
-            var plan = new com.voltcanary.aiagent.model.AgentPlan(
+            var plan = new AgentPlan(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "Create",
@@ -190,7 +194,7 @@ class DashboardDataReferencesTest {
                 "Create",
                 List.of(),
                 List.of(),
-                java.time.Instant.now()
+                Instant.now()
             );
             var question = required.question(plan);
             assertThat(question.actions()).isEmpty();

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.telemetry.domain.TelemetryReading;
@@ -84,6 +85,6 @@ class TelemetryFieldValueContractTest {
     void ordinalsAndCapabilityOnlyTypesDoNotBecomeOwnerFieldTypes(String value) {
         assertThatThrownBy(() ->
             mapper.readValue("{\"type\":" + value + "}", TelemetryFieldReads.Field.class)
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
     }
 }

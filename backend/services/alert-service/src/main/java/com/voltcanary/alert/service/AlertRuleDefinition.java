@@ -11,7 +11,9 @@ import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -160,16 +162,14 @@ class AlertRuleDefinition {
 
     void validate(AlertRule rule) {
         var config = readConfig(rule.getConfigJson());
-        var recovery = config.get(
-            com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY
-        );
+        var recovery = config.get(ThresholdWindowEvent.AUTO_RECOVERY);
         if (recovery != null && !(recovery instanceof Boolean)) {
             throw invalid("autoRecovery must be a boolean");
         }
         if (
             Boolean.TRUE.equals(recovery) &&
             (rule.getScopeType() != AlertRuleScopeType.DEVICE ||
-                rule.getRuleType() != com.voltcanary.common.events.alert.AlertRuleType.THRESHOLD ||
+                rule.getRuleType() != AlertRuleType.THRESHOLD ||
                 config.containsKey("variable") ||
                 (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
                     rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD))
@@ -191,7 +191,7 @@ class AlertRuleDefinition {
             throw invalid("device type scope requires deviceType");
         }
         if (
-            java.util.EnumSet.of(
+            EnumSet.of(
                 AlertRuleConditionType.ABOVE_THRESHOLD,
                 AlertRuleConditionType.BELOW_THRESHOLD
             ).contains(rule.getConditionType()) &&
@@ -206,7 +206,7 @@ class AlertRuleDefinition {
             throw invalid("baselineMultiplier is required for baseline multiplier rules");
         }
         if (
-            java.util.EnumSet.of(
+            EnumSet.of(
                 AlertRuleConditionType.GROWTH_RATE,
                 AlertRuleConditionType.LONG_HIGH_RUN
             ).contains(rule.getConditionType()) &&

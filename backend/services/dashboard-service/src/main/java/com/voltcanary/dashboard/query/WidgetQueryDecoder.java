@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.dashboard.DashboardScopePolicy;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.common.web.DashboardReadPolicy;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
@@ -19,6 +20,9 @@ import com.voltcanary.dashboard.domain.WidgetType;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -78,19 +82,11 @@ public class WidgetQueryDecoder {
         }
         Scope normalized = new Scope(
             parsed.mode() == null ? DashboardScopeMode.DYNAMIC : parsed.mode(),
-            parsed.deviceIds() == null
-                ? java.util.Set.of()
-                : new java.util.TreeSet<>(parsed.deviceIds()),
-            parsed.locationIds() == null
-                ? java.util.Set.of()
-                : new java.util.TreeSet<>(parsed.locationIds()),
+            parsed.deviceIds() == null ? Set.of() : new TreeSet<>(parsed.deviceIds()),
+            parsed.locationIds() == null ? Set.of() : new TreeSet<>(parsed.locationIds()),
             parsed.includeSubtree(),
-            parsed.deviceTypes() == null
-                ? java.util.Set.of()
-                : new java.util.TreeSet<>(parsed.deviceTypes()),
-            parsed.locationTags() == null
-                ? java.util.Set.of()
-                : new java.util.TreeSet<>(parsed.locationTags()),
+            parsed.deviceTypes() == null ? Set.of() : new TreeSet<>(parsed.deviceTypes()),
+            parsed.locationTags() == null ? Set.of() : new TreeSet<>(parsed.locationTags()),
             parsed.workspaceId(),
             parsed.accountId()
         );
@@ -100,8 +96,7 @@ public class WidgetQueryDecoder {
             "scope"
         );
         if (
-            normalized.deviceIds().size() >
-                com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
+            normalized.deviceIds().size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
             normalized.locationIds().size() > DashboardScopePolicy.MAX_LOCATION_IDS ||
             normalized.deviceTypes().size() > DashboardScopePolicy.MAX_DEVICE_TYPES ||
             normalized.locationTags().size() > DashboardScopePolicy.MAX_LOCATION_TAGS ||
@@ -338,7 +333,7 @@ public class WidgetQueryDecoder {
         if (
             parsed.columns() != null &&
             (parsed.columns().size() > MAX_MATRIX_COLUMNS ||
-                parsed.columns().stream().anyMatch(java.util.Objects::isNull))
+                parsed.columns().stream().anyMatch(Objects::isNull))
         ) {
             throw failure(
                 DashboardFailureCode.VALIDATION_ERROR,

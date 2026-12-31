@@ -2,6 +2,7 @@ package com.voltcanary.ingestion.source;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.ingestion.config.VariableProcessingProperties;
 import com.voltcanary.ingestion.failure.IngestionFailure;
@@ -90,7 +91,7 @@ public class SourceProcessingProjection {
         ) unavailable();
         final Map<String, Map<String, Object>> configured;
         try {
-            configured = com.voltcanary.common.events.telemetry.ConfiguredFields.values(metrics);
+            configured = ConfiguredFields.values(metrics);
         } catch (IllegalArgumentException invalid) {
             throw new ApplicationFailure(
                 IngestionFailure.INVALID_READING,

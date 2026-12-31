@@ -5,6 +5,7 @@ import com.voltcanary.device.configurable.port.NativeImportQueue.Pending;
 import com.voltcanary.device.configurable.port.NativeImports;
 import com.voltcanary.vcl.VclException;
 import java.time.Clock;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,7 +29,7 @@ public class NativeImportWorker {
 
     @Scheduled(fixedDelayString = "${app.native-data.import-worker-delay-ms:1000}")
     public void advanceConfirmedImports() {
-        java.util.List<Pending> pending;
+        List<Pending> pending;
         try {
             pending = queue.pending(clock.instant());
         } catch (RuntimeException unavailable) {

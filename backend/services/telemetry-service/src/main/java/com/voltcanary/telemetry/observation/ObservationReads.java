@@ -15,11 +15,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -60,7 +62,7 @@ public class ObservationReads {
             .forEach(field -> types.put(field.path("id").asText(), fieldType(field.path("type"))));
         boolean ranged = request.eventFrom() != null;
         var page = jdbc.execute(
-            (org.springframework.jdbc.core.ConnectionCallback<VclObservationPage>) connection -> {
+            (ConnectionCallback<VclObservationPage>) connection -> {
                 var values = new ArrayList<JsonNode>();
                 int bytes = 0;
                 boolean byteLimit = false;
@@ -168,11 +170,11 @@ public class ObservationReads {
         if (ranged) {
             query.setObject(
                 parameter++,
-                Instant.parse(request.eventFrom()).atOffset(java.time.ZoneOffset.UTC)
+                Instant.parse(request.eventFrom()).atOffset(ZoneOffset.UTC)
             );
             query.setObject(
                 parameter++,
-                Instant.parse(request.eventUntil()).atOffset(java.time.ZoneOffset.UTC)
+                Instant.parse(request.eventUntil()).atOffset(ZoneOffset.UTC)
             );
         }
         query.setInt(parameter, request.limit() + (ranged ? RANGE_TRUNCATION_PROBE_ROWS : 0));

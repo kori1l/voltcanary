@@ -9,6 +9,7 @@ import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRuleCutoverIntent;
+import com.voltcanary.vcl.VclRulePauseIntent;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -154,7 +155,7 @@ final class ReviewedRuleLifecycle {
             );
             UUID account = UUID.fromString(json.path("accountId").textValue());
             var value = json.path("intent");
-            var intent = new com.voltcanary.vcl.VclRulePauseIntent(
+            var intent = new VclRulePauseIntent(
                 UUID.fromString(value.path("ruleId").textValue()),
                 UUID.fromString(value.path("grantId").textValue()),
                 UUID.fromString(value.path("epoch").textValue()),
@@ -229,9 +230,5 @@ final class ReviewedRuleLifecycle {
         String digest
     ) {}
 
-    private record PauseReview(
-        UUID account,
-        com.voltcanary.vcl.VclRulePauseIntent intent,
-        String digest
-    ) {}
+    private record PauseReview(UUID account, VclRulePauseIntent intent, String digest) {}
 }

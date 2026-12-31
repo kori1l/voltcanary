@@ -13,8 +13,10 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.common.business.failure.FailureKind;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +37,7 @@ public final class JdbcContextHistory implements ContextSources.History {
             conversation,
             session.owner().userId(),
             session.owner().accountId(),
-            java.sql.Timestamp.from(clock.instant())
+            Timestamp.from(clock.instant())
         );
         if (count == null || count != 1) throw new IntentPlans.Rejected(
             FailureKind.NOT_FOUND,
@@ -78,7 +80,7 @@ public final class JdbcContextHistory implements ContextSources.History {
         );
         var args = new ArrayList<Object>(List.of(conversation, through));
         ids.forEach(id -> args.add(UUID.fromString(id)));
-        String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
         var rows = jdbc.query(
             "select * from ai_conversation_messages where conversation_id=? and sequence<=? and id in (" +
                 placeholders +

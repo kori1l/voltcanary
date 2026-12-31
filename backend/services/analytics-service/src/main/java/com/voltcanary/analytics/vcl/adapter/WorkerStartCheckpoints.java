@@ -11,6 +11,7 @@ import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,13 +72,13 @@ final class WorkerStartCheckpoints {
         RuleDeployment candidate,
         VclCompiler compiler
     ) {
-        return restoreWindowReferences(candidate, compiler, java.util.Map.of());
+        return restoreWindowReferences(candidate, compiler, Map.of());
     }
 
     RuleCompilationSnapshots.PreparedStart restoreWindowReferences(
         RuleDeployment candidate,
         VclCompiler compiler,
-        java.util.Map<String, RuleStartCheckpoint.ReferencePin> override
+        Map<String, RuleStartCheckpoint.ReferencePin> override
     ) {
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
         if (
@@ -284,7 +285,7 @@ final class WorkerStartCheckpoints {
     }
 
     private static List<CirclePin> circlePins(JsonNode payload) {
-        var spatial = new java.util.ArrayList<CirclePin>();
+        var spatial = new ArrayList<CirclePin>();
         for (var pin : payload.at("/ownerValidation/execution/resourceRevisions")) {
             if (ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) {
                 spatial.add(

@@ -11,6 +11,8 @@ import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,7 +36,7 @@ public class DashboardPreviewController {
     public QueryTypes.Batch preview(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody JsonNode body,
-        jakarta.servlet.http.HttpServletResponse response
+        HttpServletResponse response
     ) {
         response.setHeader("Cache-Control", "no-store");
         var actor = ownership.resolveReadOnly(authorization);
@@ -46,7 +48,7 @@ public class DashboardPreviewController {
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(body);
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new DashboardFailure(
                 DashboardFailureCode.VALIDATION_ERROR,
                 "Unsupported preview fields"

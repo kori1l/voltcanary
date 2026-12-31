@@ -2,6 +2,8 @@ package com.voltcanary.device.controller;
 
 import com.voltcanary.vcl.VclException;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,7 +26,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         VclWorkerDatasetRowsController.class,
     }
 )
-@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class DatasetErrors {
 
     public record Error(

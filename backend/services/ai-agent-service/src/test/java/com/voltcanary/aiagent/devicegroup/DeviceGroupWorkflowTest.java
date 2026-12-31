@@ -129,7 +129,7 @@ class DeviceGroupWorkflowTest {
             authority,
             history,
             mock(PrimaryReviewBindings.class),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
     }
 

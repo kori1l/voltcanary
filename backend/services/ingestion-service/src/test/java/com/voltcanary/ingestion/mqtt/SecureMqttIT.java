@@ -19,8 +19,10 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -62,7 +64,7 @@ class SecureMqttIT {
     private MqttConnections connections() {
         var adapter = new MqttTelemetryAdapter(
             new MqttTopicResolver(),
-            new MqttPayloadMapper(new ObjectMapper(), java.time.Clock.systemUTC())
+            new MqttPayloadMapper(new ObjectMapper(), Clock.systemUTC())
         );
         var dispatcher = new RegistryBackedTelemetryIngressDispatcher(
             new DefaultIngestionAdapterRegistry(List.of(adapter))
@@ -129,7 +131,7 @@ class SecureMqttIT {
     private boolean counted(String broker, Outcome outcome) {
         var metric = registry
             .find(MESSAGES)
-            .tags("broker", broker, "outcome", outcome.name().toLowerCase(java.util.Locale.ROOT))
+            .tags("broker", broker, "outcome", outcome.name().toLowerCase(Locale.ROOT))
             .counter();
         return metric != null && metric.count() >= 1;
     }

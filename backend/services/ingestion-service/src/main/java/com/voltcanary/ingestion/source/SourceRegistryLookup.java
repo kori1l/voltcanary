@@ -1,8 +1,10 @@
 package com.voltcanary.ingestion.source;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.ingestion.failure.IngestionFailure;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -29,11 +31,7 @@ public class SourceRegistryLookup {
         .build();
 
     public SourceRegistryLookup(ObjectMapper mapper, String baseUrl, String serviceToken) {
-        this.mapper = mapper
-            .copy()
-            .enable(
-                com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS
-            );
+        this.mapper = mapper.copy().enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
         this.baseUrl = baseUrl.replaceAll("/$", "");
         this.serviceToken = serviceToken;
     }
@@ -86,7 +84,7 @@ public class SourceRegistryLookup {
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
             );
-        } catch (java.io.IOException unavailable) {
+        } catch (IOException unavailable) {
             throw new ApplicationFailure(
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"

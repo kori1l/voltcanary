@@ -4,17 +4,27 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
+import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
+import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -29,7 +39,7 @@ class PrimaryWorkflowContextTest {
             new ClassPathResource("db/migration/V010__assistant_primary_bindings.sql")
         ).execute(f.jdbc.getDataSource());
         var dashboards = mock(DashboardPlanningContext.class);
-        var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
+        var domain = PrimaryAssistantConfiguration.primaryDomain(
             f.mapper,
             f.validator,
             f.store,
@@ -37,14 +47,14 @@ class PrimaryWorkflowContextTest {
             f.contexts,
             dashboards,
             new AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
             f.jdbc,
             f.clock
         );
         var deviceIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
-            java.util.Map<?, ?> values = call.getArgument(1);
+            Map<?, ?> values = call.getArgument(1);
             assertEquals(deviceIds, values.get("deviceIds"));
             return call.getArgument(0);
         });
@@ -107,7 +117,7 @@ class PrimaryWorkflowContextTest {
             new ClassPathResource("db/migration/V010__assistant_primary_bindings.sql")
         ).execute(f.jdbc.getDataSource());
         var dashboards = mock(DashboardPlanningContext.class);
-        var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
+        var domain = PrimaryAssistantConfiguration.primaryDomain(
             f.mapper,
             f.validator,
             f.store,
@@ -115,7 +125,7 @@ class PrimaryWorkflowContextTest {
             f.contexts,
             dashboards,
             new AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
             f.jdbc,
             f.clock
@@ -123,10 +133,10 @@ class PrimaryWorkflowContextTest {
         String reference = UUID.randomUUID().toString();
         String device = UUID.randomUUID().toString();
         String directId = UUID.randomUUID().toString();
-        var requested = new java.util.ArrayList<Object>();
-        var reused = new java.util.ArrayList<Object>();
+        var requested = new ArrayList<Object>();
+        var reused = new ArrayList<Object>();
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
-            java.util.Map<?, ?> values = call.getArgument(1);
+            Map<?, ?> values = call.getArgument(1);
             requested.add(values.get("deviceIds"));
             AuthorizedPlanningContext.Prepared base = call.getArgument(0);
             reused.add(values.get("offeredDeviceRefs"));
@@ -138,7 +148,7 @@ class PrimaryWorkflowContextTest {
                         reference,
                         PlanningResourceKind.DEVICE,
                         device,
-                        java.util.Map.of("name", "Cooler")
+                        Map.of("name", "Cooler")
                     )
                 )
             );
@@ -181,12 +191,9 @@ class PrimaryWorkflowContextTest {
             }
         };
         f.send(f.orchestration(models), null, "Create a dashboard for both devices");
-        assertEquals(
-            java.util.Arrays.asList(null, List.of(device), List.of(device, directId)),
-            requested
-        );
-        var offered = java.util.Map.of(device, reference);
-        assertEquals(java.util.Arrays.asList(null, offered, offered), reused);
+        assertEquals(Arrays.asList(null, List.of(device), List.of(device, directId)), requested);
+        var offered = Map.of(device, reference);
+        assertEquals(Arrays.asList(null, offered, offered), reused);
     }
 
     @Test
@@ -197,12 +204,12 @@ class PrimaryWorkflowContextTest {
         ).execute(f.jdbc.getDataSource());
         var dashboards = mock(DashboardPlanningContext.class);
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
-            java.util.Map<?, ?> values = call.getArgument(1);
+            Map<?, ?> values = call.getArgument(1);
             assertFalse(values.containsKey("previousDashboardIntent"));
             assertFalse(values.containsKey("name"));
             return call.getArgument(0);
         });
-        var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
+        var domain = PrimaryAssistantConfiguration.primaryDomain(
             f.mapper,
             f.validator,
             f.store,
@@ -210,26 +217,26 @@ class PrimaryWorkflowContextTest {
             f.contexts,
             dashboards,
             new AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
             f.jdbc,
             f.clock
         );
-        var oldAction = new com.voltcanary.aiagent.model.AgentAction(
+        var oldAction = new AgentAction(
             UUID.randomUUID(),
-            com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
+            AgentTool.CREATE_DASHBOARD,
             "Old",
             "Old",
             true,
-            java.util.Map.of(
+            Map.of(
                 "prepareIntent",
-                java.util.Map.of("name", "Old", "widgets", List.of()),
+                Map.of("name", "Old", "widgets", List.of()),
                 "definition",
-                java.util.Map.of("name", "Accepted overview")
+                Map.of("name", "Accepted overview")
             )
         );
         var saved = f.reviews.save(
-            new com.voltcanary.aiagent.model.AgentPlan(
+            new AgentPlan(
                 UUID.randomUUID(),
                 f.owner,
                 "Old",
@@ -239,7 +246,7 @@ class PrimaryWorkflowContextTest {
                 List.of(oldAction),
                 f.now
             ),
-            new AuthorizedPlanningContext.Prepared(f.session.owner(), java.util.Map.of(), List.of())
+            new AuthorizedPlanningContext.Prepared(f.session.owner(), Map.of(), List.of())
         );
         var models = new OrchestrationPorts.Models() {
             public AssistantProtocol.PlannerResponse plan(
@@ -272,7 +279,7 @@ class PrimaryWorkflowContextTest {
                     null,
                     saved.plan().id().toString(),
                     "dashboard",
-                    com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
+                    FocusOrigin.ACTIVE_PLAN
                 );
                 var ambient = new IntentPlans.ModelInput(
                     input.token(),
@@ -391,7 +398,7 @@ class PrimaryWorkflowContextTest {
             );
             return base;
         });
-        var domain = com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
+        var domain = PrimaryAssistantConfiguration.primaryDomain(
             f.mapper,
             f.validator,
             f.store,
@@ -399,7 +406,7 @@ class PrimaryWorkflowContextTest {
             f.contexts,
             dashboards,
             new AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
             f.jdbc,
             f.clock
@@ -469,9 +476,8 @@ class PrimaryWorkflowContextTest {
                     .put("id", "speed")
                     .put("dataRef", "unavailable")
                     .put("widgetKey", "CURRENT_SPEED");
-                assertThrows(
-                    com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-                    () -> domain.validateProposal(input, invalid)
+                assertThrows(ModelProposalRejected.class, () ->
+                    domain.validateProposal(input, invalid)
                 );
                 invalid
                     .withObject("/command/payload")
@@ -480,9 +486,8 @@ class PrimaryWorkflowContextTest {
                     .put("op", "rename_dashboard")
                     .put("id", "name")
                     .put("name", "Different name");
-                var rejected = assertThrows(
-                    com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-                    () -> domain.validateProposal(input, invalid)
+                var rejected = assertThrows(ModelProposalRejected.class, () ->
+                    domain.validateProposal(input, invalid)
                 );
                 assertTrue(rejected.diagnostic().contains("DASHBOARD_NAME_BINDING_CHANGED"));
                 return f.prepared(

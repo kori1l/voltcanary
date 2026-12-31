@@ -8,6 +8,7 @@ import com.voltcanary.telemetry.domain.PositionReadPolicy;
 import com.voltcanary.telemetry.domain.PositionTarget;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.PositionSources;
+import java.net.http.HttpClient;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class PositionSourceAccess implements PositionSources {
         RestClient.Builder builder
     ) {
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
+            HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
         );
         factory.setReadTimeout(properties.getTimeout());
         client = builder

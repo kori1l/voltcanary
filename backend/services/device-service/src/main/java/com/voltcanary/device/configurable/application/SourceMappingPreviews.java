@@ -1,17 +1,20 @@
 package com.voltcanary.device.configurable.application;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingMethod;
 import com.voltcanary.vcl.VclSourceMappingReview;
 import com.voltcanary.vcl.VclSourceNormalization;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -89,9 +92,7 @@ public class SourceMappingPreviews {
         if (
             !metrics.isObject() ||
             metrics.size() > MAX_EVENT_METRICS ||
-            java.util.stream.StreamSupport.stream(metrics.spliterator(), false).anyMatch(
-                JsonNode::isNull
-            )
+            StreamSupport.stream(metrics.spliterator(), false).anyMatch(JsonNode::isNull)
         ) {
             throw new VclException("SOURCE_NORMALIZATION_INVALID", "/metrics");
         }
@@ -120,10 +121,7 @@ public class SourceMappingPreviews {
     }
 
     private Map<String, Object> objectMap(JsonNode value) {
-        return mapper.convertValue(
-            value,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(value, new TypeReference<Map<String, Object>>() {});
     }
 
     public Replay replay(
@@ -152,7 +150,7 @@ public class SourceMappingPreviews {
     }
 
     private static VclSourceFieldType inputType(
-        com.voltcanary.vcl.VclSourceBindingDescription source,
+        VclSourceBindingDescription source,
         UUID field,
         boolean reviewed
     ) {
@@ -166,20 +164,11 @@ public class SourceMappingPreviews {
         throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
     }
 
-    static String digest(
-        com.voltcanary.vcl.VclSourceBindingDescription source,
-        UUID fieldId,
-        JsonNode conversion
-    ) {
+    static String digest(VclSourceBindingDescription source, UUID fieldId, JsonNode conversion) {
         return digest(source.definitionDigest(), source.accessScopeDigest(), fieldId, conversion);
     }
 
     static String digest(String definitionDigest, String scope, UUID fieldId, JsonNode conversion) {
-        return com.voltcanary.vcl.VclSourceMappingReview.digest(
-            definitionDigest,
-            scope,
-            fieldId,
-            conversion
-        );
+        return VclSourceMappingReview.digest(definitionDigest, scope, fieldId, conversion);
     }
 }

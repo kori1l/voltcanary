@@ -3,6 +3,7 @@ package com.voltcanary.common.web;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.web.client.RestClient;
 
@@ -17,7 +18,7 @@ public final class ConfigurableOwnerReads {
         private final OwnerReadFailureCode code;
 
         Failure(OwnerReadFailureCode code) {
-            super(java.util.Objects.requireNonNull(code).name());
+            super(Objects.requireNonNull(code).name());
             this.code = code;
         }
 

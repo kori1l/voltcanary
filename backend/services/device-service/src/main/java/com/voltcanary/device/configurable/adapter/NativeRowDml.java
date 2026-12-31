@@ -12,10 +12,12 @@ import com.voltcanary.vcl.VclMutationOperation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.boot.jdbc.DatabaseDriver;
 
 /** One row's checked write, dense optional history, and generation/head CAS in the caller's transaction. */
@@ -132,12 +134,9 @@ final class NativeRowDml {
             "INSERT INTO " +
             table(dataset) +
             " (" +
-            columns
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            columns.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             ") VALUES(" +
-            String.join(",", java.util.Collections.nCopies(columns.size(), "?")) +
+            String.join(",", Collections.nCopies(columns.size(), "?")) +
             ")";
         if (indexArbitrates) {
             if (
@@ -315,7 +314,7 @@ final class NativeRowDml {
                 .columns()
                 .stream()
                 .map(column -> NativeSqlLayout.identifier(column.name()))
-                .collect(java.util.stream.Collectors.joining(","));
+                .collect(Collectors.joining(","));
             execute(
                 connection,
                 "INSERT INTO " +
@@ -348,9 +347,9 @@ final class NativeRowDml {
                     columns
                         .stream()
                         .map(NativeSqlLayout::identifier)
-                        .collect(java.util.stream.Collectors.joining(",")) +
+                        .collect(Collectors.joining(",")) +
                     ") VALUES(" +
-                    String.join(",", java.util.Collections.nCopies(columns.size(), "?")) +
+                    String.join(",", Collections.nCopies(columns.size(), "?")) +
                     ")",
                 values
             );

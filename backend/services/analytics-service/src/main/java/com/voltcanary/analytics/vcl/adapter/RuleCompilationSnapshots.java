@@ -1,18 +1,24 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -104,7 +110,7 @@ public final class RuleCompilationSnapshots {
         Instant boundary,
         List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> selections,
-        com.voltcanary.analytics.vcl.CompilationBundle bundle
+        CompilationBundle bundle
     ) {
         var snapshot = captureJournal(authorization, actor, account, document, inputBudget);
         var prepared = prepareStart(
@@ -134,7 +140,7 @@ public final class RuleCompilationSnapshots {
         VclCompiler compiler,
         long inputBudget,
         RuleStartCheckpoint checkpoint,
-        com.voltcanary.analytics.vcl.CompilationBundle bundle,
+        CompilationBundle bundle,
         Runnable verifyReview,
         boolean finish
     ) {
@@ -233,7 +239,7 @@ public final class RuleCompilationSnapshots {
         VclCompiler compiler,
         long inputBudget,
         RuleStartCheckpoint expected,
-        com.voltcanary.analytics.vcl.CompilationBundle bundle
+        CompilationBundle bundle
     ) {
         if (expected == null || expected.source() == null || inputBudget <= 0) {
             throw new VclException("START_CHECKPOINT_INVALID", "");
@@ -242,7 +248,7 @@ public final class RuleCompilationSnapshots {
             SourceBindingSnapshots.Target,
             RuleStartCheckpoint.JournalCut
         >();
-        var proofs = new java.util.ArrayList<RuleStartCheckpoint.SourceProof>();
+        var proofs = new ArrayList<RuleStartCheckpoint.SourceProof>();
         for (var source : expected.source().sources()) {
             if (
                 cuts.putIfAbsent(
@@ -338,7 +344,7 @@ public final class RuleCompilationSnapshots {
     record PreparedStart(
         RuleStartCheckpoint checkpoint,
         RulePreparedLookups lookups,
-        com.voltcanary.vcl.VclCompilation compilation
+        VclCompilation compilation
     ) {}
 
     PreparedStart prepareCompilationStart(
@@ -374,7 +380,7 @@ public final class RuleCompilationSnapshots {
     ) {
         var source = snapshot.sourceStartCheckpoint(from, boundary, proofs);
         Map<String, RuleStartCheckpoint.ReferencePin> references;
-        com.voltcanary.vcl.VclCompilation compilation;
+        VclCompilation compilation;
         RulePreparedLookups prepared = null;
         if (selections.isEmpty()) {
             compilation = snapshot.compile(compiler);
@@ -511,7 +517,7 @@ public final class RuleCompilationSnapshots {
         ) {
             throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
         }
-        var results = new java.util.ArrayList<KeyedStateStore.OutputStatus>();
+        var results = new ArrayList<KeyedStateStore.OutputStatus>();
         for (var candidate : store.dueTimers(account, limit)) {
             if (
                 candidate.scheduled().timer().kind() != KeyedStateStore.TimerKind.WINDOW_CLOSE
@@ -555,7 +561,7 @@ public final class RuleCompilationSnapshots {
         var targets = OwnerTargets.of(spec);
         var bindingTargets = targets.bindings();
         var datasetTargets = targets.datasets();
-        if (!cuts.isEmpty() && !cuts.keySet().equals(new java.util.HashSet<>(bindingTargets))) {
+        if (!cuts.isEmpty() && !cuts.keySet().equals(new HashSet<>(bindingTargets))) {
             throw new VclException("CAPTURE_CUT_CHANGED", "");
         }
         var grant = grants.capture(authorization, actor, account, rule, grantId);
@@ -608,10 +614,10 @@ public final class RuleCompilationSnapshots {
     ) {
         private static final int MAX_OWNER_TARGETS = 16;
 
-        static OwnerTargets of(com.fasterxml.jackson.databind.JsonNode spec) {
+        static OwnerTargets of(JsonNode spec) {
             var bindingTargets = new LinkedHashMap<UUID, SourceBindingSnapshots.Target>();
             var datasetTargets = new LinkedHashMap<UUID, NativeDatasetSnapshots.Target>();
-            var policyIds = new java.util.LinkedHashSet<UUID>();
+            var policyIds = new LinkedHashSet<UUID>();
             for (var node : spec.path("nodes")) {
                 var config = node.path("config");
                 switch (VclGraphMethod.parse(node.path("method"), "")) {

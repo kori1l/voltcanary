@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.test.LanguageFixtures;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -131,7 +133,7 @@ class DashboardIntentEditsTest {
             Map.of("widgetEdits", List.of(Map.of("key", "door", "query", Map.of())))
         )) {
             assertThatThrownBy(() ->
-                DashboardIntentEdits.apply(new java.util.HashMap<>(edit), previous())
+                DashboardIntentEdits.apply(new HashMap<>(edit), previous())
             ).isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -143,14 +145,14 @@ class DashboardIntentEditsTest {
             previous()
         );
         var panels = (List<?>) result.get("widgets");
-        var expected = new java.util.LinkedHashMap<>(map);
+        var expected = new LinkedHashMap<>(map);
         expected.put("showMapNotices", false);
         assertThat(panels).isEqualTo(List.of(expected, speed, door));
     }
 
     @Test
     void optionalMetricParametersCanBeExplicitlyClearedWhenChangingWidgetType() {
-        var edit = new java.util.LinkedHashMap<String, Object>();
+        var edit = new LinkedHashMap<String, Object>();
         edit.put("key", "speed");
         edit.put("type", "vehicle-timeline");
         edit.put("metric", null);
@@ -191,7 +193,7 @@ class DashboardIntentEditsTest {
             ),
             previous()
         );
-        var reset = new java.util.LinkedHashMap<String, Object>();
+        var reset = new LinkedHashMap<String, Object>();
         reset.put("showTitle", null);
         var second = DashboardIntentEdits.apply(
             Map.of("widgetEdits", List.of(Map.of("key", "map", "settings", reset))),
@@ -216,7 +218,7 @@ class DashboardIntentEditsTest {
 
     @Test
     void rejectsRedundantChartsSoRepairMustReuseTheExistingWidget() {
-        var duplicate = new java.util.LinkedHashMap<>(speed);
+        var duplicate = new LinkedHashMap<>(speed);
         duplicate.put("key", "another-speed");
         duplicate.put("title", "Another graph");
         assertThatThrownBy(() ->

@@ -7,6 +7,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
 import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -97,9 +100,9 @@ final class NativeQuerySql {
         Object value = switch (kind) {
             case BOOLEAN -> literal.path("value").booleanValue();
             case INT64, DURATION -> Long.parseLong(literal.path("value").asText());
-            case DECIMAL -> new java.math.BigDecimal(literal.path("value").asText());
-            case DATE -> java.time.LocalDate.parse(literal.path("value").asText());
-            case INSTANT -> java.time.OffsetDateTime.parse(literal.path("value").asText());
+            case DECIMAL -> new BigDecimal(literal.path("value").asText());
+            case DATE -> LocalDate.parse(literal.path("value").asText());
+            case INSTANT -> OffsetDateTime.parse(literal.path("value").asText());
             case TEXT, ENUM -> {
                 String text = literal.path("value").asText();
                 if (text.indexOf(NUL_CHARACTER) >= 0) throw new VclException(

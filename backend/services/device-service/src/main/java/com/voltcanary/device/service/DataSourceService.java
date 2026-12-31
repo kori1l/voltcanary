@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -224,7 +225,7 @@ public class DataSourceService {
             request.adapterConfig(),
             request.mapping(),
             request.credentialReferences(),
-            org.springframework.boot.convert.DurationStyle::detectAndParse
+            DurationStyle::detectAndParse
         );
         ConnectorProfile.Readiness readiness;
         try {

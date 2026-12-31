@@ -13,10 +13,12 @@ import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
 import com.voltcanary.device.workspace.ResourceSubjectKind;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -428,9 +430,7 @@ public final class JdbcNativeSharing implements NativeSharing {
                 }
             }
             UUID receiptId = UUID.nameUUIDFromBytes(
-                ("NATIVE_ACCESS_REVOKED/1:" + grant).getBytes(
-                    java.nio.charset.StandardCharsets.UTF_8
-                )
+                ("NATIVE_ACCESS_REVOKED/1:" + grant).getBytes(StandardCharsets.UTF_8)
             );
             var result = JSON.objectNode()
                 .put("grantId", grant.toString())
@@ -520,10 +520,7 @@ public final class JdbcNativeSharing implements NativeSharing {
                 "SELECT COUNT(*) FROM " +
                     NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
                     " WHERE record_id IN (" +
-                    String.join(
-                        ",",
-                        java.util.Collections.nCopies(policy.recordIds().size(), "?")
-                    ) +
+                    String.join(",", Collections.nCopies(policy.recordIds().size(), "?")) +
                     ")"
             )
         ) {

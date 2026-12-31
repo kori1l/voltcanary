@@ -2,9 +2,11 @@ package com.voltcanary.common.web;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.security.OrganizationCapability;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -40,7 +42,7 @@ public final class OrganizationAudit {
         BigDecimal threshold,
         Long revision,
         Instant expiresAt,
-        java.util.Set<com.voltcanary.common.security.OrganizationCapability> capabilities
+        Set<OrganizationCapability> capabilities
     ) {
         public Snapshot(
             UUID relatedId,

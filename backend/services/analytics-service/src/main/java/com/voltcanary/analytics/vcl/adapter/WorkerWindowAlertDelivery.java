@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
@@ -19,6 +20,7 @@ import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -28,9 +30,7 @@ import org.springframework.web.client.RestClient;
 @Slf4j
 final class WorkerWindowAlertDelivery {
 
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private static final int PAGE_SIZE = 16;
 
@@ -122,7 +122,7 @@ final class WorkerWindowAlertDelivery {
             SessionAlertProposal.INTERVAL.equals(profile) ||
             SessionAlertProposal.COUNT.equals(profile) ||
             SessionAlertProposal.AGGREGATE.equals(profile);
-        boolean sustained = java.util.Set.of(
+        boolean sustained = Set.of(
             SessionAlertProposal.SUSTAINED,
             SessionAlertProposal.SUSTAINED_RETRACTION,
             SessionAlertProposal.SUSTAINED_CORRECTION
@@ -252,10 +252,7 @@ final class WorkerWindowAlertDelivery {
         }
     }
 
-    private static boolean matchesObservationReferences(
-        com.fasterxml.jackson.databind.JsonNode proposal,
-        com.fasterxml.jackson.databind.JsonNode measure
-    ) {
+    private static boolean matchesObservationReferences(JsonNode proposal, JsonNode measure) {
         var references = proposal.path("observationReferences");
         var available = SessionAlertProposal.observationReferences(measure);
         if (

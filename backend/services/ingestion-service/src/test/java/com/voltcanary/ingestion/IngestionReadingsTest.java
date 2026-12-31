@@ -9,20 +9,33 @@ import static org.mockito.Mockito.verify;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
+import com.voltcanary.ingestion.source.SourceRegistryLookup;
+import com.voltcanary.vcl.VclCanonical;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -42,8 +55,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class IngestionReadingsTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    com.voltcanary.common.web.CommercialClient commercial;
+    @MockitoBean
+    CommercialClient commercial;
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -55,7 +68,7 @@ class IngestionReadingsTest {
     private SourceRegistryCache sourceRegistryCache;
 
     @MockitoBean
-    private com.voltcanary.ingestion.source.SourceRegistryLookup registryLookup;
+    private SourceRegistryLookup registryLookup;
 
     @Test
     void authenticatedPositionsPreserveDistinctReadingsAtTheSameTime() {
@@ -66,7 +79,7 @@ class IngestionReadingsTest {
         UUID epoch = UUID.randomUUID();
         String source = "positioned-" + UUID.randomUUID();
         String token = UUID.randomUUID().toString();
-        String hash = com.voltcanary.vcl.VclCanonical.sha256(token);
+        String hash = VclCanonical.sha256(token);
         var pin = Map.of(
             "bindingId",
             binding,
@@ -98,49 +111,34 @@ class IngestionReadingsTest {
             ),
             System.nanoTime()
         );
-        var body = new java.util.LinkedHashMap<String, Object>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("deviceId", device);
         body.put("sourceId", source);
         body.put(
             "timestamp",
-            Instant.now()
-                .minusSeconds(2)
-                .truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-                .toString()
+            Instant.now().minusSeconds(2).truncatedTo(ChronoUnit.MICROS).toString()
         );
         body.put("metrics", Map.of("temperatureC", 22));
         body.put("sourcePosition", Map.of("epoch", epoch, "sequence", "1"));
         assertThat(
             restTemplate.postForEntity("/ingestion/readings", body, String.class).getStatusCode()
         ).isEqualTo(HttpStatus.BAD_REQUEST);
-        var headers = new org.springframework.http.HttpHeaders();
+        var headers = new HttpHeaders();
         headers.setBearerAuth(token);
         assertThat(
             restTemplate
-                .postForEntity(
-                    "/ingestion/readings",
-                    new org.springframework.http.HttpEntity<>(body, headers),
-                    String.class
-                )
+                .postForEntity("/ingestion/readings", new HttpEntity<>(body, headers), String.class)
                 .getStatusCode()
         ).isEqualTo(HttpStatus.ACCEPTED);
         body.put("sourcePosition", Map.of("epoch", epoch, "sequence", "3"));
         assertThat(
             restTemplate
-                .postForEntity(
-                    "/ingestion/readings",
-                    new org.springframework.http.HttpEntity<>(body, headers),
-                    String.class
-                )
+                .postForEntity("/ingestion/readings", new HttpEntity<>(body, headers), String.class)
                 .getStatusCode()
         ).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(
             restTemplate
-                .postForEntity(
-                    "/ingestion/readings",
-                    new org.springframework.http.HttpEntity<>(body, headers),
-                    String.class
-                )
+                .postForEntity("/ingestion/readings", new HttpEntity<>(body, headers), String.class)
                 .getStatusCode()
         ).isEqualTo(HttpStatus.ACCEPTED);
         var captured = ArgumentCaptor.forClass(TelemetryReceivedEvent.class);
@@ -157,7 +155,7 @@ class IngestionReadingsTest {
     void configuredSourceFiltersBeforePublishingAndAcceptsTypedCustomValues() {
         UUID device = UUID.randomUUID();
         String source = "configured-" + UUID.randomUUID();
-        var fields = java.util.List.of(
+        var fields = List.of(
             Map.of(
                 "path",
                 "temperatureC",
@@ -246,11 +244,10 @@ class IngestionReadingsTest {
         verify(telemetryEventPublisher).publish(captured.capture());
         assertThat(captured.getValue().metrics()).containsOnlyKeys("configuredFields");
         assertThat(captured.getValue().bindingSchemaPin()).isNull();
-        assertThat(
-            com.voltcanary.common.events.telemetry.ConfiguredFields.values(
-                captured.getValue().metrics()
-            )
-        ).containsOnlyKeys("count", "open");
+        assertThat(ConfiguredFields.values(captured.getValue().metrics())).containsOnlyKeys(
+            "count",
+            "open"
+        );
         var invalid = Map.of(
             "deviceId",
             device,
@@ -282,7 +279,7 @@ class IngestionReadingsTest {
                 SourceStatus.ACTIVE,
                 null,
                 null,
-                Map.of("telemetryPolicy", Map.of("fields", java.util.List.of()))
+                Map.of("telemetryPolicy", Map.of("fields", List.of()))
             ),
             1
         );
@@ -310,23 +307,21 @@ class IngestionReadingsTest {
         var device = UUID.randomUUID();
         String source = "plug-001";
         seedSource(device, source, "ACTIVE");
-        var reason = new com.voltcanary.common.web.Commercial.Decision(
-            com.voltcanary.common.web.Commercial.Reason.EXHAUSTED,
-            com.voltcanary.common.web.Commercial.Recovery.RETRY_LATER,
-            com.voltcanary.common.web.Commercial.Meter.INGRESS,
+        var reason = new Commercial.Decision(
+            Commercial.Reason.EXHAUSTED,
+            Commercial.Recovery.RETRY_LATER,
+            Commercial.Meter.INGRESS,
             0,
             null
         );
-        org.mockito.Mockito.when(commercial.require(org.mockito.ArgumentMatchers.any())).thenThrow(
-            new com.voltcanary.common.web.UsageDenied(reason)
-        );
+        Mockito.when(commercial.require(ArgumentMatchers.any())).thenThrow(new UsageDenied(reason));
         var result = restTemplate.postForEntity(
             "/ingestion/readings",
             request(device, source, Instant.now()),
             String.class
         );
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        org.mockito.Mockito.verifyNoInteractions(telemetryEventPublisher);
+        Mockito.verifyNoInteractions(telemetryEventPublisher);
     }
 
     @Test
@@ -425,7 +420,7 @@ class IngestionReadingsTest {
             "/ingestion/readings/batch",
             Map.of(
                 "readings",
-                java.util.List.of(
+                List.of(
                     request(deviceId, sourceId, recentTimestamp(34)),
                     Map.of(
                         "deviceId",
@@ -599,7 +594,7 @@ class IngestionReadingsTest {
                     "telemetryPolicy",
                     Map.of(
                         "fields",
-                        java.util.List.of(
+                        List.of(
                             Map.of(
                                 "key",
                                 "temperatureC",

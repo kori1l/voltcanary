@@ -1,14 +1,17 @@
 package com.voltcanary.device.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.UUID;
@@ -101,14 +104,12 @@ public class NativeRowsController {
         );
     }
 
-    static NativeRowQueries.AsOfProjection asOfProjection(
-        com.fasterxml.jackson.databind.JsonNode envelope
-    ) {
+    static NativeRowQueries.AsOfProjection asOfProjection(JsonNode envelope) {
         var keyIds = envelope.path("keyFieldIds");
         if (
             !keyIds.isArray() || keyIds.isEmpty() || keyIds.size() > MAX_ASOF_KEYS
         ) throw new VclException("ASOF_FIELDS_INVALID", "");
-        var fields = new java.util.ArrayList<UUID>();
+        var fields = new ArrayList<UUID>();
         keyIds.forEach(field -> fields.add(asOfField(field)));
         return new NativeRowQueries.AsOfProjection(
             asOfField(envelope.path("intervalFieldId")),
@@ -160,14 +161,12 @@ public class NativeRowsController {
         );
     }
 
-    static LinkedHashMap<UUID, com.fasterxml.jackson.databind.JsonNode> asOfKeys(
-        com.fasterxml.jackson.databind.JsonNode envelope
-    ) {
+    static LinkedHashMap<UUID, JsonNode> asOfKeys(JsonNode envelope) {
         var keyList = envelope.path("keys");
         if (
             !keyList.isArray() || keyList.isEmpty() || keyList.size() > MAX_ASOF_KEYS
         ) throw new VclException("ASOF_FIELDS_INVALID", "");
-        var keys = new LinkedHashMap<UUID, com.fasterxml.jackson.databind.JsonNode>();
+        var keys = new LinkedHashMap<UUID, JsonNode>();
         for (var key : keyList) {
             if (
                 !key.isObject() ||
@@ -181,7 +180,7 @@ public class NativeRowsController {
         return keys;
     }
 
-    Instant asOfTime(com.fasterxml.jackson.databind.JsonNode value) {
+    Instant asOfTime(JsonNode value) {
         if (!value.isTextual()) throw new VclException("ASOF_TIME_INVALID", "");
         var time = parser.literal(
             JsonNodeFactory.instance
@@ -193,7 +192,7 @@ public class NativeRowsController {
         return Instant.parse(time.path("value").textValue());
     }
 
-    static UUID asOfField(com.fasterxml.jackson.databind.JsonNode value) {
+    static UUID asOfField(JsonNode value) {
         try {
             UUID id = UUID.fromString(value.asText());
             if (
@@ -205,15 +204,12 @@ public class NativeRowsController {
         }
     }
 
-    private com.voltcanary.vcl.VclDocument queryDocument(UUID id, byte[] body) {
+    private VclDocument queryDocument(UUID id, byte[] body) {
         var envelope = NativeReviewRequests.closed(body, Set.of("document"));
         return queryDocument(id, envelope.path("document"));
     }
 
-    com.voltcanary.vcl.VclDocument queryDocument(
-        UUID id,
-        com.fasterxml.jackson.databind.JsonNode value
-    ) {
+    VclDocument queryDocument(UUID id, JsonNode value) {
         var document = parser.parse(value.toString());
         if (
             !document.spec().at("/target/datasetId").asText().equals(id.toString())

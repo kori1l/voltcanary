@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.domain;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -212,7 +213,7 @@ public record DashboardTaskState(
             sourceId.isBlank() ||
             sourceId.length() > DashboardTaskLimits.MAX_SOURCE_ID_CHARACTERS
         ) throw new IllegalStateException("No accepted source selection");
-        var sources = new java.util.LinkedHashMap<>(selection.sourcesByDevice());
+        var sources = new LinkedHashMap<>(selection.sourcesByDevice());
         if (deviceId != null) sources.put(deviceId, sourceId);
         return new DashboardTaskState(
             schemaVersion,

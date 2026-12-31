@@ -8,44 +8,54 @@ import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
 import com.voltcanary.aiagent.llm.springai.ReviewedProposalTool;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
+import com.voltcanary.aiagent.llm.springai.SpringAiFailures;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.aiagent.service.WidgetCatalogueSearch;
+import com.voltcanary.aiagent.trace.AssistantTrace;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /** Exactly one exchange; retries, selection, timeout and cost reservation belong to A2. */
 public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter {
 
     private final ObjectMapper mapper;
-    private final io.micrometer.observation.ObservationRegistry observations;
+    private final ObservationRegistry observations;
     private final AiResolvedModel model;
     private final AuthenticatedUser user;
     private final AiAgentModelRunRecorder runs;
-    private final com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch;
-    private final Map<String, JsonNode> catalogueHints =
-        new java.util.concurrent.ConcurrentHashMap<>();
-    private final com.voltcanary.aiagent.orchestration.contract.ProtocolValidator validator;
+    private final WidgetCatalogueSearch catalogueSearch;
+    private final Map<String, JsonNode> catalogueHints = new ConcurrentHashMap<>();
+    private final ProtocolValidator validator;
     private final PlannerBindingScope plannerBindings;
-    private final Map<String, StrictOutputProjection> projections =
-        new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, StrictOutputProjection> projections = new ConcurrentHashMap<>();
     private final Map<String, PrimaryPlannerProjection> plannerProjections =
-        new java.util.concurrent.ConcurrentHashMap<>();
+        new ConcurrentHashMap<>();
     private final Map<String, DashboardCreationPeriodProjection> creationProjections =
-        new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Set<String> dashboardRequests =
-        java.util.concurrent.ConcurrentHashMap.newKeySet();
+        new ConcurrentHashMap<>();
+    private final Set<String> dashboardRequests = ConcurrentHashMap.newKeySet();
     private final Map<String, DashboardWidgetReferences> widgetReferences =
-        new java.util.concurrent.ConcurrentHashMap<>();
+        new ConcurrentHashMap<>();
 
     public PrimaryModelTransport(
         ObjectMapper mapper,
@@ -53,37 +63,28 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         AuthenticatedUser user,
         AiAgentModelRunRecorder runs
     ) {
-        this(
-            mapper,
-            model,
-            user,
-            runs,
-            new com.voltcanary.aiagent.service.WidgetCatalogueSearch(mapper, null)
-        );
+        this(mapper, model, user, runs, new WidgetCatalogueSearch(mapper, null));
     }
 
     @Override
     public JsonNode prepareContext(
         JsonNode request,
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger,
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn turn,
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy policy,
+        AttemptLedger ledger,
+        AttemptLedger.Turn turn,
+        AssistantProtocol.RoutingPolicy policy,
         UUID callId,
         ModelCallPhase phase
     ) {
         if (
             phase == ModelCallPhase.VERIFY ||
-            !com.voltcanary.aiagent.service.DashboardSkillContract.supports(
-                request.path("intentId").asText()
-            )
+            !DashboardSkillContract.supports(request.path("intentId").asText())
         ) {
             return request;
         }
         for (var loaded : request.path("loadResults")) {
             if (
                 !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
-                !(loaded.at("/data/context") instanceof
-                    com.fasterxml.jackson.databind.node.ObjectNode context) ||
+                !(loaded.at("/data/context") instanceof ObjectNode context) ||
                 !context.path("dashboardWidgetTypes").isArray()
             ) continue;
             var catalogue = context.path("dashboardWidgetTypes");
@@ -96,7 +97,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                     BudgetedEmbedding.exchange(
                         mapper,
                         catalogueSearch.identity(),
-                        com.voltcanary.aiagent.service.WidgetCatalogueSearch.VERSION,
+                        WidgetCatalogueSearch.VERSION,
                         "widget-catalogue",
                         catalogueSearch::embed,
                         ledger,
@@ -108,7 +109,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                         texts
                     )
                 );
-                com.voltcanary.aiagent.trace.AssistantTrace.event(
+                AssistantTrace.event(
                     "CONTEXT",
                     TraceStatus.OBSERVED,
                     "WIDGET_CAPABILITY_RETRIEVAL",
@@ -125,7 +126,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 );
                 return found;
             });
-            var projectedHints = hints.<com.fasterxml.jackson.databind.node.ObjectNode>deepCopy();
+            var projectedHints = hints.<ObjectNode>deepCopy();
             projectedHints.remove("embeddingCalls");
             context.set("widgetCapabilityMatches", projectedHints);
         }
@@ -137,16 +138,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         AiResolvedModel model,
         AuthenticatedUser user,
         AiAgentModelRunRecorder runs,
-        com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch
+        WidgetCatalogueSearch catalogueSearch
     ) {
-        this(
-            mapper,
-            model,
-            user,
-            runs,
-            catalogueSearch,
-            io.micrometer.observation.ObservationRegistry.NOOP
-        );
+        this(mapper, model, user, runs, catalogueSearch, ObservationRegistry.NOOP);
     }
 
     public PrimaryModelTransport(
@@ -154,8 +148,8 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         AiResolvedModel model,
         AuthenticatedUser user,
         AiAgentModelRunRecorder runs,
-        com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch,
-        io.micrometer.observation.ObservationRegistry observations
+        WidgetCatalogueSearch catalogueSearch,
+        ObservationRegistry observations
     ) {
         this(
             mapper,
@@ -173,8 +167,8 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         AiResolvedModel model,
         AuthenticatedUser user,
         AiAgentModelRunRecorder runs,
-        com.voltcanary.aiagent.service.WidgetCatalogueSearch catalogueSearch,
-        io.micrometer.observation.ObservationRegistry observations,
+        WidgetCatalogueSearch catalogueSearch,
+        ObservationRegistry observations,
         PlannerBindingScope plannerBindings
     ) {
         this.plannerBindings = plannerBindings;
@@ -184,9 +178,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         this.user = user;
         this.runs = runs;
         this.catalogueSearch = catalogueSearch;
-        this.validator = new com.voltcanary.aiagent.orchestration.contract.ProtocolValidator(
-            mapper
-        );
+        this.validator = new ProtocolValidator(mapper);
     }
 
     public PrimaryModelTransport withPlannerBindings(PlannerBindingScope scope) {
@@ -211,7 +203,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         JsonNode request,
         JsonNode schema,
         ModelOutputMode outputMode,
-        com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
+        ModelProposalRejected rejected
     ) {
         return serialize(request, schema, outputMode, rejected);
     }
@@ -220,7 +212,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         JsonNode request,
         JsonNode schema,
         ModelOutputMode outputMode,
-        com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
+        ModelProposalRejected rejected
     ) {
         if (outputMode == null) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
         if (request.path("kind").asText().equals("consultation.assignment")) {
@@ -350,36 +342,31 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             var prepared = new PreparedExchangeFactory(mapper).prepare(body, mode);
             planId = prepared.planId();
             JsonNode schema = prepared.schema() == null ? null : mapper.readTree(prepared.schema());
-            var result = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(
-                mapper,
-                observations
-            ).call(
+            var result = new SpringAiExchange(mapper, observations).call(
                 model,
                 prepared.instructions(),
                 prepared.input(),
                 schema,
                 prepared.nativeTools(),
-                prepared.nativeTools()
-                    ? prepared.tool()
-                    : com.voltcanary.aiagent.llm.springai.ReviewedProposalTool.NAME,
+                prepared.nativeTools() ? prepared.tool() : ReviewedProposalTool.NAME,
                 timeout,
                 permit
             );
             var reply = complete(result, mode, body);
             record(
                 reply.completionCode() == null ? ModelRunStatus.SUCCESS : ModelRunStatus.FAILED,
-                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 reply.completionCode(),
                 reply.completionCode() == null ? null : "Rejected response; actual usage retained",
                 planId
             );
             return reply;
         } catch (Exception failure) {
-            Integer status = com.voltcanary.aiagent.llm.springai.SpringAiFailures.status(failure);
+            Integer status = SpringAiFailures.status(failure);
             String code = status == null ? "SPRING_AI_PROVIDER_FAILED" : "PROVIDER_HTTP_" + status;
             record(
                 ModelRunStatus.FAILED,
-                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 code,
                 "Provider exchange failed; no automatic retry",
                 planId
@@ -409,18 +396,13 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             );
         } catch (RuntimeException diagnosticFailure) {
             // The durable budget ledger still owns the required exchange outcome and available usage.
-            com.voltcanary.aiagent.trace.AssistantTrace.event(
-                "CAPTURE",
-                TraceStatus.UNKNOWN,
-                "MODEL_RUN_DETAIL_LOSS",
-                Map.of()
-            );
+            AssistantTrace.event("CAPTURE", TraceStatus.UNKNOWN, "MODEL_RUN_DETAIL_LOSS", Map.of());
         }
     }
 
     /** Provider-neutral completion; strict lowering never grants domain execution. */
     public BudgetedModelCalls.Reply complete(
-        com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result result,
+        SpringAiExchange.Result result,
         ModelOutputMode mode,
         String body
     ) {

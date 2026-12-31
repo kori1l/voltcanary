@@ -7,6 +7,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,9 +60,9 @@ final class RuleSourceStartCheckpoints {
             .stream()
             .sorted(
                 Map.Entry.comparingByKey(
-                    java.util.Comparator.comparing(
-                        SourceBindingSnapshots.Target::id
-                    ).thenComparingLong(SourceBindingSnapshots.Target::revision)
+                    Comparator.comparing(SourceBindingSnapshots.Target::id).thenComparingLong(
+                        SourceBindingSnapshots.Target::revision
+                    )
                 )
             )
             .toList();
@@ -93,7 +95,7 @@ final class RuleSourceStartCheckpoints {
     private Map<SourceBindingSnapshots.Target, UUID> selections(
         List<RuleStartCheckpoint.SourceProof> proofs
     ) {
-        var selections = new java.util.HashMap<SourceBindingSnapshots.Target, UUID>();
+        var selections = new HashMap<SourceBindingSnapshots.Target, UUID>();
         for (var proof : proofs) {
             if (
                 proof == null ||

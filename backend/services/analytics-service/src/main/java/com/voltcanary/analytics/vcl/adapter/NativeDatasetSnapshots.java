@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -100,7 +102,7 @@ public class NativeDatasetSnapshots {
                 });
         } catch (VclException failure) {
             if (
-                java.util.Set.of(
+                Set.of(
                     "OWNER_ACCESS_REVOKED",
                     "DATASET_UNAVAILABLE",
                     "DATASET_OWNER_UNAVAILABLE",
@@ -118,7 +120,7 @@ public class NativeDatasetSnapshots {
     /** Accepts only a complete description whose digest matches its own definition. */
     private VclDatasetDescription description(Target target, byte[] bytes) throws IOException {
         var json = parser.readJson(bytes);
-        var fields = new java.util.HashSet<String>();
+        var fields = new HashSet<String>();
         json.fieldNames().forEachRemaining(fields::add);
         if (
             !fields.equals(
@@ -162,7 +164,7 @@ public class NativeDatasetSnapshots {
         var schema = PlainJson.MAPPER.createObjectNode()
             .put("language", "VCL/1")
             .put("kind", VclDocument.Kind.COLLECTION.name());
-        var definition = (com.fasterxml.jackson.databind.node.ObjectNode) value.definition();
+        var definition = (ObjectNode) value.definition();
         definition.remove(List.of("generation", "dataVersion", "systemFields"));
         schema.set("spec", definition);
         if (

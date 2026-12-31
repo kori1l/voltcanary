@@ -5,8 +5,12 @@ import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclScalarMethod;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +87,7 @@ public record CompilationOwnerValidation(
             ) throw new IllegalArgumentException("Invalid input generations");
             Objects.requireNonNull(startBoundary);
             var boundary = Instant.parse(startBoundary);
-            int year = boundary.atOffset(java.time.ZoneOffset.UTC).getYear();
+            int year = boundary.atOffset(ZoneOffset.UTC).getYear();
             if (
                 year < 1 || year > 9999 || boundary.getNano() % 1000 != 0
             ) throw new IllegalArgumentException("Invalid start boundary");
@@ -93,9 +97,9 @@ public record CompilationOwnerValidation(
             resourceRevisions = resourceRevisions
                 .stream()
                 .sorted(
-                    java.util.Comparator.comparing((ResourcePin pin) ->
-                        pin.kind().name()
-                    ).thenComparing(pin -> pin.id().toString())
+                    Comparator.comparing((ResourcePin pin) -> pin.kind().name()).thenComparing(
+                        pin -> pin.id().toString()
+                    )
                 )
                 .toList();
             if (
@@ -135,9 +139,7 @@ public record CompilationOwnerValidation(
         dependencies = dependencies
             .stream()
             .sorted(
-                java.util.Comparator.comparing((DependencyCheck check) ->
-                    check.dependency().kind().name()
-                )
+                Comparator.comparing((DependencyCheck check) -> check.dependency().kind().name())
                     .thenComparing(check -> check.dependency().id().toString())
                     .thenComparingLong(check -> check.dependency().revision())
             )
@@ -187,7 +189,7 @@ public record CompilationOwnerValidation(
             .toList();
         if (!startPins.isEmpty()) {
             var start = startPins.getFirst();
-            var ruleId = new com.voltcanary.vcl.VclParser()
+            var ruleId = new VclParser()
                 .parse(compilation.canonicalDocument())
                 .spec()
                 .path("ruleId")
@@ -254,8 +256,7 @@ public record CompilationOwnerValidation(
                 .anyMatch(
                     check ->
                         check.dependency().id().equals(id) &&
-                        check.dependency().kind() ==
-                            com.voltcanary.vcl.VclMetadata.Resource.DATASET &&
+                        check.dependency().kind() == VclMetadata.Resource.DATASET &&
                         check.dependency().revision() == revision &&
                         check.indexReadiness() == IndexReadiness.READY
                 ),
@@ -263,10 +264,7 @@ public record CompilationOwnerValidation(
         );
     }
 
-    private static void spatialPins(
-        com.fasterxml.jackson.databind.JsonNode node,
-        java.util.Set<String> resources
-    ) {
+    private static void spatialPins(JsonNode node, Set<String> resources) {
         if (
             VclExpressionOperation.CALL.matches(node.path("op")) &&
             VclScalarMethod.INSIDE.matches(node.path("method"))

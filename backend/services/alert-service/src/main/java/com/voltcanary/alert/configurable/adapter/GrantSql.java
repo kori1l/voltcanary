@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,7 @@ public class GrantSql {
                     account,
                     GrantReviewStatus.RESERVED.name(),
                     GrantReviewStatus.PREPARED.name(),
-                    OffsetDateTime.ofInstant(now(connection), java.time.ZoneOffset.UTC)
+                    OffsetDateTime.ofInstant(now(connection), ZoneOffset.UTC)
                 );
                 T result = work.run(connection);
                 connection.commit();

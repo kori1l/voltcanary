@@ -1,5 +1,6 @@
 package com.voltcanary.common.events.telemetry;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -18,14 +19,8 @@ public record TelemetryReceivedEvent(
     Instant occurredAt,
     ProcessingContext processingContext,
     SourceBindingSchemaPin bindingSchemaPin,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-    )
-    SourcePosition sourcePosition,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-    )
-    ObservationProvenance observation
+    @JsonInclude(JsonInclude.Include.NON_NULL) SourcePosition sourcePosition,
+    @JsonInclude(JsonInclude.Include.NON_NULL) ObservationProvenance observation
 ) {
     public TelemetryReceivedEvent(
         UUID eventId,

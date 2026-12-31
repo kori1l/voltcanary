@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.repository.DashboardMaintenanceRepository;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,29 +26,28 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DashboardMaintenanceBatchTest {
 
     static class CountingDataSource extends DriverManagerDataSource {
 
-        final java.util.concurrent.atomic.AtomicInteger statements =
-            new java.util.concurrent.atomic.AtomicInteger();
+        final AtomicInteger statements = new AtomicInteger();
 
         CountingDataSource(String url, String user, String password) {
             super(url, user, password);
         }
 
         @Override
-        public java.sql.Connection getConnection() throws java.sql.SQLException {
+        public Connection getConnection() throws SQLException {
             var connection = super.getConnection();
-            return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+            return (Connection) Proxy.newProxyInstance(
                 getClass().getClassLoader(),
-                new Class[] { java.sql.Connection.class },
+                new Class[] { Connection.class },
                 (proxy, method, args) -> {
                     if (method.getName().equals("prepareStatement")) statements.incrementAndGet();
                     try {
                         return method.invoke(connection, args);
-                    } catch (java.lang.reflect.InvocationTargetException failure) {
+                    } catch (InvocationTargetException failure) {
                         throw failure.getCause();
                     }
                 }

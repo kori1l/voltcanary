@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DashboardSkillRoutingScenarioTest {
@@ -67,15 +70,13 @@ class DashboardSkillRoutingScenarioTest {
                     input.currentMessage().messageId().toString(),
                     input.currentMessage().text()
                 );
-                var goals = java.util.stream.IntStream.rangeClosed(1, n)
+                var goals = IntStream.rangeClosed(1, n)
                     .mapToObj(i -> "g" + i)
                     .toList();
                 return new AssistantProtocol.PlannerResponse(
                     "assistant-v2",
                     "planner.response",
-                    n == 1
-                        ? com.voltcanary.aiagent.orchestration.contract.PlannerDecision.PLAN
-                        : com.voltcanary.aiagent.orchestration.contract.PlannerDecision.AMEND,
+                    n == 1 ? PlannerDecision.PLAN : PlannerDecision.AMEND,
                     "Route only",
                     null,
                     n == 1 ? List.of() : List.of("d" + (n - 1)),
@@ -155,7 +156,7 @@ class DashboardSkillRoutingScenarioTest {
                 return new AssistantProtocol.StepResponsePrepared(
                     "assistant-v2",
                     "step.response",
-                    com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
+                    StepOutcome.PREPARED,
                     "Review",
                     new AssistantProtocol.Command(step.intentId() + ":command:2", "2", payload)
                 );

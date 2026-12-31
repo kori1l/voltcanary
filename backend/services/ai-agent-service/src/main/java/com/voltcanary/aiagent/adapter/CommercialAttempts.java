@@ -13,6 +13,7 @@ import com.voltcanary.common.web.UsageDenied;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
 
 @RequiredArgsConstructor
 public final class CommercialAttempts implements AttemptLedger {
@@ -111,7 +112,7 @@ public final class CommercialAttempts implements AttemptLedger {
             );
         } catch (UsageDenied unavailable) {
             // The durable local receipt is final. The remote hold remains charged at its ceiling.
-            org.slf4j.LoggerFactory.getLogger(CommercialAttempts.class).warn(
+            LoggerFactory.getLogger(CommercialAttempts.class).warn(
                 "Unsettled commercial attempt {}",
                 callId
             );

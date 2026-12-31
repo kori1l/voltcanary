@@ -6,12 +6,15 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +68,7 @@ public class ReviewedVehicleMonitoring {
         this.mapper = mapper;
         postgres = Boolean.TRUE.equals(
             jdbc.execute(
-                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) c ->
+                (ConnectionCallback<Boolean>) c ->
                     DatabaseDriver.fromProductName(c.getMetaData().getDatabaseProductName()) ==
                     DatabaseDriver.POSTGRESQL
             )
@@ -259,7 +262,7 @@ public class ReviewedVehicleMonitoring {
         return jdbc
             .queryForObject(
                 postgres ? "select clock_timestamp()" : "select current_timestamp",
-                java.time.OffsetDateTime.class
+                OffsetDateTime.class
             )
             .toInstant();
     }
@@ -289,7 +292,7 @@ public class ReviewedVehicleMonitoring {
             return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))
             );
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

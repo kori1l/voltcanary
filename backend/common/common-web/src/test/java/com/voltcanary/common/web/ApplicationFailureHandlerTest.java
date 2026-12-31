@@ -7,6 +7,7 @@ import com.voltcanary.common.business.failure.FailureCode;
 import com.voltcanary.common.business.failure.FailureKind;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,10 +29,7 @@ class ApplicationFailureHandlerTest {
             new ApplicationFailure(TestFailure.ROW_MISSING, "Row not found"),
             response
         );
-        var http = new ResponseStatusException(
-            org.springframework.http.HttpStatus.NOT_FOUND,
-            "Row not found"
-        );
+        var http = new ResponseStatusException(HttpStatus.NOT_FOUND, "Row not found");
         assertThat(response.getStatus()).isEqualTo(http.getStatusCode().value());
         assertThat(response.getErrorMessage()).isEqualTo(http.getReason());
     }

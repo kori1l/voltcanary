@@ -30,6 +30,7 @@ import com.voltcanary.common.web.Commercial.Recovery;
 import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.common.web.UsageDenied;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -137,7 +138,7 @@ class FailedModelUsageTraceTest {
             new Permit(
                 new Decision(Reason.AVAILABLE, Recovery.CONTINUE, Meter.PROVIDER, 0, null),
                 Phase.RESERVED,
-                java.time.Instant.MAX,
+                Instant.MAX,
                 false
             )
         )

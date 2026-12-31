@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnosti
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -88,7 +89,7 @@ public final class IntentReviewLifecycle {
                 state.focus().dashboardRef(),
                 step.reviewId(),
                 stepId,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
+                FocusOrigin.ACTIVE_PLAN
             ),
             next.skills(),
             reviews,
@@ -224,9 +225,7 @@ public final class IntentReviewLifecycle {
                 dashboard,
                 step.reviewId(),
                 stepId,
-                complete
-                    ? com.voltcanary.aiagent.orchestration.contract.FocusOrigin.RECENT_RESULT
-                    : com.voltcanary.aiagent.orchestration.contract.FocusOrigin.ACTIVE_PLAN
+                complete ? FocusOrigin.RECENT_RESULT : FocusOrigin.ACTIVE_PLAN
             ),
             next.skills(),
             next.reviews(),

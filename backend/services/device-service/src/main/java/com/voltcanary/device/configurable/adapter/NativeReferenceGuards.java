@@ -6,9 +6,11 @@ import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclType;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -100,7 +102,7 @@ final class NativeReferenceGuards {
                                 )
                             );
                         }
-                    } catch (java.io.IOException invalid) {
+                    } catch (IOException invalid) {
                         throw new VclException("SCHEMA_INTEGRITY", "");
                     }
                 }
@@ -133,7 +135,7 @@ final class NativeReferenceGuards {
             " WHERE " +
             NativeSqlLayout.identifier(NativeSqlLayout.column(reference.field())) +
             " IN (" +
-            String.join(",", java.util.Collections.nCopies(records.size(), "?")) +
+            String.join(",", Collections.nCopies(records.size(), "?")) +
             ")" +
             (reference.dataset().equals(target.schema().id()) ? " AND record_id<>?" : "") +
             " LIMIT 1";

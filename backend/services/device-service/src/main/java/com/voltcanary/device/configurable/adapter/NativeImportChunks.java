@@ -16,6 +16,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -329,7 +330,7 @@ final class NativeImportChunks {
         );
         UUID event = UUID.nameUUIDFromBytes(
             (CHUNK_EVENT_ID_PREFIX + chunk.job() + ":" + chunk.index()).getBytes(
-                java.nio.charset.StandardCharsets.UTF_8
+                StandardCharsets.UTF_8
             )
         );
         JdbcNativeDatasetCatalog.execute(

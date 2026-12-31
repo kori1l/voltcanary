@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,7 +239,7 @@ class SimulationTickTest {
         verify(commercial).settle(argThat(settlement -> settlement.operation().equals(runId)));
     }
 
-    private void change(java.util.function.Consumer<SimulationRun> change) {
+    private void change(Consumer<SimulationRun> change) {
         SimulationRun run = run();
         change.accept(run);
         runs.saveAndFlush(run);

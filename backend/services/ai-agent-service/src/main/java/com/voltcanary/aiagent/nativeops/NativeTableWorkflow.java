@@ -24,9 +24,12 @@ import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
+import com.voltcanary.vcl.VclSourceBindingDescription;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,7 +56,7 @@ public class NativeTableWorkflow {
     private final PrimaryOrchestrationJournal journal;
     private final Clock clock;
 
-    private com.voltcanary.vcl.VclSourceBindingDescription mappingSource(
+    private VclSourceBindingDescription mappingSource(
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
         String submitted
@@ -61,7 +64,7 @@ public class NativeTableWorkflow {
         require(properties.isNativeDataEnabled(), "NATIVE_AUTHORING_DISABLED");
         require(input.token().owner().equals(session.owner()), "NATIVE_SESSION_SCOPE_CHANGED");
         checkSession(session);
-        var refs = new java.util.ArrayList<String>();
+        var refs = new ArrayList<String>();
         for (var item : validator.parse(submitted).path("selection")) {
             if ("sourceBinding".equals(item.path("field").asText())) refs.add(
                 item.path("ref").asText()
@@ -120,7 +123,7 @@ public class NativeTableWorkflow {
         validator.validateRegistered(NativeMappingSkill.commandSchema(validator), payload);
         var field = UUID.fromString(payload.path("fieldId").textValue());
         var conversion = payload.path("conversion");
-        com.voltcanary.vcl.VclBooleanTokens.parse(conversion, "/conversion");
+        VclBooleanTokens.parse(conversion, "/conversion");
         var preview = owner.previewMapping(
             session.authorization(),
             session.owner(),

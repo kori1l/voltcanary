@@ -1,10 +1,14 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.ScopedDomainLoaderId;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +44,7 @@ public final class DashboardSkillContract {
     }
 
     public static JsonNode schema(ObjectMapper mapper, String intent, Map<String, Object> context) {
-        var scoped = new java.util.LinkedHashMap<>(context);
+        var scoped = new LinkedHashMap<>(context);
         scoped.putIfAbsent("dashboardDataChoices", List.of());
         var schema = project(
             mapper,
@@ -179,7 +183,7 @@ public final class DashboardSkillContract {
                 "DASHBOARD_DISCOVERY_REQUIRED: return NEED_CONTEXT with workflow.context:args:1 and arguments.deviceIds containing the requested device UUIDs (or [] when none is known). Omit command until discovery completes; a note is not a substitute for missing data context."
             );
         }
-        var dataRefs = new java.util.HashSet<String>();
+        var dataRefs = new HashSet<String>();
         if (context.get("dashboardDataChoices") instanceof List<?> choices) {
             for (var choice : choices) {
                 if (
@@ -207,7 +211,7 @@ public final class DashboardSkillContract {
             scopedSchema,
             payload.path("operations")
         );
-        var existing = new java.util.HashSet<String>();
+        var existing = new HashSet<String>();
         if (
             context.get("previousDashboardIntent") instanceof Map<?, ?> base &&
             base.get("widgets") instanceof List<?> widgets
@@ -215,8 +219,8 @@ public final class DashboardSkillContract {
             if (
                 widget instanceof Map<?, ?> value && value.get("key") instanceof String key
             ) existing.add(key);
-        var created = new java.util.HashSet<String>();
-        var operationIds = new java.util.HashSet<String>();
+        var created = new HashSet<String>();
+        var operationIds = new HashSet<String>();
         for (var operation : payload.path("operations")) {
             String id = operation.path("id").asText();
             if (!operationIds.add(id)) throw new IllegalArgumentException("DUPLICATE_OPERATION_ID");
@@ -273,15 +277,12 @@ public final class DashboardSkillContract {
                 operation.remove("target")
             );
         }
-        return mapper.convertValue(
-            normalized,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(normalized, new TypeReference<Map<String, Object>>() {});
     }
 
     public static Set<String> loaderIds() {
         return Set.of(
-            com.voltcanary.aiagent.adapter.ScopedDomainLoaderId.DEVICE_CATALOGUE.wireValue(),
+            ScopedDomainLoaderId.DEVICE_CATALOGUE.wireValue(),
             ContextLoaderIds.WORKFLOW_CONTEXT,
             ContextLoaderIds.CONVERSATION_HISTORY
         );

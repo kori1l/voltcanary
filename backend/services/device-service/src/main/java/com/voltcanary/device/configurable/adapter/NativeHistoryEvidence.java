@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeHistoryCaptureKind;
@@ -7,6 +8,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.TreeMap;
+import java.util.UUID;
 
 /** Completeness comes from contiguous committed cuts and their exact checkpoint sets. */
 final class NativeHistoryEvidence {
@@ -48,9 +51,9 @@ final class NativeHistoryEvidence {
             try (var row = query.executeQuery()) {
                 require(row.next(), "HISTORY_BASELINE_REQUIRED");
                 require(
-                    dataset.accountId().equals(row.getObject(1, java.util.UUID.class)) &&
+                    dataset.accountId().equals(row.getObject(1, UUID.class)) &&
                         dataset.schema().revision() == row.getLong(2) &&
-                        dataset.physicalId().equals(row.getObject(3, java.util.UUID.class)),
+                        dataset.physicalId().equals(row.getObject(3, UUID.class)),
                     "HISTORY_INTEGRITY"
                 );
                 first = row.getLong(4);
@@ -91,7 +94,7 @@ final class NativeHistoryEvidence {
         long first,
         long through
     ) throws SQLException {
-        var records = new java.util.TreeMap<Long, com.fasterxml.jackson.databind.node.ArrayNode>();
+        var records = new TreeMap<Long, ArrayNode>();
         int count = 0;
         try (
             var query = connection.prepareStatement(
@@ -116,7 +119,7 @@ final class NativeHistoryEvidence {
                     );
                     entries
                         .addObject()
-                        .put("recordId", rows.getObject(2, java.util.UUID.class).toString())
+                        .put("recordId", rows.getObject(2, UUID.class).toString())
                         .put("recordVersion", Long.toString(rows.getLong(3)))
                         .put("deleted", rows.getBoolean(4))
                         .put("valueDigest", rows.getString(5));

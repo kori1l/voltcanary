@@ -9,6 +9,7 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Objects;
 
 /** Checks of operational input that need neither the account nor stored data. */
 final class OperationalInputChecks {
@@ -60,8 +61,8 @@ final class OperationalInputChecks {
             request.weekSlots().size() > MAX_WEEK_SLOTS ||
             request.holidays() == null ||
             request.holidays().size() > MAX_HOLIDAYS ||
-            request.holidays().stream().anyMatch(java.util.Objects::isNull) ||
-            request.weekSlots().stream().anyMatch(java.util.Objects::isNull) ||
+            request.holidays().stream().anyMatch(Objects::isNull) ||
+            request.weekSlots().stream().anyMatch(Objects::isNull) ||
             request.reason() == null ||
             request.reason().isBlank() ||
             request.reason().length() > MAX_REASON_CHARACTERS

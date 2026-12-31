@@ -7,6 +7,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
@@ -96,7 +97,7 @@ class RegistryQueryRegressionTest {
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(2);
         assertThat(service.list(owner.user(), null, null, null, "%", 10, 0))
             .singleElement()
-            .extracting(com.voltcanary.device.dto.DeviceResponse::name)
+            .extracting(DeviceResponse::name)
             .isEqualTo("Literal % marker");
     }
 

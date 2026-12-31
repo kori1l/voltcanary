@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -19,16 +21,20 @@ import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
+import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class NativeDatasetSnapshotsTest {
 
@@ -110,9 +116,9 @@ class NativeDatasetSnapshotsTest {
             .put("start", "2026-11-05T12:00:00Z")
             .put("end", "2026-11-05T12:01:00Z");
         body = result.toString();
-        var start = java.time.Instant.parse(segment.path("start").textValue());
-        var end = java.time.Instant.parse(segment.path("end").textValue());
-        var event = java.util.Map.<UUID, com.fasterxml.jackson.databind.JsonNode>of(
+        var start = Instant.parse(segment.path("start").textValue());
+        var end = Instant.parse(segment.path("end").textValue());
+        var event = Map.<UUID, JsonNode>of(
             FIELD,
             MAPPER.createObjectNode().put("type", "BOOLEAN").put("value", true),
             startField,
@@ -133,13 +139,13 @@ class NativeDatasetSnapshotsTest {
             .put("mode", "INTERVAL_SPLIT")
             .put("startFieldId", startField.toString())
             .put("endFieldId", endField.toString());
-        var node = new com.voltcanary.vcl.VclCompilation.Node(
+        var node = new VclCompilation.Node(
             "lookup",
             VclGraphMethod.LOOKUP_ASOF,
-            java.util.Map.of(),
+            Map.of(),
             config,
             VclGraphOutputKind.EVENT,
-            java.util.Map.of(),
+            Map.of(),
             null
         );
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
@@ -299,19 +305,19 @@ class NativeDatasetSnapshotsTest {
     void transportReaderBoundsBytesAndRejectsAnExpiredAbsoluteDeadline() throws Exception {
         byte[] oversized = new byte[VclParser.MAX_BYTES + 100];
         var bounded = NativeDatasetSnapshots.readBounded(
-            new java.io.ByteArrayInputStream(oversized),
+            new ByteArrayInputStream(oversized),
             System.nanoTime() + Duration.ofSeconds(1).toNanos()
         );
         assertEquals(VclParser.MAX_BYTES + 1, bounded.length);
         assertCode("OWNER_SNAPSHOT_EXPIRED", () ->
             NativeDatasetSnapshots.readBounded(
-                new java.io.ByteArrayInputStream(new byte[0]),
+                new ByteArrayInputStream(new byte[0]),
                 System.nanoTime() - 1
             )
         );
     }
 
-    private void assertCode(String code, org.junit.jupiter.api.function.Executable action) {
+    private void assertCode(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 

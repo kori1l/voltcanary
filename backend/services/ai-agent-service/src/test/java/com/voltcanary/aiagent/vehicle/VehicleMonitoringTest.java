@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
@@ -66,7 +67,7 @@ class VehicleMonitoringTest {
         assertThat(result.at("/zones/1/latitude").isDouble()).isTrue();
         assertThat(result.at("/zones/1/radiusMetres").isDouble()).isTrue();
         assertThat(VehicleMonitoringDraft.apply(current, command, "original")).isEqualTo(result);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) command.path("zoneEdits").get(0))
+        ((ObjectNode) command.path("zoneEdits").get(0))
             .put("op", "UPDATE")
             .put("zoneId", "missing");
         assertThatThrownBy(() ->
@@ -133,10 +134,7 @@ class VehicleMonitoringTest {
                 "\",\"baseRevision\":0,\"before\":{},\"after\":{},\"digest\":\"d\",\"idempotencyKey\":\"k\",\"expiresAt\":\"2026-01-01T00:00:00Z\"}"
         );
         when(owner.read(eq("auth"), eq(user), eq(device), anyString())).thenReturn(
-            ((com.fasterxml.jackson.databind.node.ObjectNode) review.deepCopy()).put(
-                "status",
-                "EXPIRED"
-            )
+            ((ObjectNode) review.deepCopy()).put("status", "EXPIRED")
         );
         var action = new AgentAction(
             UUID.randomUUID(),

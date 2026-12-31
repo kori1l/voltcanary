@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Bounded compatibility adapter; stored selections are preferences, never authorization. */
 final class DashboardTaskContext {
@@ -103,7 +104,7 @@ final class DashboardTaskContext {
                     change.disposition() != DashboardTaskState.Disposition.SUPERSEDED
             )
             .map(DashboardTaskState.PendingChange::request)
-            .collect(java.util.stream.Collectors.joining("\n"));
+            .collect(Collectors.joining("\n"));
         if (
             pending.length() > DashboardTaskLimits.MAX_PENDING_REQUEST_CHARACTERS
         ) throw AiAgentFailure.PENDING_CHANGES_TOO_LARGE.because(

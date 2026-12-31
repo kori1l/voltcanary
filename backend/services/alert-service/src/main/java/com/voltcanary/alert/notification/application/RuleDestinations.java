@@ -14,6 +14,7 @@ import com.voltcanary.alert.repository.AlertRuleRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -49,7 +50,7 @@ public class RuleDestinations {
         var ids = selectedChannelIds(rule);
         if (
             ids == null ||
-            ids.stream().anyMatch(java.util.Objects::isNull) ||
+            ids.stream().anyMatch(Objects::isNull) ||
             new HashSet<>(ids).size() != ids.size()
         ) {
             throw new ApplicationFailure(
@@ -86,7 +87,7 @@ public class RuleDestinations {
         var rule = rules.findByIdAndAccountId(id.orElseThrow(), request.accountId()).orElse(null);
         if (rule == null || !rule.isEnabled()) return Selection.NONE;
         var ids = selectedChannelIds(rule);
-        if (ids == null || ids.stream().anyMatch(java.util.Objects::isNull)) return Selection.NONE;
+        if (ids == null || ids.stream().anyMatch(Objects::isNull)) return Selection.NONE;
         return ids.isEmpty() ? Selection.DEFAULT : new Selection(false, Set.copyOf(ids));
     }
 

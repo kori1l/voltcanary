@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +30,7 @@ class VariableProtocolWireTest {
 
     @Test
     void retainsEveryOriginalUnitSymbolIncludingEmptyAndTemperatureAliases() throws Exception {
-        var symbols = java.util.List.of(
+        var symbols = List.of(
             "",
             "C",
             "°C",

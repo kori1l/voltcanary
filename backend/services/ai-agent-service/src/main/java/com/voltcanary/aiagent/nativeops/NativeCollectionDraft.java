@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Authoring projection of the existing /data form; symbolic keys never enter executable VCL. */
 public final class NativeCollectionDraft {
@@ -82,7 +83,7 @@ public final class NativeCollectionDraft {
     }
 
     public List<String> fieldKeys() {
-        return java.util.stream.StreamSupport.stream(value.path("fields").spliterator(), false)
+        return StreamSupport.stream(value.path("fields").spliterator(), false)
             .map(field -> field.path("key").asText())
             .toList();
     }
@@ -242,7 +243,7 @@ public final class NativeCollectionDraft {
     }
 
     private static List<String> choices(JsonNode field) {
-        var values = java.util.Arrays.stream(field.path("choices").textValue().split("\\r?\\n", -1))
+        var values = Arrays.stream(field.path("choices").textValue().split("\\r?\\n", -1))
             .filter(value -> !value.isBlank())
             .toList();
         require(

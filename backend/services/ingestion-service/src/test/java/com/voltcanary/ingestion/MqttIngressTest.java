@@ -26,8 +26,10 @@ import com.voltcanary.ingestion.mqtt.MqttIngress;
 import com.voltcanary.ingestion.pipeline.IngestionResult;
 import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
+import java.util.UUID;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +39,7 @@ class MqttIngressTest {
     void routesSupportedMessageThroughAdapterAndPipeline() throws Exception {
         TelemetryIngestionPipeline pipeline = mock(TelemetryIngestionPipeline.class);
         when(pipeline.ingest(any())).thenReturn(
-            new IngestionResult(IngestionResult.Outcome.ACCEPTED, java.util.UUID.randomUUID())
+            new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID())
         );
         MqttIngress ingress = mqttIngress(pipeline);
 
@@ -91,7 +93,7 @@ class MqttIngressTest {
         return new MqttMessage(
             """
             {"timestamp":"2026-05-19T12:30:00Z","metrics":{"activePowerW":120.5}}
-            """.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            """.getBytes(StandardCharsets.UTF_8)
         );
     }
 

@@ -13,6 +13,7 @@ import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
 import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableStore;
+import jakarta.persistence.EntityManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -34,7 +35,7 @@ public class JdbcVariableStore implements VariableStore {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final ObjectMapper mapper;
-    private final jakarta.persistence.EntityManager entities;
+    private final EntityManager entities;
     private final Clock clock;
 
     public void lockAccount(UUID accountId) {

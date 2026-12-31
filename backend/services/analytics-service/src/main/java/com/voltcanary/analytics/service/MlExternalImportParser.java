@@ -8,6 +8,7 @@ import com.voltcanary.analytics.domain.MlImportedMetricRow;
 import com.voltcanary.analytics.dto.MlCsvSchemaMapping;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -97,10 +98,7 @@ public class MlExternalImportParser {
 
         try (
             BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                    new java.io.ByteArrayInputStream(content),
-                    StandardCharsets.UTF_8
-                )
+                new InputStreamReader(new ByteArrayInputStream(content), StandardCharsets.UTF_8)
             )
         ) {
             String line;

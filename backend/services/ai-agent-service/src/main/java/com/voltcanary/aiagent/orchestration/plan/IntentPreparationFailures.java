@@ -5,17 +5,21 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Failure classification and durable-state projection; never retries provider or domain work. */
 final class IntentPreparationFailures {
 
     private static final int MAX_FAILURE_STACK_FRAMES = 5;
     private static final int MAX_FAILURE_CODE_CHARACTERS = 160;
-    private static final java.util.regex.Pattern FAILURE_CODE = java.util.regex.Pattern.compile(
+    private static final Pattern FAILURE_CODE = Pattern.compile(
         "[A-Z0-9_:.]{1," + MAX_FAILURE_CODE_CHARACTERS + "}"
     );
 
@@ -29,8 +33,7 @@ final class IntentPreparationFailures {
         AssistantTraceRecorder traces,
         AssistantTraceRecorder.Correlation correlation
     ) {
-        boolean budgetStop =
-            failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
+        boolean budgetStop = failure instanceof ModelRouting.Stop;
         String code = "PREPARATION_FAILED";
         if (failure instanceof StepPreparationFailure preparation) {
             code = preparation.diagnostic().code();
@@ -54,7 +57,7 @@ final class IntentPreparationFailures {
                     "failureType",
                     failure.getClass().getSimpleName(),
                     "locations",
-                    java.util.Arrays.stream(failure.getStackTrace())
+                    Arrays.stream(failure.getStackTrace())
                         .filter(frame -> frame.getClassName().startsWith("com.voltcanary."))
                         .limit(MAX_FAILURE_STACK_FRAMES)
                         .map(
@@ -114,9 +117,7 @@ final class IntentPreparationFailures {
         boolean budgetStop
     ) {
         if (code.startsWith("PROVIDER_")) return DiagnosticCategory.PROVIDER;
-        if (
-            failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected
-        ) return DiagnosticCategory.MODEL_FORMAT;
+        if (failure instanceof ModelProposalRejected) return DiagnosticCategory.MODEL_FORMAT;
         if (budgetStop) return DiagnosticCategory.BUDGET;
         if (code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")) return DiagnosticCategory.DEPENDENCY;
         return code.startsWith("CONTEXT_")

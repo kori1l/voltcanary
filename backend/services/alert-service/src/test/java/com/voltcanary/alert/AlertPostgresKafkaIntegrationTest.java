@@ -2,18 +2,29 @@ package com.voltcanary.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
+import com.voltcanary.alert.dto.AlertRuleResponse;
+import com.voltcanary.alert.repository.DashboardIncidentRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.DashboardOwnerReadRequest;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
@@ -21,8 +32,11 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -31,9 +45,11 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -56,19 +72,19 @@ import org.testcontainers.utility.DockerImageName;
         "app.alert.kafka.retry.interval=100ms",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateUserReads() {
         restTemplate.getRestTemplate().setInterceptors(
-            java.util.List.of((request, body, execution) -> {
+            List.of((request, body, execution) -> {
                 if (request.getURI().getPath().startsWith("/alert")) {
                     request
                         .getHeaders()
                         .setBearerAuth(
-                            com.voltcanary.common.test.SignedUserTokens.create(
-                                java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                            SignedUserTokens.create(
+                                UUID.fromString("11111111-1111-1111-1111-111111111111"),
                                 "actor@example.invalid",
                                 "USER"
                             )
@@ -100,10 +116,10 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
     private TestRestTemplate restTemplate;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private JdbcTemplate jdbc;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.alert.access.AlertAccessService access;
+    @MockitoSpyBean
+    private AlertAccessService access;
 
     private static final Duration THRESHOLD_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration OBSERVATION_STEP = Duration.ofSeconds(1);
@@ -113,18 +129,13 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
     void coalescedThresholdWindowReachesTheRuleOwnerOnce() throws Exception {
         UUID account = UUID.randomUUID();
         UUID device = UUID.randomUUID();
-        org.mockito.Mockito.doReturn(account)
+        Mockito.doReturn(account).when(access).ownAccount(ArgumentMatchers.anyString());
+        Mockito.doReturn(account)
             .when(access)
-            .ownAccount(org.mockito.ArgumentMatchers.anyString());
-        org.mockito.Mockito.doReturn(account)
-            .when(access)
-            .resolveDeviceAccountId(
-                org.mockito.ArgumentMatchers.eq(device),
-                org.mockito.ArgumentMatchers.anyString()
-            );
+            .resolveDeviceAccountId(ArgumentMatchers.eq(device), ArgumentMatchers.anyString());
         var saved = restTemplate.postForEntity(
             "/alert-rules",
-            java.util.Map.of(
+            Map.of(
                 "name",
                 "Threshold " + device,
                 "metric",
@@ -142,16 +153,13 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
                 "conditionType",
                 "ABOVE_THRESHOLD",
                 "config",
-                java.util.Map.of(ThresholdWindowEvent.AUTO_RECOVERY, true)
+                Map.of(ThresholdWindowEvent.AUTO_RECOVERY, true)
             ),
-            com.voltcanary.alert.dto.AlertRuleResponse.class
+            AlertRuleResponse.class
         );
         assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         var rule = saved.getBody();
-        Instant at = rule
-            .updatedAt()
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS)
-            .plus(OBSERVATION_STEP);
+        Instant at = rule.updatedAt().truncatedTo(ChronoUnit.MICROS).plus(OBSERVATION_STEP);
         Instant normal = at.plus(OBSERVATION_STEP);
         Instant marker = normal.plus(OBSERVATION_STEP);
         var event = new ThresholdWindowEvent(
@@ -178,7 +186,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
                     .send(
                         new ProducerRecord<>(ThresholdWindowEvent.TOPIC, device.toString(), payload)
                     )
-                    .get(THRESHOLD_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+                    .get(THRESHOLD_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             }
         }
         var deadline = Instant.now().plus(THRESHOLD_TIMEOUT);
@@ -204,7 +212,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
     }
 
     @Autowired
-    private com.voltcanary.alert.repository.DashboardIncidentRepository dashboardReads;
+    private DashboardIncidentRepository dashboardReads;
 
     @Test
     void dashboardFullIncidentCountsAreIndependentOfRowsAndNeverDeliverNotifications() {
@@ -212,7 +220,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
             account = UUID.randomUUID(),
             device = UUID.randomUUID();
         Instant asOf = Instant.parse("2026-10-08T12:00:00Z");
-        java.util.ArrayList<Object[]> rows = new java.util.ArrayList<>();
+        ArrayList<Object[]> rows = new ArrayList<>();
         for (int index = 0; index < 250; index++) rows.add(new Object[] {
             UUID.randomUUID(),
             device,
@@ -222,25 +230,25 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
             "Fixture",
             "CRITICAL",
             "OPEN",
-            java.sql.Timestamp.from(asOf.minusSeconds(index + 1)),
+            Timestamp.from(asOf.minusSeconds(index + 1)),
         });
         jdbc.batchUpdate(
             "insert into alerts(id,device_id,account_id,deduplication_key,title,description,severity,status,created_at) values(?,?,?,?,?,?,?,?,?)",
             rows
         );
-        var frame = new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
+        var frame = new DashboardOwnerReadRequest.TimeFrame(
             asOf.minusSeconds(86400),
             asOf,
             asOf,
             null,
             null
         );
-        var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var request = new DashboardOwnerReadRequest(
             user,
             account,
             List.of(device),
             frame,
-            java.util.Set.of(),
+            Set.of(),
             List.of(),
             20,
             0,

@@ -19,6 +19,8 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** Metadata-only context loader for a registered rule-authoring skill. */
 public final class PrivateKnowledgeSearchLoader {
@@ -280,7 +282,7 @@ public final class PrivateKnowledgeSearchLoader {
         public ContextSources.Page initial(
             IntentPlans.ModelInput input,
             Session session,
-            java.util.function.Supplier<JsonNode> submitted
+            Supplier<JsonNode> submitted
         ) {
             var token = input.token();
             if (!session.owner().equals(token.owner())) throw IntentPlans.reject(
@@ -535,7 +537,7 @@ public final class PrivateKnowledgeSearchLoader {
             var corpora = hits
                 .stream()
                 .map(PrivateKnowledge.Hit::corpusId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
             var evidence = knowledge.resolve(
                 store,
                 input.token(),

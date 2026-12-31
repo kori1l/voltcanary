@@ -1,13 +1,16 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class DashboardCreationExecutor {
@@ -24,7 +27,7 @@ public class DashboardCreationExecutor {
     @SuppressWarnings("unchecked")
     public Map<String, Object> execute(AgentAction action, String authorization, String actionKey) {
         var values = action.parameters();
-        if (action.tool() == com.voltcanary.aiagent.model.AgentTool.UPDATE_DASHBOARD_DRAFT) {
+        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) {
             return update(action, authorization, actionKey);
         }
         String preparation = values.containsKey("compositionVersion")
@@ -70,7 +73,7 @@ public class DashboardCreationExecutor {
         String authorization,
         String actionKey
     ) {
-        if (action.tool() == com.voltcanary.aiagent.model.AgentTool.UPDATE_DASHBOARD_DRAFT) {
+        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) {
             try {
                 Map<String, Object> receipt = dashboards
                     .get()
@@ -80,7 +83,7 @@ public class DashboardCreationExecutor {
                     .retrieve()
                     .body(Map.class);
                 return updated(action, receipt);
-            } catch (org.springframework.web.client.RestClientResponseException missing) {
+            } catch (RestClientResponseException missing) {
                 if (missing.getStatusCode().value() != 404) throw missing;
                 return update(action, authorization, actionKey);
             }
@@ -97,7 +100,7 @@ public class DashboardCreationExecutor {
                 "Creation receipt response is invalid"
             );
             return result(created);
-        } catch (org.springframework.web.client.RestClientResponseException missing) {
+        } catch (RestClientResponseException missing) {
             if (missing.getStatusCode().value() != 404) throw missing;
             return execute(action, authorization, actionKey);
         }
@@ -169,7 +172,7 @@ public class DashboardCreationExecutor {
                     )
                 )
             );
-        } catch (java.security.NoSuchAlgorithmException unavailable) {
+        } catch (NoSuchAlgorithmException unavailable) {
             throw new IllegalStateException(unavailable);
         }
     }

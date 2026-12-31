@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -32,7 +34,7 @@ public class ObservationSchemaConsumer {
     )
     public void consume(String wire) {
         try {
-            var root = parser.readJson(wire.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var root = parser.readJson(wire.getBytes(StandardCharsets.UTF_8));
             fields(
                 root,
                 Set.of(
@@ -87,7 +89,7 @@ public class ObservationSchemaConsumer {
             if (properties.captures(pin.bindingId())) schemas.apply(event);
         } catch (ObservationCaptureUnavailable failure) {
             throw failure;
-        } catch (RuntimeException | java.io.IOException failure) {
+        } catch (RuntimeException | IOException failure) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_SCHEMA_INVALID,
                 failure

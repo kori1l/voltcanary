@@ -5,6 +5,7 @@ import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -65,9 +66,7 @@ final class ThresholdWindows {
                 point.timestamp().isAfter(through) ||
                 !Double.isFinite(point.value())
             ) continue;
-            int comparison = java.math.BigDecimal.valueOf(point.value()).compareTo(
-                rule.threshold()
-            );
+            int comparison = BigDecimal.valueOf(point.value()).compareTo(rule.threshold());
             boolean exceeded =
                 rule.conditionType() == AlertRuleConditionType.ABOVE_THRESHOLD
                     ? comparison > 0

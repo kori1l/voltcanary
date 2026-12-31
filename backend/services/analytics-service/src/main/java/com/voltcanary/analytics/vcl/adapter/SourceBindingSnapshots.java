@@ -7,6 +7,7 @@ import com.voltcanary.vcl.VclSourceBindingDescription;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,7 +18,7 @@ public class SourceBindingSnapshots {
 
     public record Target(UUID id, long revision) {
         public Target {
-            java.util.Objects.requireNonNull(id);
+            Objects.requireNonNull(id);
             if (revision < 1) throw new IllegalArgumentException("Invalid binding revision");
         }
     }

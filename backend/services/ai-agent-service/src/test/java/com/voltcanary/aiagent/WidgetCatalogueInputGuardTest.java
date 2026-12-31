@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,7 @@ class WidgetCatalogueInputGuardTest {
             guard.inspectWidgetCatalogue(List.of(Map.of("default", Double.NaN)))
         );
         assertThrows(ApplicationFailure.class, () ->
-            guard.inspectWidgetCatalogue(java.util.Collections.nCopies(65, Map.of()))
+            guard.inspectWidgetCatalogue(Collections.nCopies(65, Map.of()))
         );
         assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(List.of(Map.of("label", "x".repeat(8001))))

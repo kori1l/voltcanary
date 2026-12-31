@@ -7,13 +7,21 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.telemetry.domain.QualityFlag;
+import com.voltcanary.telemetry.domain.TelemetryMeasurement;
+import com.voltcanary.telemetry.dto.TelemetryLatestResponse;
 import com.voltcanary.telemetry.producer.TelemetryDeadLetterPublisher;
 import com.voltcanary.telemetry.producer.TelemetryValidatedPublisher;
+import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
+import com.voltcanary.telemetry.service.DeviceHistoryDeletion;
 import com.voltcanary.telemetry.service.TelemetryEventProcessor;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -41,16 +49,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class TelemetryPipelineTest extends SignedUserTest {
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateUserReads() {
         restTemplate.getRestTemplate().setInterceptors(
-            java.util.List.of((request, body, execution) -> {
+            List.of((request, body, execution) -> {
                 if (request.getURI().getPath().startsWith("/telemetry/")) {
                     request
                         .getHeaders()
                         .setBearerAuth(
-                            com.voltcanary.common.test.SignedUserTokens.create(
-                                java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                            SignedUserTokens.create(
+                                UUID.fromString("11111111-1111-1111-1111-111111111111"),
                                 "actor@example.invalid",
                                 "USER"
                             )
@@ -77,10 +85,10 @@ class TelemetryPipelineTest extends SignedUserTest {
     private TelemetryDeadLetterPublisher telemetryDeadLetterPublisher;
 
     @Autowired
-    private com.voltcanary.telemetry.service.DeviceHistoryDeletion historyDeletion;
+    private DeviceHistoryDeletion historyDeletion;
 
     @Autowired
-    private com.voltcanary.telemetry.repository.TelemetryMeasurementRepository measurements;
+    private TelemetryMeasurementRepository measurements;
 
     @Test
     void latestMetricHttpReadRetainsItsOwnOlderTimestampAndRejectsConflictingTies() {
@@ -88,26 +96,26 @@ class TelemetryPipelineTest extends SignedUserTest {
         Instant observed = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(120);
         measurements.insertAll(
             UUID.randomUUID(),
-            java.util.List.of(
-                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+            List.of(
+                new TelemetryMeasurement(
                     device,
                     "power-source",
                     observed,
                     "activePowerW",
                     0,
                     "W",
-                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    QualityFlag.OK,
                     observed,
                     observed
                 ),
-                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+                new TelemetryMeasurement(
                     device,
                     "voltage-source",
                     observed.plusSeconds(60),
                     "voltageV",
                     230,
                     "V",
-                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    QualityFlag.OK,
                     observed,
                     observed
                 )
@@ -115,7 +123,7 @@ class TelemetryPipelineTest extends SignedUserTest {
         );
         var latest = restTemplate.getForEntity(
             "/telemetry/devices/{device}/latest?metric=activePowerW",
-            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            TelemetryLatestResponse.class,
             device
         );
         assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -125,7 +133,7 @@ class TelemetryPipelineTest extends SignedUserTest {
         );
         var deviceLatest = restTemplate.getForEntity(
             "/telemetry/devices/{device}/latest",
-            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            TelemetryLatestResponse.class,
             device
         );
         assertThat(deviceLatest.getBody().timestamp()).isEqualTo(observed.plusSeconds(60));
@@ -140,15 +148,15 @@ class TelemetryPipelineTest extends SignedUserTest {
         ).isEqualTo(HttpStatus.NOT_FOUND);
         measurements.insertAll(
             UUID.randomUUID(),
-            java.util.List.of(
-                new com.voltcanary.telemetry.domain.TelemetryMeasurement(
+            List.of(
+                new TelemetryMeasurement(
                     device,
                     "conflicting-source",
                     observed,
                     "activePowerW",
                     10,
                     "W",
-                    com.voltcanary.telemetry.domain.QualityFlag.OK,
+                    QualityFlag.OK,
                     observed,
                     observed
                 )
@@ -475,7 +483,7 @@ class TelemetryPipelineTest extends SignedUserTest {
         );
         var latest = restTemplate.getForEntity(
             "/telemetry/devices/{deviceId}/latest",
-            com.voltcanary.telemetry.dto.TelemetryLatestResponse.class,
+            TelemetryLatestResponse.class,
             device
         );
         assertThat(latest.getStatusCode()).isEqualTo(HttpStatus.OK);

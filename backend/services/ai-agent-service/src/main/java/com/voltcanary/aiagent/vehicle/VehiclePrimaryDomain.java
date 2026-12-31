@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.nativeops.NativeTableWorkflow;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
@@ -24,6 +25,8 @@ import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.business.source.SourceStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -91,7 +94,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             id(),
             page.snapshotId(),
             page.asOf().toString(),
-            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE,
+            ContextCompleteness.COMPLETE,
             null,
             page.data()
         );
@@ -293,7 +296,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         String requested,
         String selectedSource
     ) {
-        var eligible = new java.util.ArrayList<String>();
+        var eligible = new ArrayList<String>();
         for (var source : sources)
             if (
                 source.path("protocol").asText().equals("REST") &&
@@ -347,7 +350,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         JsonNode ownerReview,
         String requested
     ) {
-        var parameters = new java.util.LinkedHashMap<String, Object>();
+        var parameters = new LinkedHashMap<String, Object>();
         parameters.put("userId", session.owner().userId().toString());
         parameters.put("deviceId", device.toString());
         parameters.put("review", mapper.convertValue(ownerReview, Map.class));

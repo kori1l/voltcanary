@@ -4,12 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import com.voltcanary.aiagent.adapter.HslDeviceIntegration;
 import com.voltcanary.aiagent.config.ToolExecutorFixture;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.service.CreationReconciliation;
+import com.voltcanary.aiagent.service.DeviceSetupExecutor;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,25 +25,18 @@ class DeviceExecutorBoundaryTest {
 
     @Test
     void separateHslSourceReusesConnectorReceiptAndNeverCreatesAnotherDevice() {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.setDeviceSetupEnabled(true);
         properties.getServices().setHslConnectorBaseUrl("http://connector");
         String deviceId = UUID.randomUUID().toString();
         String sourceId = UUID.randomUUID().toString();
-        var connector = new com.voltcanary.aiagent.adapter.HslDeviceIntegration(
-            builder.clone(),
-            properties
-        );
+        var connector = new HslDeviceIntegration(builder.clone(), properties);
         var executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            new com.voltcanary.aiagent.service.DeviceSetupExecutor(
-                builder,
-                properties,
-                java.util.List.of(connector)
-            )
+            new DeviceSetupExecutor(builder, properties, List.of(connector))
         );
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -57,7 +55,7 @@ class DeviceExecutorBoundaryTest {
                 deviceId
             )
         );
-        var reconciliation = new com.voltcanary.aiagent.service.CreationReconciliation(executor);
+        var reconciliation = new CreationReconciliation(executor);
         String request =
             "{\"mode\":\"tram\",\"vehicleKey\":\"0040-00442\",\"creationKey\":\"stable-source-key\"}";
         String binding =
@@ -123,18 +121,14 @@ class DeviceExecutorBoundaryTest {
 
     @Test
     void domainCommitWithUnreadableResponseIsUnknownAndReplaysTheSameKey() {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDeviceBaseUrl("http://devices");
         var executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            new com.voltcanary.aiagent.service.DeviceSetupExecutor(
-                builder,
-                properties,
-                java.util.List.of()
-            )
+            new DeviceSetupExecutor(builder, properties, List.of())
         );
         var action = new AgentAction(
             UUID.randomUUID(),

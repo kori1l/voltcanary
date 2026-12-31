@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.orchestration.plan;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -8,12 +10,16 @@ import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** All A3 model phases enter A2's same durable turn + parent-plan ledger. No adapter retry loop. */
 public final class RoutedIntentModels implements OrchestrationPorts.Models {
@@ -40,8 +46,8 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             IntentPlans.ModelInput input,
             OrchestrationPorts.Session session,
             UUID callId,
-            com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic diagnostic,
-            com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Command rejected
+            AssistantProtocol.Diagnostic diagnostic,
+            AssistantProtocol.Command rejected
         ) {
             throw IntentPlans.reject("REPAIR_UNAVAILABLE");
         }
@@ -55,7 +61,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             OrchestrationPorts.Session session,
             UUID callId,
             JsonNode previous,
-            java.util.List<com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoaderRequest> requests
+            List<AssistantProtocol.LoaderRequest> requests
         ) {
             throw IntentPlans.reject("CONTEXT_CONTINUATION_UNAVAILABLE");
         }
@@ -68,7 +74,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         Set<String> capabilities,
         ModelRouting.Availability availability,
         RoutedModelCalls.WireAdapter adapter,
-        java.util.function.Consumer<JsonNode> proposalCheck
+        Consumer<JsonNode> proposalCheck
     ) {
         public Route(
             JsonNode policy,
@@ -174,8 +180,8 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
         UUID callId,
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic diagnostic,
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Command rejected
+        AssistantProtocol.Diagnostic diagnostic,
+        AssistantProtocol.Command rejected
     ) {
         if (!automaticCorrections) throw IntentPlans.reject("DIAGNOSTIC_REPAIR_DISABLED");
         return stepCall(
@@ -188,14 +194,14 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
     }
 
     /** One bounded read-only assessment in the same turn/plan ledger, without a correction loop. */
-    public com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.AssessmentResponse assess(
+    public AssistantProtocol.AssessmentResponse assess(
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session,
         UUID callId,
         JsonNode candidate
     ) {
         var request = requests.step(input, session, callId);
-        var copy = request.<com.fasterxml.jackson.databind.node.ObjectNode>deepCopy();
+        var copy = request.<ObjectNode>deepCopy();
         copy.withArray("loadResults")
             .addObject()
             .put("loaderId", "verification.candidate")
@@ -205,12 +211,12 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             .putNull("nextCursor")
             .set("data", candidate);
         if (
-            copy.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 200_000
+            copy.toString().getBytes(StandardCharsets.UTF_8).length > 200_000
         ) throw IntentPlans.reject("ASSESSMENT_CONTEXT_LIMIT");
         var result = validator.read(
             "assessmentResponse",
             invoke(input, session, callId, ModelCallPhase.VERIFY, copy),
-            com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.AssessmentResponse.class
+            AssistantProtocol.AssessmentResponse.class
         );
         var current = store.read(session.owner(), input.state().planId());
         if (
@@ -234,7 +240,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         var work = new ContextWork(callId, request);
         graphRunner.run(
             "call",
-            java.util.List.of(
+            List.of(
                 new AgentGraphRunner.Node(
                     "call",
                     () -> {
@@ -253,8 +259,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                             StepResponse.class
                         );
                         if (
-                            !(work.response instanceof
-                                com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponseNeedContext) ||
+                            !(work.response instanceof AssistantProtocol.StepResponseNeedContext) ||
                             limit == DISABLED_CONTEXT_CONTINUATIONS
                         ) {
                             return AgentGraphRunner.END;
@@ -277,12 +282,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                             throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
                         }
                         work.call = UUID.nameUUIDFromBytes(
-                            (callId + ":context:" + ++work.round).getBytes(
-                                java.nio.charset.StandardCharsets.UTF_8
-                            )
+                            (callId + ":context:" + ++work.round).getBytes(StandardCharsets.UTF_8)
                         );
-                        var need =
-                            (com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponseNeedContext) work.response;
+                        var need = (AssistantProtocol.StepResponseNeedContext) work.response;
                         work.request = requests.continueStep(
                             input,
                             session,
@@ -356,7 +358,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 route.proposalCheck(),
                 prepared -> requests.verifyForDispatch(input, session, prepared)
             );
-        } catch (com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected) {
+        } catch (ModelProposalRejected rejected) {
             if (
                 !automaticCorrections ||
                 Set.of(ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(phase)
@@ -364,7 +366,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             requireOwned(input, session);
             requests.verifyForDispatch(input, session, request);
             UUID correctionId = UUID.nameUUIDFromBytes(
-                (callId + ":format-correction").getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                (callId + ":format-correction").getBytes(StandardCharsets.UTF_8)
             );
             return calls.call(
                 turn,
@@ -414,7 +416,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             var actual = validator.read(
                 "pendingQuestion",
                 question,
-                com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion.class
+                AssistantProtocol.PendingQuestion.class
             );
             if (!expected.equals(actual)) throw IntentPlans.reject(
                 "EXACT_QUESTION_CONTEXT_MISSING"

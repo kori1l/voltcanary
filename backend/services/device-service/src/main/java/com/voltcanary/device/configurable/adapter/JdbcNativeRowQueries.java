@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
@@ -21,6 +22,7 @@ import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.util.ConcurrentLruCache;
 
@@ -503,10 +506,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         fields.forEach(field -> columns.addAll(NativeRowCodec.columns(dataset, field)));
         String sql =
             "SELECT " +
-            columns
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            columns.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM " +
             NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
             " WHERE (" +
@@ -528,9 +528,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             try (var result = query.executeQuery()) {
                 while (result.next()) rows.add(NativeRowCodec.read(result, dataset, fields));
             }
-        } catch (java.sql.SQLException failure) {
+        } catch (SQLException failure) {
             if (
-                failure instanceof java.sql.SQLTimeoutException ||
+                failure instanceof SQLTimeoutException ||
                 QUERY_CANCELLATION_SQL_STATE.equals(failure.getSQLState())
             ) throw new VclException("QUERY_BUDGET_EXCEEDED", "");
             throw failure;
@@ -543,8 +543,8 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         return capabilities();
     }
 
-    public static com.fasterxml.jackson.databind.JsonNode capabilities() {
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+    public static JsonNode capabilities() {
+        var result = JsonNodeFactory.instance
             .objectNode()
             .put("profile", NativeQueryProfile.PROFILE)
             .put("order", NativeQueryProfile.RECORD_ORDER)

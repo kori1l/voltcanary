@@ -5,6 +5,7 @@ import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
 import com.voltcanary.analytics.telemetry.TelemetrySeries;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,7 +63,7 @@ public class AnalyticsInputReader {
                   .metrics(device, from, end)
                   .stream()
                   .filter(metric -> "number".equals(metric.type()))
-                  .map(com.voltcanary.analytics.telemetry.TelemetryMetricResponse::name)
+                  .map(TelemetryMetricResponse::name)
                   .filter(name -> name != null && !name.isBlank())
                   .distinct()
                   .sorted()

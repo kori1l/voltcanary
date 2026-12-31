@@ -4,17 +4,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.springai.ReviewedProposalTool;
+import com.voltcanary.aiagent.llm.springai.SpringAiConversationContext;
 import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import com.voltcanary.aiagent.llm.springai.SpringAiFailures;
 import com.voltcanary.common.test.LanguageFixtures;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -22,6 +27,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 
 class SpringAiExchangeTest {
 
@@ -264,10 +275,7 @@ class SpringAiExchangeTest {
                 assertEquals("prepared", mapper.readTree(result.text()).path("answer").asText());
                 assertEquals(1, calls.get());
                 assertTrue(bodies.getFirst().at("/tools/0/function/strict").asBoolean());
-                var callback = new com.voltcanary.aiagent.llm.springai.ReviewedProposalTool(
-                    name,
-                    schema.toString()
-                );
+                var callback = new ReviewedProposalTool(name, schema.toString());
                 assertThrows(IllegalStateException.class, () -> callback.call("{}"));
             } finally {
                 server.stop(0);
@@ -279,11 +287,11 @@ class SpringAiExchangeTest {
     void dashboardToolsRejectWrongNamesMultipleCallsAndTextWithUsageRetained() throws Exception {
         var ai = new SpringAiExchange(mapper);
         for (var message : List.of(
-            org.springframework.ai.chat.messages.AssistantMessage.builder()
+            AssistantMessage.builder()
                 .content("")
                 .toolCalls(
                     List.of(
-                        new org.springframework.ai.chat.messages.AssistantMessage.ToolCall(
+                        new AssistantMessage.ToolCall(
                             "1",
                             "function",
                             "prepare_dashboard_creation",
@@ -292,17 +300,17 @@ class SpringAiExchangeTest {
                     )
                 )
                 .build(),
-            org.springframework.ai.chat.messages.AssistantMessage.builder()
+            AssistantMessage.builder()
                 .content("")
                 .toolCalls(
                     List.of(
-                        new org.springframework.ai.chat.messages.AssistantMessage.ToolCall(
+                        new AssistantMessage.ToolCall(
                             "1",
                             "function",
                             "prepare_dashboard_update",
                             "{}"
                         ),
-                        new org.springframework.ai.chat.messages.AssistantMessage.ToolCall(
+                        new AssistantMessage.ToolCall(
                             "2",
                             "function",
                             "prepare_dashboard_update",
@@ -311,15 +319,11 @@ class SpringAiExchangeTest {
                     )
                 )
                 .build(),
-            new org.springframework.ai.chat.messages.AssistantMessage("{\"answer\":\"prose\"}")
+            new AssistantMessage("{\"answer\":\"prose\"}")
         )) {
-            var response = org.springframework.ai.chat.model.ChatResponse.builder()
-                .generations(List.of(new org.springframework.ai.chat.model.Generation(message)))
-                .metadata(
-                    org.springframework.ai.chat.metadata.ChatResponseMetadata.builder()
-                        .usage(new org.springframework.ai.chat.metadata.DefaultUsage(20, 7))
-                        .build()
-                )
+            var response = ChatResponse.builder()
+                .generations(List.of(new Generation(message)))
+                .metadata(ChatResponseMetadata.builder().usage(new DefaultUsage(20, 7)).build())
                 .build();
             var result = ai.decode(response, true, "prepare_dashboard_update");
             assertEquals("PROVIDER_TOOL_INVALID", result.failure());
@@ -327,10 +331,7 @@ class SpringAiExchangeTest {
             assertEquals(20, result.usage().inputTokens());
         }
         assertThrows(IllegalArgumentException.class, () ->
-            new com.voltcanary.aiagent.llm.springai.ReviewedProposalTool(
-                "execute_anything",
-                schema.toString()
-            )
+            new ReviewedProposalTool("execute_anything", schema.toString())
         );
     }
 
@@ -565,24 +566,11 @@ class SpringAiExchangeTest {
                     "SpringAiExchangeTest.sample6"
                 )
             );
-        var messages = com.voltcanary.aiagent.llm.springai.SpringAiConversationContext.messages(
-            mapper,
-            "trusted",
-            input.toString()
-        );
+        var messages = SpringAiConversationContext.messages(mapper, "trusted", input.toString());
         assertEquals(4, messages.size());
-        assertEquals(
-            org.springframework.ai.chat.messages.MessageType.SYSTEM,
-            messages.getFirst().getMessageType()
-        );
-        assertEquals(
-            org.springframework.ai.chat.messages.MessageType.USER,
-            messages.get(1).getMessageType()
-        );
-        assertEquals(
-            org.springframework.ai.chat.messages.MessageType.ASSISTANT,
-            messages.get(2).getMessageType()
-        );
+        assertEquals(MessageType.SYSTEM, messages.getFirst().getMessageType());
+        assertEquals(MessageType.USER, messages.get(1).getMessageType());
+        assertEquals(MessageType.ASSISTANT, messages.get(2).getMessageType());
         var current = mapper.readTree(messages.getLast().getText());
         assertEquals(
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "SpringAiExchangeTest.sample7"),
@@ -722,10 +710,7 @@ class SpringAiExchangeTest {
         return new AiResolvedModel(provider, config, key);
     }
 
-    private HttpServer server(
-        String path,
-        com.sun.net.httpserver.HttpHandler handler
-    ) throws Exception {
+    private HttpServer server(String path, HttpHandler handler) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(path, handler);
         server.start();
@@ -763,11 +748,7 @@ class SpringAiExchangeTest {
         );
     }
 
-    private void respond(
-        com.sun.net.httpserver.HttpExchange exchange,
-        int status,
-        Object body
-    ) throws java.io.IOException {
+    private void respond(HttpExchange exchange, int status, Object body) throws IOException {
         byte[] bytes = mapper.writeValueAsString(body).getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, bytes.length);

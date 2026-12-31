@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -49,7 +50,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
         requireRequest(through, durationSeconds, key);
         var request = new Request(actor, dataset, generation, through, durationSeconds);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
-            Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
             var existing = existing(connection, account, key, request, now);
             if (existing != null) return existing;
             var retained = NativeHistoricalDatasets.load(connection, account, dataset, generation);
@@ -63,7 +64,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
             UUID id = UUID.randomUUID();
             Instant expiry = clock
                 .instant()
-                .truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+                .truncatedTo(ChronoUnit.MICROS)
                 .plusSeconds(durationSeconds);
             JdbcNativeDatasetCatalog.execute(
                 connection,

@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.controller;
 
+import com.voltcanary.aiagent.dto.ClarifyPlanRequest;
 import com.voltcanary.aiagent.dto.CreateModelConfigRequest;
 import com.voltcanary.aiagent.dto.CreateModelProviderRequest;
+import com.voltcanary.aiagent.dto.DashboardTaskRecovery;
 import com.voltcanary.aiagent.dto.ModelConfigResponse;
 import com.voltcanary.aiagent.dto.ModelProviderCapabilityResponse;
 import com.voltcanary.aiagent.dto.ModelProviderResponse;
@@ -20,10 +22,12 @@ import com.voltcanary.aiagent.service.AiModelProviderService;
 import com.voltcanary.aiagent.service.AiModelSelectionService;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.service.DefaultProviderStatus;
+import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import jakarta.validation.Valid;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -49,7 +53,7 @@ public class AiAgentController {
     private final AiModelProviderService providerService;
     private final AiModelSelectionService modelSelectionService;
     private final DefaultProviderStatus providerStatus;
-    private final com.voltcanary.aiagent.service.PrimaryAssistant primary;
+    private final PrimaryAssistant primary;
 
     @PostMapping("/plans")
     public PlanResponse plan(
@@ -61,7 +65,7 @@ public class AiAgentController {
     }
 
     @GetMapping("/orchestration/profile")
-    public java.util.Map<String, Object> profile(
+    public Map<String, Object> profile(
         @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
         return primary.profile(jwtIdentityService.parseBearerToken(authorization), authorization);
@@ -71,7 +75,7 @@ public class AiAgentController {
     public PlanResponse clarifyPlan(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("planId") UUID planId,
-        @Valid @RequestBody com.voltcanary.aiagent.dto.ClarifyPlanRequest request
+        @Valid @RequestBody ClarifyPlanRequest request
     ) {
         return primary.clarify(
             jwtIdentityService.parseBearerToken(authorization),
@@ -101,7 +105,7 @@ public class AiAgentController {
     }
 
     @GetMapping("/dashboard-tasks/{taskId}")
-    public com.voltcanary.aiagent.dto.DashboardTaskRecovery dashboardTask(
+    public DashboardTaskRecovery dashboardTask(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("taskId") UUID taskId,
         @RequestParam(value = "branchId", required = false) UUID branchId

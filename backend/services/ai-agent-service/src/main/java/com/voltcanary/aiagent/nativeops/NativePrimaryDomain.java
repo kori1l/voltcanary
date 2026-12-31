@@ -5,8 +5,11 @@ import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.aiagent.service.PrimaryDomainPreparation;
@@ -21,7 +24,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
 
     private final PrimaryDomainPreparation existing;
     private final NativeTableWorkflow nativeTables;
-    private final com.voltcanary.aiagent.orchestration.plan.IntentPlanStore plans;
+    private final IntentPlanStore plans;
 
     @Override
     public String id() {
@@ -64,7 +67,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
             id(),
             page.snapshotId(),
             page.asOf().toString(),
-            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE,
+            ContextCompleteness.COMPLETE,
             null,
             page.data()
         );
@@ -101,7 +104,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         try {
             nativeTables.validate(response);
         } catch (IllegalArgumentException invalid) {
-            throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+            throw new ModelProposalRejected(
                 response,
                 "Native collection contract: " + invalid.getMessage()
             );

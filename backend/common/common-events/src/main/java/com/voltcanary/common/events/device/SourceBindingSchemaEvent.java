@@ -1,5 +1,6 @@
 package com.voltcanary.common.events.device;
 
+import com.voltcanary.common.events.EventEnvelope;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import java.time.Instant;
 import java.util.Objects;
@@ -41,8 +42,8 @@ public record SourceBindingSchemaEvent(
     ) {}
 
     /** New topic wire shape uses the shared explicit envelope; existing raw/runtime topics stay compatible. */
-    public com.voltcanary.common.events.EventEnvelope<Payload> envelope() {
-        return new com.voltcanary.common.events.EventEnvelope<>(
+    public EventEnvelope<Payload> envelope() {
+        return new EventEnvelope<>(
             eventId,
             EVENT_TYPE,
             ENVELOPE_VERSION,

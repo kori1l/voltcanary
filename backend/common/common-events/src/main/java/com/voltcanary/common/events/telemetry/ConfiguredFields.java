@@ -19,7 +19,13 @@ import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.M
 import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND;
 
 import com.voltcanary.common.events.CanonicalUuid;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /** Bounded typed values selected by an authenticated source policy. */
 public final class ConfiguredFields {
@@ -30,13 +36,7 @@ public final class ConfiguredFields {
     public static final String LABEL = "label";
     public static final String UNIT = "unit";
     public static final String DISPLAY = "display";
-    private static final java.util.Set<String> DESCRIPTOR_KEYS = java.util.Set.of(
-        VALUE,
-        TYPE,
-        LABEL,
-        UNIT,
-        DISPLAY
-    );
+    private static final Set<String> DESCRIPTOR_KEYS = Set.of(VALUE, TYPE, LABEL, UNIT, DISPLAY);
 
     private ConfiguredFields() {}
 
@@ -107,7 +107,7 @@ public final class ConfiguredFields {
         ) {
             throw new IllegalArgumentException("Invalid exact decimal");
         }
-        var number = new java.math.BigDecimal(text);
+        var number = new BigDecimal(text);
         if (number.precision() > MAX_DECIMAL_PRECISION) throw new IllegalArgumentException(
             "Invalid exact decimal"
         );
@@ -117,9 +117,7 @@ public final class ConfiguredFields {
     public static Map<String, Double> canonicalPoint(Object value) {
         if (
             !(value instanceof Map<?, ?> point) ||
-            !point
-                .keySet()
-                .equals(java.util.Set.of(GpsMetrics.LONGITUDE_KEY, GpsMetrics.LATITUDE_KEY))
+            !point.keySet().equals(Set.of(GpsMetrics.LONGITUDE_KEY, GpsMetrics.LATITUDE_KEY))
         ) {
             throw new IllegalArgumentException("Invalid WGS84 point");
         }
@@ -139,8 +137,8 @@ public final class ConfiguredFields {
         ) throw new IllegalArgumentException("Invalid WGS84 coordinate");
         // Reject an out-of-range exact decimal even when conversion rounds it to the boundary.
         if (
-            number instanceof java.math.BigDecimal decimal &&
-            decimal.abs().compareTo(java.math.BigDecimal.valueOf(bound)) > 0
+            number instanceof BigDecimal decimal &&
+            decimal.abs().compareTo(BigDecimal.valueOf(bound)) > 0
         ) {
             throw new IllegalArgumentException("Invalid WGS84 coordinate");
         }
@@ -151,7 +149,7 @@ public final class ConfiguredFields {
         if (
             !(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH
         ) throw new IllegalArgumentException("Invalid spatial ref");
-        var uuid = java.util.UUID.fromString(text);
+        var uuid = UUID.fromString(text);
         if (!uuid.toString().equals(text)) throw new IllegalArgumentException(
             "Invalid spatial ref"
         );
@@ -167,8 +165,8 @@ public final class ConfiguredFields {
             throw new IllegalArgumentException("Invalid UTC instant");
         }
         try {
-            var instant = java.time.Instant.parse(text);
-            int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
+            var instant = Instant.parse(text);
+            int year = instant.atOffset(ZoneOffset.UTC).getYear();
             if (
                 year < MIN_INSTANT_YEAR ||
                 year > MAX_INSTANT_YEAR ||
@@ -178,7 +176,7 @@ public final class ConfiguredFields {
                 throw new IllegalArgumentException("Invalid UTC instant");
             }
             return text;
-        } catch (java.time.DateTimeException invalid) {
+        } catch (DateTimeException invalid) {
             throw new IllegalArgumentException("Invalid UTC instant", invalid);
         }
     }

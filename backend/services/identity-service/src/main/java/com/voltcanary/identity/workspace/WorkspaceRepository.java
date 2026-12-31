@@ -1,6 +1,7 @@
 package com.voltcanary.identity.workspace;
 
 import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Team;
@@ -31,7 +32,7 @@ public class WorkspaceRepository {
                 Boolean.class,
                 id,
                 UserStatus.ACTIVE.name(),
-                com.voltcanary.common.security.UserRole.SUPPORT.name()
+                UserRole.SUPPORT.name()
             )
         );
     }
@@ -253,7 +254,7 @@ public class WorkspaceRepository {
         );
     }
 
-    public List<java.util.Map<String, Object>> audit(UUID workspace) {
+    public List<Map<String, Object>> audit(UUID workspace) {
         return jdbc.queryForList(
             "SELECT actor_id,action,subject_id,occurred_at FROM workspace_audit WHERE workspace_id=? ORDER BY occurred_at DESC LIMIT ?",
             workspace,

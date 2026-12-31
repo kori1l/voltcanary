@@ -3,29 +3,33 @@ package com.voltcanary.dashboard;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.CapabilityValueType;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.WidgetCapabilities;
+import com.voltcanary.dashboard.domain.WidgetSettingSection;
 import com.voltcanary.dashboard.query.WidgetManifests;
+import java.security.MessageDigest;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 class WidgetCapabilitiesTest {
 
     @Test
     void translationMetadataDoesNotChangeSchemasOrDescriptorHashesAcrossRequestLocales() throws Exception {
-        var original = org.springframework.context.i18n.LocaleContextHolder.getLocaleContext();
+        var original = LocaleContextHolder.getLocaleContext();
         try {
-            org.springframework.context.i18n.LocaleContextHolder.setLocale(
-                java.util.Locale.ENGLISH
-            );
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
             var english = mapper.valueToTree(WidgetCapabilities.forType("vehicle-map"));
             var englishSchema = mapper.valueToTree(
                 WidgetCapabilities.forType("vehicle-map").settingsSchema()
             );
-            org.springframework.context.i18n.LocaleContextHolder.setLocale(
-                java.util.Locale.forLanguageTag("ru")
-            );
+            LocaleContextHolder.setLocale(Locale.forLanguageTag("ru"));
             var russian = mapper.valueToTree(WidgetCapabilities.forType("vehicle-map"));
             assertThat(russian).isEqualTo(english);
             var russianSchema = mapper.valueToTree(
@@ -39,13 +43,9 @@ class WidgetCapabilitiesTest {
                 "^[A-Za-z][A-Za-z0-9_.]{0,99}$"
             );
             assertThat(
-                java.security.MessageDigest.getInstance("SHA-256").digest(
-                    mapper.writeValueAsBytes(russian)
-                )
+                MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(russian))
             ).isEqualTo(
-                java.security.MessageDigest.getInstance("SHA-256").digest(
-                    mapper.writeValueAsBytes(english)
-                )
+                MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(english))
             );
             for (var manifest : new WidgetManifests().all()) {
                 for (var setting : manifest.capabilities().settings()) {
@@ -57,12 +57,12 @@ class WidgetCapabilitiesTest {
                 }
             }
         } finally {
-            org.springframework.context.i18n.LocaleContextHolder.setLocaleContext(original);
+            LocaleContextHolder.setLocaleContext(original);
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
+    @ParameterizedTest
+    @CsvSource({
         "BOOLEAN,GENERAL",
         "AUTO_BOOLEAN,APPEARANCE",
         "TEXT,APPEARANCE",
@@ -79,10 +79,8 @@ class WidgetCapabilitiesTest {
         assertThat(output.path("section")).isEqualTo(input.path("section"));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(
-        strings = { "0", "1", "true", "null", "\"0\"", "\"UNKNOWN\"", "\"boolean\"" }
-    )
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "1", "true", "null", "\"0\"", "\"UNKNOWN\"", "\"boolean\"" })
     void malformedSettingDiscriminatorsCannotBecomeTypedMetadata(String value) {
         for (String field : new String[] { "type", "section" }) {
             String counterpart = field.equals("type")
@@ -93,7 +91,7 @@ class WidgetCapabilitiesTest {
                     "{\"" + field + "\":" + value + "," + counterpart + "}",
                     WidgetCapabilities.Setting.class
                 )
-            ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+            ).isInstanceOf(JsonMappingException.class);
         }
     }
 
@@ -135,11 +133,7 @@ class WidgetCapabilitiesTest {
                 .capabilities()
                 .settings()
                 .stream()
-                .filter(
-                    setting ->
-                        setting.section() ==
-                        com.voltcanary.dashboard.domain.WidgetSettingSection.GENERAL
-                )
+                .filter(setting -> setting.section() == WidgetSettingSection.GENERAL)
                 .toList();
             assertThat(general)
                 .extracting(WidgetCapabilities.Setting::key)

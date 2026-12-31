@@ -10,6 +10,7 @@ import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import com.voltcanary.ingestion.source.SourceBindingPins;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,12 +28,7 @@ class SourceBindingPinsTest {
         var pin = SourceBindingPins.pin(source(Map.of("bindingSchemaPin", pin())));
         assertEquals(SNAPSHOT, pin.snapshotId());
         assertEquals(SOURCE, pin.bindingId());
-        for (String field : java.util.List.of(
-            "accountId",
-            "deviceId",
-            "bindingId",
-            "externalSourceId"
-        )) {
+        for (String field : List.of("accountId", "deviceId", "bindingId", "externalSourceId")) {
             var changed = pin();
             changed.put(
                 field,
@@ -44,7 +40,7 @@ class SourceBindingPinsTest {
 
     @Test
     void fractionalCoercedMissingOrAuthorityAmplifyingPinsFailClosed() {
-        for (Object revision : java.util.List.of(1.5, 1.0, "1", 0, -1, 9_007_199_254_740_992L)) {
+        for (Object revision : List.of(1.5, 1.0, "1", 0, -1, 9_007_199_254_740_992L)) {
             var changed = pin();
             changed.put("schemaRevision", revision);
             invalid(changed);

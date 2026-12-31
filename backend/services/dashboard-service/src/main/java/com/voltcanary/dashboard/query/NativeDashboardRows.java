@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.util.HashSet;
 import java.util.UUID;
 
 /** Dashboard profile for one bounded, owner-authorized VCL table page. */
@@ -34,7 +35,7 @@ public final class NativeDashboardRows {
         ) throw invalid();
         try {
             var dataset = UUID.fromString(target.path("datasetId").asText());
-            var fields = new java.util.HashSet<UUID>();
+            var fields = new HashSet<UUID>();
             for (var field : selection) {
                 if (
                     !field.isTextual() || !fields.add(UUID.fromString(field.textValue()))

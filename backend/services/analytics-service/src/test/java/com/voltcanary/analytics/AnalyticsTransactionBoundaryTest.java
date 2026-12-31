@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.domain.RiskLevel;
+import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.AnalyticsJobState;
 import com.voltcanary.analytics.service.AnalyticsResultStore;
@@ -136,7 +137,7 @@ class AnalyticsTransactionBoundaryTest {
             Timestamp.from(now)
         );
         var claim = state.start(id, null);
-        var risk = new com.voltcanary.analytics.domain.RiskScore();
+        var risk = new RiskScore();
         risk.setId(UUID.randomUUID());
         risk.setDeviceId(device);
         risk.setScore(0);

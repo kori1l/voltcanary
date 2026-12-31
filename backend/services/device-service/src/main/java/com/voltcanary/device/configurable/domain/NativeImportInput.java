@@ -9,6 +9,7 @@ import com.voltcanary.vcl.VclImportFormat;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclType;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public final class NativeImportInput {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes))
                 .toString();
-        } catch (java.nio.charset.CharacterCodingException invalid) {
+        } catch (CharacterCodingException invalid) {
             throw new VclException("INVALID_UTF8", "");
         }
         if (text.startsWith(BYTE_ORDER_MARK)) text = text.substring(BYTE_ORDER_MARK.length());

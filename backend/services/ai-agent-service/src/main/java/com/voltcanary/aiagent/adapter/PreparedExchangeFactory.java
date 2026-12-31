@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
@@ -32,10 +33,7 @@ final class PreparedExchangeFactory {
         this.mapper = mapper;
     }
 
-    Exchange prepare(
-        String body,
-        ModelOutputMode mode
-    ) throws com.fasterxml.jackson.core.JsonProcessingException {
+    Exchange prepare(String body, ModelOutputMode mode) throws JsonProcessingException {
         var envelope = mapper.readTree(body);
         var instructions = envelope.path("instructions");
         var input = envelope.path("input");

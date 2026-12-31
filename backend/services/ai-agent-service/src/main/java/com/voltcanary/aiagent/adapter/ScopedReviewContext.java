@@ -1,6 +1,9 @@
 package com.voltcanary.aiagent.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
@@ -8,7 +11,9 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.CurrentWidgetInventory;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
@@ -46,11 +51,7 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
             // Reviewed definitions are server-compiled and deeper than raw user input. Apply canonical bounds and the existing secret policy.
             var parameters = mapper.valueToTree(action.parameters());
             validator.parse(parameters.toString());
-            var safe = com.voltcanary.aiagent.domain.ConversationRedaction.value(
-                parameters,
-                com.fasterxml.jackson.databind.JsonNode.class,
-                mapper
-            );
+            var safe = ConversationRedaction.value(parameters, JsonNode.class, mapper);
             if (!safe.equals(parameters)) throw IntentPlans.reject(
                 "REVIEW_CONTEXT_CONTAINS_CREDENTIALS"
             );
@@ -60,14 +61,10 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
                 .put("tool", action.tool().name());
             value.set("parameters", mapper.valueToTree(action.parameters()));
             if (
-                java.util.Set.of(
-                    com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
-                    com.voltcanary.aiagent.model.AgentTool.UPDATE_DASHBOARD_DRAFT
-                ).contains(action.tool())
-            ) value.set(
-                "currentWidgetInventory",
-                com.voltcanary.aiagent.service.CurrentWidgetInventory.from(mapper, parameters)
-            );
+                Set.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
+                    action.tool()
+                )
+            ) value.set("currentWidgetInventory", CurrentWidgetInventory.from(mapper, parameters));
         }
         validator.parse(data.toString());
         return new ContextSources.BaseReview(selected, review.digest(), data);

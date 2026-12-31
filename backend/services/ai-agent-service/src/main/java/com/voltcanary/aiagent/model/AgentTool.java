@@ -1,5 +1,8 @@
 package com.voltcanary.aiagent.model;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum AgentTool {
     CREATE_DEVICE,
     CREATE_NATIVE_TABLE,
@@ -22,7 +25,7 @@ public enum AgentTool {
     START_SIMULATION,
     STOP_SIMULATION;
 
-    private static final java.util.Set<AgentTool> CONVERSATION_READS = java.util.EnumSet.of(
+    private static final Set<AgentTool> CONVERSATION_READS = EnumSet.of(
         READ_LATEST_TELEMETRY,
         CHECK_CONNECTION,
         EXPLAIN_TELEMETRY_INTERVAL

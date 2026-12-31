@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.dto.DashboardTaskSummary;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
@@ -228,7 +229,7 @@ public class DashboardTaskConversation {
             .stream()
             .anyMatch(
                 action ->
-                    action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD &&
+                    action.tool() == AgentTool.CREATE_DASHBOARD &&
                     action.parameters().get("definition") instanceof Map<?, ?>
             )
             ? continuation.parent().plan().id()

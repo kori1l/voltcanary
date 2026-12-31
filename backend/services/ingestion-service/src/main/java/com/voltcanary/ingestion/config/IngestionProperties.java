@@ -1,7 +1,11 @@
 package com.voltcanary.ingestion.config;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -45,18 +49,18 @@ public class IngestionProperties {
     public static class Mqtt extends MqttBroker {
 
         private boolean enabled;
-        private java.util.Map<String, MqttBroker> brokers = java.util.Map.of();
+        private Map<String, MqttBroker> brokers = Map.of();
     }
 
     @Getter
     @Setter
     public static class MqttBroker {
 
-        private java.util.UUID accountId;
-        private java.util.Set<String> sourceIds = java.util.Set.of();
-        private java.nio.file.Path trustList;
-        private java.nio.file.Path clientCertificate;
-        private java.nio.file.Path privateKey;
+        private UUID accountId;
+        private Set<String> sourceIds = Set.of();
+        private Path trustList;
+        private Path clientCertificate;
+        private Path privateKey;
 
         @Getter
         @Setter

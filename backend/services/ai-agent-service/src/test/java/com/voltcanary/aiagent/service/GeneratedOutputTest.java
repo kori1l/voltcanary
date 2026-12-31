@@ -26,6 +26,7 @@ import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
 import com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.conversation.AssistantTraces;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
@@ -67,6 +68,7 @@ import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import io.micrometer.observation.ObservationRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -125,10 +127,7 @@ class GeneratedOutputTest {
         assertThat(packages())
             .extracting(skill -> skill.manifest().path("intentId").asText())
             .startsWith(Arrays.stream(AgentTool.values()).map(Enum::name).toArray(String[]::new))
-            .endsWith(
-                DashboardSkillContract.REFINE,
-                com.voltcanary.aiagent.devicegroup.DeviceGroupSkill.INTENT
-            );
+            .endsWith(DashboardSkillContract.REFINE, DeviceGroupSkill.INTENT);
         var device = packages()
             .stream()
             .filter(skill ->
@@ -464,7 +463,7 @@ class GeneratedOutputTest {
     private String enriched(boolean operations, boolean selected) {
         var properties = properties();
         properties.setDashboardOperationsEnabled(operations);
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         respond(
             server,
@@ -662,7 +661,7 @@ class GeneratedOutputTest {
     }
 
     private AgentPlan compile(AgentPlan plan, Map<String, Object> context, int requests) {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         for (int request = 0; request < requests; request++) respond(
             server,

@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -349,7 +350,7 @@ public record ConnectorProfile(
             !(mapping.get(field) instanceof List<?> rows) || rows.isEmpty()
         ) throw new IllegalArgumentException(field);
         var names = new HashSet<String>();
-        var result = new java.util.ArrayList<Map<?, ?>>();
+        var result = new ArrayList<Map<?, ?>>();
         for (var element : rows) {
             if (!(element instanceof Map<?, ?> row)) throw new IllegalArgumentException(field);
             if (!names.add(required(row, "metric"))) invalid("metric");

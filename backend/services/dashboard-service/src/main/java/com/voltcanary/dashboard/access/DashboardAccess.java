@@ -2,11 +2,14 @@ package com.voltcanary.dashboard.access;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
+import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.port.DashboardStorage;
+import com.voltcanary.dashboard.sharing.DashboardSharing;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class DashboardAccess {
 
     private final DashboardStorage storage;
-    private final com.voltcanary.dashboard.sharing.DashboardSharing sharing;
+    private final DashboardSharing sharing;
 
     public Dashboard owned(DashboardActor actor, UUID id) {
         if (sharing != null && sharing.shared(id)) return sharing.require(
@@ -47,17 +50,14 @@ public class DashboardAccess {
         return owned(actor, id);
     }
 
-    public java.util.List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
+    public List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
         var dashboard = owned(actor, id);
         return sharing == null
             ? DashboardCapability.allSorted()
             : sharing.permissions(actor, dashboard);
     }
 
-    public com.voltcanary.dashboard.domain.DashboardDefinition context(
-        UUID id,
-        com.voltcanary.dashboard.domain.DashboardDefinition definition
-    ) {
+    public DashboardDefinition context(UUID id, DashboardDefinition definition) {
         return sharing == null ? definition : sharing.context(id, definition);
     }
 

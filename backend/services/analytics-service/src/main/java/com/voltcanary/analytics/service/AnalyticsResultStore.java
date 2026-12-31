@@ -14,11 +14,13 @@ import com.voltcanary.analytics.repository.AnomalyRepository;
 import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.RecommendationRepository;
 import com.voltcanary.analytics.repository.RiskScoreRepository;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +56,7 @@ public class AnalyticsResultStore {
         RiskScore risk,
         List<PredictionResult> newPredictions,
         List<Recommendation> newRecommendations,
-        List<com.voltcanary.common.events.analytics.ThresholdWindowEvent> windows
+        List<ThresholdWindowEvent> windows
     ) {
         if (!deletions.writable(deviceId)) return Outcome.DEVICE_DELETED;
         AnalyticsJob actual = null;
@@ -86,7 +88,7 @@ public class AnalyticsResultStore {
         var managed = windows
             .stream()
             .map(window -> window.ruleId().toString())
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         newAnomalies
             .stream()
             .filter(anomaly -> !managed.contains(anomaly.getRuleId()))

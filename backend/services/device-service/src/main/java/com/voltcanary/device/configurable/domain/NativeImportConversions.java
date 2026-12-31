@@ -16,6 +16,7 @@ import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** The declared conversions of an import column: each one turns a typed literal into another. */
 final class NativeImportConversions {
@@ -78,7 +80,7 @@ final class NativeImportConversions {
                 literal.has("unit")
             ) result.set("unit", literal.path("unit"));
             return PARSER.literal(result.toString());
-        } catch (NumberFormatException | java.time.DateTimeException invalid) {
+        } catch (NumberFormatException | DateTimeException invalid) {
             throw new VclException("TYPE_MISMATCH", "");
         } catch (ArithmeticException loss) {
             throw new VclException("PRECISION_LOSS", "");
@@ -99,9 +101,7 @@ final class NativeImportConversions {
             ""
         ).wireValue();
         require(
-            text.matches(
-                "-?(0|[1-9][0-9]*)(" + java.util.regex.Pattern.quote(separator) + "[0-9]+)?"
-            ),
+            text.matches("-?(0|[1-9][0-9]*)(" + Pattern.quote(separator) + "[0-9]+)?"),
             "TYPE_MISMATCH"
         );
         var number = new BigDecimal(text.replace(separator, ".")).setScale(

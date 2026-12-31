@@ -7,17 +7,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.common.events.telemetry.SourcePosition;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.observation.ObservationCapture;
+import com.voltcanary.telemetry.observation.ObservationReads;
+import com.voltcanary.telemetry.observation.SourcePositionProgress;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclJournalCoverage;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -50,13 +58,13 @@ import org.testcontainers.utility.DockerImageName;
         "management.health.redis.enabled=false",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class ObservationKafkaPostgresTest {
 
     private static final UUID PRODUCER_EPOCH = UUID.randomUUID();
 
     @Autowired
-    com.voltcanary.telemetry.observation.SourcePositionProgress progress;
+    SourcePositionProgress progress;
 
     static final UUID BINDING = UUID.randomUUID(),
         DEVICE = UUID.randomUUID(),
@@ -92,7 +100,7 @@ class ObservationKafkaPostgresTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    com.voltcanary.telemetry.observation.ObservationReads reads;
+    ObservationReads reads;
 
     @Test
     void delayedSchemaRawReplayAndSameTimestampTransitionsReachTheBrokerExactlyByFactIdentity() throws Exception {
@@ -221,7 +229,7 @@ class ObservationKafkaPostgresTest {
         );
         var facts = new HashMap<String, JsonNode>();
         try (var consumer = new KafkaConsumer<String, String>(consumerSettings)) {
-            consumer.subscribe(java.util.List.of(ObservationCapture.TOPIC));
+            consumer.subscribe(List.of(ObservationCapture.TOPIC));
             long deadline = System.nanoTime() + Duration.ofSeconds(25).toNanos();
             while (facts.size() < 2 && System.nanoTime() < deadline) {
                 for (var record : consumer.poll(Duration.ofMillis(500))) {
@@ -233,7 +241,7 @@ class ObservationKafkaPostgresTest {
             }
         }
         assertEquals(
-            java.util.Set.of(first.eventId().toString(), second.eventId().toString()),
+            Set.of(first.eventId().toString(), second.eventId().toString()),
             facts.keySet()
         );
         assertFalse(facts.get(first.eventId().toString()).at("/fields/0/value").asBoolean());
@@ -257,7 +265,7 @@ class ObservationKafkaPostgresTest {
             assertFalse(fact.path("negativeEvidenceReady").asBoolean());
             assertFalse(fact.path("ruleExecutionReady").asBoolean());
         }
-        var ownerPin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var ownerPin = new VclObservationReadiness.Pin(
             pin.bindingId(),
             pin.accountId(),
             pin.deviceId(),
@@ -271,10 +279,8 @@ class ObservationKafkaPostgresTest {
             UUID.class,
             BINDING
         );
-        var page = reads.read(
-            new com.voltcanary.vcl.VclObservationRead(ownerPin, generation, "0", "2", 128)
-        );
-        var decoded = com.voltcanary.vcl.VclObservationPage.parse(page.bytes());
+        var page = reads.read(new VclObservationRead(ownerPin, generation, "0", "2", 128));
+        var decoded = VclObservationPage.parse(page.bytes());
         assertEquals(2, decoded.observations().size());
         assertEquals(facts.get(first.eventId().toString()), decoded.observations().getFirst());
         assertEquals(facts.get(second.eventId().toString()), decoded.observations().getLast());
@@ -318,10 +324,7 @@ class ObservationKafkaPostgresTest {
             time,
             null,
             pin,
-            new com.voltcanary.common.events.telemetry.SourcePosition(
-                PRODUCER_EPOCH,
-                state ? "3" : "1"
-            )
+            new SourcePosition(PRODUCER_EPOCH, state ? "3" : "1")
         );
     }
 

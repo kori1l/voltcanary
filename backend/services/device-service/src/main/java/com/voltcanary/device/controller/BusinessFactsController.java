@@ -14,6 +14,7 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.BusinessResourceAuthorization;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -35,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class BusinessFactsController {
 
     private static final int MAX_SCOPE_DEVICES = 50;
-    private static final java.time.Duration MAX_EVIDENCE_RANGE = java.time.Duration.ofDays(31);
+    private static final Duration MAX_EVIDENCE_RANGE = Duration.ofDays(31);
 
     public record TariffCommand(EnergyTariff tariff, boolean reviewed) {}
 
@@ -235,7 +236,7 @@ public class BusinessFactsController {
             request.time().from() == null ||
             request.time().to() == null ||
             !request.time().from().isBefore(request.time().to()) ||
-            java.time.Duration.between(request.time().from(), request.time().to()).compareTo(
+            Duration.between(request.time().from(), request.time().to()).compareTo(
                 MAX_EVIDENCE_RANGE
             ) > 0
         ) {

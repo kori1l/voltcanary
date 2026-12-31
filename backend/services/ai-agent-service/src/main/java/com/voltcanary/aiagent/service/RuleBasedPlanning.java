@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -24,10 +25,10 @@ final class RuleBasedPlanning {
     private static final int DEFAULT_ALERT_THRESHOLD_WATTS = 100;
     private static final int DEFAULT_ALERT_MIN_POINTS = 1;
     private static final int DEFAULT_ALERT_COOLDOWN_SECONDS = Math.toIntExact(
-        java.time.Duration.ofMinutes(15).getSeconds()
+        Duration.ofMinutes(15).getSeconds()
     );
     private static final int DEFAULT_ALERT_DEDUPLICATION_SECONDS = Math.toIntExact(
-        java.time.Duration.ofMinutes(15).getSeconds()
+        Duration.ofMinutes(15).getSeconds()
     );
 
     private RuleBasedPlanning() {}

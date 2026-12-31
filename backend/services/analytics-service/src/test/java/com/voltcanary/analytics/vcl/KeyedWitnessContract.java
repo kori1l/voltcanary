@@ -12,18 +12,24 @@ import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Context;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Input;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel.Plan;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore;
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 abstract class KeyedWitnessContract extends KeyedRekeyContract {
 
@@ -111,7 +117,7 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
             (ignored, method, args) -> {
                 if (method.getName().equals("inputReceipt") && once.compareAndSet(false, true)) {
                     process(machine(), context, holder, observation);
-                    return java.util.Optional.empty();
+                    return Optional.empty();
                 }
                 try {
                     return method.invoke(actual, args);
@@ -312,7 +318,7 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
         process(machine(), context, holder, observation);
         var output = store().pendingOutputs(context.partition(), PINS, 1).getFirst().output();
         var value = BundleFixtures.PARSER.readJson(
-            output.payload().payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            output.payload().payload().getBytes(StandardCharsets.UTF_8)
         );
         ((ObjectNode) value).put("coveredDurationUs", "1");
         var changed = new KeyedStateStore.Output(
@@ -377,17 +383,14 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
             }
         };
         try {
-            var oldMigrations =
-                new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator();
+            var oldMigrations = new ResourceDatabasePopulator();
             for (String name : List.of(
                 "V035__vcl_keyed_state.sql",
                 "V036__vcl_keyed_timers.sql",
                 "V037__vcl_keyed_outbox.sql",
                 "V038__vcl_keyed_rekey_receipts.sql"
             )) {
-                oldMigrations.addScript(
-                    new org.springframework.core.io.ClassPathResource("db/migration/" + name)
-                );
+                oldMigrations.addScript(new ClassPathResource("db/migration/" + name));
             }
             oldMigrations.execute(upgradeSource);
             var sql = new JdbcTemplate(upgradeSource);
@@ -395,7 +398,7 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
             var initial = KeyedStateStore.State.parse("{}");
             UUID input = UUID.randomUUID();
             var transition = new KeyedStateStore.Transition(input, 1, PINS, 0, initial);
-            String registration = com.voltcanary.vcl.VclCanonical.sha256(
+            String registration = VclCanonical.sha256(
                 KeyedStateStore.VERSION +
                     "\n" +
                     key.digest() +
@@ -429,10 +432,8 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
                 input,
                 transition.digest()
             );
-            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/V039__vcl_keyed_input_receipt_digests.sql"
-                )
+            new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V039__vcl_keyed_input_receipt_digests.sql")
             ).execute(upgradeSource);
             var upgraded = new JdbcKeyedStateStore(upgradeSource);
             var receipt = upgraded
@@ -583,7 +584,7 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
         return machine.process(PLAN, context, PINS, observation, SCOPE, holder);
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 }

@@ -15,6 +15,7 @@ import com.voltcanary.vcl.VclStorageMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -253,7 +254,7 @@ final class NativeSchemaMigrationPlans {
                         new Source(
                             row,
                             rows
-                                .getObject("created_at", java.time.OffsetDateTime.class)
+                                .getObject("created_at", OffsetDateTime.class)
                                 .toInstant()
                                 .toString()
                         )

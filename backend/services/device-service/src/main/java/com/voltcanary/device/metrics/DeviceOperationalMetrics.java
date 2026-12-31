@@ -6,8 +6,10 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PostConstruct;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +28,7 @@ public class DeviceOperationalMetrics {
         for (DeviceStatus status : DeviceStatus.values()) {
             meterRegistry.gauge(
                 "voltcanary.device.devices.count",
-                java.util.List.of(io.micrometer.core.instrument.Tag.of("status", status.name())),
+                List.of(Tag.of("status", status.name())),
                 deviceRepository,
                 repository -> repository.countByStatus(status)
             );
@@ -34,7 +36,7 @@ public class DeviceOperationalMetrics {
         seededDeviceTypes().forEach((code, id) ->
             meterRegistry.gauge(
                 "voltcanary.device.devices.by_type.count",
-                java.util.List.of(io.micrometer.core.instrument.Tag.of("type", code)),
+                List.of(Tag.of("type", code)),
                 deviceRepository,
                 repository -> repository.countByDeviceTypeId(id)
             )
@@ -42,9 +44,7 @@ public class DeviceOperationalMetrics {
         for (DataSourceProtocol protocol : DataSourceProtocol.values()) {
             meterRegistry.gauge(
                 "voltcanary.device.data_sources.by_protocol.count",
-                java.util.List.of(
-                    io.micrometer.core.instrument.Tag.of("protocol", protocol.name())
-                ),
+                List.of(Tag.of("protocol", protocol.name())),
                 dataSourceRepository,
                 repository -> repository.countByProtocol(protocol)
             );
@@ -52,7 +52,7 @@ public class DeviceOperationalMetrics {
         for (SourceStatus status : SourceStatus.values()) {
             meterRegistry.gauge(
                 "voltcanary.device.data_sources.count",
-                java.util.List.of(io.micrometer.core.instrument.Tag.of("status", status.name())),
+                List.of(Tag.of("status", status.name())),
                 dataSourceRepository,
                 repository -> repository.countByStatus(status)
             );

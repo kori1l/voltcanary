@@ -7,13 +7,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Infrastructure port only. Callers must authorize deployment/generation/grant pins before use. */
 public interface KeyedStateStore {
@@ -91,7 +94,7 @@ public interface KeyedStateStore {
                     "KEY_STATE_LIMIT"
                 );
                 digest = VclCanonical.sha256(this.payload);
-            } catch (java.io.IOException error) {
+            } catch (IOException error) {
                 throw new VclException("KEY_STATE_INVALID", "");
             }
         }
@@ -422,7 +425,7 @@ public interface KeyedStateStore {
                 String schedule = timers
                     .stream()
                     .map(Timer::digest)
-                    .collect(java.util.stream.Collectors.joining("\n"));
+                    .collect(Collectors.joining("\n"));
                 base +=
                     "\ntimer-snapshot-1\n" +
                     schedule +
@@ -433,10 +436,7 @@ public interface KeyedStateStore {
             }
             if (!outputs.isEmpty()) base +=
                 "\nkeyed-outbox-1\n" +
-                outputs
-                    .stream()
-                    .map(Output::digest)
-                    .collect(java.util.stream.Collectors.joining("\n"));
+                outputs.stream().map(Output::digest).collect(Collectors.joining("\n"));
             return VclCanonical.sha256(base);
         }
 
@@ -494,7 +494,7 @@ public interface KeyedStateStore {
     Snapshot register(Key key, String pinsDigest, State initial);
     Lease acquire(Key key, String pinsDigest, UUID holderId);
     Receipt commit(Key key, Lease lease, Transition transition);
-    java.util.Optional<InputReceipt> inputReceipt(
+    Optional<InputReceipt> inputReceipt(
         Key key,
         String pinsDigest,
         InputKind kind,
@@ -537,7 +537,7 @@ public interface KeyedStateStore {
                     .stream()
                     .sorted(Comparator.comparing(output -> output.id().toString()))
                     .map(Output::digest)
-                    .collect(java.util.stream.Collectors.joining("\n"))
+                    .collect(Collectors.joining("\n"))
         );
     }
 

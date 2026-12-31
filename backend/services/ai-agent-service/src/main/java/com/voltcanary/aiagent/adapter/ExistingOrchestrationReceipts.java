@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -64,7 +65,7 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
         );
         if (!actual.equals(review)) throw IntentPlans.conflict("REVIEW_CHANGED");
         contexts.revalidate(stored.refs(), session.authorization());
-        var actions = new LinkedHashMap<java.util.UUID, IntentPlans.ActionReceipt>();
+        var actions = new LinkedHashMap<UUID, IntentPlans.ActionReceipt>();
         for (var result : plans.actionResults(stored.plan())) {
             actions.put(
                 result.actionId(),

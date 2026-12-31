@@ -1,6 +1,10 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,10 +16,14 @@ import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclMutationOperation;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,19 +34,18 @@ final class NativeImportPlans {
     private static final int MAX_PLAN_NUMBER_LENGTH = 64;
 
     static final int MAX_PLAN_BYTES = NativeImportLimits.MAX_PLAN_BYTES;
-    private static final com.fasterxml.jackson.databind.ObjectMapper STRICT_PLAN_JSON =
-        new com.fasterxml.jackson.databind.ObjectMapper(
-            com.fasterxml.jackson.core.JsonFactory.builder()
-                .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                .streamReadConstraints(
-                    com.fasterxml.jackson.core.StreamReadConstraints.builder()
-                        .maxNestingDepth(MAX_PLAN_NESTING_DEPTH)
-                        .maxStringLength(NativeImportLimits.MAX_PLAN_STRING_LENGTH)
-                        .maxNumberLength(MAX_PLAN_NUMBER_LENGTH)
-                        .build()
-                )
-                .build()
-        );
+    private static final ObjectMapper STRICT_PLAN_JSON = new ObjectMapper(
+        JsonFactory.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .streamReadConstraints(
+                StreamReadConstraints.builder()
+                    .maxNestingDepth(MAX_PLAN_NESTING_DEPTH)
+                    .maxStringLength(NativeImportLimits.MAX_PLAN_STRING_LENGTH)
+                    .maxNumberLength(MAX_PLAN_NUMBER_LENGTH)
+                    .build()
+            )
+            .build()
+    );
 
     record Validation(ArrayNode rows, ArrayNode errors, int total, int valid, boolean complete) {
         boolean approvable() {
@@ -71,8 +78,7 @@ final class NativeImportPlans {
     static JsonNode payload(String canonical, boolean array) {
         require(
             canonical != null &&
-                canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
-                    MAX_PLAN_BYTES,
+                canonical.getBytes(StandardCharsets.UTF_8).length <= MAX_PLAN_BYTES,
             "IMPORT_INTEGRITY"
         );
         try (var parser = STRICT_PLAN_JSON.createParser(canonical)) {
@@ -84,7 +90,7 @@ final class NativeImportPlans {
                 "IMPORT_INTEGRITY"
             );
             return plan;
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new VclException("IMPORT_INTEGRITY", "");
         }
     }
@@ -96,7 +102,7 @@ final class NativeImportPlans {
         UUID job,
         VclDocument document,
         byte[] bytes,
-        java.util.Map<UUID, NativeDataset> owners
+        Map<UUID, NativeDataset> owners
     ) throws SQLException {
         var spec = document.spec();
         var parsed = NativeImportInput.readPrefix(bytes, spec);
@@ -151,7 +157,7 @@ final class NativeImportPlans {
                 "profile",
                 "native-import-references-1"
             );
-            ((com.fasterxml.jackson.databind.node.ObjectNode) rows.get(0)).set("references", pins);
+            ((ObjectNode) rows.get(0)).set("references", pins);
         }
         return new Validation(rows, errors, input.size(), valid, true);
     }
@@ -205,10 +211,7 @@ final class NativeImportPlans {
                     return new Matched(
                         previous.recordId(),
                         previous.recordVersion(),
-                        found
-                            .getObject("created_at", java.time.OffsetDateTime.class)
-                            .toInstant()
-                            .toString()
+                        found.getObject("created_at", OffsetDateTime.class).toInstant().toString()
                     );
                 }
             }

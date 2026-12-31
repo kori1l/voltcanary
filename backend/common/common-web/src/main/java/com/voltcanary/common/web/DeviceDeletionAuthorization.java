@@ -1,6 +1,8 @@
 package com.voltcanary.common.web;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -22,13 +24,13 @@ public final class DeviceDeletionAuthorization {
     public DeviceDeletionAuthorization(String deviceUrl, String token) {
         this.token = token;
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
         );
         factory.setReadTimeout(Duration.ofSeconds(5));
         devices = RestClient.builder().baseUrl(deviceUrl).requestFactory(factory).build();
     }
 
-    public record Deletion(boolean purge, java.util.List<UUID> sourceIds) {}
+    public record Deletion(boolean purge, List<UUID> sourceIds) {}
 
     public Deletion requireDeletion(UUID deviceId, String suppliedToken) {
         if (!InternalServiceToken.matches(token, suppliedToken)) {
@@ -47,17 +49,17 @@ public final class DeviceDeletionAuthorization {
             receipt == null ||
             !deviceId.toString().equals(String.valueOf(receipt.get("deviceId"))) ||
             !(receipt.get("deleteHistory") instanceof Boolean) ||
-            !(receipt.get("sourceIds") instanceof java.util.List<?>)
+            !(receipt.get("sourceIds") instanceof List<?>)
         ) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Deletion receipt required");
         }
         var sourceIds =
-            receipt.get("sourceIds") instanceof java.util.List<?> ids
+            receipt.get("sourceIds") instanceof List<?> ids
                 ? ids
                       .stream()
                       .map(id -> UUID.fromString(String.valueOf(id)))
                       .toList()
-                : java.util.List.<UUID>of();
+                : List.<UUID>of();
         return new Deletion(Boolean.TRUE.equals(receipt.get("deleteHistory")), sourceIds);
     }
 }

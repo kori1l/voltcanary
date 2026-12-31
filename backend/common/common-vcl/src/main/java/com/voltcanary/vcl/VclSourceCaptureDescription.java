@@ -1,5 +1,8 @@
 package com.voltcanary.vcl;
 
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /** Source-authorized wrapper around actual telemetry journal state. Schema and input generations stay distinct. */
@@ -8,8 +11,8 @@ public record VclSourceCaptureDescription(
     VclObservationReadiness capture
 ) {
     public VclSourceCaptureDescription {
-        java.util.Objects.requireNonNull(source);
-        java.util.Objects.requireNonNull(capture);
+        Objects.requireNonNull(source);
+        Objects.requireNonNull(capture);
         var pin = capture.pin();
         if (
             !source.id().equals(pin.bindingId()) ||
@@ -26,23 +29,17 @@ public record VclSourceCaptureDescription(
     public static VclSourceCaptureDescription parse(byte[] bytes) {
         try {
             var value = new VclParser().readJson(bytes);
-            var names = new java.util.HashSet<String>();
+            var names = new HashSet<String>();
             value.fieldNames().forEachRemaining(names::add);
             if (
                 !value.isObject() || !names.equals(Set.of("source", "capture"))
             ) throw new IllegalArgumentException();
             return new VclSourceCaptureDescription(
                 VclSourceBindingDescription.parse(
-                    value
-                        .path("source")
-                        .toString()
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    value.path("source").toString().getBytes(StandardCharsets.UTF_8)
                 ),
                 VclObservationReadiness.parse(
-                    value
-                        .path("capture")
-                        .toString()
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    value.path("capture").toString().getBytes(StandardCharsets.UTF_8)
                 )
             );
         } catch (RuntimeException failure) {

@@ -4,30 +4,59 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
+import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DashboardScopeResponse;
+import com.voltcanary.device.dto.DataSourceRequest;
+import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.DeviceResponse;
+import com.voltcanary.device.dto.EnergyMeterRequest;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
+import com.voltcanary.device.event.DeviceOutboxPublisher;
+import com.voltcanary.device.exception.AccountInactiveException;
+import com.voltcanary.device.repository.DashboardMaintenanceRepository;
+import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.device.service.AccountService;
+import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.service.DeviceStatusTransitions;
 import com.voltcanary.device.service.InternalSourceReads;
+import com.voltcanary.device.service.SourceRuntimeReconciliation;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
 import com.voltcanary.device.workspace.ResourceScopeKind;
 import com.voltcanary.device.workspace.ResourceSubjectKind;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,10 +67,14 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -57,7 +90,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.kafka.publish-enabled=true",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DevicePostgresIntegrationTest extends SignedUserTest {
 
     @Container
@@ -78,36 +111,36 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private com.voltcanary.device.repository.DashboardMaintenanceRepository dashboardMaintenance;
+    private DashboardMaintenanceRepository dashboardMaintenance;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private com.voltcanary.device.event.DeviceOutboxPublisher outboxDispatcher;
-
-    @Autowired
-    private com.voltcanary.device.service.AccountService accounts;
+    @MockitoBean
+    private DeviceOutboxPublisher outboxDispatcher;
 
     @Autowired
-    private com.voltcanary.device.service.DataSourceService sources;
+    private AccountService accounts;
 
     @Autowired
-    private com.voltcanary.device.service.InternalSourceReads internalSources;
+    private DataSourceService sources;
 
     @Autowired
-    private com.voltcanary.device.service.DeviceService devices;
+    private InternalSourceReads internalSources;
 
     @Autowired
-    private com.voltcanary.device.service.DeviceStatusTransitions transitions;
+    private DeviceService devices;
 
     @Autowired
-    private org.springframework.transaction.PlatformTransactionManager transactions;
+    private DeviceStatusTransitions transitions;
 
     @Autowired
-    private com.voltcanary.device.service.SourceRuntimeReconciliation runtimeReconciliation;
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private SourceRuntimeReconciliation runtimeReconciliation;
 
     @Autowired
     private WorkspaceResourceAccess access;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    @MockitoBean
     private CurrentWorkspaceMembership memberships;
 
     @Test
@@ -119,7 +152,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var created = restTemplate.exchange(
             "/devices",
             HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("name", "Private", "type", "FRIDGE"), headers),
+            new HttpEntity<>(Map.of("name", "Private", "type", "FRIDGE"), headers),
             DeviceResponse.class
         );
         assertThat(created.getStatusCode().is2xxSuccessful()).isTrue();
@@ -128,7 +161,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         String managerEmail = "manager@example.invalid";
         accounts.syncUser(manager, managerEmail, AccountStatus.ACTIVE);
         var query = new HttpEntity<>(
-            java.util.Map.of("accountId", account, "mode", DashboardScopeMode.ALL),
+            Map.of("accountId", account, "mode", DashboardScopeMode.ALL),
             headersFor(manager, managerEmail)
         );
         String inventory = "/workspaces/" + workspace + "/devices/query";
@@ -199,25 +232,23 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
 
     @Test
     void sourceOwnerAdmissionRefreshesAnAccountReadBeforeConcurrentDisable() throws Exception {
-        var user = new com.voltcanary.device.security.AuthenticatedUser(
+        var user = new AuthenticatedUser(
             UUID.randomUUID(),
             "owner-lock-race@example.invalid",
             DeviceActorRole.USER
         );
         accounts.currentAccount(user);
-        var loaded = new java.util.concurrent.CountDownLatch(1);
-        var proceed = new java.util.concurrent.CountDownLatch(1);
-        try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+        var loaded = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        try (var pool = Executors.newSingleThreadExecutor()) {
             var admission = pool.submit(() ->
-                new org.springframework.transaction.support.TransactionTemplate(
-                    transactions
-                ).execute(status -> {
+                new TransactionTemplate(transactions).execute(status -> {
                     accounts.currentAccount(user);
                     loaded.countDown();
                     try {
-                        if (
-                            !proceed.await(30, java.util.concurrent.TimeUnit.SECONDS)
-                        ) throw new IllegalStateException("Admission test timed out");
+                        if (!proceed.await(30, TimeUnit.SECONDS)) throw new IllegalStateException(
+                            "Admission test timed out"
+                        );
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(interrupted);
@@ -226,24 +257,20 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 })
             );
             try {
-                assertThat(loaded.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                accounts.syncUser(
-                    user.id(),
-                    user.email(),
-                    com.voltcanary.common.events.identity.AccountStatus.DISABLED
-                );
+                assertThat(loaded.await(30, TimeUnit.SECONDS)).isTrue();
+                accounts.syncUser(user.id(), user.email(), AccountStatus.DISABLED);
             } finally {
                 proceed.countDown();
             }
-            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                admission.get(30, java.util.concurrent.TimeUnit.SECONDS)
-            ).hasCauseInstanceOf(com.voltcanary.device.exception.AccountInactiveException.class);
+            Assertions.assertThatThrownBy(() ->
+                admission.get(30, TimeUnit.SECONDS)
+            ).hasCauseInstanceOf(AccountInactiveException.class);
         }
     }
 
     @Test
     void ownerLifecyclePublishesNewSourceRevisionsAndColdRecoveryUsesSameAuthority() throws Exception {
-        var user = new com.voltcanary.device.security.AuthenticatedUser(
+        var user = new AuthenticatedUser(
             UUID.randomUUID(),
             "source-lifecycle@example.invalid",
             DeviceActorRole.USER
@@ -252,7 +279,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var created = restTemplate.exchange(
             "/devices",
             HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("name", "Lifecycle", "type", "FRIDGE"), headers),
+            new HttpEntity<>(Map.of("name", "Lifecycle", "type", "FRIDGE"), headers),
             DeviceResponse.class
         );
         assertThat(created.getStatusCode().is2xxSuccessful()).isTrue();
@@ -260,46 +287,26 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var source = sources.create(
             user,
             device,
-            new com.voltcanary.device.dto.DataSourceRequest(
-                com.voltcanary.common.events.device.DataSourceType.SMART_PLUG,
-                com.voltcanary.common.events.device.DataSourceProtocol.REST,
+            new DataSourceRequest(
+                DataSourceType.SMART_PLUG,
+                DataSourceProtocol.REST,
                 "lifecycle-" + UUID.randomUUID()
             )
         );
         long version = assertRuntime(source.id(), "ACTIVE", 0);
 
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.DISABLED
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.DISABLED);
         version = assertRuntime(source.id(), "DISABLED", version);
         int count = runtimeCount(source.id());
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.DISABLED
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.DISABLED);
         assertThat(runtimeCount(source.id())).isEqualTo(count);
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.ACTIVE);
         version = assertRuntime(source.id(), "ACTIVE", version);
 
         transitions.disable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.DISABLED
-        );
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.DISABLED);
+        accounts.syncUser(user.id(), user.email(), AccountStatus.ACTIVE);
         version = assertRuntime(source.id(), "DISABLED", version);
         transitions.enable(user, device);
         version = assertRuntime(source.id(), "ACTIVE", version);
@@ -310,11 +317,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         transitions.enable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
 
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.DELETED
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.DELETED);
         assertRuntime(source.id(), "REVOKED", version);
     }
 
@@ -328,7 +331,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
 
     @Test
     void reconciliationRepairsInactiveOwnersWithOldActivePublicationsWithoutRepeatedChurn() throws Exception {
-        var user = new com.voltcanary.device.security.AuthenticatedUser(
+        var user = new AuthenticatedUser(
             UUID.randomUUID(),
             "legacy-runtime@example.invalid",
             DeviceActorRole.USER
@@ -338,10 +341,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             .exchange(
                 "/devices",
                 HttpMethod.POST,
-                new HttpEntity<>(
-                    java.util.Map.of("name", "Legacy runtime", "type", "FRIDGE"),
-                    headers
-                ),
+                new HttpEntity<>(Map.of("name", "Legacy runtime", "type", "FRIDGE"), headers),
                 DeviceResponse.class
             )
             .getBody()
@@ -349,9 +349,9 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var source = sources.create(
             user,
             device,
-            new com.voltcanary.device.dto.DataSourceRequest(
-                com.voltcanary.common.events.device.DataSourceType.SMART_PLUG,
-                com.voltcanary.common.events.device.DataSourceProtocol.REST,
+            new DataSourceRequest(
+                DataSourceType.SMART_PLUG,
+                DataSourceProtocol.REST,
                 "legacy-" + UUID.randomUUID()
             )
         );
@@ -361,11 +361,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         runtimeReconciliation.reconcile();
         revision = assertRuntime(source.id(), "DISABLED", revision);
         int count = runtimeCount(source.id());
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.ACTIVE
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.ACTIVE);
         assertThat(runtimeCount(source.id())).isEqualTo(count);
         jdbc.update("UPDATE devices SET status='ACTIVE' WHERE id=?", device);
         // Restore the independently active source publication, then emulate an old account disable.
@@ -376,11 +372,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         runtimeReconciliation.reconcile();
         assertRuntime(source.id(), "DISABLED", revision);
         count = runtimeCount(source.id());
-        accounts.syncUser(
-            user.id(),
-            user.email(),
-            com.voltcanary.common.events.identity.AccountStatus.DISABLED
-        );
+        accounts.syncUser(user.id(), user.email(), AccountStatus.DISABLED);
         assertThat(runtimeCount(source.id())).isEqualTo(count);
     }
 
@@ -391,7 +383,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             String.class,
             source.toString()
         );
-        var event = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+        var event = new ObjectMapper().readTree(payload);
         assertThat(event.path("status").asText()).isEqualTo(status);
         long revision = event.path("configVersion").asLong();
         assertThat(revision).isGreaterThan(previousVersion);
@@ -405,11 +397,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             source + ":%"
         );
         assertThat(
-            new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree(schema)
-                .path("payload")
-                .path("sourceActive")
-                .asBoolean()
+            new ObjectMapper().readTree(schema).path("payload").path("sourceActive").asBoolean()
         ).isEqualTo("ACTIVE".equals(status));
         return revision;
     }
@@ -447,7 +435,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             .getBody();
         String key = "forced-receipt-failure";
         owner.set("Idempotency-Key", key);
-        var body = java.util.Map.of("name", "Rollback after flush", "type", "FRIDGE");
+        var body = Map.of("name", "Rollback after flush", "type", "FRIDGE");
         jdbc.execute(
             "alter table device_creation_receipts add constraint test_receipt_failure check (idempotency_key <> 'forced-receipt-failure')"
         );
@@ -515,13 +503,11 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             .getBody();
         String key = "receipt-" + UUID.randomUUID();
         owner.set("Idempotency-Key", key);
-        var body = java.util.Map.of("name", "Receipt device", "type", "FRIDGE");
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
-        var start = new java.util.concurrent.CountDownLatch(1);
+        var body = Map.of("name", "Receipt device", "type", "FRIDGE");
+        var pool = Executors.newFixedThreadPool(8);
+        var start = new CountDownLatch(1);
         try {
-            var calls = new java.util.ArrayList<
-                java.util.concurrent.Future<ResponseEntity<DeviceResponse>>
-            >();
+            var calls = new ArrayList<Future<ResponseEntity<DeviceResponse>>>();
             for (int i = 0; i < 8; i++) calls.add(
                 pool.submit(() -> {
                     start.await();
@@ -534,9 +520,9 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 })
             );
             start.countDown();
-            var ids = new java.util.HashSet<UUID>();
+            var ids = new HashSet<UUID>();
             for (var call : calls) {
-                var response = call.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                var response = call.get(30, TimeUnit.SECONDS);
                 assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
                 ids.add(response.getBody().id());
             }
@@ -567,10 +553,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                     .exchange(
                         "/devices",
                         HttpMethod.POST,
-                        new HttpEntity<>(
-                            java.util.Map.of("name", "Changed", "type", "FRIDGE"),
-                            owner
-                        ),
+                        new HttpEntity<>(Map.of("name", "Changed", "type", "FRIDGE"), owner),
                         String.class
                     )
                     .getStatusCode()
@@ -642,7 +625,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             )
             .getBody();
         owner.set("Idempotency-Key", "rollback-" + UUID.randomUUID());
-        var invalid = java.util.Map.of(
+        var invalid = Map.of(
             "name",
             "No resource",
             "type",
@@ -680,10 +663,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 .exchange(
                     "/devices",
                     HttpMethod.POST,
-                    new HttpEntity<>(
-                        java.util.Map.of("name", "Valid resource", "type", "FRIDGE"),
-                        owner
-                    ),
+                    new HttpEntity<>(Map.of("name", "Valid resource", "type", "FRIDGE"), owner),
                     DeviceResponse.class
                 )
                 .getStatusCode()
@@ -726,7 +706,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         }
         UUID parent = UUID.randomUUID(),
             child = UUID.randomUUID();
-        var sourceBody = java.util.Map.of(
+        var sourceBody = Map.of(
             "sourceType",
             "SMART_PLUG",
             "protocol",
@@ -739,7 +719,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 "/devices/" + parentDevice + "/data-sources",
                 HttpMethod.POST,
                 new HttpEntity<>(sourceBody, owner),
-                com.voltcanary.device.dto.DataSourceResponse.class
+                DataSourceResponse.class
             )
             .getBody()
             .id()
@@ -749,13 +729,13 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 "/devices/" + childDevice + "/data-sources",
                 HttpMethod.POST,
                 new HttpEntity<>(sourceBody, owner),
-                com.voltcanary.device.dto.DataSourceResponse.class
+                DataSourceResponse.class
             )
             .getBody()
             .id()
             .toString();
-        java.time.Instant start = java.time.Instant.parse("2026-10-08T00:00:00Z");
-        var initial = new com.voltcanary.device.dto.EnergyMeterRequest(
+        Instant start = Instant.parse("2026-10-08T00:00:00Z");
+        var initial = new EnergyMeterRequest(
             0,
             parent,
             null,
@@ -763,14 +743,14 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start,
-            java.util.List.of()
+            List.of()
         );
         String path = "/devices/" + parentDevice + "/energy-meter";
         var created = restTemplate.exchange(
             path,
             HttpMethod.PUT,
             new HttpEntity<>(initial, owner),
-            com.voltcanary.common.business.EnergyMeterDefinition.class
+            EnergyMeterDefinition.class
         );
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(created.getBody().revision()).isEqualTo(1);
@@ -789,7 +769,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 .exchange(path, HttpMethod.PUT, new HttpEntity<>(initial, foreign), String.class)
                 .getStatusCode()
         ).isEqualTo(HttpStatus.NOT_FOUND);
-        var foreignSource = new com.voltcanary.device.dto.EnergyMeterRequest(
+        var foreignSource = new EnergyMeterRequest(
             0,
             child,
             parent,
@@ -797,7 +777,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             EnergyMeterDefinition.Method.POWER_INTEGRAL,
             900,
             start,
-            java.util.List.of()
+            List.of()
         );
         assertThat(
             restTemplate
@@ -809,7 +789,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 )
                 .getStatusCode()
         ).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        var childRequest = new com.voltcanary.device.dto.EnergyMeterRequest(
+        var childRequest = new EnergyMeterRequest(
             0,
             child,
             parent,
@@ -817,7 +797,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             EnergyMeterDefinition.Method.POWER_INTEGRAL,
             900,
             start,
-            java.util.List.of()
+            List.of()
         );
         assertThat(
             restTemplate
@@ -829,7 +809,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 )
                 .getStatusCode()
         ).isEqualTo(HttpStatus.OK);
-        var cycle = new com.voltcanary.device.dto.EnergyMeterRequest(
+        var cycle = new EnergyMeterRequest(
             1,
             parent,
             child,
@@ -837,14 +817,14 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start.plusSeconds(3600),
-            java.util.List.of()
+            List.of()
         );
         assertThat(
             restTemplate
                 .exchange(path, HttpMethod.PUT, new HttpEntity<>(cycle, owner), String.class)
                 .getStatusCode()
         ).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        var replacement = new com.voltcanary.device.dto.EnergyMeterRequest(
+        var replacement = new EnergyMeterRequest(
             1,
             UUID.randomUUID(),
             null,
@@ -852,7 +832,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             EnergyMeterDefinition.Method.COUNTER_DELTA,
             900,
             start.plusSeconds(3600),
-            java.util.List.of()
+            List.of()
         );
         assertThat(
             restTemplate
@@ -860,12 +840,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 .getStatusCode()
         ).isEqualTo(HttpStatus.OK);
         var history = restTemplate
-            .exchange(
-                path,
-                HttpMethod.GET,
-                new HttpEntity<>(owner),
-                com.voltcanary.common.business.EnergyMeterDefinition[].class
-            )
+            .exchange(path, HttpMethod.GET, new HttpEntity<>(owner), EnergyMeterDefinition[].class)
             .getBody();
         assertThat(history).hasSize(2);
         assertThat(history[0].effectiveTo()).isEqualTo(start.plusSeconds(3600));
@@ -998,27 +973,21 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             MaintenanceOperationResponse[].class
         );
         assertThat(empty.getBody()).isEmpty();
-        var from = java.time.Instant.parse("2026-01-01T00:00:00Z");
-        var to = java.time.Instant.parse("2026-01-03T00:00:00Z");
-        var readRequest = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var from = Instant.parse("2026-01-01T00:00:00Z");
+        var to = Instant.parse("2026-01-03T00:00:00Z");
+        var readRequest = new DashboardOwnerReadRequest(
             user,
             account.id(),
-            java.util.List.of(last),
-            new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
-                from,
-                to,
-                to,
-                null,
-                null
-            ),
-            java.util.Set.of(),
-            java.util.List.of(),
+            List.of(last),
+            new DashboardOwnerReadRequest.TimeFrame(from, to, to, null, null),
+            Set.of(),
+            List.of(),
             10,
             10,
             "ACTIVE",
-            java.util.List.of()
+            List.of()
         );
-        var ownerRead = dashboardMaintenance.read(readRequest, java.util.List.of(last));
+        var ownerRead = dashboardMaintenance.read(readRequest, List.of(last));
         assertThat(ownerRead.path("total").asInt()).isEqualTo(15);
         assertThat(ownerRead.path("rows").size()).isEqualTo(5);
         assertThat(ownerRead.path("rows").get(0).path("excludeFromAnalytics").asBoolean()).isTrue();
@@ -1049,9 +1018,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
 
     private HttpHeaders headersFor(UUID userId, String email) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(userId, email, "USER")
-        );
+        headers.setBearerAuth(SignedUserTokens.create(userId, email, "USER"));
         headers.set("X-User-Email", email);
         headers.set("X-User-Role", "USER");
         return headers;
@@ -1133,21 +1100,15 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             first
         );
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
-                user,
-                "scope@example.invalid",
-                "USER"
-            )
-        );
+        headers.setBearerAuth(SignedUserTokens.create(user, "scope@example.invalid", "USER"));
         headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         headers.set("X-User-Id", other.toString());
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         var all = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("mode", "ALL", "accountId", foreign.id()), headers),
-            com.voltcanary.device.dto.DashboardScopeResponse.class
+            new HttpEntity<>(Map.of("mode", "ALL", "accountId", foreign.id()), headers),
+            DashboardScopeResponse.class
         );
         assertThat(all.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(all.getBody().evaluatedCount()).isEqualTo(250);
@@ -1163,29 +1124,17 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             .filter(entry -> entry.id().equals(cadenceDeviceId))
             .findFirst()
             .orElseThrow();
-        assertThat(cadenceDevice.registrationStatus()).isEqualTo(
-            com.voltcanary.common.events.device.DeviceStatus.ACTIVE
-        );
+        assertThat(cadenceDevice.registrationStatus()).isEqualTo(DeviceStatus.ACTIVE);
         assertThat(cadenceDevice.cadenceSeconds()).isEqualTo(10L);
         assertThat(cadenceDevice.cadenceSource()).isEqualTo(
-            com.voltcanary.common.business.dashboard.DashboardCadenceSource.SOURCE_CONFIGURATION
+            DashboardCadenceSource.SOURCE_CONFIGURATION
         );
-        assertThat(cadenceDevice.sourcePolicy()).isEqualTo(
-            com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy.PERIODIC
-        );
-        for (Object invalidMode : java.util.List.of(
-            0,
-            1,
-            true,
-            "0",
-            "UNKNOWN",
-            "all",
-            "RELATIVE"
-        )) {
+        assertThat(cadenceDevice.sourcePolicy()).isEqualTo(DashboardFreshnessPolicy.PERIODIC);
+        for (Object invalidMode : List.of(0, 1, true, "0", "UNKNOWN", "all", "RELATIVE")) {
             var invalid = restTemplate.exchange(
                 "/internal/dashboard/scope",
                 HttpMethod.POST,
-                new HttpEntity<>(java.util.Map.of("mode", invalidMode), headers),
+                new HttpEntity<>(Map.of("mode", invalidMode), headers),
                 String.class
             );
             assertThat(invalid.getStatusCode())
@@ -1195,11 +1144,8 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var unbound = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(
-                java.util.Map.of("mode", "UNBOUND", "deviceIds", java.util.List.of(first)),
-                headers
-            ),
-            com.voltcanary.device.dto.DashboardScopeResponse.class
+            new HttpEntity<>(Map.of("mode", "UNBOUND", "deviceIds", List.of(first)), headers),
+            DashboardScopeResponse.class
         );
         assertThat(unbound.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(unbound.getBody().evaluatedCount()).isZero();
@@ -1208,7 +1154,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var fixedWithoutIds = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("mode", "FIXED"), headers),
+            new HttpEntity<>(Map.of("mode", "FIXED"), headers),
             String.class
         );
         assertThat(fixedWithoutIds.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -1226,7 +1172,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var raw = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(java.util.Map.of("mode", "ALL"), headers),
+            new HttpEntity<>(Map.of("mode", "ALL"), headers),
             String.class
         );
         assertThat(raw.getBody()).doesNotContain(
@@ -1238,37 +1184,24 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             "/internal/dashboard/scope",
             HttpMethod.POST,
             new HttpEntity<>(
-                java.util.Map.of(
-                    "mode",
-                    "DYNAMIC",
-                    "locationIds",
-                    java.util.List.of(root),
-                    "includeSubtree",
-                    true
-                ),
+                Map.of("mode", "DYNAMIC", "locationIds", List.of(root), "includeSubtree", true),
                 headers
             ),
-            com.voltcanary.device.dto.DashboardScopeResponse.class
+            DashboardScopeResponse.class
         );
         assertThat(subtree.getBody().evaluatedCount()).isEqualTo(125);
         var tagged = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(
-                java.util.Map.of("locationTags", java.util.List.of("kitchen")),
-                headers
-            ),
-            com.voltcanary.device.dto.DashboardScopeResponse.class
+            new HttpEntity<>(Map.of("locationTags", List.of("kitchen")), headers),
+            DashboardScopeResponse.class
         );
         assertThat(tagged.getBody().evaluatedCount()).isEqualTo(125);
         var denied = restTemplate.exchange(
             "/internal/dashboard/scope",
             HttpMethod.POST,
-            new HttpEntity<>(
-                java.util.Map.of("mode", "FIXED", "deviceIds", java.util.List.of(foreignDevice)),
-                headers
-            ),
-            com.voltcanary.device.dto.DashboardScopeResponse.class
+            new HttpEntity<>(Map.of("mode", "FIXED", "deviceIds", List.of(foreignDevice)), headers),
+            DashboardScopeResponse.class
         );
         assertThat(denied.getBody().deniedBindingCount()).isEqualTo(1);
         assertThat(denied.getBody().devices()).isEmpty();
@@ -1278,7 +1211,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 .exchange(
                     "/internal/dashboard/scope",
                     HttpMethod.POST,
-                    new HttpEntity<>(java.util.Map.of("mode", "ALL"), headers),
+                    new HttpEntity<>(Map.of("mode", "ALL"), headers),
                     String.class
                 )
                 .getStatusCode()

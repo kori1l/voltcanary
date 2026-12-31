@@ -1,10 +1,13 @@
 package com.voltcanary.device.exception;
 
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.metrics.DeviceOperationalMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -16,10 +19,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Slf4j
 public class DeviceExceptionHandler {
 
-    @ExceptionHandler(com.voltcanary.common.web.UsageDenied.class)
-    ResponseEntity<com.voltcanary.common.web.Commercial.Decision> denied(
-        com.voltcanary.common.web.UsageDenied error
-    ) {
+    @ExceptionHandler(UsageDenied.class)
+    ResponseEntity<Commercial.Decision> denied(UsageDenied error) {
         return ResponseEntity.status(error.getStatusCode()).body(error.decision());
     }
 
@@ -49,9 +50,9 @@ public class DeviceExceptionHandler {
         );
     }
 
-    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    @ExceptionHandler(OptimisticLockingFailureException.class)
     ResponseEntity<ApiErrorResponse> handleConcurrentChange(
-        org.springframework.dao.OptimisticLockingFailureException exception
+        OptimisticLockingFailureException exception
     ) {
         metrics.operationRejected("concurrent_change");
         return ResponseEntity.status(HttpStatus.CONFLICT).body(

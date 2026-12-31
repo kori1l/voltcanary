@@ -1,12 +1,15 @@
 package com.voltcanary.ingestion.adapter.api;
 
+import com.voltcanary.common.business.source.ConnectorProfile;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TransportType;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.boot.convert.DurationStyle;
 
 public record SourceRuntimeConfig(
     String sourceId,
@@ -36,7 +39,7 @@ public record SourceRuntimeConfig(
         Objects.requireNonNull(transport, "transport must not be null");
         mapping = mapping == null ? Map.of() : Map.copyOf(mapping);
         adapterConfig = adapterConfig == null ? Map.of() : Map.copyOf(adapterConfig);
-        var references = new java.util.HashMap<String, String>();
+        var references = new HashMap<String, String>();
         if (credentialReferences != null) references.putAll(credentialReferences);
         switch (adapterType) {
             // Runtime events also carry the inbound token prefix. It is never an outbound grant.
@@ -53,12 +56,12 @@ public record SourceRuntimeConfig(
         return status == SourceStatus.ACTIVE;
     }
 
-    public com.voltcanary.common.business.source.ConnectorProfile profile() {
-        return new com.voltcanary.common.business.source.ConnectorProfile(
+    public ConnectorProfile profile() {
+        return new ConnectorProfile(
             adapterConfig,
             mapping,
             credentialReferences,
-            org.springframework.boot.convert.DurationStyle::detectAndParse
+            DurationStyle::detectAndParse
         );
     }
 

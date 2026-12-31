@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -58,11 +59,7 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
         fields.putObject("schemaRevision").put("type", "integer").put("minimum", 1);
         fields.putObject("snapshotId").put("type", "string").put("format", "uuid");
         fields.putObject("state").put("type", "string");
-        for (var key : java.util.List.of(
-            "journalReady",
-            "negativeEvidenceReady",
-            "ruleExecutionReady"
-        )) {
+        for (var key : List.of("journalReady", "negativeEvidenceReady", "ruleExecutionReady")) {
             fields.putObject(key).put("type", "boolean");
         }
         fields.fieldNames().forEachRemaining(schema.putArray("required")::add);

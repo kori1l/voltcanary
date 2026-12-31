@@ -5,10 +5,12 @@ import com.voltcanary.device.configurable.domain.CircleFeaturePolicy;
 import com.voltcanary.device.configurable.port.CircleFeatureStore;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +29,7 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
           ON f.id=r.feature_id AND f.head_revision=r.revision
         WHERE f.account_id=?
         """;
-        var parameters = new java.util.ArrayList<Object>();
+        var parameters = new ArrayList<Object>();
         parameters.add(account);
         if (after != null) {
             sql += " AND f.id>?";
@@ -81,7 +83,7 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
                     account,
                     next
                 );
-            } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            } catch (DuplicateKeyException conflict) {
                 throw new VclException("SPATIAL_FEATURE_UNAVAILABLE", "");
             }
         } else {

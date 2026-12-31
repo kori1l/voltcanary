@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.util.UUID;
 
 /** Canonical identity of a source mapping reviewed through the owner API. */
@@ -42,7 +43,7 @@ public final class VclSourceMappingReview {
         ) {
             throw new VclException("MAPPING_SAMPLE_TYPE_MISMATCH", "/sample");
         }
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var result = JsonNodeFactory.instance.objectNode();
         if (
             conversion.isObject() &&
             conversion.size() == IDENTITY_FIELD_COUNT &&

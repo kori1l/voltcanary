@@ -5,6 +5,7 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.failure.IngestionFailure;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -134,10 +135,7 @@ public class SourceResolver {
         return resolved(source);
     }
 
-    private java.util.Optional<InternalDataSourceResponse> recover(
-        String identity,
-        boolean tokenPrefix
-    ) {
+    private Optional<InternalDataSourceResponse> recover(String identity, boolean tokenPrefix) {
         var source = tokenPrefix ? registry.tokenPrefix(identity) : registry.externalId(identity);
         source.ifPresent(item -> cache.put(item, item.configVersion()));
         return tokenPrefix ? cache.getByTokenPrefix(identity) : cache.getByExternalId(identity);

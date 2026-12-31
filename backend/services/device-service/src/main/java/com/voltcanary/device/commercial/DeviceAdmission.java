@@ -10,7 +10,11 @@ import com.voltcanary.common.web.Commercial.State;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.device.config.InternalServiceAuth;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.HexFormat;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -57,16 +61,14 @@ public class DeviceAdmission {
             var key = attrs.getRequest().getHeader("Idempotency-Key");
             if (key != null) {
                 Agreements.check(!key.isBlank());
-                var charset = java.nio.charset.StandardCharsets.UTF_8;
+                var charset = StandardCharsets.UTF_8;
                 var id = UUID.nameUUIDFromBytes(("csv:" + actor + ":" + key).getBytes(charset));
                 String digest;
                 try {
-                    digest = java.util.HexFormat.of().formatHex(
-                        java.security.MessageDigest.getInstance("SHA-256").digest(
-                            body.getBytes(charset)
-                        )
+                    digest = HexFormat.of().formatHex(
+                        MessageDigest.getInstance("SHA-256").digest(body.getBytes(charset))
                     );
-                } catch (java.security.NoSuchAlgorithmException failure) {
+                } catch (NoSuchAlgorithmException failure) {
                     throw new IllegalStateException(failure);
                 }
                 var permit = ledger.reserve(

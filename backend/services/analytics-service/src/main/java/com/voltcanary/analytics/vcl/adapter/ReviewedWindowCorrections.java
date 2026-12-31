@@ -19,9 +19,12 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclSourceCoverage;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -73,7 +76,7 @@ final class ReviewedWindowCorrections {
     record HistoricalEvaluation(
         ComparedWindow value,
         JsonNode decision,
-        com.voltcanary.vcl.VclSourceCoverage proof,
+        VclSourceCoverage proof,
         boolean aggregate
     ) {}
 
@@ -348,8 +351,8 @@ final class ReviewedWindowCorrections {
         if (
             !originalValue.inputDigest().equals(result.path("inputDigest").textValue()) ||
             !originalValue.status().equals(result.path("status").textValue()) ||
-            !java.util.Objects.equals(originalValue.reason(), result.path("reason").textValue()) ||
-            !java.util.Objects.equals(
+            !Objects.equals(originalValue.reason(), result.path("reason").textValue()) ||
+            !Objects.equals(
                 originalValue.literal(),
                 result.path("literal").isNull() ? null : result.path("literal")
             )
@@ -423,7 +426,7 @@ final class ReviewedWindowCorrections {
         UUID proof,
         String proofDigest
     ) {
-        long checkpoint = com.voltcanary.vcl.VclObservationReadiness.checkpoint(cut.head());
+        long checkpoint = VclObservationReadiness.checkpoint(cut.head());
         var operator = lookup
             .compilation()
             .graph()

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.dashboard.adapter.HttpDashboardCapabilityEvidence;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -11,6 +12,7 @@ import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -26,19 +28,16 @@ class CapabilitySourceEvidenceHttpTest {
             source = UUID.randomUUID();
         var latest = new AtomicReference<>("{}");
         var fields = new AtomicReference<>("[]");
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new InetSocketAddress("localhost", 0),
-            0
-        );
+        var server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/telemetry/devices/" + device + "/fields", exchange -> {
-            byte[] bytes = fields.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = fields.get().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
         server.createContext("/telemetry/devices/" + device + "/positions/latest", exchange -> {
-            byte[] bytes = latest.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = latest.get().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);

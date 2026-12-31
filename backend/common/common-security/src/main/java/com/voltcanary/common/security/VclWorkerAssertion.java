@@ -8,12 +8,18 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Short-lived machine assertion for one exact scoped request. It is never a user access token or owner grant. */
 public final class VclWorkerAssertion {
@@ -48,17 +54,17 @@ public final class VclWorkerAssertion {
     private static final int SHA256_HEX_CHARACTERS = 64;
     private static final String WORKER_RESOURCE_PREFIX = "/internal/vcl/";
     private static final String DIGEST_ALGORITHM = "SHA-256";
-    private static final java.util.regex.Pattern KEY_ID = java.util.regex.Pattern.compile(
+    private static final Pattern KEY_ID = Pattern.compile(
         "[A-Za-z0-9_-]{1," + MAX_KEY_ID_CHARACTERS + "}"
     );
-    private static final java.util.regex.Pattern AUDIENCE = java.util.regex.Pattern.compile(
+    private static final Pattern AUDIENCE = Pattern.compile(
         "[a-z][a-z0-9-]{" +
             (MIN_AUDIENCE_CHARACTERS - 1) +
             "," +
             (MAX_AUDIENCE_CHARACTERS - 1) +
             "}"
     );
-    private static final java.util.regex.Pattern REQUEST_DIGEST = java.util.regex.Pattern.compile(
+    private static final Pattern REQUEST_DIGEST = Pattern.compile(
         "[0-9a-f]{" + SHA256_HEX_CHARACTERS + "}"
     );
 
@@ -136,7 +142,7 @@ public final class VclWorkerAssertion {
         if (
             seconds < MIN_LIFETIME_SECONDS || seconds > MAX_LIFETIME_SECONDS
         ) throw new IllegalArgumentException("Invalid worker assertion lifetime");
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         var claims = new JWTClaimsSet.Builder()
             .issuer(ISSUER)
             .audience(audience)
@@ -186,7 +192,7 @@ public final class VclWorkerAssertion {
             if (
                 !FIELDS.equals(claims.getClaims().keySet()) ||
                 !ISSUER.equals(claims.getIssuer()) ||
-                !java.util.List.of(audience).equals(claims.getAudience()) ||
+                !List.of(audience).equals(claims.getAudience()) ||
                 !TYPE.equals(claims.getStringClaim(CLAIM_TYP)) ||
                 claims.getIssueTime() == null ||
                 claims.getExpirationTime() == null ||
@@ -244,17 +250,17 @@ public final class VclWorkerAssertion {
                 "\n" +
                 resource +
                 "\n" +
-                java.util.HexFormat.of().formatHex(bytes)
+                HexFormat.of().formatHex(bytes)
             ).getBytes(StandardCharsets.UTF_8);
-            return java.util.HexFormat.of().formatHex(
+            return HexFormat.of().formatHex(
                 MessageDigest.getInstance(DIGEST_ALGORITHM).digest(framing)
             );
-        } catch (java.security.NoSuchAlgorithmException failure) {
+        } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException(failure);
         }
     }
 
-    private static UUID uuid(JWTClaimsSet claims, String name) throws java.text.ParseException {
+    private static UUID uuid(JWTClaimsSet claims, String name) throws ParseException {
         String raw = claims.getStringClaim(name);
         UUID value = UUID.fromString(raw);
         if (!value.toString().equals(raw)) throw new IllegalArgumentException();

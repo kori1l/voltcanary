@@ -1,7 +1,11 @@
 package com.voltcanary.common.events.analytics;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Ordered changes in an evaluated device threshold, followed by the last observation. */
@@ -21,21 +25,17 @@ public record ThresholdWindowEvent(
 
     public record Observation(
         Instant at,
-        @com.fasterxml.jackson.annotation.JsonProperty(required = true)
-        @com.fasterxml.jackson.annotation.JsonSetter(
-            nulls = com.fasterxml.jackson.annotation.Nulls.FAIL
-        )
-        boolean exceeded
+        @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) boolean exceeded
     ) {}
 
     public ThresholdWindowEvent {
-        java.util.Objects.requireNonNull(eventId);
-        java.util.Objects.requireNonNull(deviceId);
-        java.util.Objects.requireNonNull(ruleId);
+        Objects.requireNonNull(eventId);
+        Objects.requireNonNull(deviceId);
+        Objects.requireNonNull(ruleId);
         observations = List.copyOf(observations);
         Instant previous = null;
         for (var observation : observations) {
-            java.util.Objects.requireNonNull(observation.at());
+            Objects.requireNonNull(observation.at());
             if (previous != null && !observation.at().isAfter(previous)) {
                 throw new IllegalArgumentException();
             }

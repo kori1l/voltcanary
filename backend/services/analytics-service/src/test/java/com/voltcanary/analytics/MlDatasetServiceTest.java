@@ -40,18 +40,23 @@ import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import com.voltcanary.analytics.repository.MlValidationReportRepository;
+import com.voltcanary.analytics.service.MlDatasetCandidateWindows;
 import com.voltcanary.analytics.service.MlDatasetLabelReadinessService;
 import com.voltcanary.analytics.service.MlDatasetLifecycleService;
 import com.voltcanary.analytics.service.MlDatasetMaterializationService;
+import com.voltcanary.analytics.service.MlDatasetMetricCoverage;
 import com.voltcanary.analytics.service.MlDatasetPreviewCheck;
 import com.voltcanary.analytics.service.MlDatasetPreviewService;
 import com.voltcanary.analytics.service.MlDatasetQueryService;
 import com.voltcanary.analytics.service.MlDatasetResponseMapper;
 import com.voltcanary.analytics.service.MlDatasetService;
 import com.voltcanary.analytics.service.MlDatasetSupportService;
+import com.voltcanary.analytics.service.MlDatasetTimeline;
 import com.voltcanary.analytics.service.MlDatasetValidationService;
+import com.voltcanary.analytics.service.MlDatasetWrites;
 import com.voltcanary.analytics.service.MlInternalDatasetRecords;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
+import com.voltcanary.analytics.service.MlPreviewDecisions;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
@@ -59,11 +64,20 @@ import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 
 class MlDatasetServiceTest {
 
@@ -113,20 +127,16 @@ class MlDatasetServiceTest {
             support
         );
     private final MlDatasetPreviewService previewService = new MlDatasetPreviewService(
-        new com.voltcanary.analytics.service.MlDatasetCandidateWindows(
+        new MlDatasetCandidateWindows(
             maintenanceOutcomeRepository,
             validationService,
             labelReadinessService,
             support,
-            new com.voltcanary.analytics.service.MlPreviewDecisions(support)
+            new MlPreviewDecisions(support)
         ),
-        new com.voltcanary.analytics.service.MlPreviewDecisions(support),
-        new com.voltcanary.analytics.service.MlDatasetMetricCoverage(telemetryClient, support),
-        new com.voltcanary.analytics.service.MlDatasetTimeline(
-            maintenanceOutcomeRepository,
-            maintenanceRepository,
-            support
-        ),
+        new MlPreviewDecisions(support),
+        new MlDatasetMetricCoverage(telemetryClient, support),
+        new MlDatasetTimeline(maintenanceOutcomeRepository, maintenanceRepository, support),
         validationService,
         labelReadinessService,
         support,
@@ -147,24 +157,17 @@ class MlDatasetServiceTest {
                 support,
                 Clock.systemUTC()
             ),
-            new com.voltcanary.analytics.service.MlDatasetWrites(
-                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+            new MlDatasetWrites(
+                new AbstractPlatformTransactionManager() {
                     protected Object doGetTransaction() {
                         return new Object();
                     }
 
-                    protected void doBegin(
-                        Object transaction,
-                        org.springframework.transaction.TransactionDefinition definition
-                    ) {}
+                    protected void doBegin(Object transaction, TransactionDefinition definition) {}
 
-                    protected void doCommit(
-                        org.springframework.transaction.support.DefaultTransactionStatus status
-                    ) {}
+                    protected void doCommit(DefaultTransactionStatus status) {}
 
-                    protected void doRollback(
-                        org.springframework.transaction.support.DefaultTransactionStatus status
-                    ) {}
+                    protected void doRollback(DefaultTransactionStatus status) {}
                 }
             )
         ),
@@ -330,7 +333,7 @@ class MlDatasetServiceTest {
         // The transaction boundary rolls back all local writes; no attempt is made to
         // store a FAILED row inside an already failed database transaction.
         verify(versionRepository, times(1)).save(any());
-        verify(reportRepository, org.mockito.Mockito.never()).save(any());
+        verify(reportRepository, Mockito.never()).save(any());
     }
 
     @Test
@@ -837,9 +840,9 @@ class MlDatasetServiceTest {
                     MlDatasetStatus.FAILED
                 ),
                 true,
-                org.springframework.data.domain.PageRequest.of(0, 100)
+                PageRequest.of(0, 100)
             )
-        ).thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of(version)));
+        ).thenReturn(new SliceImpl<>(List.of(version)));
         when(versionRepository.findById(versionId)).thenReturn(Optional.of(version));
         when(datasetRepository.findById(datasetId)).thenReturn(Optional.of(dataset));
         when(reportRepository.findByDatasetVersionIdOrderByCreatedAtDesc(versionId)).thenReturn(
@@ -898,17 +901,17 @@ class MlDatasetServiceTest {
                     MlDatasetStatus.FAILED
                 ),
                 true,
-                org.springframework.data.domain.PageRequest.of(0, 100)
+                PageRequest.of(0, 100)
             )
-        ).thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of()));
+        ).thenReturn(new SliceImpl<>(List.of()));
         when(
             versionRepository.findInventory(
                 accountId,
                 List.of(MlDatasetStatus.ARCHIVED),
                 false,
-                org.springframework.data.domain.PageRequest.of(0, 100)
+                PageRequest.of(0, 100)
             )
-        ).thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of(version)));
+        ).thenReturn(new SliceImpl<>(List.of(version)));
 
         assertThat(service.list(accountId)).isEmpty();
         assertThat(service.list(accountId, MlLifecycleFilter.ARCHIVED))
@@ -940,10 +943,7 @@ class MlDatasetServiceTest {
             .satisfies(dependency -> {
                 assertThat(dependency).containsEntry("type", "datasetVersion");
                 @SuppressWarnings("unchecked")
-                java.util.Map<String, Object> details = (java.util.Map<
-                    String,
-                    Object
-                >) dependency.get("details");
+                Map<String, Object> details = (Map<String, Object>) dependency.get("details");
                 assertThat(details).containsEntry("labels", 2L).containsEntry("trainingRuns", 1L);
             });
     }
@@ -983,7 +983,7 @@ class MlDatasetServiceTest {
         return new TelemetryChartResponse(
             deviceId,
             metric,
-            java.util.stream.IntStream.range(0, count)
+            IntStream.range(0, count)
                 .mapToObj(index ->
                     new TelemetryChartResponse.Point(start.plusSeconds(index * 3600L), 10.0 + index)
                 )
@@ -1000,7 +1000,7 @@ class MlDatasetServiceTest {
         return new TelemetryChartResponse(
             deviceId,
             metric,
-            java.util.stream.IntStream.range(0, count)
+            IntStream.range(0, count)
                 .mapToObj(index ->
                     new TelemetryChartResponse.Point(
                         start.plusSeconds(index * 24L * 3600L),
@@ -1075,7 +1075,7 @@ class MlDatasetServiceTest {
     }
 
     private List<MlCanonicalMetricRow> toList(Iterable<MlCanonicalMetricRow> rows) {
-        java.util.ArrayList<MlCanonicalMetricRow> values = new java.util.ArrayList<>();
+        ArrayList<MlCanonicalMetricRow> values = new ArrayList<>();
         rows.forEach(values::add);
         return values;
     }

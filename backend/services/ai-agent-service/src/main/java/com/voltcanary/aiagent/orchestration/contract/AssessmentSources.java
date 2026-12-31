@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.contract;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
@@ -20,7 +21,7 @@ public final class AssessmentSources {
                 goal.path("sourceMessageId")
             );
         }
-        return java.util.Collections.unmodifiableSet(ids);
+        return Collections.unmodifiableSet(ids);
     }
 
     public static String violation(JsonNode request, JsonNode response) {

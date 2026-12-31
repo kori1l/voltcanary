@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.http;
 
+import com.voltcanary.common.business.source.ConnectorProfile;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterFailure;
@@ -102,7 +103,7 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
         HttpRequest.Builder builder = HttpRequest.newBuilder(config.endpoint()).timeout(
             config.timeout()
         );
-        if (config.method() == com.voltcanary.common.business.source.ConnectorProfile.Method.POST) {
+        if (config.method() == ConnectorProfile.Method.POST) {
             builder.POST(HttpRequest.BodyPublishers.ofString(config.requestBody()));
         } else {
             builder.GET();

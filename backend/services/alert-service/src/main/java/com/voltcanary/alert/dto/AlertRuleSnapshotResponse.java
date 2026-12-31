@@ -4,6 +4,8 @@ import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record AlertRuleSnapshotResponse(
@@ -20,8 +22,8 @@ public record AlertRuleSnapshotResponse(
     Integer deduplicationWindowSeconds,
     int version,
     String thresholdUnit,
-    java.util.Map<String, Object> config,
-    java.time.Instant updatedAt
+    Map<String, Object> config,
+    Instant updatedAt
 ) {
     public AlertRuleSnapshotResponse(
         UUID id,
@@ -51,7 +53,7 @@ public record AlertRuleSnapshotResponse(
             deduplicationWindowSeconds,
             version,
             null,
-            java.util.Map.of(),
+            Map.of(),
             null
         );
     }

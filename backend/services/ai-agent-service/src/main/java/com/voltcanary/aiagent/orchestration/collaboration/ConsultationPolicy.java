@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 import static com.voltcanary.aiagent.orchestration.collaboration.Requirements.conflict;
 import static com.voltcanary.aiagent.orchestration.collaboration.Requirements.invalid;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -14,6 +15,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Tree;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Pure admission/result policy; the store supplies current authority, DB time, leases and durable CAS. */
 public final class ConsultationPolicy {
@@ -105,7 +108,7 @@ public final class ConsultationPolicy {
         requireCapacity(tree, request, parent, obligation);
         var id = UUID.nameUUIDFromBytes(
             (tree.planId() + ":" + request.parentTaskId() + ":" + request.requestKey()).getBytes(
-                java.nio.charset.StandardCharsets.UTF_8
+                StandardCharsets.UTF_8
             )
         );
         var admitted = new Task(
@@ -447,7 +450,7 @@ public final class ConsultationPolicy {
     private Request decodeChild(JsonNode declaration) {
         try {
             return mapper.treeToValue(declaration, Request.class);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+        } catch (JsonProcessingException failure) {
             throw invalid("CONSULTATION_CHILD_REQUEST_INVALID");
         }
     }
@@ -472,7 +475,7 @@ public final class ConsultationPolicy {
         }
         return (
             completed.size() == requests.size() &&
-            java.util.stream.StreamSupport.stream(requests.spliterator(), false).allMatch(request ->
+            StreamSupport.stream(requests.spliterator(), false).allMatch(request ->
                 completed.contains(request.path("requestKey").asText())
             )
         );
@@ -710,7 +713,7 @@ public final class ConsultationPolicy {
     private String digest(Object value) {
         try {
             return SkillRegistry.digest(mapper.writeValueAsString(value));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+        } catch (JsonProcessingException invalid) {
             throw invalid("CONSULTATION_ENCODING");
         }
     }

@@ -1,7 +1,9 @@
 package com.voltcanary.ingestion.idempotency;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -76,12 +78,8 @@ class RedisIdempotencyService implements IdempotencyService {
         this.redis = redis;
         this.mapper = mapper
             .copy()
-            .enable(
-                com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
-            )
-            .setNodeFactory(
-                com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true)
-            );
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .setNodeFactory(JsonNodeFactory.withExactBigDecimals(true));
         this.retention = properties.getIdempotencyTtl();
         this.lease = properties.getIdempotencyLease();
         DeliveryRetention.validate(retention, lease, properties.getKafkaAckTimeout());

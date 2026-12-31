@@ -3,7 +3,11 @@ package com.voltcanary.aiagent.trace;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Synchronous request-local observable spans. No prompts, headers or private reasoning are captured. */
@@ -26,11 +30,11 @@ public final class AssistantTrace {
         return new Step(CURRENT.get(), stage, details);
     }
 
-    public static java.util.Optional<UUID> requestId() {
+    public static Optional<UUID> requestId() {
         var session = CURRENT.get();
         return session == null
-            ? java.util.Optional.empty()
-            : java.util.Optional.ofNullable(session.correlation.requestId());
+            ? Optional.empty()
+            : Optional.ofNullable(session.correlation.requestId());
     }
 
     public static void modelAttempt(UUID attempt) {
@@ -38,11 +42,11 @@ public final class AssistantTrace {
         if (session != null) session.lastModelAttempt = attempt;
     }
 
-    public static java.util.Optional<UUID> modelAttemptForAccount(UUID accountId) {
+    public static Optional<UUID> modelAttemptForAccount(UUID accountId) {
         var session = CURRENT.get();
         return session != null && accountId.equals(session.correlation.owner().accountId())
-            ? java.util.Optional.ofNullable(session.lastModelAttempt)
-            : java.util.Optional.empty();
+            ? Optional.ofNullable(session.lastModelAttempt)
+            : Optional.empty();
     }
 
     public static void event(
@@ -55,7 +59,7 @@ public final class AssistantTrace {
         if (session != null) {
             UUID attempt =
                 session.lastModelAttempt != null &&
-                java.util.Set.of(
+                Set.of(
                     "SANITIZATION",
                     "MODEL_RUN",
                     "PROVIDER_USAGE",
@@ -77,7 +81,7 @@ public final class AssistantTrace {
         private UUID attempt = UUID.randomUUID();
         private UUID lastModelAttempt;
         private boolean detailLoss;
-        private final java.util.List<Deferred> deferred = new java.util.ArrayList<>();
+        private final List<Deferred> deferred = new ArrayList<>();
 
         private record Deferred(
             UUID attempt,
@@ -125,7 +129,7 @@ public final class AssistantTrace {
             } catch (RuntimeException unavailable) {
                 if (
                     !required &&
-                    java.util.Set.of(
+                    Set.of(
                         "TURN",
                         "MODEL_CALL",
                         "TOOL_EXECUTION",

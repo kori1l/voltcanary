@@ -4,6 +4,7 @@ import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.RuleEvaluationService;
+import com.voltcanary.analytics.variable.VariableRuleDryRun;
 import com.voltcanary.common.security.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,7 +20,7 @@ public class RuleEvaluationController {
 
     private final RuleEvaluationService evaluationService;
     private final AnalyticsAccessService accessService;
-    private final com.voltcanary.analytics.variable.VariableRuleDryRun variables;
+    private final VariableRuleDryRun variables;
 
     @PostMapping("/test")
     public RuleEvaluationResponse test(

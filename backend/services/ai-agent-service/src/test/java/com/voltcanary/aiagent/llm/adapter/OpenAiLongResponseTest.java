@@ -4,13 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openai.errors.OpenAIIoException;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import java.net.InetSocketAddress;
+import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class OpenAiLongResponseTest {
@@ -32,7 +37,7 @@ class OpenAiLongResponseTest {
                     "model",
                     "gpt-5-nano",
                     "choices",
-                    java.util.List.of(
+                    List.of(
                         Map.of(
                             "index",
                             0,
@@ -52,7 +57,7 @@ class OpenAiLongResponseTest {
         server.start();
         try {
             AiModelProvider provider = new AiModelProvider();
-            provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+            provider.setProviderType(AiModelProviderType.OPENAI);
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             AiModelConfig model = new AiModelConfig();
             model.setModelId("gpt-5-nano");
@@ -65,11 +70,9 @@ class OpenAiLongResponseTest {
                 new AiResolvedModel(provider, model, "local-test")
             );
             var failure = assertThrows(IncompleteModelResponseException.class, () ->
-                new OpenAiAdapter(
-                    mapper,
-                    new JsonPlanParser(mapper),
-                    java.time.Clock.systemUTC()
-                ).plan(request)
+                new OpenAiAdapter(mapper, new JsonPlanParser(mapper), Clock.systemUTC()).plan(
+                    request
+                )
             );
             assertEquals("MODEL_OUTPUT_LIMIT", failure.getMessage());
         } finally {
@@ -81,7 +84,7 @@ class OpenAiLongResponseTest {
     void responseDeadlineStopsTheExchangeWithoutRetry() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        var exchanges = new java.util.concurrent.atomic.AtomicInteger();
+        var exchanges = new AtomicInteger();
         server.createContext("/chat/completions", exchange -> {
             exchanges.incrementAndGet();
             exchange.getRequestBody().readAllBytes();
@@ -98,7 +101,7 @@ class OpenAiLongResponseTest {
                         "model",
                         "gpt-5-nano",
                         "choices",
-                        java.util.List.of(
+                        List.of(
                             Map.of(
                                 "index",
                                 0,
@@ -127,7 +130,7 @@ class OpenAiLongResponseTest {
         server.start();
         try {
             AiModelProvider provider = new AiModelProvider();
-            provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+            provider.setProviderType(AiModelProviderType.OPENAI);
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             AiModelConfig model = new AiModelConfig();
             model.setModelId("gpt-5-nano");
@@ -140,12 +143,10 @@ class OpenAiLongResponseTest {
                 "Prepare a plan",
                 new AiResolvedModel(provider, model, "local-test")
             );
-            assertThrows(com.openai.errors.OpenAIIoException.class, () ->
-                new OpenAiAdapter(
-                    mapper,
-                    new JsonPlanParser(mapper),
-                    java.time.Clock.systemUTC()
-                ).plan(request)
+            assertThrows(OpenAIIoException.class, () ->
+                new OpenAiAdapter(mapper, new JsonPlanParser(mapper), Clock.systemUTC()).plan(
+                    request
+                )
             );
             assertEquals(1, exchanges.get());
         } finally {

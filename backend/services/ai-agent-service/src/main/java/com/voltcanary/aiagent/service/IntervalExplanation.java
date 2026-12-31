@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.port.TelemetryEvidenceReads;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +48,7 @@ public final class IntervalExplanation {
         private static Instant instant(Object value) {
             try {
                 return Instant.parse(String.valueOf(value));
-            } catch (java.time.format.DateTimeParseException invalid) {
+            } catch (DateTimeParseException invalid) {
                 throw new IllegalArgumentException(INVALID_INTERVAL, invalid);
             }
         }

@@ -13,6 +13,7 @@ import com.voltcanary.vcl.VclStorageMode;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +56,7 @@ public final class NativeSchema {
             fieldsById.put(fieldId, field);
             typesById.put(fieldId, VclType.from(field));
         }
-        fields = java.util.Collections.unmodifiableMap(fieldsById);
+        fields = Collections.unmodifiableMap(fieldsById);
         types = Map.copyOf(typesById);
     }
 

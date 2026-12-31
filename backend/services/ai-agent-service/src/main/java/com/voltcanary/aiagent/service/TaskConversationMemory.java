@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +52,7 @@ final class TaskConversationMemory {
             .anyMatch(field -> {
                 Object value = known.get(field);
                 if (value instanceof String text) return !text.isBlank();
-                if (value instanceof java.util.Collection<?> items) return !items.isEmpty();
+                if (value instanceof Collection<?> items) return !items.isEmpty();
                 if (value instanceof Map<?, ?> entries) return !entries.isEmpty();
                 return value != null;
             });

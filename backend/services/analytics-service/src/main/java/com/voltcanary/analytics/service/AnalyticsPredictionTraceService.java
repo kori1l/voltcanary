@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.FailureRiskBand;
 import com.voltcanary.analytics.domain.FailureRiskDriver;
@@ -182,10 +183,7 @@ public class AnalyticsPredictionTraceService {
     public List<FailureRiskDriver> readRiskDrivers(Object value) {
         return value == null
             ? List.of()
-            : objectMapper.convertValue(
-                  value,
-                  new com.fasterxml.jackson.core.type.TypeReference<List<FailureRiskDriver>>() {}
-              );
+            : objectMapper.convertValue(value, new TypeReference<List<FailureRiskDriver>>() {});
     }
 
     public String inputHash(

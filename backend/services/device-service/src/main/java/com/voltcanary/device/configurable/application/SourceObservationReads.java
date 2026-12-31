@@ -3,10 +3,13 @@ package com.voltcanary.device.configurable.application;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.configurable.port.SourceCaptureJournal;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceCoverage;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,7 +33,7 @@ public class SourceObservationReads {
         return page;
     }
 
-    public com.voltcanary.vcl.VclSourceCoverage coverage(
+    public VclSourceCoverage coverage(
         AuthenticatedUser actor,
         UUID id,
         VclObservationReadiness.Pin pin,
@@ -47,11 +50,7 @@ public class SourceObservationReads {
         return result;
     }
 
-    public UUID findQualifiedCoverage(
-        AuthenticatedUser actor,
-        UUID id,
-        com.voltcanary.vcl.VclCoverageSearch request
-    ) {
+    public UUID findQualifiedCoverage(AuthenticatedUser actor, UUID id, VclCoverageSearch request) {
         var pin = request.pin();
         var source = verify(actor, id, pin);
         UUID proof = journals.findQualifiedCoverage(request);
@@ -61,7 +60,7 @@ public class SourceObservationReads {
         return proof;
     }
 
-    private com.voltcanary.vcl.VclSourceBindingDescription verify(
+    private VclSourceBindingDescription verify(
         AuthenticatedUser actor,
         UUID id,
         VclObservationReadiness.Pin requested

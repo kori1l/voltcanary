@@ -22,6 +22,7 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -102,7 +103,7 @@ class DashboardPreparationRepairTest {
         when(planner.plan(eq(user), any(), any(), isNull(), isNull())).thenReturn(draft);
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         server
             .expect(requestTo("http://dashboards/dashboards/composition/prepare"))

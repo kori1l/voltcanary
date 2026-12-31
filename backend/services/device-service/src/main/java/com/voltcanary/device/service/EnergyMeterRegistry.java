@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -162,10 +163,7 @@ public class EnergyMeterRegistry {
         for (EnergyMeterDefinition meter : current) {
             if (
                 parents.containsKey(meter.physicalMeterId()) &&
-                !java.util.Objects.equals(
-                    parents.get(meter.physicalMeterId()),
-                    meter.parentPhysicalMeterId()
-                )
+                !Objects.equals(parents.get(meter.physicalMeterId()), meter.parentPhysicalMeterId())
             ) {
                 throw invalid(
                     "Physical meter topology is ambiguous; resolve conflicting metadata first"
@@ -187,10 +185,7 @@ public class EnergyMeterRegistry {
             latest != null && latest.physicalMeterId().equals(request.physicalMeterId());
         if (
             identities > (sameCurrent ? 1 : 0) &&
-            !java.util.Objects.equals(
-                parents.get(request.physicalMeterId()),
-                request.parentPhysicalMeterId()
-            )
+            !Objects.equals(parents.get(request.physicalMeterId()), request.parentPhysicalMeterId())
         ) {
             throw invalid("One physical meter cannot have conflicting upstream relationships");
         }

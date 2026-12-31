@@ -84,7 +84,7 @@ record RuleAlertAuthority(
         VclWorkerAssertion.Scope worker,
         WindowAlertProposal proposal,
         String grantDefinition,
-        java.time.Instant now
+        Instant now
     ) throws SQLException {
         UUID id = proposal.uuid("policy");
         try (

@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class EvidencePolicySnapshotsTest {
 
@@ -294,7 +295,7 @@ class EvidencePolicySnapshotsTest {
         policyBody = value.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 }

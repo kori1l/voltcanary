@@ -9,6 +9,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,7 +30,7 @@ final class NativeAuthoringFixtures {
         ) {
             FIXTURE = JSON.readTree(input);
             DOCUMENT = new VclParser().parse(FIXTURE.path("document").toString());
-        } catch (java.io.IOException error) {
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
     }

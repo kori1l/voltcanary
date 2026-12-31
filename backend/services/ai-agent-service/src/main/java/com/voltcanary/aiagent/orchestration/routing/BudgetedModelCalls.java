@@ -1,18 +1,29 @@
 package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.aiagent.trace.LocalModelCapture;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 
@@ -111,7 +122,7 @@ public final class BudgetedModelCalls {
         var details = details(attempt);
         begin(turn, attempt, correlation, details, verifyAccess);
         long started = System.nanoTime();
-        com.voltcanary.aiagent.trace.AssistantTrace.modelAttempt(attempt.callId());
+        AssistantTrace.modelAttempt(attempt.callId());
         var localCapture = LocalModelCapture.current();
         Usage actual = null;
         boolean finished = false;
@@ -190,11 +201,9 @@ public final class BudgetedModelCalls {
         }
     }
 
-    static java.util.List<String> failureTypes(Throwable failure) {
-        var names = new java.util.ArrayList<String>();
-        var seen = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<Throwable, Boolean>()
-        );
+    static List<String> failureTypes(Throwable failure) {
+        var names = new ArrayList<String>();
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         for (
             Throwable cause = failure;
             cause != null && names.size() < MAX_FAILURE_CAUSES && seen.add(cause);
@@ -202,7 +211,7 @@ public final class BudgetedModelCalls {
         ) {
             names.add(cause.getClass().getSimpleName());
         }
-        return java.util.List.copyOf(names);
+        return List.copyOf(names);
     }
 
     private static Map<String, Object> proposalShape(JsonNode proposal) {
@@ -218,12 +227,12 @@ public final class BudgetedModelCalls {
                 proposal.at("/command/payload/operations").size()
             )
         );
-        com.voltcanary.aiagent.orchestration.contract.PlannerDecision.recognized(
-            proposal.path("decision").asText()
-        ).ifPresent(decision -> result.put("decision", decision.name()));
-        com.voltcanary.aiagent.orchestration.contract.StepOutcome.recognized(
-            proposal.path("outcome").asText()
-        ).ifPresent(outcome -> result.put("outcome", outcome.name()));
+        PlannerDecision.recognized(proposal.path("decision").asText()).ifPresent(decision ->
+            result.put("decision", decision.name())
+        );
+        StepOutcome.recognized(proposal.path("outcome").asText()).ifPresent(outcome ->
+            result.put("outcome", outcome.name())
+        );
         return result;
     }
 
@@ -266,9 +275,7 @@ public final class BudgetedModelCalls {
         if (
             !SkillRegistry.digest(completeSerializedBody).equals(attempt.requestDigest())
         ) throw new ModelRouting.Stop("REQUEST_DIGEST_MISMATCH");
-        long bodyBytes = completeSerializedBody
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            .length;
+        long bodyBytes = completeSerializedBody.getBytes(StandardCharsets.UTF_8).length;
         if (
             bodyBytes != attempt.route().size().bytes() ||
             attempt.route().size().inputTokens() < bodyBytes
@@ -373,11 +380,11 @@ public final class BudgetedModelCalls {
         } catch (IllegalArgumentException invalid) {
             if (
                 reply.proposalJson() == null ||
-                reply.proposalJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length >
+                reply.proposalJson().getBytes(StandardCharsets.UTF_8).length >
                     ProtocolValidator.MAX_BYTES
             ) throw invalid;
             throw new ModelProposalRejected(
-                com.fasterxml.jackson.databind.node.TextNode.valueOf(reply.proposalJson()),
+                TextNode.valueOf(reply.proposalJson()),
                 responseDefinition +
                     ": INVALID_JSON; return exactly one complete JSON object without prose or Markdown, preserving the original request."
             );
@@ -397,7 +404,7 @@ public final class BudgetedModelCalls {
                 invalid instanceof ProtocolValidator.RegisteredViolation registered
                     ? "registered schema: " + registered.locations()
                     : validator.violations(responseDefinition, proposal);
-            if (diagnostic.isEmpty()) diagnostic = java.util.Set.of(
+            if (diagnostic.isEmpty()) diagnostic = Set.of(
                 "UNKNOWN_QUESTION_FIELD",
                 "UNKNOWN_COMMAND_SCHEMA",
                 "UNKNOWN_LOADER",
@@ -438,7 +445,7 @@ public final class BudgetedModelCalls {
                 "MODEL_CALL",
                 status,
                 code,
-                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 details
             );
             traces.append(

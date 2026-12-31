@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 /** Declarative paths are relative to canonical metrics, never executable expressions. */
 public record TelemetryFieldPolicy(List<Field> fields) {
@@ -125,7 +126,7 @@ public record TelemetryFieldPolicy(List<Field> fields) {
 
     public Map<String, Object> select(
         Map<String, Object> input,
-        java.util.function.BiFunction<Field, Object, Object> convert
+        BiFunction<Field, Object, Object> convert
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> configured = new LinkedHashMap<>();

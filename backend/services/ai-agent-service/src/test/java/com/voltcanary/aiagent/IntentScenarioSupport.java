@@ -8,12 +8,14 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
 import com.voltcanary.aiagent.adapter.JdbcAttemptLedger;
 import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
+import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -32,6 +34,8 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
 import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
+import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestrations;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
@@ -47,6 +51,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,7 +59,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -87,7 +94,7 @@ final class IntentScenarioSupport {
         traceEvents.add(s + ":" + status);
     final Map<AgentTool, AtomicInteger> mutations = new HashMap<>();
     final Map<AgentTool, List<String>> outcomes = new HashMap<>();
-    final Set<String> deletedResources = new java.util.HashSet<>();
+    final Set<String> deletedResources = new HashSet<>();
     final PlanStore reviews;
     final AuthorizedPlanningContext contexts;
     final ExistingOrchestrationReceipts receipts;
@@ -98,8 +105,7 @@ final class IntentScenarioSupport {
         Set.of("CREATE_DEVICE", "CONNECT_SOURCE", "CREATE_DASHBOARD"),
         Set.of()
     );
-    final com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner runner =
-        new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner();
+    final AgentGraphRunner runner = new LangGraphAgentRunner();
 
     IntentScenarioSupport() throws Exception {
         this(
@@ -180,7 +186,7 @@ final class IntentScenarioSupport {
                 result.put(
                     key,
                     UUID.nameUUIDFromBytes(
-                        id.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                        id.toString().getBytes(StandardCharsets.UTF_8)
                     ).toString()
                 );
                 if (action.parameters().containsKey("deviceId")) result.put(
@@ -306,7 +312,7 @@ final class IntentScenarioSupport {
         };
         Map<String, Object> parameters = mapper.convertValue(
             command.payload(),
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
+            new TypeReference<Map<String, Object>>() {}
         );
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -456,7 +462,7 @@ final class IntentScenarioSupport {
         return new AssistantProtocol.StepResponsePrepared(
             "assistant-v2",
             "step.response",
-            com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
+            StepOutcome.PREPARED,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample3"),
             new AssistantProtocol.Command(skill.commandSchemaId(), skill.skillVersion(), payload)
         );
@@ -472,7 +478,7 @@ final class IntentScenarioSupport {
         var skill = new AssistantProtocol.Manifest(
             "assistant-v2",
             "skill.manifest",
-            intent.toLowerCase(java.util.Locale.ROOT),
+            intent.toLowerCase(Locale.ROOT),
             "1",
             intent,
             intent,

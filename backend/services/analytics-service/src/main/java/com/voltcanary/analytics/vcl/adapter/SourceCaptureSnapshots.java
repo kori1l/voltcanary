@@ -5,7 +5,10 @@ import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
+import com.voltcanary.vcl.VclSourceCoverage;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -56,7 +59,7 @@ public class SourceCaptureSnapshots {
             () -> describe(authorization, actor, account, binding, revision, deadline),
             request -> {
                 try {
-                    var page = com.voltcanary.vcl.VclObservationPage.parse(
+                    var page = VclObservationPage.parse(
                         reads.sourceObservations(authorization, binding, request.bytes(), deadline)
                     );
                     if (!request.equals(page.request())) throw new VclException(
@@ -71,12 +74,12 @@ public class SourceCaptureSnapshots {
             proof -> {
                 try {
                     byte[] pin = PlainJson.MAPPER.writeValueAsBytes(initial.capture().pin());
-                    return com.voltcanary.vcl.VclSourceCoverage.parse(
+                    return VclSourceCoverage.parse(
                         reads.sourceCoverage(authorization, binding, proof, pin, deadline)
                     );
                 } catch (ConfigurableOwnerReads.Failure failure) {
                     throw new VclException(failure.code().name(), "");
-                } catch (java.io.IOException failure) {
+                } catch (IOException failure) {
                     throw new VclException("OWNER_SNAPSHOT_INVALID", "");
                 }
             }

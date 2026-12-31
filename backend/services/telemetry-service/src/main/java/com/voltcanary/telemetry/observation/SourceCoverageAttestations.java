@@ -1,18 +1,30 @@
 package com.voltcanary.telemetry.observation;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.voltcanary.common.events.telemetry.SourcePosition;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageReason;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -39,22 +51,10 @@ public class SourceCoverageAttestations {
         UUID proofId,
         UUID inputGeneration,
         SourcePosition position,
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant from,
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant until,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        VclSourceEventTimeBasis eventTimeBasis,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY
-        )
-        java.util.List<UUID> parts
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant from,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant until,
+        @JsonInclude(JsonInclude.Include.NON_NULL) VclSourceEventTimeBasis eventTimeBasis,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> parts
     ) {
         public Proof(
             UUID proofId,
@@ -63,7 +63,7 @@ public class SourceCoverageAttestations {
             Instant from,
             Instant until
         ) {
-            this(proofId, inputGeneration, position, from, until, null, java.util.List.of());
+            this(proofId, inputGeneration, position, from, until, null, List.of());
         }
 
         public Proof(
@@ -74,11 +74,11 @@ public class SourceCoverageAttestations {
             Instant until,
             VclSourceEventTimeBasis basis
         ) {
-            this(proofId, inputGeneration, position, from, until, basis, java.util.List.of());
+            this(proofId, inputGeneration, position, from, until, basis, List.of());
         }
 
         public Proof {
-            parts = java.util.List.copyOf(parts);
+            parts = List.copyOf(parts);
             Objects.requireNonNull(proofId);
             Objects.requireNonNull(inputGeneration);
             Objects.requireNonNull(position);
@@ -97,7 +97,7 @@ public class SourceCoverageAttestations {
                 Duration.between(from, until).compareTo(
                     parts.isEmpty()
                         ? VclSourceCoverage.MAX_ATTESTATION_INTERVAL
-                        : com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL
+                        : VclCoverageSearch.MAX_INTERVAL
                 ) > 0
             ) {
                 throw new IllegalArgumentException("Invalid coverage interval");
@@ -113,12 +113,8 @@ public class SourceCoverageAttestations {
         VclSourceCoverageReason reason,
         String requiredCheckpoint,
         Proof evidence,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
         Instant acceptedAt
     ) {
         public Result {
@@ -155,7 +151,7 @@ public class SourceCoverageAttestations {
             jdbc.queryForObject("SELECT CURRENT_TIMESTAMP", OffsetDateTime.class)
         )
             .toInstant()
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            .truncatedTo(ChronoUnit.MICROS);
         if (proof.until().isAfter(acceptedAt)) throw new ObservationCaptureUnavailable(
             ObservationFailureCode.SOURCE_COVERAGE_TIME_INVALID
         );
@@ -214,7 +210,7 @@ public class SourceCoverageAttestations {
     }
 
     @Transactional
-    public UUID findQualified(com.voltcanary.vcl.VclCoverageSearch search) {
+    public UUID findQualified(VclCoverageSearch search) {
         var pin = search.pin();
         var stream = jdbc.queryForList(
             """
@@ -251,14 +247,12 @@ public class SourceCoverageAttestations {
             Timestamp.from(search.from()),
             MAX_SEARCH_CANDIDATES
         );
-        var groups = new java.util.LinkedHashMap<UUID, java.util.List<Segment>>();
+        var groups = new LinkedHashMap<UUID, List<Segment>>();
         candidates.forEach(segment ->
-            groups
-                .computeIfAbsent(segment.epoch(), ignored -> new java.util.ArrayList<>())
-                .add(segment)
+            groups.computeIfAbsent(segment.epoch(), ignored -> new ArrayList<>()).add(segment)
         );
-        var checked = new java.util.HashMap<UUID, Long>();
-        java.util.function.ToLongFunction<Segment> checkpoint = segment ->
+        var checked = new HashMap<UUID, Long>();
+        ToLongFunction<Segment> checkpoint = segment ->
             checked.computeIfAbsent(segment.id(), id -> {
                 var saved = stored(pin, id);
                 var result = saved == null ? null : evaluate(pin, saved);
@@ -280,8 +274,8 @@ public class SourceCoverageAttestations {
 
     private UUID saveCoverageSearch(
         VclObservationReadiness.Pin pin,
-        com.voltcanary.vcl.VclCoverageSearch search,
-        java.util.List<UUID> parts
+        VclCoverageSearch search,
+        List<UUID> parts
     ) {
         return parts.size() == SINGLE_PROOF_PART
             ? parts.getFirst()
@@ -291,13 +285,13 @@ public class SourceCoverageAttestations {
               );
     }
 
-    private static java.util.List<UUID> cover(
-        com.voltcanary.vcl.VclCoverageSearch search,
-        java.util.List<Segment> segments,
-        java.util.function.ToLongFunction<Segment> checkpoint,
+    private static List<UUID> cover(
+        VclCoverageSearch search,
+        List<Segment> segments,
+        ToLongFunction<Segment> checkpoint,
         Segment anchor
     ) {
-        var parts = new java.util.ArrayList<UUID>();
+        var parts = new ArrayList<UUID>();
         Instant frontier = search.from();
         long through = NO_QUALIFIED_CHECKPOINT;
         while (
@@ -329,18 +323,13 @@ public class SourceCoverageAttestations {
             frontier = next.until();
         }
         return !frontier.isBefore(search.until()) && through >= search.minimumCheckpoint()
-            ? java.util.List.copyOf(parts)
-            : java.util.List.of();
+            ? List.copyOf(parts)
+            : List.of();
     }
 
     private record Segment(UUID id, UUID epoch, Instant from, Instant until) {}
 
-    private record Composite(
-        UUID generation,
-        Instant from,
-        Instant until,
-        java.util.List<UUID> parts
-    ) {}
+    private record Composite(UUID generation, Instant from, Instant until, List<UUID> parts) {}
 
     private static UUID compositeId(VclObservationReadiness.Pin pin, Composite composite) {
         String identity =
@@ -359,11 +348,11 @@ public class SourceCoverageAttestations {
             composite.until() +
             "\n" +
             encodeParts(composite.parts());
-        return UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String encodeParts(java.util.List<UUID> parts) {
-        return parts.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(","));
+    private static String encodeParts(List<UUID> parts) {
+        return parts.stream().map(UUID::toString).collect(Collectors.joining(","));
     }
 
     private UUID saveComposite(VclObservationReadiness.Pin pin, Composite composite) {
@@ -410,7 +399,7 @@ public class SourceCoverageAttestations {
                     row.getObject("input_generation", UUID.class),
                     row.getObject("covered_from", OffsetDateTime.class).toInstant(),
                     row.getObject("covered_until", OffsetDateTime.class).toInstant(),
-                    java.util.Arrays.stream(row.getString("part_ids").split(","))
+                    Arrays.stream(row.getString("part_ids").split(","))
                         .map(UUID::fromString)
                         .toList()
                 ),

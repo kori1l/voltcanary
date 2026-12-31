@@ -9,10 +9,14 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -230,7 +234,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
         Usage usage,
         String response
     ) {
-        ModelAttemptStatus status = java.util.Objects.requireNonNull(outcome, "outcome").status();
+        ModelAttemptStatus status = Objects.requireNonNull(outcome, "outcome").status();
         transactions.executeWithoutResult(transaction -> {
             var balances = balances(turn);
             var row = jdbc.queryForMap(
@@ -243,11 +247,8 @@ public class JdbcAttemptLedger implements AttemptLedger {
             if (priorStatus != ModelAttemptStatus.STARTED) {
                 if (
                     priorStatus == status &&
-                    java.util.Objects.equals(row.get("response_json"), response) &&
-                    java.util.Objects.equals(
-                        row.get("usage_json"),
-                        usage == null ? null : json(usage)
-                    )
+                    Objects.equals(row.get("response_json"), response) &&
+                    Objects.equals(row.get("usage_json"), usage == null ? null : json(usage))
                 ) return;
                 throw new Stop("CALL_ALREADY_FINISHED");
             }
@@ -272,10 +273,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
                 var attempt = read((String) row.get("attempt_json"), Attempt.class);
                 if (
                     attempt.route().price() == null ||
-                    !com.voltcanary.aiagent.orchestration.routing.ModelRouting.reconcile(
-                        attempt.route().price(),
-                        usage
-                    ).equals(usage)
+                    !ModelRouting.reconcile(attempt.route().price(), usage).equals(usage)
                 ) {
                     throw new Stop("USAGE_PRICE_MISMATCH");
                 }
@@ -361,7 +359,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
         return List.of(balance(plan), balance(current));
     }
 
-    private Balance balance(java.util.Map<String, Object> row) {
+    private Balance balance(Map<String, Object> row) {
         return new Balance(
             read((String) row.get("limits_json"), Limits.class),
             ((Number) row.get("calls")).longValue(),
@@ -376,7 +374,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
     private static long instant(Object timestamp) {
         return timestamp instanceof Timestamp value
             ? value.toInstant().toEpochMilli()
-            : ((java.time.OffsetDateTime) timestamp).toInstant().toEpochMilli();
+            : ((OffsetDateTime) timestamp).toInstant().toEpochMilli();
     }
 
     private void check(Balance balance, long input, long output, long cost) {

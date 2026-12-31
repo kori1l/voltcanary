@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.devicegroup;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ record DeviceGroupDraft(
     }
 
     DeviceGroupDraft apply(List<Edit> edits) {
-        var changed = new java.util.ArrayList<>(rows);
+        var changed = new ArrayList<>(rows);
         for (var edit : edits) {
             int index = position(edit.row());
             var row = changed.get(index);

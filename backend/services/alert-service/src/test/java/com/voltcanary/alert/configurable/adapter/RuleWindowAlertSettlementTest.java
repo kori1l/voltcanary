@@ -3,8 +3,18 @@ package com.voltcanary.alert.configurable.adapter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
+import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
+import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
+import com.voltcanary.alert.configurable.domain.EvidencePolicyStatus;
 import com.voltcanary.alert.configurable.domain.WindowAlertReceipt;
 import com.voltcanary.alert.configurable.domain.WindowAlertSettlement;
+import com.voltcanary.alert.notification.application.NotificationPreferenceService;
+import com.voltcanary.alert.notification.port.AlertNotificationPort;
+import com.voltcanary.alert.service.AlertMaintenanceSuppressionService;
+import com.voltcanary.alert.service.DeviceHistoryDeletion;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
@@ -12,13 +22,22 @@ import com.voltcanary.vcl.VclException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class RuleWindowAlertSettlementTest {
 
@@ -182,13 +201,8 @@ class RuleWindowAlertSettlementTest {
     @Test
     void changedSourceBeforeCommitRollsBackAlertReceiptAndEvidence() {
         var fixture = effectFixture();
-        org.mockito.Mockito.when(
-            fixture
-                .sources()
-                .verifyWindowSource(
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any()
-                )
+        Mockito.when(
+            fixture.sources().verifyWindowSource(ArgumentMatchers.any(), ArgumentMatchers.any())
         )
             .thenReturn(fixture.device())
             .thenThrow(new VclException("ALERT_EVIDENCE_CHANGED", ""));
@@ -210,32 +224,27 @@ class RuleWindowAlertSettlementTest {
             "AUTOMATION_GRANT_INACTIVE",
             assertThrows(VclException.class, () -> apply(fixture.effects())).code()
         );
-        org.mockito.Mockito.verifyNoInteractions(fixture.sources());
+        Mockito.verifyNoInteractions(fixture.sources());
         assertNoEffect();
     }
 
     @Test
     void competingDeliveriesReturnOneReceiptWithoutSchedulingNotifications() throws Exception {
         var fixture = effectFixture();
-        org.mockito.Mockito.when(
-            fixture
-                .sources()
-                .verifyWindowSource(
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any()
-                )
+        Mockito.when(
+            fixture.sources().verifyWindowSource(ArgumentMatchers.any(), ArgumentMatchers.any())
         ).thenReturn(fixture.device());
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var start = new java.util.concurrent.CyclicBarrier(2);
-            java.util.concurrent.Callable<WindowAlertReceipt> deliver = () -> {
-                start.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            Callable<WindowAlertReceipt> deliver = () -> {
+                start.await(10, TimeUnit.SECONDS);
                 return apply(fixture.effects());
             };
             var first = executor.submit(deliver);
             var second = executor.submit(deliver);
-            var receipt = first.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            var receipt = first.get(10, TimeUnit.SECONDS);
             assertNotNull(receipt.alertId());
-            assertEquals(receipt, second.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(receipt, second.get(10, TimeUnit.SECONDS));
         }
         assertEquals(
             1,
@@ -248,7 +257,7 @@ class RuleWindowAlertSettlementTest {
                 Integer.class
             )
         );
-        org.mockito.Mockito.verifyNoInteractions(fixture.notifications());
+        Mockito.verifyNoInteractions(fixture.notifications());
     }
 
     @Test
@@ -257,13 +266,8 @@ class RuleWindowAlertSettlementTest {
             .put("profile", "VCL_INTERVAL_WINDOW_ALERT_PROPOSAL/1")
             .remove("coverageProofDigest");
         var fixture = effectFixture();
-        org.mockito.Mockito.when(
-            fixture
-                .sources()
-                .verifyWindowSource(
-                    org.mockito.ArgumentMatchers.any(),
-                    org.mockito.ArgumentMatchers.any()
-                )
+        Mockito.when(
+            fixture.sources().verifyWindowSource(ArgumentMatchers.any(), ArgumentMatchers.any())
         ).thenReturn(fixture.device());
         UUID alert = apply(fixture.effects()).alertId();
         assertEquals("OPEN", alertStatus(alert));
@@ -312,10 +316,8 @@ class RuleWindowAlertSettlementTest {
             worker.operation(),
             worker.requestDigest()
         );
-        return new org.springframework.transaction.support.TransactionTemplate(
-            new org.springframework.jdbc.datasource.DataSourceTransactionManager(
-                jdbc.getDataSource()
-            )
+        return new TransactionTemplate(
+            new DataSourceTransactionManager(jdbc.getDataSource())
         ).execute(status -> writer.apply(scope, id, bytes()));
     }
 
@@ -335,10 +337,8 @@ class RuleWindowAlertSettlementTest {
     }
 
     private WindowAlertReceipt apply(RuleWindowAlertEffects writer) {
-        var transaction = new org.springframework.transaction.support.TransactionTemplate(
-            new org.springframework.jdbc.datasource.DataSourceTransactionManager(
-                jdbc.getDataSource()
-            )
+        var transaction = new TransactionTemplate(
+            new DataSourceTransactionManager(jdbc.getDataSource())
         );
         return transaction.execute(status -> writer.apply(worker, proposalId, bytes()));
     }
@@ -347,39 +347,25 @@ class RuleWindowAlertSettlementTest {
         RuleWindowAlertEffects effects,
         WorkerGrantScopeAuthority sources,
         UUID device,
-        com.voltcanary.alert.notification.port.AlertNotificationPort notifications
+        AlertNotificationPort notifications
     ) {}
 
     private EffectFixture effectFixture() {
-        var grantOwner = org.mockito.Mockito.mock(
-            com.voltcanary.alert.configurable.application.AutomationGrantReviews.class
-        );
-        var policyOwner = org.mockito.Mockito.mock(
-            com.voltcanary.alert.configurable.application.EvidencePolicyReviews.class
-        );
-        var sources = org.mockito.Mockito.mock(WorkerGrantScopeAuthority.class);
-        var suppression = org.mockito.Mockito.mock(
-            com.voltcanary.alert.service.AlertMaintenanceSuppressionService.class
-        );
-        var deletion = org.mockito.Mockito.mock(
-            com.voltcanary.alert.service.DeviceHistoryDeletion.class
-        );
-        var preferences = org.mockito.Mockito.mock(
-            com.voltcanary.alert.notification.application.NotificationPreferenceService.class
-        );
-        var notifications = org.mockito.Mockito.mock(
-            com.voltcanary.alert.notification.port.AlertNotificationPort.class
-        );
+        var grantOwner = Mockito.mock(AutomationGrantReviews.class);
+        var policyOwner = Mockito.mock(EvidencePolicyReviews.class);
+        var sources = Mockito.mock(WorkerGrantScopeAuthority.class);
+        var suppression = Mockito.mock(AlertMaintenanceSuppressionService.class);
+        var deletion = Mockito.mock(DeviceHistoryDeletion.class);
+        var preferences = Mockito.mock(NotificationPreferenceService.class);
+        var notifications = Mockito.mock(AlertNotificationPort.class);
         var parsed = WindowAlertProposal.parse(bytes());
         UUID policy = parsed.uuid("policy"),
             review = UUID.randomUUID(),
             device = UUID.randomUUID();
-        var expiry = Instant.now()
-            .plusSeconds(300)
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-        var grantDefinition = new com.voltcanary.alert.configurable.domain.AutomationGrantScope(
+        var expiry = Instant.now().plusSeconds(300).truncatedTo(ChronoUnit.MICROS);
+        var grantDefinition = new AutomationGrantScope(
             List.of(
-                new com.voltcanary.alert.configurable.domain.AutomationGrantScope.Resource(
+                new AutomationGrantScope.Resource(
                     parsed.binding(),
                     parsed.schemaRevision(),
                     List.of(UUID.randomUUID())
@@ -388,8 +374,7 @@ class RuleWindowAlertSettlementTest {
             List.of(),
             expiry
         ).json();
-        var policyDefinition =
-            new com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition(1, 4).json();
+        var policyDefinition = new EvidencePolicyDefinition(1, 4).json();
         String grantDigest = VclCanonical.sha256(VclCanonical.encode(grantDefinition));
         String policyDigest = VclCanonical.sha256(VclCanonical.encode(policyDefinition));
         jdbc.update(
@@ -468,51 +453,43 @@ class RuleWindowAlertSettlementTest {
                     policyDigest
             )
         );
-        var grant =
-            new com.voltcanary.alert.configurable.application.AutomationGrantReviews.GrantView(
-                worker.grant(),
-                worker.account(),
-                actor,
-                worker.rule(),
-                "source-native-fields-grant-1",
-                "1",
-                com.voltcanary.alert.configurable.domain.AutomationGrantStatus.ACTIVE,
-                expiry,
-                grantDigest,
-                grantDefinition,
-                List.of(),
-                List.of()
-            );
-        var evidence =
-            new com.voltcanary.alert.configurable.application.EvidencePolicyReviews.PolicyView(
-                policy,
-                worker.account(),
-                actor,
-                worker.rule(),
-                worker.grant(),
-                "1",
-                grantDigest,
-                "private-reference-evidence-1",
-                1,
-                com.voltcanary.alert.configurable.domain.EvidencePolicyStatus.ACTIVE,
-                true,
-                expiry,
-                policyDigest,
-                policyDefinition
-            );
-        org.mockito.Mockito.when(
-            grantOwner.machineGrant(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq(1L)
-            )
+        var grant = new AutomationGrantReviews.GrantView(
+            worker.grant(),
+            worker.account(),
+            actor,
+            worker.rule(),
+            "source-native-fields-grant-1",
+            "1",
+            AutomationGrantStatus.ACTIVE,
+            expiry,
+            grantDigest,
+            grantDefinition,
+            List.of(),
+            List.of()
+        );
+        var evidence = new EvidencePolicyReviews.PolicyView(
+            policy,
+            worker.account(),
+            actor,
+            worker.rule(),
+            worker.grant(),
+            "1",
+            grantDigest,
+            "private-reference-evidence-1",
+            1,
+            EvidencePolicyStatus.ACTIVE,
+            true,
+            expiry,
+            policyDigest,
+            policyDefinition
+        );
+        Mockito.when(
+            grantOwner.machineGrant(ArgumentMatchers.any(), ArgumentMatchers.eq(1L))
         ).thenReturn(grant);
-        org.mockito.Mockito.when(
-            policyOwner.machinePolicy(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq(policy)
-            )
+        Mockito.when(
+            policyOwner.machinePolicy(ArgumentMatchers.any(), ArgumentMatchers.eq(policy))
         ).thenReturn(evidence);
-        org.mockito.Mockito.when(deletion.writable(device)).thenReturn(true);
+        Mockito.when(deletion.writable(device)).thenReturn(true);
         return new EffectFixture(
             new RuleWindowAlertEffects(
                 jdbc,

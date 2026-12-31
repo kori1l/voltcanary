@@ -4,6 +4,7 @@ import com.voltcanary.alert.client.WorkspaceGrantClient;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.domain.AlertFailure;
+import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -12,13 +13,18 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.web.OrganizationAccess;
 import com.voltcanary.common.web.OrganizationSelection;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 @Slf4j
@@ -182,7 +188,7 @@ public class AlertAccessService {
         return properties.isEnabled() ? ownAccount(userId) : null;
     }
 
-    public void requireRuleResource(com.voltcanary.alert.domain.AlertRule rule) {
+    public void requireRuleResource(AlertRule rule) {
         if (OrganizationSelection.current() == null) return;
         switch (rule.getScopeType()) {
             case FLEET, DEVICE_TYPE -> {
@@ -221,17 +227,11 @@ public class AlertAccessService {
         OrganizationCapability capability
     ) {
         requireAuthenticated(userId);
-        var attributes =
-            org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (
-            !(attributes instanceof
-                org.springframework.web.context.request.ServletRequestAttributes servlet)
-        ) {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) {
             throw organizationDenied();
         }
-        String authorization = servlet
-            .getRequest()
-            .getHeader(org.springframework.http.HttpHeaders.AUTHORIZATION);
+        String authorization = servlet.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
         if (authorization == null) throw new ApplicationFailure(
             AlertFailure.USER_MISSING,
             "Missing authenticated user"
@@ -240,7 +240,7 @@ public class AlertAccessService {
             var binding = restClient
                 .get()
                 .uri(OrganizationAccess.path(workspace, capability))
-                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
                 .retrieve()
                 .body(OrganizationAccess.class);
             if (
@@ -249,7 +249,7 @@ public class AlertAccessService {
                 throw organizationDenied();
             }
             return binding.accountId();
-        } catch (org.springframework.web.client.HttpClientErrorException denied) {
+        } catch (HttpClientErrorException denied) {
             throw organizationDenied();
         } catch (RestClientException unavailable) {
             throw new ApplicationFailure(
@@ -305,7 +305,7 @@ public class AlertAccessService {
     ) {
         if (
             !workspaceGrants
-                .require(authorization, workspace, account, user, action, java.util.Set.of(device))
+                .require(authorization, workspace, account, user, action, Set.of(device))
                 .contains(device)
         ) {
             throw new ApplicationFailure(

@@ -10,7 +10,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** The complete signed owner/review/reconcile/archive contract also runs on production PostgreSQL. */
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class NativeCollectionsPostgresApiTest extends NativeCollectionsApiTest {
 
     @Container

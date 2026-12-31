@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclException;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -44,8 +45,8 @@ public final class WorkerSourceCaptureSnapshots {
         UUID binding,
         long revision,
         UUID generation,
-        java.time.Instant from,
-        java.time.Instant until
+        Instant from,
+        Instant until
     ) {
         return reads.findCoverage(account, epoch, binding, revision, generation, from, until);
     }
@@ -56,8 +57,8 @@ public final class WorkerSourceCaptureSnapshots {
         UUID binding,
         long revision,
         UUID generation,
-        java.time.Instant from,
-        java.time.Instant until,
+        Instant from,
+        Instant until,
         long minimumCheckpoint
     ) {
         return reads.findCoverage(

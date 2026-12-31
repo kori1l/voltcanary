@@ -23,7 +23,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Typed observed_within/absent_within composition for one exact direct-source session. */
 public final class VclSessionAbsenceKernel {
@@ -594,12 +596,9 @@ public final class VclSessionAbsenceKernel {
         var witness = new VclDurationWitnessKernel().evaluate(plan.witness(), context, rows, scope);
         if (witness.value().isFailure()) return new Result(witness, witness.value());
         if (witness.value().status() == ScalarValue.Status.OK) {
-            var spatial = java.util.stream.Stream.of(
-                witness.firstObservationId(),
-                witness.lastObservationId()
-            )
+            var spatial = Stream.of(witness.firstObservationId(), witness.lastObservationId())
                 .map(qualifiedPositions::get)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
             return new Result(witness, truth(false), null, null, null, spatial);

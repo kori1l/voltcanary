@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Slot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Status;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -317,9 +318,7 @@ public final class RequirementChanges {
         UUID id =
             previous == null
                 ? UUID.nameUUIDFromBytes(
-                      (before.planId() + ":knowledge-corpora").getBytes(
-                          java.nio.charset.StandardCharsets.UTF_8
-                      )
+                      (before.planId() + ":knowledge-corpora").getBytes(StandardCharsets.UTF_8)
                   )
                 : previous.id();
         slots.put(

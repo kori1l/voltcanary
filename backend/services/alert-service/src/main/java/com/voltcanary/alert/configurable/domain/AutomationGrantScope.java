@@ -1,11 +1,14 @@
 package com.voltcanary.alert.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclException;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,7 +39,7 @@ public record AutomationGrantScope(
         try {
             if (!value.path("expiresAt").isTextual()) throw new IllegalArgumentException();
             expiry = Instant.parse(value.path("expiresAt").asText());
-            int year = expiry.atOffset(java.time.ZoneOffset.UTC).getYear();
+            int year = expiry.atOffset(ZoneOffset.UTC).getYear();
             if (
                 year < ReviewedGrantLimits.MIN_EXPIRY_YEAR ||
                 year > ReviewedGrantLimits.MAX_EXPIRY_YEAR ||
@@ -59,10 +62,7 @@ public record AutomationGrantScope(
         return value;
     }
 
-    private static void write(
-        com.fasterxml.jackson.databind.node.ArrayNode output,
-        List<Resource> resources
-    ) {
+    private static void write(ArrayNode output, List<Resource> resources) {
         for (var resource : resources) {
             var value = output
                 .addObject()
@@ -109,7 +109,7 @@ public record AutomationGrantScope(
         }
         return result
             .stream()
-            .sorted(java.util.Comparator.comparing(resource -> resource.id().toString()))
+            .sorted(Comparator.comparing(resource -> resource.id().toString()))
             .toList();
     }
 

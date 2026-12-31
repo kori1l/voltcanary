@@ -27,10 +27,11 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@org.springframework.stereotype.Service
+@Service
 @lombok.RequiredArgsConstructor
 public class AdminIdentityService {
 
@@ -66,7 +67,7 @@ public class AdminIdentityService {
                 .replace("%", "!%")
                 .replace("_", "!_") +
             "%";
-        org.springframework.data.jpa.domain.Specification<User> matching = (root, query, builder) ->
+        Specification<User> matching = (root, query, builder) ->
             builder.or(
                 builder.like(builder.lower(root.get("email")), pattern, '!'),
                 builder.like(builder.lower(root.get("role").as(String.class)), pattern, '!'),

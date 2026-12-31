@@ -7,6 +7,10 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -36,7 +40,7 @@ public final class DurableZoneSession {
 
     @FunctionalInterface
     public interface Replay {
-        java.util.List<VclZoneSessionKernel.Observation> read(Instant from, Instant through);
+        List<VclZoneSessionKernel.Observation> read(Instant from, Instant through);
     }
 
     public DurableZoneSession(
@@ -52,7 +56,7 @@ public final class DurableZoneSession {
         require(plan.rule().equals(key.ruleId()), "SESSION_OCCURRENCE_CHANGED");
         this.plan = plan;
         this.key = key;
-        this.geometry = java.util.Objects.requireNonNull(geometry);
+        this.geometry = Objects.requireNonNull(geometry);
         transactions = new SessionTransactions(
             store,
             key,
@@ -155,13 +159,13 @@ public final class DurableZoneSession {
         var rows = history.read(from, through);
         require(rows.size() <= VclDurationWitnessKernel.MAX_INPUTS, "SESSION_REPLAY_INPUT_LIMIT");
         var state = VclZoneSessionKernel.empty(plan, key);
-        var ids = new java.util.HashSet<UUID>();
+        var ids = new HashSet<UUID>();
         for (var row : rows
             .stream()
             .sorted(
-                java.util.Comparator.comparing(
-                    VclZoneSessionKernel.Observation::eventTime
-                ).thenComparing(VclZoneSessionKernel.Observation::id)
+                Comparator.comparing(VclZoneSessionKernel.Observation::eventTime).thenComparing(
+                    VclZoneSessionKernel.Observation::id
+                )
             )
             .toList()) {
             require(

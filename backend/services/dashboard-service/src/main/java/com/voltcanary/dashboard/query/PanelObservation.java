@@ -7,6 +7,8 @@ import com.voltcanary.dashboard.query.WidgetQueryPreparation.Prepared;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.StreamSupport;
 
 /** When the newest reading of a panel was recorded, and whether the panel has a reading at all. */
 final class PanelObservation {
@@ -20,12 +22,12 @@ final class PanelObservation {
     ) {
         if (type.showsPositions()) {
             if (data.path("positions").has("fleet")) {
-                return java.util.stream.StreamSupport.stream(
+                return StreamSupport.stream(
                     data.path("positions").path("fleet").spliterator(),
                     false
                 )
                     .map(item -> parseTime(item.path("position").path("recordedAt")))
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .max(Instant::compareTo)
                     .orElse(null);
             }
@@ -72,7 +74,7 @@ final class PanelObservation {
                 .path("points")
                 .isEmpty();
             case VEHICLE_MAP, VEHICLE_VALUE -> data.path("positions").has("fleet")
-                ? java.util.stream.StreamSupport.stream(
+                ? StreamSupport.stream(
                       data.path("positions").path("fleet").spliterator(),
                       false
                   ).noneMatch(item -> item.hasNonNull("position"))
@@ -84,10 +86,9 @@ final class PanelObservation {
                 data.path("energy").path("peakRanking").isEmpty();
             case TIME_SERIES -> !data.path("series").isArray() ||
                 data.path("series").isEmpty() ||
-                java.util.stream.StreamSupport.stream(
-                    data.path("series").spliterator(),
-                    false
-                ).allMatch(series -> series.path("buckets").isEmpty());
+                StreamSupport.stream(data.path("series").spliterator(), false).allMatch(series ->
+                    series.path("buckets").isEmpty()
+                );
             case RISK_LIST, PREDICTION_EVIDENCE -> data.path("total").asInt() == 0;
             case INCIDENT_LIST -> evidence.get(EvidenceOwner.INCIDENTS).path("total").asLong(-1) ==
                 0;

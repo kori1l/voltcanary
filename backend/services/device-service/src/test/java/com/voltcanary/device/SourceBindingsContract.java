@@ -7,9 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
@@ -17,6 +21,9 @@ import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
+import com.voltcanary.device.event.DeviceOutboxService;
+import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
+import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
@@ -25,28 +32,45 @@ import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.service.InternalSourceReads;
 import com.voltcanary.device.service.SourceCredentials;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclObservationRead;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -62,15 +86,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 )
 abstract class SourceBindingsContract extends SignedUserTest {
 
-    @org.springframework.test.context.DynamicPropertySource
-    static void captureOwner(org.springframework.test.context.DynamicPropertyRegistry registry) {
+    @DynamicPropertySource
+    static void captureOwner(DynamicPropertyRegistry registry) {
         registry.add(
             "app.source-capture.telemetry-service-base-url",
             () -> "http://127.0.0.1:" + CaptureJournalFixture.SERVER.getAddress().getPort()
         );
     }
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void resetCaptureOwner() {
         CaptureJournalFixture.reset();
     }
@@ -103,15 +127,15 @@ abstract class SourceBindingsContract extends SignedUserTest {
     PlatformTransactionManager transactions;
 
     @Autowired
-    com.fasterxml.jackson.databind.ObjectMapper mapper;
+    ObjectMapper mapper;
 
     @Autowired
-    com.voltcanary.device.repository.DataSourceRepository sourceRows;
+    DataSourceRepository sourceRows;
 
     @Autowired
-    com.voltcanary.device.event.DeviceOutboxService outbox;
+    DeviceOutboxService outbox;
 
-    @org.springframework.boot.test.web.server.LocalServerPort
+    @LocalServerPort
     int port;
 
     private record Fixture(AuthenticatedUser actor, UUID device, UUID source, String external) {}
@@ -125,7 +149,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         headers.setBearerAuth(
             SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         var entity = new HttpEntity<>(mapper.valueToTree(pin).toString(), headers);
         String path = "/data/source-bindings/" + f.source() + "/coverage/" + UUID.randomUUID();
         var response = http.exchange(path, HttpMethod.POST, entity, JsonNode.class);
@@ -160,7 +184,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             reads.sourceBinding(authorization, fixture.source(), 1, deadline)
         );
         assertEquals(catalog.describe(fixture.actor().id(), fixture.source(), 1L), actual);
-        var copy = (com.fasterxml.jackson.databind.node.ObjectNode) actual.definition();
+        var copy = (ObjectNode) actual.definition();
         copy.put("profile", "tampered");
         assertEquals("legacy-source-schema-1", actual.definition().path("profile").asText());
         accounts.syncUser(fixture.actor().id(), fixture.actor().email(), AccountStatus.DISABLED);
@@ -190,7 +214,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         headers.setBearerAuth(
             SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         String path = "/data/source-bindings/" + f.source() + "/mapping-preview";
         var first = http.exchange(
             path,
@@ -271,7 +295,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         headers.setBearerAuth(
             SignedUserTokens.create(f.actor().id(), f.actor().email(), f.actor().role().userRole())
         );
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         String path = "/data/source-bindings/" + f.source();
         var preview = http.exchange(
             path + "/mapping-preview",
@@ -524,13 +548,9 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertTrue(value.captureCapabilities().path("inputGeneration").isNull());
         assertFalse(value.definition().toString().contains("private-adapter-host"));
         assertFalse(value.toString().contains("private"));
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
         JsonNode changed = mapper.valueToTree(request(fixture.external(), "switch.open", true));
-        (
-            (com.fasterxml.jackson.databind.node.ObjectNode) changed.at(
-                "/mapping/telemetryPolicy/fields/2"
-            )
-        ).put("unit", "C");
+        ((ObjectNode) changed.at("/mapping/telemetryPolicy/fields/2")).put("unit", "C");
         sources.update(
             fixture.actor(),
             fixture.device(),
@@ -747,8 +767,8 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var fixture = fixture();
         var result = get(fixture.actor(), capturePath(fixture));
         assertEquals(HttpStatus.OK, result.getStatusCode(), result.getBody().toString());
-        var decoded = com.voltcanary.vcl.VclSourceCaptureDescription.parse(
-            result.getBody().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var decoded = VclSourceCaptureDescription.parse(
+            result.getBody().toString().getBytes(StandardCharsets.UTF_8)
         );
         assertEquals(fixture.source(), decoded.source().id());
         assertEquals(fixture.actor().id(), decoded.source().actorId());
@@ -831,18 +851,13 @@ abstract class SourceBindingsContract extends SignedUserTest {
             assertEquals(before + 1, CaptureJournalFixture.READS.get());
         }
         CaptureJournalFixture.status = 200;
-        for (java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> change : List.<
-            java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode>
-        >of(
+        for (Consumer<ObjectNode> change : List.<Consumer<ObjectNode>>of(
             value -> value.put("negativeEvidenceReady", true),
             value -> value.put("ruleExecutionReady", true),
             value -> value.put("transitionCoverage", "COMPLETE"),
             value -> value.put("maximumGapUs", 1000),
             value ->
-                ((com.fasterxml.jackson.databind.node.ObjectNode) value.path("pin")).put(
-                    "accountId",
-                    UUID.randomUUID().toString()
-                ),
+                ((ObjectNode) value.path("pin")).put("accountId", UUID.randomUUID().toString()),
             value -> value.put("inputGeneration", value.at("/pin/snapshotId").asText())
         )) {
             CaptureJournalFixture.mutate = change;
@@ -864,9 +879,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         configureObservationPage(fixture);
         var response = observations(fixture.actor(), fixture.source(), request.bytes());
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        var page = com.voltcanary.vcl.VclObservationPage.parse(
-            mapper.writeValueAsBytes(response.getBody())
-        );
+        var page = VclObservationPage.parse(mapper.writeValueAsBytes(response.getBody()));
         assertEquals(request, page.request());
         assertEquals(1, page.observations().size());
         assertFalse(page.ruleExecutionReady());
@@ -890,10 +903,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             observations(fixture.actor(), UUID.randomUUID(), request.bytes()).getStatusCode()
         );
         var value = mapper.readTree(request.bytes());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) value.path("pin")).put(
-            "definitionDigest",
-            "b".repeat(64)
-        );
+        ((ObjectNode) value.path("pin")).put("definitionDigest", "b".repeat(64));
         assertEquals(
             HttpStatus.CONFLICT,
             observations(
@@ -969,7 +979,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
     void malformedObservationEnvelopesFailBeforeSourceJournalIo() throws Exception {
         var fixture = fixture();
         var value = mapper.readTree(observationRequest(fixture).bytes());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) value).put("approved", true);
+        ((ObjectNode) value).put("approved", true);
         int before = CaptureJournalFixture.READS.get();
         assertEquals(
             HttpStatus.BAD_REQUEST,
@@ -982,13 +992,13 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertEquals(before, CaptureJournalFixture.READS.get());
     }
 
-    private com.voltcanary.vcl.VclObservationRead observationRequest(Fixture fixture) {
+    private VclObservationRead observationRequest(Fixture fixture) {
         var description = catalog.describe(fixture.actor().id(), fixture.source(), 1L);
         var pin = catalog
             .publication(description.accountId(), fixture.source())
             .orElseThrow()
             .pin();
-        var actual = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var actual = new VclObservationReadiness.Pin(
             pin.bindingId(),
             pin.accountId(),
             pin.deviceId(),
@@ -997,7 +1007,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             pin.snapshotId(),
             pin.definitionDigest()
         );
-        return new com.voltcanary.vcl.VclObservationRead(actual, UUID.randomUUID(), "0", "1", 1);
+        return new VclObservationRead(actual, UUID.randomUUID(), "0", "1", 1);
     }
 
     private void configureObservationPage(Fixture fixture) {
@@ -1005,7 +1015,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         CaptureJournalFixture.page = request -> {
             var row = mapper
                 .createObjectNode()
-                .put("profile", com.voltcanary.vcl.VclObservationProfile.VERSION)
+                .put("profile", VclObservationProfile.VERSION)
                 .put("inputEventId", UUID.randomUUID().toString())
                 .put("inputGeneration", request.inputGeneration().toString())
                 .put("eventTime", "2026-11-05T00:00:00Z")
@@ -1028,11 +1038,11 @@ abstract class SourceBindingsContract extends SignedUserTest {
                 if (field.path("type").asText().equals("BOOLEAN")) value.put("value", false);
                 else value.put("value", "private-observation");
             }
-            return com.voltcanary.vcl.VclObservationPage.of(request, List.of(row), null);
+            return VclObservationPage.of(request, List.of(row), null);
         };
     }
 
-    private org.springframework.http.ResponseEntity<JsonNode> observations(
+    private ResponseEntity<JsonNode> observations(
         AuthenticatedUser actor,
         UUID source,
         byte[] body
@@ -1041,7 +1051,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         headers.setBearerAuth(
             SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
         );
-        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-User-Id", UUID.randomUUID().toString());
         return http.exchange(
             "/data/source-bindings/" + source + "/observations",
@@ -1055,7 +1065,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
     void runtimePublicationUsesSanitizedRealJournalAndDiscardsAuthoredPins() {
         Fixture fixture = fixture();
         var original = request(fixture.external(), "switch.open", true);
-        var mapping = new java.util.HashMap<String, Object>(original.mapping());
+        var mapping = new HashMap<String, Object>(original.mapping());
         mapping.put(
             "bindingSchemaPin",
             Map.of("bindingId", UUID.randomUUID().toString(), "ruleExecutionReady", true)
@@ -1086,7 +1096,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var internal = internalSources.findInternal(fixture.source());
         var pin = mapper.convertValue(
             internal.mapping().get("bindingSchemaPin"),
-            com.voltcanary.common.events.telemetry.SourceBindingSchemaPin.class
+            SourceBindingSchemaPin.class
         );
         assertEquals(publication.pin(), pin);
         assertEquals(2, pin.schemaRevision());
@@ -1099,9 +1109,9 @@ abstract class SourceBindingsContract extends SignedUserTest {
     void schemaAndRuntimeEventsCommitTogetherAndRollbackLeavesNoPublication() {
         Fixture fixture = fixture();
         var account = accounts.findByUserId(fixture.actor().id()).orElseThrow().getId();
-        var publisher = new com.voltcanary.device.event.SourceRuntimeConfigEventPublisher(
+        var publisher = new SourceRuntimeConfigEventPublisher(
             outbox,
-            new com.voltcanary.device.settings.DeviceKafkaProperties(),
+            new DeviceKafkaProperties(),
             mapper,
             new SourceRuntimeStateRepository(jdbc),
             catalog,
@@ -1111,8 +1121,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         transaction.executeWithoutResult(ignored ->
             publisher.publish(account, sourceRows.findById(fixture.source()).orElseThrow())
         );
-        String schemaTopic =
-            com.voltcanary.device.event.SourceRuntimeConfigEventPublisher.BINDING_SCHEMA_TOPIC;
+        String schemaTopic = SourceRuntimeConfigEventPublisher.BINDING_SCHEMA_TOPIC;
         String schemaKey = fixture.source() + ":1";
         var schema = jdbc.queryForObject(
             "SELECT payload_json FROM device_event_outbox WHERE message_key=? AND topic=?",
@@ -1156,31 +1165,31 @@ abstract class SourceBindingsContract extends SignedUserTest {
     private JsonNode json(String value) {
         try {
             return mapper.readTree(value);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException(failure);
         }
     }
 
-    private com.voltcanary.common.events.device.SourceBindingSchemaEvent readSchema(String value) {
+    private SourceBindingSchemaEvent readSchema(String value) {
         try {
             var wire = mapper.readTree(value);
             assertEquals("SourceBindingSchemaPublished", wire.path("eventType").asText());
             assertEquals(1, wire.path("eventVersion").asInt());
             var payload = mapper.treeToValue(
                 wire.path("payload"),
-                com.voltcanary.common.events.device.SourceBindingSchemaEvent.Payload.class
+                SourceBindingSchemaEvent.Payload.class
             );
             assertEquals(payload.pin().accountId().toString(), wire.path("accountId").asText());
-            return new com.voltcanary.common.events.device.SourceBindingSchemaEvent(
+            return new SourceBindingSchemaEvent(
                 UUID.fromString(wire.path("eventId").asText()),
                 "v1",
                 payload.pin(),
                 payload.canonicalDefinition(),
                 payload.sourceActive(),
-                java.time.Instant.parse(wire.path("occurredAt").asText()),
+                Instant.parse(wire.path("occurredAt").asText()),
                 wire.path("producer").asText()
             );
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException(failure);
         }
     }
@@ -1303,10 +1312,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         );
     }
 
-    private org.springframework.http.ResponseEntity<JsonNode> get(
-        AuthenticatedUser actor,
-        String path
-    ) {
+    private ResponseEntity<JsonNode> get(AuthenticatedUser actor, String path) {
         var headers = new HttpHeaders();
         headers.setBearerAuth(
             SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())

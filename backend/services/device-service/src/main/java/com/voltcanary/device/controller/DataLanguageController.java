@@ -1,6 +1,7 @@
 package com.voltcanary.device.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclParser;
@@ -23,7 +24,7 @@ public class DataLanguageController {
     @GetMapping("/data/language")
     public JsonNode language(@RequestHeader HttpHeaders headers) {
         users.resolve(headers);
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var result = JsonNodeFactory.instance.objectNode();
         result.set("registry", registry.capabilities());
         result.set("nativeQuery", queries.profile());
         result.put("ruleExecutionReady", false);

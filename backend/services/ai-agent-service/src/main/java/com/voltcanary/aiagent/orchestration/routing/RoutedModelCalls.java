@@ -2,6 +2,12 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts;
+import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt;
+import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
+import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
@@ -12,7 +18,10 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -332,7 +341,7 @@ public final class RoutedModelCalls {
     }
 
     private void validateAssessment(JsonNode request, JsonNode response) {
-        var candidates = new java.util.ArrayList<JsonNode>();
+        var candidates = new ArrayList<JsonNode>();
         for (var loaded : request.path("loadResults"))
             if (loaded.path("loaderId").asText().equals("verification.candidate")) candidates.add(
                 loaded.path("data")
@@ -341,11 +350,7 @@ public final class RoutedModelCalls {
             candidates.size() != INDEPENDENT_CONSULTATION_CANDIDATES ||
             !response.path("candidateDigest").equals(candidates.getFirst().path("candidateDigest"))
         ) throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
-        String violation =
-            com.voltcanary.aiagent.orchestration.contract.AssessmentSources.violation(
-                request,
-                response
-            );
+        String violation = AssessmentSources.violation(request, response);
         if (violation != null) throw new ModelRouting.Stop(violation);
     }
 
@@ -354,12 +359,12 @@ public final class RoutedModelCalls {
         AttemptLedger.Turn turn,
         JsonNode policyDocument,
         Selection selection,
-        com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts contracts,
-        com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task task,
-        com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot requirements,
-        java.util.Map<UUID, JsonNode> inputs,
-        java.util.List<JsonNode> childResults,
-        java.util.List<JsonNode> loaderResults,
+        ConsultationContracts contracts,
+        Consultations.Task task,
+        Requirements.Snapshot requirements,
+        Map<UUID, JsonNode> inputs,
+        List<JsonNode> childResults,
+        List<JsonNode> loaderResults,
         Set<UUID> authorizedEvidence,
         ModelRouting.Availability availability,
         AssistantTraceRecorder.Correlation correlation,
@@ -375,33 +380,24 @@ public final class RoutedModelCalls {
         }
         var policy = validator.read("routingPolicy", policyDocument, RoutingPolicy.class);
         var role = contracts.role(task.request());
-        var request = com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt.request(
-            mapper,
-            task,
-            role,
-            requirements,
-            inputs
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) request).set(
-            "capabilities",
-            contracts.capabilities(role)
-        );
-        if (!childResults.isEmpty()) ((com.fasterxml.jackson.databind.node.ObjectNode) request).set(
+        var request = ConsultationPrompt.request(mapper, task, role, requirements, inputs);
+        ((ObjectNode) request).set("capabilities", contracts.capabilities(role));
+        if (!childResults.isEmpty()) ((ObjectNode) request).set(
             "childResults",
             mapper.valueToTree(childResults)
         );
-        if (!loaderResults.isEmpty()) (
-            (com.fasterxml.jackson.databind.node.ObjectNode) request
-        ).set("loaderResults", mapper.valueToTree(loaderResults));
+        if (!loaderResults.isEmpty()) ((ObjectNode) request).set(
+            "loaderResults",
+            mapper.valueToTree(loaderResults)
+        );
         validator.parse(request.toString());
-        var schema =
-            com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt.responseSchema(
-                validator,
-                role,
-                task,
-                requirements,
-                authorizedEvidence
-            );
+        var schema = ConsultationPrompt.responseSchema(
+            validator,
+            role,
+            task,
+            requirements,
+            authorizedEvidence
+        );
         ledger.open(turn, policy);
         var bodies = new HashMap<String, String>();
         var route = ModelRouting.select(

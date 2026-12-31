@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.EvidencePolicy;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
@@ -69,7 +70,7 @@ class WorkerEvidencePolicyReviewsTest {
                 AutomationGrantStatus.ACTIVE,
                 policy.expiresAt(),
                 policy.grantDefinitionDigest(),
-                new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode(),
+                new ObjectMapper().createObjectNode(),
                 List.of("ALERT"),
                 List.of()
             )

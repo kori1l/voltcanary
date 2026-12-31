@@ -15,10 +15,12 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Server-owned persisted state. Model proposals cannot construct reviews, receipts or confirmed facts. */
 public final class IntentPlans {
@@ -30,9 +32,7 @@ public final class IntentPlans {
     private IntentPlans() {}
 
     public static UUID stable(UUID request, String kind) {
-        return UUID.nameUUIDFromBytes(
-            (request + ":" + kind).getBytes(java.nio.charset.StandardCharsets.UTF_8)
-        );
+        return UUID.nameUUIDFromBytes((request + ":" + kind).getBytes(StandardCharsets.UTF_8));
     }
 
     public static final class Rejected extends RuntimeException {
@@ -173,9 +173,7 @@ public final class IntentPlans {
                 .entrySet()
                 .stream()
                 .collect(
-                    java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, e ->
-                        List.copyOf(e.getValue())
-                    )
+                    Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> List.copyOf(e.getValue()))
                 );
         }
 

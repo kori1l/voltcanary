@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 
 /** Short references are scoped to the accepted widget inventory for this request. */
 final class DashboardWidgetReferences {
@@ -22,7 +24,7 @@ final class DashboardWidgetReferences {
             for (var action : load.at("/data/actions")) {
                 var widgets = action.at("/currentWidgetInventory/widgets");
                 if (!widgets.isArray() || widgets.isEmpty()) continue;
-                var keys = new java.util.LinkedHashSet<String>();
+                var keys = new LinkedHashSet<String>();
                 for (var widget : widgets) {
                     if (widget.path("key").isTextual()) keys.add(widget.path("key").asText());
                 }
@@ -62,8 +64,8 @@ final class DashboardWidgetReferences {
         if (schema.path("enum") instanceof ArrayNode values) {
             for (var entry : aliases.entrySet()) {
                 if (
-                    java.util.stream.StreamSupport.stream(values.spliterator(), false).anyMatch(
-                        value -> entry.getValue().equals(value.asText())
+                    StreamSupport.stream(values.spliterator(), false).anyMatch(value ->
+                        entry.getValue().equals(value.asText())
                     )
                 ) values.add(entry.getKey());
             }

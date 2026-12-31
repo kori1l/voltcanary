@@ -11,6 +11,7 @@ import java.util.UUID;
 import okhttp3.Interceptor;
 import okhttp3.Response;
 import okio.Buffer;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Opt-in local OpenAI diagnostics. Payloads never enter the journal, trace export or service logs. */
@@ -21,7 +22,7 @@ public record LocalModelCapture(Path directory, UUID attemptId) {
     private static final String DIRECTORY_ENV = "VC_LOCAL_MODEL_CAPTURE_DIR";
     private static final String OWNER_DIRECTORY_PERMISSIONS = "rwx------";
     private static final long MAX_CAPTURE_BYTES = 4L * 1024 * 1024;
-    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(LocalModelCapture.class);
+    private static final Logger LOG = LoggerFactory.getLogger(LocalModelCapture.class);
 
     public enum Part {
         REQUEST,

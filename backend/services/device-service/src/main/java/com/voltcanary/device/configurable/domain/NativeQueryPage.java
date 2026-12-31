@@ -1,9 +1,11 @@
 package com.voltcanary.device.configurable.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.voltcanary.vcl.VclQueryCompleteness;
 import com.voltcanary.vcl.VclQueryConsistency;
 import com.voltcanary.vcl.VclQueryPageReason;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 public record NativeQueryPage(
@@ -22,13 +24,10 @@ public record NativeQueryPage(
         String accessScopeDigest,
         String queryDigest,
         VclQueryConsistency consistency,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        UUID snapshotId
+        @JsonInclude(JsonInclude.Include.NON_NULL) UUID snapshotId
     ) {
         public ReadManifest {
-            java.util.Objects.requireNonNull(consistency, "Read consistency is required");
+            Objects.requireNonNull(consistency, "Read consistency is required");
             if ((consistency == VclQueryConsistency.SNAPSHOT) != (snapshotId != null)) {
                 throw new IllegalArgumentException(
                     "Snapshot identity does not match read consistency"
@@ -39,8 +38,8 @@ public record NativeQueryPage(
 
     public NativeQueryPage {
         rows = List.copyOf(rows);
-        java.util.Objects.requireNonNull(readManifest, "Read manifest is required");
-        java.util.Objects.requireNonNull(completeness, "Query completeness is required");
+        Objects.requireNonNull(readManifest, "Read manifest is required");
+        Objects.requireNonNull(completeness, "Query completeness is required");
         boolean valid = switch (completeness) {
             case PARTIAL -> nextCursor != null && truncationReason == VclQueryPageReason.PAGE_LIMIT;
             case UNKNOWN -> nextCursor == null &&

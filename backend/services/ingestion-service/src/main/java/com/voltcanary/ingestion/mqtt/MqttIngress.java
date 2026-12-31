@@ -13,6 +13,7 @@ import com.voltcanary.ingestion.canonical.TransportType;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import com.voltcanary.ingestion.ingress.IngressOrchestrator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
@@ -105,7 +106,7 @@ public class MqttIngress implements MqttCallback {
         client.setCallback(this);
         meterRegistry.gauge(
             "voltcanary.ingestion.mqtt.subscribed",
-            io.micrometer.core.instrument.Tags.of("broker", broker),
+            Tags.of("broker", broker),
             this,
             ingress -> ingress.subscribed && ingress.client.isConnected() ? 1 : 0
         );

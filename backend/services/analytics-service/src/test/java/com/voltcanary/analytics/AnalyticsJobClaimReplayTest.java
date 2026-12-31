@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,10 +54,7 @@ class AnalyticsJobClaimReplayTest {
         firstWorker.runClaimedJobs();
         secondWorker.runClaimedJobs();
 
-        verify(runner, times(1)).run(
-            org.mockito.ArgumentMatchers.eq(jobId),
-            org.mockito.ArgumentMatchers.anyString()
-        );
+        verify(runner, times(1)).run(ArgumentMatchers.eq(jobId), ArgumentMatchers.anyString());
         assertThat(status(jobId)).isEqualTo("RUNNING");
         assertThat(lockedAt(jobId)).isNotNull();
 
@@ -67,10 +65,7 @@ class AnalyticsJobClaimReplayTest {
         );
         secondWorker.runClaimedJobs();
 
-        verify(runner, times(2)).run(
-            org.mockito.ArgumentMatchers.eq(jobId),
-            org.mockito.ArgumentMatchers.anyString()
-        );
+        verify(runner, times(2)).run(ArgumentMatchers.eq(jobId), ArgumentMatchers.anyString());
     }
 
     private AnalyticsJobWorker worker(AnalyticsJobRunner runner) {

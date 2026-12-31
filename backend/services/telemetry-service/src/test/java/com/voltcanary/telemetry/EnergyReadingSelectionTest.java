@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
@@ -19,15 +20,21 @@ import com.voltcanary.telemetry.reference.LegacyEnergyPeriodCalculator;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository.Range;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository.StoredReading;
+import com.voltcanary.telemetry.service.EnergyPeriodEvidence;
 import com.voltcanary.telemetry.service.EnergyPeriodReadService;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,17 +45,18 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class EnergyReadingSelectionTest {
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-        org.testcontainers.utility.DockerImageName.parse(
-            "timescale/timescaledb:2.17.2-pg16"
-        ).asCompatibleSubstituteFor("postgres")
+        DockerImageName.parse("timescale/timescaledb:2.17.2-pg16").asCompatibleSubstituteFor(
+            "postgres"
+        )
     );
 
     static final Instant base = Instant.parse("2026-10-01T00:00:00Z");
@@ -74,7 +82,7 @@ class EnergyReadingSelectionTest {
         jdbc = new JdbcTemplate(
             new AbstractDataSource() {
                 @Override
-                public Connection getConnection() throws java.sql.SQLException {
+                public Connection getConnection() throws SQLException {
                     return counted(datasource.getConnection());
                 }
 
@@ -82,7 +90,7 @@ class EnergyReadingSelectionTest {
                 public Connection getConnection(
                     String username,
                     String password
-                ) throws java.sql.SQLException {
+                ) throws SQLException {
                     return counted(datasource.getConnection(username, password));
                 }
             }
@@ -100,9 +108,7 @@ class EnergyReadingSelectionTest {
                 "/db/vendor/postgresql/V009__energy_canonical_stream_index.sql"
             )
         ) {
-            jdbc.execute(
-                new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
-            );
+            jdbc.execute(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         }
         jdbc.update(
             """
@@ -145,8 +151,8 @@ class EnergyReadingSelectionTest {
         service = new EnergyPeriodReadService(
             repository,
             mapper,
-            java.time.Clock.systemUTC(),
-            new com.voltcanary.telemetry.service.EnergyPeriodEvidence(mapper)
+            Clock.systemUTC(),
+            new EnergyPeriodEvidence(mapper)
         );
     }
 
@@ -163,7 +169,7 @@ class EnergyReadingSelectionTest {
                 ) selects.incrementAndGet();
                 try {
                     return method.invoke(connection, args);
-                } catch (java.lang.reflect.InvocationTargetException failure) {
+                } catch (InvocationTargetException failure) {
                     throw failure.getCause();
                 }
             }
@@ -316,7 +322,7 @@ class EnergyReadingSelectionTest {
     void oneSelectFor1And12And32CyclesAndExactLegacyEpochEvidence() throws Exception {
         var broad = broad();
         for (int count : List.of(1, 12, 32)) {
-            var intervals = java.util.stream.IntStream.range(0, count)
+            var intervals = IntStream.range(0, count)
                 .mapToObj(index ->
                     new DashboardEnergyBatchReadRequest.Interval(
                         "cycle-" + index,
@@ -467,7 +473,7 @@ class EnergyReadingSelectionTest {
         assertThatThrownBy(() -> repository.readSelected(account, List.of(range)))
             .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("500000");
-        var tooMany = java.util.stream.IntStream.range(0, 10001)
+        var tooMany = IntStream.range(0, 10001)
             .mapToObj(index ->
                 new Range(
                     limitDevice,
@@ -581,7 +587,7 @@ class EnergyReadingSelectionTest {
                     events
                 )
             );
-            com.fasterxml.jackson.databind.node.ObjectNode evidence = mapper.valueToTree(expected);
+            ObjectNode evidence = mapper.valueToTree(expected);
             evidence
                 .put("revision", epoch.revision())
                 .put("physicalMeterId", epoch.physicalMeterId().toString())

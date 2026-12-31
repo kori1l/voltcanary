@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -14,10 +15,15 @@ import com.voltcanary.aiagent.orchestration.contract.ControlAction;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.web.UsageDenied;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +37,7 @@ public final class IntentPlanActions {
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
     private final AssistantTraceRecorder traces;
-    private final com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger;
+    private final AttemptLedger ledger;
     private final AgentGraphRunner runner;
 
     public IntentPlanActions(
@@ -40,7 +46,7 @@ public final class IntentPlanActions {
         ObjectMapper mapper,
         ProtocolValidator validator,
         AssistantTraceRecorder traces,
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger,
+        AttemptLedger ledger,
         AgentGraphRunner runner
     ) {
         this.store = store;
@@ -76,12 +82,12 @@ public final class IntentPlanActions {
             var trace = AssistantTrace.open(traces, correlation(work.token));
             var span = AssistantTrace.start(
                 "EXECUTION",
-                java.util.Map.of("reviewId", request.reviewId(), "stepId", request.stepId())
+                Map.of("reviewId", request.reviewId(), "stepId", request.stepId())
             )
         ) {
             requireEngine(work.state);
             confirmationGraph(work, session, request);
-            span.success(java.util.Map.of("status", work.state.status()));
+            span.success(Map.of("status", work.state.status()));
             return work.state;
         } catch (RuntimeException failure) {
             var current = store.read(session.owner(), planId);
@@ -182,7 +188,7 @@ public final class IntentPlanActions {
                     work.dispatched = true;
                     try {
                         work.executed = receipts.execute(work.review, session);
-                    } catch (com.voltcanary.common.web.UsageDenied denial) {
+                    } catch (UsageDenied denial) {
                         // Batch admission happens before the owner claims or executes the review.
                         work.dispatched = false;
                         throw denial;
@@ -222,8 +228,8 @@ public final class IntentPlanActions {
         private final String stepId;
 
         @Override
-        public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
-            return java.util.Optional.empty();
+        public Optional<AgentGraphRunner.Checkpoint> load() {
+            return Optional.empty();
         }
 
         @Override
@@ -296,7 +302,7 @@ public final class IntentPlanActions {
         var state = claim.state();
         try (
             var trace = AssistantTrace.open(traces, correlation(claim.token()));
-            var span = AssistantTrace.start("CONTROL", java.util.Map.of("action", request.action()))
+            var span = AssistantTrace.start("CONTROL", Map.of("action", request.action()))
         ) {
             state = switch (request.action()) {
                 case CANCEL -> cancel(state, session);
@@ -314,7 +320,7 @@ public final class IntentPlanActions {
                 state,
                 session
             );
-            span.success(java.util.Map.of("status", state.status()));
+            span.success(Map.of("status", state.status()));
             return state;
         } catch (RuntimeException failure) {
             if (
@@ -356,14 +362,14 @@ public final class IntentPlanActions {
     ) {
         try {
             ledger.cancel(
-                new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                new AttemptLedger.Turn(
                     session.owner(),
                     state.conversationId(),
                     state.planId(),
                     token.requestId()
                 )
             );
-        } catch (com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop unavailable) {
+        } catch (ModelRouting.Stop unavailable) {
             if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) throw unavailable; // No provider attempt exists yet.
         }
     }
@@ -479,7 +485,7 @@ public final class IntentPlanActions {
     private String json(Object value) {
         try {
             return mapper.writeValueAsString(value);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+        } catch (JsonProcessingException failure) {
             throw reject("REQUEST_ENCODING");
         }
     }

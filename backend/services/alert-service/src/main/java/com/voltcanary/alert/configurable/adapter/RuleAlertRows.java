@@ -2,6 +2,7 @@ package com.voltcanary.alert.configurable.adapter;
 
 import static com.voltcanary.alert.configurable.adapter.RuleAlertAuthority.require;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AlertTypeNames;
@@ -56,7 +57,7 @@ record RuleAlertRows(
     UUID appendCreated(UUID alert) throws SQLException {
         UUID eventId = UUID.randomUUID();
         AlertEventType type = AlertEventType.CONFIGURABLE_RULE_MATCHED;
-        var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var payload = JsonNodeFactory.instance
             .objectNode()
             .put("eventId", eventId.toString())
             .put("alertId", alert.toString())
@@ -172,7 +173,7 @@ record RuleAlertRows(
         String reason
     ) throws SQLException {
         UUID eventId = UUID.randomUUID();
-        var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var payload = JsonNodeFactory.instance
             .objectNode()
             .put("eventId", eventId.toString())
             .put("alertId", alert.toString())

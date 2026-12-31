@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -40,7 +41,7 @@ public class NotificationAttemptService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NEVER)
+    @Transactional(propagation = Propagation.NEVER)
     public List<NotificationAttemptResponse> listForAlert(
         UUID alertId,
         String userId,
@@ -61,7 +62,7 @@ public class NotificationAttemptService {
         AlertNotificationRequest request,
         NotificationChannel channel
     ) {
-        NotificationEventType normalizedEventType = java.util.Objects.requireNonNull(
+        NotificationEventType normalizedEventType = Objects.requireNonNull(
             request.eventType(),
             "eventType is required"
         );

@@ -1,7 +1,10 @@
 package com.voltcanary.device.commercial;
 
+import com.voltcanary.common.web.Commercial;
 import com.voltcanary.device.commercial.DemoDeviceRepository.TrialDemo;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,21 +24,21 @@ public class TrialCleanup {
     private final Clock clock;
 
     @Transactional
-    public java.util.List<com.voltcanary.common.web.Commercial.Retention> retention() {
+    public List<Commercial.Retention> retention() {
         var now = clock.instant();
         var candidates = demos.simulatedDuringTrial(now);
-        var result = new java.util.ArrayList<com.voltcanary.common.web.Commercial.Retention>();
+        var result = new ArrayList<Commercial.Retention>();
         var allocations = agreements.at(accounts(candidates), now);
         for (var demo : candidates) {
             var current = allocations.get(demo.account());
             if (current != null && current.revision().equals(demo.revision())) {
-                var meter = com.voltcanary.common.web.Commercial.Meter.RETENTION_DAYS;
+                var meter = Commercial.Meter.RETENTION_DAYS;
                 var days = Math.min(current.limits().get(meter), policy.getGlobal().get(meter));
                 result.add(
-                    new com.voltcanary.common.web.Commercial.Retention(
+                    new Commercial.Retention(
                         demo.account(),
                         demo.device(),
-                        now.minus(java.time.Duration.ofDays(days))
+                        now.minus(Duration.ofDays(days))
                     )
                 );
             }

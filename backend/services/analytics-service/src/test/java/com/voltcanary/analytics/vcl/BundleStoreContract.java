@@ -5,12 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.voltcanary.analytics.vcl.adapter.JdbcCompilationBundleStore;
+import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
+import com.voltcanary.analytics.vcl.adapter.NativeDatasetDependencies;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMetadata;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,21 +33,18 @@ abstract class BundleStoreContract {
         var target = bundle
             .dependencies()
             .stream()
-            .filter(
-                dependency -> dependency.kind() == com.voltcanary.vcl.VclMetadata.Resource.DATASET
-            )
+            .filter(dependency -> dependency.kind() == VclMetadata.Resource.DATASET)
             .findFirst()
             .orElseThrow();
-        var reader = new com.voltcanary.analytics.vcl.adapter.NativeDatasetDependencies(
-            dataSource()
-        );
+        var reader = new NativeDatasetDependencies(dataSource());
         var before = reader.inspect(account, target.id(), target.revision()).path("dependencies");
         assertEquals(1, before.size());
         assertEquals("RULE_BUNDLE", before.get(0).path("kind").asText());
-        var deployment = new com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments(
-            dataSource(),
-            store
-        ).stage(UUID.randomUUID(), bundle, UUID.randomUUID());
+        var deployment = new JdbcRuleDeployments(dataSource(), store).stage(
+            UUID.randomUUID(),
+            bundle,
+            UUID.randomUUID()
+        );
         var staged = reader.inspect(account, target.id(), target.revision()).path("dependencies");
         assertEquals("RULE_DEPLOYMENT", staged.get(0).path("kind").asText());
         assertEquals("STAGED", staged.get(0).path("state").asText());
@@ -147,7 +149,7 @@ abstract class BundleStoreContract {
         var store = new JdbcCompilationBundleStore(dataSource());
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(4)) {
-            var calls = java.util.stream.IntStream.range(0, 4)
+            var calls = IntStream.range(0, 4)
                 .mapToObj(i ->
                     pool.submit(() -> {
                         start.await();
@@ -177,7 +179,7 @@ abstract class BundleStoreContract {
         var b = BundleFixtures.bundle(account, id, "candidate-b");
         var store = new JdbcCompilationBundleStore(dataSource());
         var start = new CountDownLatch(1);
-        var outcomes = new java.util.ArrayList<String>();
+        var outcomes = new ArrayList<String>();
         try (var pool = Executors.newFixedThreadPool(2)) {
             var calls = List.of(a, b)
                 .stream()

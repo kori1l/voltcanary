@@ -2,10 +2,12 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -115,9 +117,10 @@ public final class DashboardSkillGuide {
         );
         for (var example : examples(mapper, intent)) {
             var response = example.path("response").deepCopy();
-            if (creation) (
-                (com.fasterxml.jackson.databind.node.ObjectNode) response.at("/command/payload")
-            ).put("dashboardPeriod", DashboardOperationProtocol.DEFAULT_PERIOD);
+            if (creation) ((ObjectNode) response.at("/command/payload")).put(
+                "dashboardPeriod",
+                DashboardOperationProtocol.DEFAULT_PERIOD
+            );
             text.append(example.path("request").asText())
                 .append("\n")
                 .append(response)
@@ -213,7 +216,7 @@ public final class DashboardSkillGuide {
                 .put("protocol", DashboardOperationProtocol.VERSION);
             payload.set("operations", mapper.readTree(operations));
             return result;
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new IllegalStateException("INVALID_SERVER_SKILL_EXAMPLE", invalid);
         }
     }

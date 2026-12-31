@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
@@ -17,6 +18,7 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -582,21 +585,18 @@ class VclWindowAggregateKernelTest {
         var document = BundleFixtures.document("aggregate-test");
         ObjectNode wire;
         try {
-            wire = (ObjectNode) JSON.readTree(com.voltcanary.vcl.VclCanonical.json(document));
-        } catch (java.io.IOException error) {
+            wire = (ObjectNode) JSON.readTree(VclCanonical.json(document));
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
         var spec = (ObjectNode) wire.path("spec");
         ((ObjectNode) spec.path("decimalPolicy")).put("scale", EXACT.scale());
-        var source = java.util.stream.StreamSupport.stream(spec.path("nodes").spliterator(), false)
+        var source = StreamSupport.stream(spec.path("nodes").spliterator(), false)
             .filter(node -> VclGraphMethod.READ_STREAM.matches(node.path("method")))
             .findFirst()
             .orElseThrow()
             .deepCopy();
-        var alert = (ObjectNode) java.util.stream.StreamSupport.stream(
-            spec.path("nodes").spliterator(),
-            false
-        )
+        var alert = (ObjectNode) StreamSupport.stream(spec.path("nodes").spliterator(), false)
             .filter(node -> VclGraphMethod.EMIT_ALERT.matches(node.path("method")))
             .findFirst()
             .orElseThrow()

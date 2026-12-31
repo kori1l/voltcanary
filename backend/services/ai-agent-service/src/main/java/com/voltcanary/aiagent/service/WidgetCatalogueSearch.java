@@ -8,12 +8,14 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
@@ -71,7 +73,7 @@ public final class WidgetCatalogueSearch {
     public ObjectNode search(
         JsonNode catalogue,
         String message,
-        java.util.function.BiFunction<ModelAttemptPurpose, List<String>, List<float[]>> dispatch
+        BiFunction<ModelAttemptPurpose, List<String>, List<float[]>> dispatch
     ) {
         var result = mapper.createObjectNode().put("version", VERSION).put("advisoryOnly", true);
         String digest = SkillRegistry.digest(identity() + ":" + catalogue);
@@ -246,7 +248,7 @@ public final class WidgetCatalogueSearch {
 
     private static Set<String> terms(String text) {
         // Identifier splitting is lexical indexing, never intent routing or semantic fallback.
-        return java.util.Arrays.stream(
+        return Arrays.stream(
             text
                 .replaceAll("([a-z])([A-Z])", "$1 $2")
                 .toLowerCase(Locale.ROOT)

@@ -13,9 +13,14 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
+import com.voltcanary.dashboard.query.DashboardRuleMeasure;
+import com.voltcanary.dashboard.query.NativeDashboardRows;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -132,7 +137,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             .put("sourceId", request.sourceId());
         if (request.vehicleSources() != null) {
             body.remove(List.of("deviceId", "sourceId"));
-            var allowedSources = new java.util.TreeMap<UUID, String>();
+            var allowedSources = new TreeMap<UUID, String>();
             request
                 .deviceIds()
                 .forEach(id -> allowedSources.put(id, request.vehicleSources().get(id)));
@@ -330,7 +335,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode nativeRows(String authorization, JsonNode document) {
-        var dataset = com.voltcanary.dashboard.query.NativeDashboardRows.validate(document);
+        var dataset = NativeDashboardRows.validate(document);
         return owners.read(
             properties.deviceBaseUrl(),
             "/data/datasets/" + dataset + "/query",
@@ -342,7 +347,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode ruleMeasure(String authorization, DashboardActor actor, JsonNode selection) {
-        var query = com.voltcanary.dashboard.query.DashboardRuleMeasure.parse(selection);
+        var query = DashboardRuleMeasure.parse(selection);
         var body = mapper
             .createObjectNode()
             .put("account", actor.accountId().toString())
@@ -406,13 +411,13 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             DashboardFailureCode.NO_ACCESS,
             "Business input scope changed"
         );
-        var ids = new java.util.HashSet<String>();
+        var ids = new HashSet<String>();
         source.path("authorizedDeviceIds").forEach(id -> ids.add(id.asText()));
         var expected = request
             .deviceIds()
             .stream()
             .map(Object::toString)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         if (
             !source.path("authorizedDeviceIds").isArray() ||
             source.path("authorizedDeviceIds").size() != ids.size() ||

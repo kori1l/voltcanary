@@ -3,12 +3,15 @@ package com.voltcanary.device.configurable.adapter;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.device.configurable.port.NativeImports;
 import com.voltcanary.vcl.VclException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -60,9 +63,7 @@ final class NativeImportArtifacts {
             NativeImportJobs.requireQuota(query, NativeImportLimits.MAX_ACTIVE_ARTIFACTS);
         }
         UUID id = UUID.randomUUID();
-        Instant expiry = now
-            .plus(NativeImportLimits.ARTIFACT_TTL)
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant expiry = now.plus(NativeImportLimits.ARTIFACT_TTL).truncatedTo(ChronoUnit.MICROS);
         JdbcNativeDatasetCatalog.execute(
             connection,
             "INSERT INTO cfg_import_artifact(id,account_id,actor_id,idempotency_key,sha256,byte_count,content_base64,expires_at) VALUES(?,?,?,?,?,?,?,?)",
@@ -128,10 +129,8 @@ final class NativeImportArtifacts {
 
     static String sha(byte[] bytes) {
         try {
-            return HexFormat.of().formatHex(
-                java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
-            );
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

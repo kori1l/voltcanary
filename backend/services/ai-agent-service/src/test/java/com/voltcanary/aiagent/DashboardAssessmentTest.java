@@ -3,6 +3,8 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.adapter.JdbcContextCursors;
+import com.voltcanary.aiagent.adapter.JdbcContextHistory;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -11,10 +13,12 @@ import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.DialogueContext;
 import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
@@ -93,12 +97,12 @@ class DashboardAssessmentTest {
                 BigDecimal.ONE,
                 null
             );
-            var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
+            var history = new JdbcContextHistory(f.jdbc, f.clock);
             var loading = new ContextLoading(
                 f.mapper,
                 f.registry,
                 f.validator,
-                new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
+                new JdbcContextCursors(f.jdbc, Clock.systemUTC()),
                 List.of(),
                 f.clock
             );
@@ -172,9 +176,7 @@ class DashboardAssessmentTest {
                         "assistant-v2",
                         "assessment.response",
                         data.path("candidateDigest").asText(),
-                        com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
-                            resolved
-                        ),
+                        AssessmentVerdict.fromWire(resolved),
                         List.of(
                             new AssistantProtocol.AssessmentCheck(
                                 request.path("messageId").asText(),
@@ -182,9 +184,7 @@ class DashboardAssessmentTest {
                                     ? "invented requirement"
                                     : request.path("message").asText(),
                                 "Explicit request coverage",
-                                com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
-                                    resolved
-                                ),
+                                AssessmentVerdict.fromWire(resolved),
                                 List.of("actual"),
                                 "Candidate configuration evidence"
                             )
@@ -351,9 +351,7 @@ class DashboardAssessmentTest {
             );
             boolean passed = verdict.equals("RECOVERED") || verdict.equals("SATISFIED");
             assertEquals(
-                passed
-                    ? com.voltcanary.aiagent.orchestration.contract.PlanStatus.WAITING_CONFIRMATION
-                    : com.voltcanary.aiagent.orchestration.contract.PlanStatus.FAILED,
+                passed ? PlanStatus.WAITING_CONFIRMATION : PlanStatus.FAILED,
                 state.status(),
                 verdict + f.mapper.valueToTree(state).toString() + f.traceEvents.toString()
             );

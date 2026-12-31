@@ -9,7 +9,9 @@ import com.voltcanary.common.web.Commercial.Meter;
 import com.voltcanary.common.web.Commercial.Phase;
 import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -38,13 +40,13 @@ public final class ReviewedDeviceBatch {
         } else if (id != null) throw CommercialClient.conflict(Meter.DEVICE);
     }
 
-    public static void forward(org.springframework.http.HttpHeaders headers, String proof) {
+    public static void forward(HttpHeaders headers, String proof) {
         if (
             RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs &&
             attrs.getRequest().getAttribute(BATCH) instanceof UUID id
         ) headers.set(BATCH, id.toString());
         if (headers.containsHeader(BATCH) || headers.containsHeader(DEMO)) {
-            headers.set(com.voltcanary.common.web.OrganizationSelection.AGENT_PROOF, proof);
+            headers.set(OrganizationSelection.AGENT_PROOF, proof);
         }
     }
 }

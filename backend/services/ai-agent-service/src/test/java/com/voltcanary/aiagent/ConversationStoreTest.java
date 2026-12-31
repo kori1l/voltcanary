@@ -8,7 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.voltcanary.aiagent.adapter.JdbcAssistantTraces;
 import com.voltcanary.aiagent.conversation.AssistantConversations;
 import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
@@ -17,13 +19,17 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
+import com.voltcanary.aiagent.dto.ActionExecutionResponse;
+import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -38,6 +44,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -56,11 +63,10 @@ class ConversationStoreTest {
         UserRole.USER
     );
 
-    private final com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope owner =
-        new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
-            actor.userId(),
-            UUID.randomUUID()
-        );
+    private final AuthorizedPlanningContext.Scope owner = new AuthorizedPlanningContext.Scope(
+        actor.userId(),
+        UUID.randomUUID()
+    );
 
     @BeforeEach
     void database() {
@@ -168,10 +174,7 @@ class ConversationStoreTest {
     @Test
     void crossOwnerCannotReadWriteSelectOrUseAnotherOwnersCursor() {
         UUID id = store.create(owner, UUID.randomUUID()).id();
-        var other = new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
-            UUID.randomUUID(),
-            UUID.randomUUID()
-        );
+        var other = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID());
         assertThatThrownBy(() -> store.get(other, id)).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> store.create(other, id)).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> store.messages(other, id, 0, 100)).isInstanceOf(
@@ -226,7 +229,7 @@ class ConversationStoreTest {
         var safe = ConversationRedaction.value(
             original,
             ConversationContracts.Submit.class,
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         store.begin(owner, id, safe, "hash");
         var message = store.messages(owner, id, 0, 100).items().getFirst();
@@ -244,18 +247,18 @@ class ConversationStoreTest {
         );
         var planning = mock(DashboardTaskConversation.class);
         var orchestrator = mock(AiAgentOrchestrator.class);
-        var contexts = mock(com.voltcanary.aiagent.service.AuthorizedPlanningContext.class);
+        var contexts = mock(AuthorizedPlanningContext.class);
         when(contexts.scope(actor, "Bearer fixture")).thenReturn(owner);
         var service = new AssistantConversations(
             store,
             planning,
             JsonMapper.builder().findAndAddModules().build(),
             contexts,
-            new com.voltcanary.aiagent.adapter.JdbcAssistantTraces(
+            new JdbcAssistantTraces(
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.settings.TraceProperties(),
+                new TraceProperties(),
                 JsonMapper.builder().findAndAddModules().build(),
                 Clock.systemUTC()
             )
@@ -276,24 +279,20 @@ class ConversationStoreTest {
         var planning = mock(DashboardTaskConversation.class);
         var orchestrator = mock(AiAgentOrchestrator.class);
         when(
-            planning.create(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-            )
+            planning.create(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())
         ).thenThrow(new IllegalStateException("api_key=must-never-be-stored"));
-        var contexts = mock(com.voltcanary.aiagent.service.AuthorizedPlanningContext.class);
+        var contexts = mock(AuthorizedPlanningContext.class);
         when(contexts.scope(actor, "Bearer fixture")).thenReturn(owner);
         var service = new AssistantConversations(
             store,
             planning,
             JsonMapper.builder().findAndAddModules().build(),
             contexts,
-            new com.voltcanary.aiagent.adapter.JdbcAssistantTraces(
+            new JdbcAssistantTraces(
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.settings.TraceProperties(),
+                new TraceProperties(),
                 JsonMapper.builder().findAndAddModules().build(),
                 Clock.systemUTC()
             )
@@ -306,9 +305,9 @@ class ConversationStoreTest {
             ConversationRequestStatus.FAILED
         );
         verify(planning, times(1)).create(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any()
         );
         verifyNoInteractions(orchestrator);
         assertThat(store.messages(owner, id, 0, 100).items()).hasSize(2);
@@ -432,11 +431,11 @@ class ConversationStoreTest {
         );
         var mapper = JsonMapper.builder().findAndAddModules().build();
         String receipt = mapper.writeValueAsString(
-            new com.voltcanary.aiagent.dto.ExecutePlanResponse(
+            new ExecutePlanResponse(
                 plan,
                 ReviewedPlanStatus.SUCCESS,
                 List.of(
-                    new com.voltcanary.aiagent.dto.ActionExecutionResponse(
+                    new ActionExecutionResponse(
                         UUID.randomUUID(),
                         "CREATE_DEVICE",
                         ActionExecutionStatus.SUCCESS,
@@ -496,10 +495,7 @@ class ConversationStoreTest {
         assertThat(restarted.resources(owner, id)).isEmpty();
         assertThatThrownBy(() ->
             restarted.resources(
-                new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
-                    UUID.randomUUID(),
-                    owner.accountId()
-                ),
+                new AuthorizedPlanningContext.Scope(UUID.randomUUID(), owner.accountId()),
                 id
             )
         ).isInstanceOf(ApplicationFailure.class);

@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Pure policy: no natural-language routing and no provider-name rankings. */
 public final class ModelRouting {
@@ -155,7 +156,7 @@ public final class ModelRouting {
         String profileId,
         String intent,
         ModelCallPhase phase,
-        java.util.function.Function<Candidate, Size> sizes,
+        Function<Candidate, Size> sizes,
         Availability availability,
         long affordableMicros,
         String previousModel,

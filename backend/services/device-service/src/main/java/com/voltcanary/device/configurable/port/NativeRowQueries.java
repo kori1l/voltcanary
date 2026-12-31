@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
@@ -9,6 +10,7 @@ import com.voltcanary.vcl.VclDocument;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 public interface NativeRowQueries {
@@ -26,14 +28,8 @@ public interface NativeRowQueries {
     }
 
     record AsOfSegment(
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant start,
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant end,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant start,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant end,
         VclAsOfStatus status,
         VclAsOfReason reason,
         NativeRow row
@@ -44,7 +40,7 @@ public interface NativeRowQueries {
     }
 
     private static void requireOutcome(VclAsOfStatus status, VclAsOfReason reason, NativeRow row) {
-        java.util.Objects.requireNonNull(status, "As-of status is required");
+        Objects.requireNonNull(status, "As-of status is required");
         boolean valid = switch (status) {
             case KNOWN -> reason == null && row != null;
             case UNKNOWN -> reason != null && row == null;

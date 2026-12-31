@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.analytics.vcl.RuleDeployment;
@@ -8,6 +9,8 @@ import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
+import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
@@ -18,7 +21,10 @@ import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -27,9 +33,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public final class WorkerSourceCaptureReads {
 
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
@@ -131,18 +135,14 @@ public final class WorkerSourceCaptureReads {
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");
         }
-        var prepared = (com.fasterxml.jackson.databind.node.ObjectNode) result.definition();
-        prepared.remove(java.util.List.of("generation", "dataVersion"));
+        var prepared = (ObjectNode) result.definition();
+        prepared.remove(List.of("generation", "dataVersion"));
         prepared.putObject("runtimeProjection").put("supportsAsOf", true);
         if (
             !dataset.equals(result.id()) ||
             revision != result.schemaRevision() ||
             !result.liveQueryReady() ||
-            !expectedDigest.equals(
-                com.voltcanary.vcl.VclCanonical.sha256(
-                    com.voltcanary.vcl.VclCanonical.encode(prepared)
-                )
-            )
+            !expectedDigest.equals(VclCanonical.sha256(VclCanonical.encode(prepared)))
         ) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
@@ -209,9 +209,9 @@ public final class WorkerSourceCaptureReads {
             throw new VclException("WORKER_INPUT_CHANGED", "");
         }
         var active = active(account, epoch, binding, revision);
-        byte[] body = com.voltcanary.vcl.VclCanonical.encode(
-            PlainJson.MAPPER.valueToTree(pin)
-        ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] body = VclCanonical.encode(PlainJson.MAPPER.valueToTree(pin)).getBytes(
+            StandardCharsets.UTF_8
+        );
         var path = "/internal/vcl/source-bindings/" + binding + "/coverage/" + proof;
         var assertion = sign(
             active,
@@ -249,8 +249,8 @@ public final class WorkerSourceCaptureReads {
         UUID binding,
         long revision,
         UUID generation,
-        java.time.Instant from,
-        java.time.Instant until
+        Instant from,
+        Instant until
     ) {
         return findCoverage(account, epoch, binding, revision, generation, from, until, 0);
     }
@@ -261,8 +261,8 @@ public final class WorkerSourceCaptureReads {
         UUID binding,
         long revision,
         UUID generation,
-        java.time.Instant from,
-        java.time.Instant until,
+        Instant from,
+        Instant until,
         long minimumCheckpoint
     ) {
         var capture = capture(account, epoch, binding, revision);
@@ -274,7 +274,7 @@ public final class WorkerSourceCaptureReads {
         ) {
             throw new VclException("WORKER_INPUT_CHANGED", "");
         }
-        byte[] body = new com.voltcanary.vcl.VclCoverageSearch(
+        byte[] body = new VclCoverageSearch(
             capture.capture().pin(),
             generation,
             from,
@@ -291,7 +291,7 @@ public final class WorkerSourceCaptureReads {
             body
         );
         try {
-            UUID proof = com.voltcanary.vcl.VclCoverageSearch.parseResult(
+            UUID proof = VclCoverageSearch.parseResult(
                 reads.workerSourceCoverageSearch(
                     assertion,
                     binding,

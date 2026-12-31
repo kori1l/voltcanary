@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.application;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,10 +13,13 @@ import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -47,10 +51,7 @@ public class SourceMappingConfirmations {
         return receipt;
     }
 
-    private SourceMappingReceipt findReceipt(
-        com.voltcanary.vcl.VclSourceBindingDescription base,
-        String digest
-    ) {
+    private SourceMappingReceipt findReceipt(VclSourceBindingDescription base, String digest) {
         return receipts.find(base, digest).orElse(null);
     }
 
@@ -84,12 +85,7 @@ public class SourceMappingConfirmations {
         applyConversion(mapping, key, history.conversion(base, fieldId), conversion);
         retention.check(
             id,
-            mapper.convertValue(
-                mapping,
-                new com.fasterxml.jackson.core.type.TypeReference<
-                    java.util.Map<String, Object>
-                >() {}
-            )
+            mapper.convertValue(mapping, new TypeReference<Map<String, Object>>() {})
         );
         Instant now = clock.instant();
         Instant after = source.updatedAt().plus(ChronoUnit.MICROS.getDuration());
@@ -116,7 +112,7 @@ public class SourceMappingConfirmations {
     private ObjectNode mapping(SourceMappingReceipts.Source source) {
         try {
             return (ObjectNode) mapper.readTree(source.mappingJson());
-        } catch (java.io.IOException | ClassCastException failure) {
+        } catch (IOException | ClassCastException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");
         }
     }

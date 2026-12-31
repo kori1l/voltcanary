@@ -1,5 +1,6 @@
 package com.voltcanary.vcl;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.Map;
@@ -65,7 +66,7 @@ public final class VclUnits {
     }
 
     public String digest() {
-        var json = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var json = JsonNodeFactory.instance.objectNode();
         units
             .entrySet()
             .stream()

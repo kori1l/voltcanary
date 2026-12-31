@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,7 +21,7 @@ public class AiSecretEncryptionService {
 
     private final String encryptionKey;
     private final String keyVersion;
-    private final java.util.Map<String, String> previousKeys;
+    private final Map<String, String> previousKeys;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AiSecretEncryptionService(AiAgentProperties properties) {
@@ -28,7 +29,7 @@ public class AiSecretEncryptionService {
         String keyVersion = properties.getSecrets().getKeyVersion();
         this.encryptionKey = encryptionKey == null ? "" : encryptionKey;
         this.keyVersion = keyVersion == null || keyVersion.isBlank() ? "v1" : keyVersion;
-        this.previousKeys = java.util.Map.copyOf(properties.getSecrets().getPreviousKeys());
+        this.previousKeys = Map.copyOf(properties.getSecrets().getPreviousKeys());
         if (previousKeys.containsKey(this.keyVersion)) throw new IllegalArgumentException(
             "Current encryption key version cannot be a previous key"
         );

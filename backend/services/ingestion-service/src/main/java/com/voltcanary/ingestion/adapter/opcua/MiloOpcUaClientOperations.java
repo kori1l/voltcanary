@@ -6,7 +6,12 @@ import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import com.voltcanary.ingestion.adapter.api.ConnectorAddressPolicy;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
@@ -120,7 +125,7 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
         );
     }
 
-    static java.util.Optional<EndpointDescription> selectEndpoint(
+    static Optional<EndpointDescription> selectEndpoint(
         OpcUaAdapterConfig config,
         List<EndpointDescription> endpoints
     ) {
@@ -138,7 +143,7 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             config.securityPolicy().getUri().equals(endpoint.getSecurityPolicyUri()) &&
             config.securityMode() == endpoint.getSecurityMode() &&
             endpoint.getEndpointUrl() != null &&
-            config.endpoint().equals(java.net.URI.create(endpoint.getEndpointUrl()))
+            config.endpoint().equals(URI.create(endpoint.getEndpointUrl()))
         );
     }
 
@@ -146,7 +151,7 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
     static final class SubscriptionGate implements OpcUaSubscription.SubscriptionListener {
 
         private final OpcUaValueChangeHandler handler;
-        private final java.util.Deque<Runnable> pending = new java.util.ArrayDeque<>();
+        private final Deque<Runnable> pending = new ArrayDeque<>();
         private final int capacity;
         private boolean active;
         private boolean closed;
@@ -241,7 +246,7 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
         );
     }
 
-    private static java.time.Instant instant(DateTime dateTime) {
+    private static Instant instant(DateTime dateTime) {
         return dateTime == null || dateTime.isNull() ? null : dateTime.getJavaInstant();
     }
 

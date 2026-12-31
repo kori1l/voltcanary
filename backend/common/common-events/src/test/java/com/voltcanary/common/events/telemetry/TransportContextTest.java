@@ -2,6 +2,7 @@ package com.voltcanary.common.events.telemetry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ class TransportContextTest {
         assertTrue(GpsMetrics.valid(metrics));
         assertFalse(TransportContext.fromMetrics(metrics).doorsOpen());
         assertEquals(0, TransportContext.fromMetrics(metrics).scheduleDeviationSeconds());
-        for (var context : java.util.List.of(
+        for (var context : List.of(
             Map.of("unknown", 1),
             Map.of("direction", 3),
             Map.of("doorsOpen", 0),

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.voltcanary.aiagent.service.CreationPeriod;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CreationPeriodTest {
@@ -14,7 +15,7 @@ class CreationPeriodTest {
             CreationPeriod.explicitOrProposed(
                 LanguageFixtures.text("ai-agent-service-ru-fixtures", "CreationPeriodTest.sample1"),
                 null,
-                java.util.List.of(
+                List.of(
                     LanguageFixtures.text(
                         "ai-agent-service-ru-fixtures",
                         "CreationPeriodTest.sample2"
@@ -30,7 +31,7 @@ class CreationPeriodTest {
             CreationPeriod.explicitOrProposed(
                 LanguageFixtures.text("ai-agent-service-ru-fixtures", "CreationPeriodTest.sample4"),
                 null,
-                java.util.List.of(
+                List.of(
                     LanguageFixtures.text(
                         "ai-agent-service-ru-fixtures",
                         "CreationPeriodTest.sample5"

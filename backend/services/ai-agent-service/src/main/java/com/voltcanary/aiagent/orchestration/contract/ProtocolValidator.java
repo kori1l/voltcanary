@@ -4,12 +4,17 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.springframework.stereotype.Component;
 
 /** Canonical local validation is mandatory even for providers advertising strict output. */
@@ -22,8 +27,7 @@ public final class ProtocolValidator {
     private final JsonSchemaFactory factory = JsonSchemaFactory.getInstance(
         SpecVersion.VersionFlag.V202012
     );
-    private final ConcurrentHashMap<String, com.networknt.schema.JsonSchema> validators =
-        new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JsonSchema> validators = new ConcurrentHashMap<>();
 
     public ProtocolValidator(ObjectMapper mapper) {
         this.mapper = mapper.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -105,7 +109,7 @@ public final class ProtocolValidator {
             .distinct()
             .sorted()
             .limit(8)
-            .collect(java.util.stream.Collectors.joining("; "));
+            .collect(Collectors.joining("; "));
     }
 
     public <T> T read(String definition, JsonNode document, Class<T> type) {
@@ -139,12 +143,12 @@ public final class ProtocolValidator {
                 .map(error -> error.getType() + ":" + error.getSchemaLocation())
                 .distinct()
                 .sorted(
-                    java.util.Comparator.comparingInt((String location) ->
+                    Comparator.comparingInt((String location) ->
                         location.contains("/$defs/stepResponse/oneOf/") ? 1 : 0
-                    ).thenComparing(java.util.Comparator.naturalOrder())
+                    ).thenComparing(Comparator.naturalOrder())
                 )
                 .limit(8)
-                .collect(java.util.stream.Collectors.joining("; "))
+                .collect(Collectors.joining("; "))
         );
     }
 
@@ -161,10 +165,7 @@ public final class ProtocolValidator {
             if (operations != null && operations.isArray() && variants.isArray()) {
                 for (int index = 0; index < operations.size(); index++) {
                     var operation = operations.get(index);
-                    var matching = java.util.stream.StreamSupport.stream(
-                        variants.spliterator(),
-                        false
-                    )
+                    var matching = StreamSupport.stream(variants.spliterator(), false)
                         .filter(
                             variant ->
                                 variant.at("/properties/op/enum/0").isTextual() &&
@@ -182,7 +183,7 @@ public final class ProtocolValidator {
                                     !variant.path("additionalProperties").booleanValue()
                             )
                     ) {
-                        var fields = new java.util.HashSet<String>();
+                        var fields = new HashSet<String>();
                         matching.forEach(variant ->
                             variant.path("properties").fieldNames().forEachRemaining(fields::add)
                         );
@@ -242,7 +243,7 @@ public final class ProtocolValidator {
         }
     }
 
-    private com.networknt.schema.JsonSchema compile(JsonNode schema) {
+    private JsonSchema compile(JsonNode schema) {
         return factory.getSchema(
             schema,
             SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build()

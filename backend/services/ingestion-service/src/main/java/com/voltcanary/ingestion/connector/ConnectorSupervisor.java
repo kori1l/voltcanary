@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -225,7 +226,7 @@ public class ConnectorSupervisor {
             for (IncomingTelemetryMessage message : messages) {
                 if (
                     stopped ||
-                    !java.util.Objects.equals(ownership, lease) ||
+                    !Objects.equals(ownership, lease) ||
                     !leaseManager.isCurrent(ownership)
                 ) {
                     leaseLost(now);
@@ -261,7 +262,7 @@ public class ConnectorSupervisor {
                             return (
                                 !stopped &&
                                 generation == subscriptionGeneration.get() &&
-                                java.util.Objects.equals(ownership, lease)
+                                Objects.equals(ownership, lease)
                             );
                         }
 
@@ -279,7 +280,7 @@ public class ConnectorSupervisor {
                 if (
                     stopped ||
                     generation != subscriptionGeneration.get() ||
-                    !java.util.Objects.equals(ownership, lease)
+                    !Objects.equals(ownership, lease)
                 ) {
                     adapter.stopSubscription(config);
                     subscriptionStarted = false;

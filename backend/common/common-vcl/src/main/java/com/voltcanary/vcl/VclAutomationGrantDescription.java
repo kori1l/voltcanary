@@ -1,8 +1,11 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,10 +25,10 @@ public record VclAutomationGrantDescription(
     private static final VclParser PARSER = new VclParser();
 
     public VclAutomationGrantDescription {
-        java.util.Objects.requireNonNull(id);
-        java.util.Objects.requireNonNull(accountId);
-        java.util.Objects.requireNonNull(actorId);
-        java.util.Objects.requireNonNull(ruleId);
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(ruleId);
         if (
             !epoch.matches("[1-9][0-9]{0,18}") ||
             Long.parseLong(epoch) < 1 ||
@@ -93,11 +96,7 @@ public record VclAutomationGrantDescription(
                 value.path("definitionDigest").textValue(),
                 value.path("definition")
             );
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.DateTimeException failure
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException failure) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
     }
@@ -153,7 +152,7 @@ public record VclAutomationGrantDescription(
 
     private static Instant instant(String text) {
         var instant = Instant.parse(text);
-        int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
+        int year = instant.atOffset(ZoneOffset.UTC).getYear();
         if (
             year < 1 ||
             year > 9999 ||

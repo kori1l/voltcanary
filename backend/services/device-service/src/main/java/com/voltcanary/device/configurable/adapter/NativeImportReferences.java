@@ -14,11 +14,15 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /** Owner-bound, batch-resolved identities. Caller JSON never supplies authorization evidence. */
 final class NativeImportReferences implements NativeImportInput.ReferenceResolver {
@@ -44,7 +48,7 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         NativeDataset target,
         JsonNode spec
     ) throws SQLException {
-        var requested = new java.util.TreeMap<UUID, Long>();
+        var requested = new TreeMap<UUID, Long>();
         for (var column : spec.path("columns"))
             for (var conversion : column.path("conversions")) {
                 if (
@@ -89,7 +93,7 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
             for (var row : input)
                 for (var column : columns) {
                     if (
-                        java.util.stream.StreamSupport.stream(
+                        StreamSupport.stream(
                             column.path("conversions").spliterator(),
                             false
                         ).noneMatch(conversion ->
@@ -209,14 +213,11 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
             selected.addAll(NativeRowCodec.columns(owner, field));
         return (
             "SELECT " +
-            selected
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            selected.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM " +
             NativeSqlLayout.identifier(new NativeSqlLayout(owner).table()) +
             " WHERE external_key IN (" +
-            String.join(",", java.util.Collections.nCopies(keys, "?")) +
+            String.join(",", Collections.nCopies(keys, "?")) +
             ")"
         );
     }

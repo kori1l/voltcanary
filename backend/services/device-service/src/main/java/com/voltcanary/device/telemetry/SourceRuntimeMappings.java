@@ -1,6 +1,7 @@
 package com.voltcanary.device.telemetry;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
@@ -10,9 +11,12 @@ import com.voltcanary.device.domain.SourceRuntimeJson;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -29,7 +33,7 @@ public class SourceRuntimeMappings {
 
     public void apply(DataSource source, DataSourceRequest request) {
         var stored = objectMap(source.getMappingJson());
-        var requested = new java.util.LinkedHashMap<String, Object>(
+        var requested = new LinkedHashMap<String, Object>(
             request.mapping() == null ? Map.of() : request.mapping()
         );
         Object submitted = requested.remove(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS);
@@ -50,10 +54,10 @@ public class SourceRuntimeMappings {
         retention.check(source.getId(), request.mapping());
         var mappingConfig = objectMapper.valueToTree(requested);
         checked(DeviceMessages.SAMPLE_HOLD_INVALID, () ->
-            com.voltcanary.vcl.VclSourceBindingProfile.sampleHoldUs(mappingConfig)
+            VclSourceBindingProfile.sampleHoldUs(mappingConfig)
         );
         checked(DeviceMessages.INTERVAL_REPORT_INVALID, () ->
-            com.voltcanary.vcl.VclSourceBindingProfile.intervalReport(mappingConfig)
+            VclSourceBindingProfile.intervalReport(mappingConfig)
         ).ifPresent(contract -> {
             if (
                 !retainedField(policy, contract.startKey(), TelemetryFieldType.INSTANT) ||
@@ -63,7 +67,7 @@ public class SourceRuntimeMappings {
             }
         });
         checked(DeviceMessages.OCCURRENCE_ROUTING_INVALID, () ->
-            com.voltcanary.vcl.VclSourceBindingProfile.occurrenceRouting(mappingConfig)
+            VclSourceBindingProfile.occurrenceRouting(mappingConfig)
         ).ifPresent(contract -> {
             if (
                 !retainedField(policy, contract.subjectKey(), TelemetryFieldType.STRING) ||
@@ -85,12 +89,7 @@ public class SourceRuntimeMappings {
                 requested.get(TelemetryFieldPolicy.CONFIGURATION_KEY)
             );
             for (var key : conversions.keySet()) {
-                if (
-                    !java.util.Objects.equals(
-                        policyField(oldPolicy, key),
-                        policyField(newPolicy, key)
-                    )
-                ) {
+                if (!Objects.equals(policyField(oldPolicy, key), policyField(newPolicy, key))) {
                     throw new InvalidRequestException(
                         DeviceMessages.REVIEWED_FIELD_REQUIRES_CONFIRMATION
                     );
@@ -127,10 +126,7 @@ public class SourceRuntimeMappings {
         );
     }
 
-    private static com.fasterxml.jackson.databind.JsonNode policyField(
-        com.fasterxml.jackson.databind.JsonNode policy,
-        Object key
-    ) {
+    private static JsonNode policyField(JsonNode policy, Object key) {
         for (var field : policy.path("fields"))
             if (key.equals(field.path("key").textValue())) return field;
         return null;
@@ -197,7 +193,7 @@ public class SourceRuntimeMappings {
     }
 
     private Map<String, Object> castObjectMap(Map<?, ?> nested) {
-        java.util.LinkedHashMap<String, Object> result = new java.util.LinkedHashMap<>();
+        LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         nested.forEach((key, value) -> result.put(String.valueOf(key), value));
         return result;
     }

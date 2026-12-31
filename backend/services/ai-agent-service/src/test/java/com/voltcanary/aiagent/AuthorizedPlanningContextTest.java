@@ -7,10 +7,14 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.dto.ActionExecutionResponse;
+import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
@@ -19,10 +23,12 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -33,23 +39,21 @@ class AuthorizedPlanningContextTest {
     @Test
     void hslCapabilityRequiresBothTheEnabledFlagAndAnInstalledAdapter() {
         var properties = new AiAgentProperties();
-        var connector = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.port.DeviceIntegration.class
-        );
-        org.mockito.Mockito.when(connector.provider()).thenReturn("HSL_HFP");
+        var connector = Mockito.mock(DeviceIntegration.class);
+        Mockito.when(connector.provider()).thenReturn("HSL_HFP");
         var installed = new AuthorizedPlanningContext(
             properties,
             builder.clone(),
             guard,
             List.of(connector),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         var absent = new AuthorizedPlanningContext(
             properties,
             builder.clone(),
             guard,
             List.of(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         properties.setDeviceSetupEnabled(false);
         assertThat(installed.hslSourceAvailable()).isFalse();
@@ -177,8 +181,7 @@ class AuthorizedPlanningContextTest {
         server.verify();
     }
 
-    private final RestClient.Builder builder =
-        com.voltcanary.common.web.JacksonRestClients.builder();
+    private final RestClient.Builder builder = JacksonRestClients.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final PlanningInputGuard guard = new PlanningInputGuard();
     private final AuthenticatedUser actor = new AuthenticatedUser(
@@ -364,11 +367,11 @@ class AuthorizedPlanningContextTest {
             .expect(requestTo("http://devices/devices/" + id))
             .andExpect(header("Authorization", "Bearer current"))
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
-        var execution = new com.voltcanary.aiagent.dto.ExecutePlanResponse(
+        var execution = new ExecutePlanResponse(
             UUID.randomUUID(),
             ReviewedPlanStatus.SUCCESS,
             List.of(
-                new com.voltcanary.aiagent.dto.ActionExecutionResponse(
+                new ActionExecutionResponse(
                     UUID.randomUUID(),
                     "CREATE_DEVICE",
                     ActionExecutionStatus.SUCCESS,
@@ -395,7 +398,7 @@ class AuthorizedPlanningContextTest {
             builder,
             guard,
             List.of(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
     }
 }

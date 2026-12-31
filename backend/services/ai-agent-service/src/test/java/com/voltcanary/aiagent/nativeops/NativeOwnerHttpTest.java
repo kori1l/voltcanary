@@ -9,19 +9,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.service.ActionExecutionBoundary;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
+import com.voltcanary.vcl.VclSourceMappingReview;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +47,7 @@ class NativeOwnerHttpTest {
     private record Request(String method, String path, JsonNode body, String authorization) {}
 
     private HttpServer server;
-    private final List<Request> requests = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<Request> requests = new CopyOnWriteArrayList<>();
     private volatile String status;
     private volatile String mode;
     private volatile JsonNode sourceCapture;
@@ -153,7 +166,7 @@ class NativeOwnerHttpTest {
             exchange.sendResponseHeaders(code, bytes.length);
             try (var output = exchange.getResponseBody()) {
                 output.write(bytes);
-            } catch (java.io.IOException closedByBoundedClient) {
+            } catch (IOException closedByBoundedClient) {
                 /* Oversized/invalid fixture responses may be rejected early. */
             }
         });
@@ -162,10 +175,7 @@ class NativeOwnerHttpTest {
         properties
             .getServices()
             .setDeviceBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
-        owner = new NativeOwnerClient(
-            com.voltcanary.common.web.JacksonRestClients.builder(),
-            properties
-        );
+        owner = new NativeOwnerClient(JacksonRestClients.builder(), properties);
         executor = new NativeTableExecutor(owner, JSON);
     }
 
@@ -200,7 +210,7 @@ class NativeOwnerHttpTest {
         var definition = JSON.createObjectNode()
             .put("id", binding.toString())
             .put("schemaRevision", 2)
-            .put("profile", com.voltcanary.vcl.VclSourceBindingProfile.VERSION)
+            .put("profile", VclSourceBindingProfile.VERSION)
             .put("configurationDigest", "a".repeat(64));
         definition
             .putArray("fields")
@@ -209,10 +219,8 @@ class NativeOwnerHttpTest {
             .put("type", "BOOLEAN")
             .put("label", "Switch")
             .put("nullable", true);
-        String digest = com.voltcanary.vcl.VclCanonical.sha256(
-            com.voltcanary.vcl.VclCanonical.encode(definition)
-        );
-        var source = new com.voltcanary.vcl.VclSourceBindingDescription(
+        String digest = VclCanonical.sha256(VclCanonical.encode(definition));
+        var source = new VclSourceBindingDescription(
             binding,
             account,
             actor,
@@ -226,9 +234,9 @@ class NativeOwnerHttpTest {
             "a".repeat(64),
             true,
             false,
-            com.voltcanary.vcl.VclSourceBindingProfile.capabilities()
+            VclSourceBindingProfile.capabilities()
         );
-        var pin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var pin = new VclObservationReadiness.Pin(
             binding,
             account,
             device,
@@ -237,17 +245,9 @@ class NativeOwnerHttpTest {
             snapshot,
             digest
         );
-        var readiness = com.voltcanary.vcl.VclObservationReadiness.absent(
-            pin,
-            VclJournalState.AWAITING_INPUT
-        );
-        sourceCapture = JSON.valueToTree(
-            new com.voltcanary.vcl.VclSourceCaptureDescription(source, readiness)
-        );
-        var scope = new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
-            actor,
-            account
-        );
+        var readiness = VclObservationReadiness.absent(pin, VclJournalState.AWAITING_INPUT);
+        sourceCapture = JSON.valueToTree(new VclSourceCaptureDescription(source, readiness));
+        var scope = new AuthorizedPlanningContext.Scope(actor, account);
 
         assertEquals(
             VclJournalState.AWAITING_INPUT,
@@ -259,10 +259,7 @@ class NativeOwnerHttpTest {
         assertThrows(IllegalArgumentException.class, () ->
             owner.sourceCapture(
                 AUTH,
-                new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
-                    UUID.randomUUID(),
-                    account
-                ),
+                new AuthorizedPlanningContext.Scope(UUID.randomUUID(), account),
                 binding,
                 2
             )
@@ -285,7 +282,7 @@ class NativeOwnerHttpTest {
             .put("schemaSnapshotId", snapshot.toString())
             .put(
                 "mappingDigest",
-                com.voltcanary.vcl.VclSourceMappingReview.digest(
+                VclSourceMappingReview.digest(
                     digest,
                     source.accessScopeDigest(),
                     fieldId,
@@ -316,14 +313,14 @@ class NativeOwnerHttpTest {
         var booleanConversion = JSON.createObjectNode().put("method", "parse_boolean");
         booleanConversion.putArray("trueTokens").add("on");
         booleanConversion.putArray("falseTokens").add("off");
-        String reviewed = com.voltcanary.vcl.VclSourceMappingReview.digest(
+        String reviewed = VclSourceMappingReview.digest(
             digest,
             source.accessScopeDigest(),
             fieldId,
             booleanConversion
         );
         var appliedDefinition = definition.deepCopy().put("schemaRevision", 3);
-        var applied = new com.voltcanary.vcl.VclSourceBindingDescription(
+        var applied = new VclSourceBindingDescription(
             binding,
             account,
             actor,
@@ -332,9 +329,7 @@ class NativeOwnerHttpTest {
             3,
             UUID.randomUUID(),
             appliedDefinition,
-            com.voltcanary.vcl.VclCanonical.sha256(
-                com.voltcanary.vcl.VclCanonical.encode(appliedDefinition)
-            ),
+            VclCanonical.sha256(VclCanonical.encode(appliedDefinition)),
             source.accessScopeDigest(),
             source.sourceStateDigest(),
             true,
@@ -601,13 +596,9 @@ class NativeOwnerHttpTest {
     void malformedVclCannotReachOwnerPreparationOrExecution() {
         var action = NativeAuthoringFixtures.action();
         var parameters = new LinkedHashMap<>(action.parameters());
-        var document = new com.fasterxml.jackson.databind.ObjectMapper().<ObjectNode>valueToTree(
-            parameters.get("document")
-        );
+        var document = new ObjectMapper().<ObjectNode>valueToTree(parameters.get("document"));
         ((ObjectNode) document.path("spec")).put("unknownField", true);
-        assertThrows(com.voltcanary.vcl.VclException.class, () ->
-            owner.prepare(AUTH, UUID.randomUUID(), document)
-        );
+        assertThrows(VclException.class, () -> owner.prepare(AUTH, UUID.randomUUID(), document));
         parameters.put("document", document);
         var invalid = new AgentAction(
             action.id(),
@@ -640,7 +631,7 @@ class NativeOwnerHttpTest {
 
     @Test
     void redirectsCannotForwardTheSignedAuthorizationToAnotherEndpoint() throws Exception {
-        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        var hits = new AtomicInteger();
         var destination = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         destination.createContext("/", exchange -> {
             hits.incrementAndGet();
@@ -665,10 +656,7 @@ class NativeOwnerHttpTest {
             properties
                 .getServices()
                 .setDeviceBaseUrl("http://127.0.0.1:" + redirect.getAddress().getPort());
-            var client = new NativeOwnerClient(
-                com.voltcanary.common.web.JacksonRestClients.builder(),
-                properties
-            );
+            var client = new NativeOwnerClient(JacksonRestClients.builder(), properties);
             assertThrows(NativeOwnerClient.Uncertain.class, () -> client.language(AUTH));
             assertEquals(0, hits.get());
         } finally {

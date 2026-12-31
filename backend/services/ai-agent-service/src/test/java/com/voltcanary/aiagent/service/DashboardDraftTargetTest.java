@@ -13,7 +13,9 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +29,7 @@ class DashboardDraftTargetTest {
     @Test
     void executedBaseLoadsActualDraftAndDetectsExternalChangesInsteadOfCreatingCopy() {
         var mapper = new ObjectMapper();
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var reviews = mock(PlanStore.class);
         var base = mock(PlanStore.Stored.class);
@@ -96,15 +98,12 @@ class DashboardDraftTargetTest {
                     MediaType.APPLICATION_JSON
                 )
             );
-        var changed = assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected.class,
-            () -> target.load(base, "Bearer current")
+        var changed = assertThrows(IntentPlans.Rejected.class, () ->
+            target.load(base, "Bearer current")
         );
         assertEquals("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT", changed.getMessage());
         server.verify();
         when(base.status()).thenReturn(ReviewedPlanStatus.READY);
-        assertThrows(com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected.class, () ->
-            target.load(base, "Bearer current")
-        );
+        assertThrows(IntentPlans.Rejected.class, () -> target.load(base, "Bearer current"));
     }
 }

@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ public final class DashboardOperationSchema {
 
     private static Map<String, Object> domainValues(DashboardOperationValues.Value... values) {
         return enumeration(
-            java.util.Arrays.stream(values)
+            Arrays.stream(values)
                 .map(DashboardOperationValues.Value::wireValue)
                 .toArray(String[]::new)
         );

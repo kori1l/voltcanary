@@ -1,10 +1,12 @@
 package com.voltcanary.alert.configurable.application;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
 import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,11 +30,11 @@ public final class EvidencePolicyRequests {
             "REQUEST_FIELDS_INVALID",
             ""
         );
-        var epochAndKey = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var epochAndKey = JsonNodeFactory.instance.objectNode();
         epochAndKey.set("expectedEpoch", value.path("expectedGrantEpoch"));
         epochAndKey.set("idempotencyKey", value.path("idempotencyKey"));
         var checked = AutomationGrantRequests.revoke(
-            epochAndKey.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            epochAndKey.toString().getBytes(StandardCharsets.UTF_8)
         );
         return new Reservation(
             AutomationGrantScope.uuid(value.path("grantId")),

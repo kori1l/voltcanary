@@ -1,14 +1,17 @@
 package com.voltcanary.aiagent.orchestration.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.DialogueMessagesItem;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Read-only ports. Neither loader data nor cursors grant authority or become instructions. */
 public final class ContextSources {
@@ -56,8 +59,8 @@ public final class ContextSources {
     public record BaseReview(String reviewId, String digest, JsonNode data) {}
 
     public record ModelBudget(
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger,
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy policy,
+        AttemptLedger ledger,
+        AssistantProtocol.RoutingPolicy policy,
         String stepId,
         UUID callId
     ) {}
@@ -69,16 +72,13 @@ public final class ContextSources {
 
     @FunctionalInterface
     public interface Initial {
-        com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoadedContext read(
-            IntentPlans.ModelInput input,
-            Session session
-        );
+        AssistantProtocol.LoadedContext read(IntentPlans.ModelInput input, Session session);
 
         default boolean includesBaseReview(IntentPlans.ModelInput input) {
             return true;
         }
 
-        default List<com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Choice> plannerChoices(
+        default List<AssistantProtocol.Choice> plannerChoices(
             IntentPlans.ModelInput input,
             Session session
         ) {
@@ -93,7 +93,7 @@ public final class ContextSources {
         default Page initial(
             IntentPlans.ModelInput input,
             Session session,
-            java.util.function.Supplier<JsonNode> submitted
+            Supplier<JsonNode> submitted
         ) {
             return null;
         }

@@ -17,12 +17,14 @@ import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DashboardPlanningContext;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -95,7 +97,7 @@ public class AssistantConversations {
         if (!attempt.claimed()) return detail(user, id, authorization);
         try (
             var trace = AssistantTrace.open(traces, traces.input(scope, id, safe.requestId()));
-            var turn = AssistantTrace.start("TURN", java.util.Map.of("requestId", safe.requestId()))
+            var turn = AssistantTrace.start("TURN", Map.of("requestId", safe.requestId()))
         ) {
             UUID parentId = safe.parentPlanId();
             // A dashboard after device setup is a new task even when an older client sends the device review as parent.
@@ -122,7 +124,7 @@ public class AssistantConversations {
                     resolved.question(),
                     ConversationCompletion.COMPLETED
                 );
-                turn.success(java.util.Map.of("planningStatus", PlanningStatus.NEEDS_INPUT.name()));
+                turn.success(Map.of("planningStatus", PlanningStatus.NEEDS_INPUT.name()));
                 return detail(user, id, authorization);
             }
             PlanResponse response =
@@ -168,9 +170,7 @@ public class AssistantConversations {
         UUID parentId = safe.parentPlanId();
         return (
             parentId != null &&
-            com.voltcanary.aiagent.service.DashboardPlanningContext.recognizesDashboard(
-                safe.text()
-            ) &&
+            DashboardPlanningContext.recognizesDashboard(safe.text()) &&
             planning
                 .getPlan(user, parentId, authorization)
                 .actions()
@@ -223,17 +223,9 @@ public class AssistantConversations {
             response.explanation(),
             failed ? ConversationCompletion.FAILED : ConversationCompletion.COMPLETED
         );
-        if (failed) turn.failure(
-            "PREPARATION_FAILED",
-            java.util.Map.of("reviewId", response.planId())
-        );
+        if (failed) turn.failure("PREPARATION_FAILED", Map.of("reviewId", response.planId()));
         else turn.success(
-            java.util.Map.of(
-                "reviewId",
-                response.planId(),
-                "planningStatus",
-                response.planningStatus()
-            )
+            Map.of("reviewId", response.planId(), "planningStatus", response.planningStatus())
         );
     }
 

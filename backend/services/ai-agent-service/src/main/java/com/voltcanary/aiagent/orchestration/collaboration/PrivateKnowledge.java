@@ -3,12 +3,16 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans.Token;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Application boundary for private knowledge. Ranking never returns document text. */
 public final class PrivateKnowledge {
@@ -53,7 +57,7 @@ public final class PrivateKnowledge {
         Token turn,
         long requirementsRevision,
         Set<UUID> corpusRefs,
-        java.util.function.Function<Scope, List<Hit>> search
+        Function<Scope, List<Hit>> search
     ) {
         var scope = planScope(store, turn, requirementsRevision, corpusRefs);
         var hits = search.apply(scope);
@@ -95,7 +99,7 @@ public final class PrivateKnowledge {
         if (requirements.revision() != requirementsRevision) {
             throw Requirements.conflict("KNOWLEDGE_REQUIREMENTS_CHANGED");
         }
-        var allowed = new java.util.HashSet<UUID>();
+        var allowed = new HashSet<UUID>();
         for (var slot : requirements.slots().values()) {
             if (
                 !"/knowledge/corpusRefs".equals(slot.path()) ||
@@ -195,7 +199,7 @@ public final class PrivateKnowledge {
         var allowed = Set.copyOf(
             authorized(
                 scope,
-                java.util.stream.Stream.concat(lexical.stream(), vector.stream()).toList(),
+                Stream.concat(lexical.stream(), vector.stream()).toList(),
                 2 * CHANNEL_LIMIT
             )
         );
@@ -264,7 +268,7 @@ public final class PrivateKnowledge {
         List<Hit> hits,
         int limit
     ) {
-        var corpora = hits.stream().map(Hit::corpusId).collect(java.util.stream.Collectors.toSet());
+        var corpora = hits.stream().map(Hit::corpusId).collect(Collectors.toSet());
         var scope = planScope(store, turn, revision, corpora);
         if (!authorized(scope, hits, limit).containsAll(hits)) {
             throw Requirements.conflict("KNOWLEDGE_EVIDENCE_ACCESS_CHANGED");

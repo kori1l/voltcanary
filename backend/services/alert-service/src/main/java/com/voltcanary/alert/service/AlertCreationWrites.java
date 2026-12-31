@@ -3,6 +3,7 @@ package com.voltcanary.alert.service;
 import com.voltcanary.alert.deduplication.AlertDeduplicationService;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEventType;
+import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AnalyticsLevel;
 import com.voltcanary.alert.domain.SuppressedEventType;
@@ -15,6 +16,7 @@ import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -152,9 +154,9 @@ public class AlertCreationWrites {
         );
     }
 
-    Alert thresholdExceeded(com.voltcanary.alert.domain.AlertRule rule, Instant observedAt) {
+    Alert thresholdExceeded(AlertRule rule, Instant observedAt) {
         String key = rule.getId() + ":" + rule.getVersion() + ":" + observedAt;
-        UUID source = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID source = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
         var type = rule.getRuleType().name();
         if (
             maintenanceSuppressionService.suppressesEvent(

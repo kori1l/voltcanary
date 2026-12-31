@@ -1,15 +1,22 @@
 package com.voltcanary.dashboard.domain;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.dashboard.WidgetDataKind;
 import com.voltcanary.common.business.dashboard.WidgetSettingType;
+import com.voltcanary.common.web.WidgetDataKindJsonDeserializer;
+import com.voltcanary.common.web.WidgetSettingTypeJsonDeserializer;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.i18n.WidgetCatalogText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.StreamSupport;
 
 /** Presentation and data capabilities shared by the editor, composition and AI catalogue. */
 public final class WidgetCapabilities {
@@ -18,8 +25,7 @@ public final class WidgetCapabilities {
     private static final int MAX_FIELDS = 50;
     private static final String FIELD_KEY_REGEX =
         "^[A-Za-z][A-Za-z0-9_.]{0," + (WidgetSettingCatalog.MAX_FIELD_KEY_CHARACTERS - 1) + "}$";
-    private static final java.util.regex.Pattern FIELD_KEY_PATTERN =
-        java.util.regex.Pattern.compile(FIELD_KEY_REGEX);
+    private static final Pattern FIELD_KEY_PATTERN = Pattern.compile(FIELD_KEY_REGEX);
     private static final int DESCRIPTOR_VERSION = 1;
     private static final int SINGLE_DEVICE_BINDING = 1;
     private static final int MAX_SERIES_DEVICES = 8;
@@ -37,10 +43,7 @@ public final class WidgetCapabilities {
 
     public record Setting(
         String key,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.WidgetSettingTypeJsonDeserializer.class
-        )
-        WidgetSettingType type,
+        @JsonDeserialize(using = WidgetSettingTypeJsonDeserializer.class) WidgetSettingType type,
         WidgetSettingSection section,
         String group,
         String label,
@@ -51,8 +54,8 @@ public final class WidgetCapabilities {
         String groupKey
     ) {
         public Setting {
-            java.util.Objects.requireNonNull(type, "Setting type is required");
-            java.util.Objects.requireNonNull(section, "Setting section is required");
+            Objects.requireNonNull(type, "Setting type is required");
+            Objects.requireNonNull(section, "Setting section is required");
         }
 
         public Setting(
@@ -102,10 +105,7 @@ public final class WidgetCapabilities {
 
     public record Descriptor(
         int version,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.WidgetDataKindJsonDeserializer.class
-        )
-        WidgetDataKind dataKind,
+        @JsonDeserialize(using = WidgetDataKindJsonDeserializer.class) WidgetDataKind dataKind,
         List<CapabilityValueType> valueTypes,
         Binding binding,
         List<String> visualizations,
@@ -113,10 +113,10 @@ public final class WidgetCapabilities {
         List<Setting> settings
     ) {
         public Descriptor {
-            java.util.Objects.requireNonNull(dataKind, "Widget data kind is required");
+            Objects.requireNonNull(dataKind, "Widget data kind is required");
         }
 
-        @com.fasterxml.jackson.annotation.JsonProperty("settingsSchema")
+        @JsonProperty("settingsSchema")
         public Map<String, Object> settingsSchema() {
             var properties = new LinkedHashMap<String, Object>();
             for (var setting : settings) properties.put(setting.key(), settingSchema(setting));
@@ -308,7 +308,7 @@ public final class WidgetCapabilities {
                         .anyMatch(choice -> choice.value().equals(value.asText()));
                 case FIELD_SET -> value.isArray() &&
                     value.size() <= MAX_FIELDS &&
-                    java.util.stream.StreamSupport.stream(value.spliterator(), false).allMatch(
+                    StreamSupport.stream(value.spliterator(), false).allMatch(
                         field ->
                             field.isTextual() &&
                             field.asText().length() <= setting.get().maxLength() &&

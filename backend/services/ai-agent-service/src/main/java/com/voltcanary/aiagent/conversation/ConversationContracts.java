@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
@@ -64,21 +66,15 @@ public final class ConversationContracts {
         PlanResponse plan,
         ConversationResourceStatus resourceStatus,
         ConversationRequestStatus pendingStatus,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        com.fasterxml.jackson.databind.JsonNode orchestration,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        PlanResponse acceptedReview
+        @JsonInclude(JsonInclude.Include.NON_NULL) JsonNode orchestration,
+        @JsonInclude(JsonInclude.Include.NON_NULL) PlanResponse acceptedReview
     ) {
         public Detail(
             Conversation conversation,
             PlanResponse plan,
             ConversationResourceStatus resourceStatus,
             ConversationRequestStatus pendingStatus,
-            com.fasterxml.jackson.databind.JsonNode orchestration
+            JsonNode orchestration
         ) {
             this(conversation, plan, resourceStatus, pendingStatus, orchestration, null);
         }

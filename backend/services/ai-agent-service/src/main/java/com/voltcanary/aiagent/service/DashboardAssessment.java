@@ -15,8 +15,10 @@ import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /** Optional application assessment; structural verification remains in the existing pure verifier. */
@@ -82,8 +84,8 @@ public final class DashboardAssessment {
                         .filter(check -> check.verdict() != AssessmentVerdict.SATISFIED)
                         .map(AssistantProtocol.AssessmentCheck::criterion)
                         .limit(MAX_REPORTED_FAILED_CRITERIA)
-                        .collect(java.util.stream.Collectors.joining("; ")),
-                java.util.List.of(),
+                        .collect(Collectors.joining("; ")),
+                List.of(),
                 report.verdict() == AssessmentVerdict.REJECTED
             )
         );

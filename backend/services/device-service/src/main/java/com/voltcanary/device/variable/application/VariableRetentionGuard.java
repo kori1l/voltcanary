@@ -7,6 +7,7 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -49,8 +50,8 @@ public class VariableRetentionGuard {
                                   .orElse(null);
                     if (
                         after == null ||
-                        !java.util.Objects.equals(before.key(), after.key()) ||
-                        !java.util.Objects.equals(before.unit(), after.unit())
+                        !Objects.equals(before.key(), after.key()) ||
+                        !Objects.equals(before.unit(), after.unit())
                     ) {
                         throw DeviceFailure.VARIABLE_INPUT_IN_USE.because(
                             "Disable dependent variables before changing input identity or unit"

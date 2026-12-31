@@ -1,7 +1,11 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.vcl.DurableSustained;
+import com.voltcanary.analytics.vcl.DurableWindowSession;
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
 import com.voltcanary.analytics.vcl.KeyedStateStore.DueTimer;
@@ -20,8 +24,11 @@ import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 final class JdbcPausedRuleState {
@@ -38,11 +45,7 @@ final class JdbcPausedRuleState {
         return "%\"profile\":\"" + DurableSustained.PROFILE + "\"%";
     }
 
-    java.util.List<PendingSustained> pendingSustained(
-        RuleDeployment deployment,
-        int limit,
-        int offset
-    ) {
+    List<PendingSustained> pendingSustained(RuleDeployment deployment, int limit, int offset) {
         if (
             limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
         ) throw new IllegalArgumentException("Invalid measure page");
@@ -72,7 +75,7 @@ final class JdbcPausedRuleState {
             query.setInt(6, limit);
             query.setInt(7, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<PendingSustained>();
+                var result = new ArrayList<PendingSustained>();
                 while (rows.next()) {
                     var key = new Key(
                         deployment.account(),
@@ -89,14 +92,14 @@ final class JdbcPausedRuleState {
                         new PendingSustained(key, rows.getString(4), rows.getObject(5, UUID.class))
                     );
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    java.util.List<PendingSustained> pausedSustained(int limit, int offset) {
+    List<PendingSustained> pausedSustained(int limit, int offset) {
         if (
             limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
         ) throw new IllegalArgumentException("Invalid pause page");
@@ -119,7 +122,7 @@ final class JdbcPausedRuleState {
             query.setInt(2, limit);
             query.setInt(3, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<PendingSustained>();
+                var result = new ArrayList<PendingSustained>();
                 while (rows.next()) {
                     var key = new Key(
                         rows.getObject(1, UUID.class),
@@ -136,7 +139,7 @@ final class JdbcPausedRuleState {
                         new PendingSustained(key, rows.getString(7), rows.getObject(8, UUID.class))
                     );
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
@@ -165,11 +168,7 @@ final class JdbcPausedRuleState {
             ).orElseThrow(() -> new VclException("KEY_OUTPUT_UNAVAILABLE", ""));
             if (source.receiptId() != null) return null;
             var candidate = JdbcKeyedStateStore.ALERT_PARSER.readJson(
-                source
-                    .output()
-                    .payload()
-                    .payload()
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                source.output().payload().payload().getBytes(StandardCharsets.UTF_8)
             );
             JdbcKeyedStateStore.require(
                 source.output().kind() == OutputKind.MEASURE &&
@@ -197,9 +196,9 @@ final class JdbcPausedRuleState {
                 source.output().digest(),
                 revision,
                 row.snapshot().state(),
-                java.util.List.of(),
+                List.of(),
                 null,
-                java.util.List.of(output)
+                List.of(output)
             );
             long committed = JdbcKeyedStateStore.apply(connection, key, row, transition);
             JdbcKeyedInbox.insert(connection, key, transition, committed, "OBSERVATION");
@@ -214,7 +213,7 @@ final class JdbcPausedRuleState {
                     connection,
                     key,
                     committed,
-                    java.util.List.of(receipt),
+                    List.of(receipt),
                     JdbcKeyedStateStore.now(connection),
                     OutputKind.MEASURE
                 ) == 1,
@@ -224,7 +223,7 @@ final class JdbcPausedRuleState {
         });
     }
 
-    java.util.List<PausedWindow> pausedWindows(int limit, int offset) {
+    List<PausedWindow> pausedWindows(int limit, int offset) {
         if (
             limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
         ) throw new IllegalArgumentException("Invalid pause page");
@@ -245,7 +244,7 @@ final class JdbcPausedRuleState {
             query.setInt(1, limit);
             query.setInt(2, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<PausedWindow>();
+                var result = new ArrayList<PausedWindow>();
                 while (rows.next()) {
                     var key = new Key(
                         rows.getObject(1, UUID.class),
@@ -260,7 +259,7 @@ final class JdbcPausedRuleState {
                     );
                     result.add(new PausedWindow(key, rows.getObject(7, UUID.class)));
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
@@ -315,7 +314,7 @@ final class JdbcPausedRuleState {
     }
 
     private static State sustainedMeasure(PendingSustained pending, JsonNode candidate) {
-        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var measure = JsonNodeFactory.instance
             .objectNode()
             .put("profile", DurableSustained.FINAL_MEASURE_PROFILE)
             .put("sourceMeasure", pending.measure().toString())
@@ -328,7 +327,7 @@ final class JdbcPausedRuleState {
 
     private static State absenceMeasure(DueTimer due, State staged) {
         var recipe = SessionAbsenceSchedule.recipe(due, staged);
-        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var measure = JsonNodeFactory.instance
             .objectNode()
             .put("profile", SessionAbsenceSchedule.MEASURE)
             .put("node", recipe.node())
@@ -342,7 +341,7 @@ final class JdbcPausedRuleState {
 
     private static State intervalMeasure(State staged) {
         var recipe = IntervalWindowSchedule.recipe(staged);
-        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var measure = JsonNodeFactory.instance
             .objectNode()
             .put("profile", IntervalWindowSchedule.MEASURE)
             .put("node", recipe.node())
@@ -354,13 +353,13 @@ final class JdbcPausedRuleState {
 
     private static State pausedSession(Key key, State staged) {
         var profile = JdbcKeyedStateStore.ALERT_PARSER.readJson(
-            staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            staged.payload().getBytes(StandardCharsets.UTF_8)
         )
             .path("profile")
             .textValue();
-        return com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE.equals(profile)
-            ? com.voltcanary.analytics.vcl.DurableZoneSession.pauseSnapshot(key, staged)
-            : com.voltcanary.analytics.vcl.DurableWindowSession.pauseSnapshot(key, staged);
+        return DurableZoneSession.PROFILE.equals(profile)
+            ? DurableZoneSession.pauseSnapshot(key, staged)
+            : DurableWindowSession.pauseSnapshot(key, staged);
     }
 
     private static void writePausedJournalWindow(
@@ -370,10 +369,9 @@ final class JdbcPausedRuleState {
         State staged
     ) throws SQLException {
         DurableJournalWindow.recipe(staged);
-        var value =
-            (com.fasterxml.jackson.databind.node.ObjectNode) JdbcKeyedStateStore.ALERT_PARSER.readJson(
-                staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            );
+        var value = (ObjectNode) JdbcKeyedStateStore.ALERT_PARSER.readJson(
+            staged.payload().getBytes(StandardCharsets.UTF_8)
+        );
         JdbcKeyedStateStore.require(
             JournalWindowPhase.STAGED.matches(value.path("phase")),
             "WINDOW_TIMER_STATE_CHANGED"
@@ -387,7 +385,7 @@ final class JdbcPausedRuleState {
             .put("coverage", VclSourceCoverageStatus.UNKNOWN.name())
             .put("coverageReason", PAUSED_REASON);
         value.putArray("evidence");
-        var decision = (com.fasterxml.jackson.databind.node.ObjectNode) value.path("decision");
+        var decision = (ObjectNode) value.path("decision");
         decision
             .put("status", ScalarValue.Status.UNKNOWN.name())
             .put("reason", PAUSED_REASON)
@@ -413,9 +411,9 @@ final class JdbcPausedRuleState {
             staged.digest(),
             row.snapshot().revision(),
             next,
-            java.util.List.of(),
+            List.of(),
             null,
-            java.util.List.of(output)
+            List.of(output)
         );
         long committed = JdbcKeyedStateStore.apply(connection, key, row, transition);
         JdbcKeyedInbox.insert(connection, key, transition, committed, "OBSERVATION");
@@ -423,9 +421,7 @@ final class JdbcPausedRuleState {
 
     static UUID pauseId(Key key, String purpose) {
         return UUID.nameUUIDFromBytes(
-            ("VCL_PAUSE/1\n" + key.digest() + "\n" + purpose).getBytes(
-                java.nio.charset.StandardCharsets.UTF_8
-            )
+            ("VCL_PAUSE/1\n" + key.digest() + "\n" + purpose).getBytes(StandardCharsets.UTF_8)
         );
     }
 }

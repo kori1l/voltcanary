@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring;
+import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -110,7 +111,7 @@ public class VehicleMonitoringReviewsController {
                 )
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(body);
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Expected exact typed monitoring review fields",

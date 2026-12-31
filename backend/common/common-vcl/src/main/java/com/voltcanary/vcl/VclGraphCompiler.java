@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -9,13 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 final class VclGraphCompiler {
 
     private static final int MAX_LOOKUP_DEPTH = 2;
-    private static final long MAX_WINDOW_DURATION_US = java.util.concurrent.TimeUnit.DAYS.toMicros(
-        31
-    );
+    private static final long MAX_WINDOW_DURATION_US = TimeUnit.DAYS.toMicros(31);
 
     private static final int REQUIRED_TERMINAL_EFFECTS = 1;
     private static final int MAX_RUNTIME_FIELDS = 32;
@@ -584,7 +584,7 @@ final class VclGraphCompiler {
     private static void zone(String id, String path) {
         try {
             ZoneId.of(id);
-        } catch (java.time.DateTimeException error) {
+        } catch (DateTimeException error) {
             throw new VclException("TIMEZONE_INVALID", path);
         }
     }

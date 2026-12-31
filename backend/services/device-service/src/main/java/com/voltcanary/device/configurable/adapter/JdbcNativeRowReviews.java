@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -299,7 +300,7 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
         NativeRowOutcome outcome,
         String code
     ) {
-        NativeReviewStatus status = java.util.Objects.requireNonNull(outcome, "outcome").status();
+        NativeReviewStatus status = Objects.requireNonNull(outcome, "outcome").status();
         require(code.matches("[A-Z][A-Z0-9_]{0,63}"), "INVALID_DIAGNOSTIC");
         return transactions.run(account, actor, (connection, access) -> {
             NativeSharedMutationChecks.writer(access);

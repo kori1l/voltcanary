@@ -13,12 +13,15 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.aiagent.trace.TracePayload;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -139,7 +142,7 @@ class AssistantTraceTest {
                 "SANITIZATION",
                 TraceStatus.FAILED,
                 "UNSUPPORTED_FIELDS",
-                Map.of("fieldPaths", java.util.List.of("dataRefs"))
+                Map.of("fieldPaths", List.of("dataRefs"))
             );
             call.failure("INVALID_CANDIDATE", Map.of());
         }
@@ -176,7 +179,7 @@ class AssistantTraceTest {
             null,
             Map.of(
                 "fields",
-                java.util.stream.IntStream.range(0, 40)
+                IntStream.range(0, 40)
                     .mapToObj(index -> "field" + index + "x".repeat(100))
                     .toList()
             )
@@ -190,9 +193,10 @@ class AssistantTraceTest {
                 Integer.class
             )
         ).isLessThanOrEqualTo(512);
-        var bounded = new com.voltcanary.aiagent.trace.TracePayload(
-            JsonMapper.builder().build()
-        ).encode(Map.of("\u0001".repeat(1000), "x".repeat(8000)), 512);
+        var bounded = new TracePayload(JsonMapper.builder().build()).encode(
+            Map.of("\u0001".repeat(1000), "x".repeat(8000)),
+            512
+        );
         assertThat(bounded.bytes()).isLessThanOrEqualTo(512);
         assertThatThrownBy(() ->
             traces.read(

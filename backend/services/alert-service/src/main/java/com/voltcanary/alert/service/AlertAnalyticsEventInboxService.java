@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -128,7 +129,7 @@ public class AlertAnalyticsEventInboxService {
             entry == null ||
             entry.getStatus() != AlertAnalyticsEventInboxStatus.PROCESSING ||
             entry.getAttempts() != attempt ||
-            !java.util.Objects.equals(started, entry.getProcessingStartedAt()) ||
+            !Objects.equals(started, entry.getProcessingStartedAt()) ||
             started == null ||
             !started.isAfter(clock.instant().minus(properties.getProcessingTimeout()))
         ) return null;

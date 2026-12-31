@@ -21,6 +21,7 @@ import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -177,7 +178,7 @@ public final class NativeAsOfOwner {
             ""
         );
         var keys = new LinkedHashMap<UUID, JsonNode>();
-        var projection = new java.util.HashSet<String>();
+        var projection = new HashSet<String>();
         config.path("select").forEach(field -> projection.add(field.textValue()));
         projection.add(intervalField.toString());
         for (var pair : config.path("keyPairs")) {
@@ -189,7 +190,7 @@ public final class NativeAsOfOwner {
             keys.put(field, value);
             projection.add(field.toString());
         }
-        var selected = new java.util.HashSet<String>();
+        var selected = new HashSet<String>();
         spec.path("select").forEach(field -> selected.add(field.textValue()));
         if (!selected.equals(projection)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
         var temporal = config.path("temporal");

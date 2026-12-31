@@ -16,7 +16,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclMutationOperation;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -129,7 +131,7 @@ final class NativeImportJobs {
             total - valid,
             complete,
             total - valid > NativeImportLimits.MAX_DISPLAYED_ERRORS,
-            PARSER.readJson(saved.errorsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+            PARSER.readJson(saved.errorsJson().getBytes(StandardCharsets.UTF_8)),
             saved.resultJson() == null ? null : NativeImportChunks.result(saved.resultJson()),
             diff,
             progress,
@@ -231,7 +233,7 @@ final class NativeImportJobs {
         }
     }
 
-    static void requireQuota(java.sql.PreparedStatement query, int limit) throws SQLException {
+    static void requireQuota(PreparedStatement query, int limit) throws SQLException {
         try (var rows = query.executeQuery()) {
             rows.next();
             require(rows.getLong(1) < limit, "IMPORT_QUOTA");

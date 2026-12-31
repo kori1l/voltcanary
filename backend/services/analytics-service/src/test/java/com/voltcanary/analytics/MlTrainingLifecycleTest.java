@@ -40,18 +40,23 @@ import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import com.voltcanary.analytics.service.MlCandidateModels;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
 import com.voltcanary.analytics.service.MlTrainingInput;
+import com.voltcanary.analytics.service.MlTrainingLeases;
 import com.voltcanary.analytics.service.MlTrainingService;
 import com.voltcanary.analytics.service.MlTrainingWorker;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.beans.BeanUtils;
 
 class MlTrainingLifecycleTest {
 
@@ -78,42 +83,36 @@ class MlTrainingLifecycleTest {
         new ObjectMapper().findAndRegisterModules(),
         Clock.systemUTC()
     );
-    private final java.util.Map<UUID, MlTrainingRun> storedRuns = new java.util.HashMap<>();
-    private final com.voltcanary.analytics.service.MlTrainingLeases leases =
-        new com.voltcanary.analytics.service.MlTrainingLeases(
-            trainingRunRepository,
-            mock(ManagedRows.class),
-            Clock.systemUTC()
-        );
+    private final Map<UUID, MlTrainingRun> storedRuns = new HashMap<>();
+    private final MlTrainingLeases leases = new MlTrainingLeases(
+        trainingRunRepository,
+        mock(ManagedRows.class),
+        Clock.systemUTC()
+    );
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void repositorySnapshots() {
-        when(trainingRunRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+        when(trainingRunRepository.save(ArgumentMatchers.any())).thenAnswer(call -> {
             MlTrainingRun value = call.getArgument(0);
             storedRuns.put(value.getId(), value);
             return value;
         });
-        when(trainingRunRepository.saveAndFlush(org.mockito.ArgumentMatchers.any())).thenAnswer(
-            call -> {
-                MlTrainingRun value = call.getArgument(0);
-                storedRuns.put(value.getId(), value);
-                var detached = new MlTrainingRun();
-                org.springframework.beans.BeanUtils.copyProperties(value, detached);
-                return detached;
-            }
-        );
+        when(trainingRunRepository.saveAndFlush(ArgumentMatchers.any())).thenAnswer(call -> {
+            MlTrainingRun value = call.getArgument(0);
+            storedRuns.put(value.getId(), value);
+            var detached = new MlTrainingRun();
+            BeanUtils.copyProperties(value, detached);
+            return detached;
+        });
         when(
-            trainingRunRepository.nextQueued(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-            )
+            trainingRunRepository.nextQueued(ArgumentMatchers.any(), ArgumentMatchers.any())
         ).thenAnswer(call ->
             trainingRunRepository.findByStatusOrderByCreatedAtAsc(MlTrainingRunStatus.QUEUED)
         );
-        when(trainingRunRepository.lockById(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+        when(trainingRunRepository.lockById(ArgumentMatchers.any())).thenAnswer(call ->
             Optional.ofNullable(storedRuns.get(call.getArgument(0)))
         );
-        when(trainingRunRepository.findById(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+        when(trainingRunRepository.findById(ArgumentMatchers.any())).thenAnswer(call ->
             Optional.ofNullable(storedRuns.get(call.getArgument(0)))
         );
     }
@@ -283,9 +282,7 @@ class MlTrainingLifecycleTest {
         when(
             featureRowRepository.findByFeatureSnapshotIdOrderByPredictionAtAsc(featureSnapshotId)
         ).thenReturn(List.of(featureRow(accountId, datasetVersionId, featureSnapshotId)));
-        when(
-            mlClient.requestTraining(org.mockito.ArgumentMatchers.any(MlTrainingRequest.class))
-        ).thenReturn(
+        when(mlClient.requestTraining(ArgumentMatchers.any(MlTrainingRequest.class))).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
                 MlTrainingRunStatus.SUCCEEDED,
@@ -301,13 +298,13 @@ class MlTrainingLifecycleTest {
         );
         when(
             mlClient.requestPrediction(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any()
             )
         ).thenReturn(
             new MlInferenceResponse(
@@ -357,12 +354,12 @@ class MlTrainingLifecycleTest {
             MlInferenceModelPreference.class
         );
         verify(mlClient).requestPrediction(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
             smokePreference.capture()
         );
         assertThat(InferenceTestContext.asMap(smokePreference.getValue()))
@@ -433,9 +430,7 @@ class MlTrainingLifecycleTest {
         when(
             featureRowRepository.findByFeatureSnapshotIdOrderByPredictionAtAsc(featureSnapshotId)
         ).thenReturn(List.of(featureRow(accountId, datasetVersionId, featureSnapshotId)));
-        when(
-            mlClient.requestTraining(org.mockito.ArgumentMatchers.any(MlTrainingRequest.class))
-        ).thenReturn(
+        when(mlClient.requestTraining(ArgumentMatchers.any(MlTrainingRequest.class))).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
                 MlTrainingRunStatus.SUCCEEDED,
@@ -451,13 +446,13 @@ class MlTrainingLifecycleTest {
         );
         when(
             mlClient.requestPrediction(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any()
             )
         ).thenReturn(
             new MlInferenceResponse(
@@ -484,7 +479,7 @@ class MlTrainingLifecycleTest {
         assertThat(result).isPresent();
         assertThat(result.get().getStatus()).isEqualTo(MlTrainingRunStatus.FAILED);
         assertThat(result.get().getFailureReason()).contains("load-test inference");
-        verify(modelVersionRepository, never()).save(org.mockito.ArgumentMatchers.any());
+        verify(modelVersionRepository, never()).save(ArgumentMatchers.any());
     }
 
     @Test
@@ -511,9 +506,7 @@ class MlTrainingLifecycleTest {
         when(
             featureRowRepository.findByFeatureSnapshotIdOrderByPredictionAtAsc(featureSnapshotId)
         ).thenReturn(List.of(labelledFeatureRow(accountId, datasetVersionId, featureSnapshotId)));
-        when(
-            mlClient.requestTraining(org.mockito.ArgumentMatchers.any(MlTrainingRequest.class))
-        ).thenReturn(
+        when(mlClient.requestTraining(ArgumentMatchers.any(MlTrainingRequest.class))).thenReturn(
             new MlTrainingResponse(
                 UUID.randomUUID().toString(),
                 MlTrainingRunStatus.SUCCEEDED,
@@ -529,13 +522,13 @@ class MlTrainingLifecycleTest {
         );
         when(
             mlClient.requestPrediction(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any()
             )
         ).thenReturn(
             new MlInferenceResponse(
@@ -582,13 +575,13 @@ class MlTrainingLifecycleTest {
         });
         ArgumentCaptor<Map<String, Object>> smokeMetrics = ArgumentCaptor.forClass(Map.class);
         verify(mlClient).requestPrediction(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
             smokeMetrics.capture(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.any()
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any(),
+            ArgumentMatchers.any()
         );
         assertThat(smokeMetrics.getValue())
             .containsEntry("applianceLoadRatio", 0.92)
@@ -665,8 +658,8 @@ class MlTrainingLifecycleTest {
         assertThat(result.get().getStatus()).isEqualTo(MlTrainingRunStatus.CANCELED);
         assertThat(result.get().getCompletedAt()).isNotNull();
         assertThat(result.get().getLeaseOwner()).isNull();
-        verify(modelVersionRepository, never()).save(org.mockito.ArgumentMatchers.any());
-        verify(mlClient, never()).requestTraining(org.mockito.ArgumentMatchers.any());
+        verify(modelVersionRepository, never()).save(ArgumentMatchers.any());
+        verify(mlClient, never()).requestTraining(ArgumentMatchers.any());
     }
 
     @Test
@@ -679,9 +672,9 @@ class MlTrainingLifecycleTest {
         stale.setHeartbeatAt(Instant.now().minusSeconds(120));
         when(
             trainingRunRepository.stale(
-                org.mockito.ArgumentMatchers.eq(MlTrainingRunStatus.RUNNING),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.eq(MlTrainingRunStatus.RUNNING),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any()
             )
         ).thenReturn(List.of(stale));
         when(

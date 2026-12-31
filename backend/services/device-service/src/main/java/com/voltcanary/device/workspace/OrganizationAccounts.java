@@ -3,6 +3,7 @@ package com.voltcanary.device.workspace;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.AccountOwnership;
 import com.voltcanary.device.domain.DeviceFailure;
@@ -28,7 +29,7 @@ public class OrganizationAccounts {
     private final CurrentWorkspaceMembership memberships;
     private final AccountRepository accounts;
     private final ResourceGrantRepository resources;
-    private final com.voltcanary.device.commercial.Agreements agreements;
+    private final Agreements agreements;
 
     @Transactional
     public Binding provision(UUID actor, UUID workspace, String name, boolean reviewed) {

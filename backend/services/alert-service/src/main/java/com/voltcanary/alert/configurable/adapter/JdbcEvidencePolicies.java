@@ -10,11 +10,14 @@ import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.vcl.VclCanonical;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -27,7 +30,7 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
     private final EvidencePolicySql sql;
 
     @Override
-    public java.util.Optional<EvidencePolicyReview> reservation(
+    public Optional<EvidencePolicyReview> reservation(
         UUID account,
         UUID actor,
         UUID grantId,
@@ -322,14 +325,14 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
         });
     }
 
-    private java.util.Optional<EvidencePolicyReview> find(
-        java.sql.Connection connection,
+    private Optional<EvidencePolicyReview> find(
+        Connection connection,
         UUID account,
         UUID actor,
         UUID grantId,
         long epoch,
         String key
-    ) throws java.sql.SQLException {
+    ) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 "SELECT * FROM cfg_evidence_policy_review WHERE account_id=? AND key_hash=?"
@@ -338,7 +341,7 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
             query.setObject(1, account);
             query.setString(2, VclCanonical.sha256(key));
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return java.util.Optional.empty();
+                if (!rows.next()) return Optional.empty();
                 var existing = EvidencePolicySql.read(rows);
                 require(
                     actor.equals(existing.actorId()) &&
@@ -347,7 +350,7 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                         key.equals(existing.reservationKey()),
                     "IDEMPOTENCY_KEY_REUSED"
                 );
-                return java.util.Optional.of(existing);
+                return Optional.of(existing);
             }
         }
     }

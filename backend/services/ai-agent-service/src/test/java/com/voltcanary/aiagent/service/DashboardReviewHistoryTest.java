@@ -28,7 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -345,7 +347,7 @@ class DashboardReviewHistoryTest {
             null,
             parent.refs()
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             history.restore(keep, failedParent, "Bearer current")
         ).isInstanceOf(ApplicationFailure.class);
         var superseded = new PlanStore.Stored(
@@ -392,13 +394,13 @@ class DashboardReviewHistoryTest {
         assertThat(
             v2Kept.plan().actions().getFirst().parameters().get("operationChanges")
         ).isEqualTo(Map.of());
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             history.restore(keep, superseded, "Bearer current")
         ).isInstanceOf(ApplicationFailure.class);
-        org.mockito.Mockito.doThrow(AiAgentFailure.RESOURCE_UNAVAILABLE.because("unavailable"))
+        Mockito.doThrow(AiAgentFailure.RESOURCE_UNAVAILABLE.because("unavailable"))
             .when(contexts)
             .revalidate(parent.refs(), "Bearer current");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             history.restore(keep, parent, "Bearer current")
         ).isInstanceOf(ApplicationFailure.class);
     }

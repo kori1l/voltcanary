@@ -5,9 +5,12 @@ import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Local journal state only. This closed profile cannot attest upstream completeness or evaluator readiness. */
 public record VclObservationReadiness(
@@ -36,10 +39,10 @@ public record VclObservationReadiness(
         String definitionDigest
     ) {
         public Pin {
-            java.util.Objects.requireNonNull(bindingId);
-            java.util.Objects.requireNonNull(accountId);
-            java.util.Objects.requireNonNull(deviceId);
-            java.util.Objects.requireNonNull(snapshotId);
+            Objects.requireNonNull(bindingId);
+            Objects.requireNonNull(accountId);
+            Objects.requireNonNull(deviceId);
+            Objects.requireNonNull(snapshotId);
             if (
                 externalSourceId == null ||
                 externalSourceId.isBlank() ||
@@ -53,13 +56,13 @@ public record VclObservationReadiness(
     }
 
     private static final int MAX_CHECKPOINT_DIGITS = Long.toString(Long.MAX_VALUE).length();
-    private static final java.util.regex.Pattern CHECKPOINT_TEXT = java.util.regex.Pattern.compile(
+    private static final Pattern CHECKPOINT_TEXT = Pattern.compile(
         "0|[1-9][0-9]{0," + (MAX_CHECKPOINT_DIGITS - 1) + "}"
     );
     private static final VclParser PARSER = new VclParser();
 
     public VclObservationReadiness {
-        java.util.Objects.requireNonNull(pin);
+        Objects.requireNonNull(pin);
         if (
             !VclObservationProfile.VERSION.equals(profile) ||
             state == null ||
@@ -88,9 +91,9 @@ public record VclObservationReadiness(
                 generationStartedAt.getNano() %
                     TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND !=
                     0 ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() <
+                generationStartedAt.atOffset(ZoneOffset.UTC).getYear() <
                     TelemetryFieldConstraints.MIN_INSTANT_YEAR ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() >
+                generationStartedAt.atOffset(ZoneOffset.UTC).getYear() >
                     TelemetryFieldConstraints.MAX_INSTANT_YEAR ||
                 Set.of(VclJournalState.DISABLED, VclJournalState.SCHEMA_PENDING).contains(state) ||
                 (journalReady &&

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -51,7 +52,7 @@ public final class RequirementPlanEdits {
         ) {
             throw conflict("ROOT_QUESTION_ALREADY_PENDING");
         }
-        var invalidated = new java.util.ArrayList<UUID>();
+        var invalidated = new ArrayList<UUID>();
         var reviews = new HashMap<>(current.reviews());
         var outputs = new HashMap<>(current.outputs());
         var focus = current.focus();
@@ -150,7 +151,7 @@ public final class RequirementPlanEdits {
         if (!name.isTextual() || name.textValue().isBlank() || name.textValue().length() > limit) {
             throw Requirements.invalid("REQUIREMENT_NAME_INVALID");
         }
-        var inputs = new java.util.ArrayList<>(
+        var inputs = new ArrayList<>(
             step
                 .inputs()
                 .stream()

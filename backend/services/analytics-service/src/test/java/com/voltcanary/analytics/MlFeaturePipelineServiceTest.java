@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.config.MlFeatureGenerationProperties;
 import com.voltcanary.analytics.domain.MlCanonicalMetricRow;
 import com.voltcanary.analytics.domain.MlDatasetSourceType;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
@@ -39,12 +40,16 @@ import com.voltcanary.analytics.repository.MlImportedMetricRowRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
+import com.voltcanary.analytics.service.MlFeatureConfig;
 import com.voltcanary.analytics.service.MlFeatureGenerationService;
 import com.voltcanary.analytics.service.MlFeatureHashService;
+import com.voltcanary.analytics.service.MlFeatureInputReader;
 import com.voltcanary.analytics.service.MlFeaturePipelineService;
+import com.voltcanary.analytics.service.MlFeatureSnapshotAssembler;
 import com.voltcanary.analytics.service.MlFeatureSnapshotGenerationService;
 import com.voltcanary.analytics.service.MlFeatureSnapshotLifecycleService;
 import com.voltcanary.analytics.service.MlFeatureSnapshotResponseMapper;
+import com.voltcanary.analytics.service.MlFeatureSnapshotWrites;
 import com.voltcanary.analytics.service.MlFeatureTemplateAppender;
 import com.voltcanary.analytics.service.MlImportedDatasetFeatureBuilder;
 import com.voltcanary.analytics.service.MlInternalTelemetryFeatureBuilder;
@@ -59,6 +64,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.data.domain.Pageable;
 
 class MlFeaturePipelineServiceTest {
 
@@ -69,7 +76,7 @@ class MlFeaturePipelineServiceTest {
         UUID version = UUID.randomUUID();
         UUID file = UUID.randomUUID();
         UUID device = UUID.randomUUID();
-        var config = new com.voltcanary.analytics.service.MlFeatureConfig(
+        var config = new MlFeatureConfig(
             "v1",
             "test",
             2,
@@ -91,14 +98,14 @@ class MlFeaturePipelineServiceTest {
         var importedRows = rows(account, file);
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(dataset),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(dataset),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(file, dataset)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(file),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(file),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(importedRows);
         var importedPast = importedBuilder
@@ -160,8 +167,8 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             canonicalMetricRowRepository.findByDatasetVersionIdOrderByTimestampAsc(
-                org.mockito.ArgumentMatchers.eq(version),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(version),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(internalRows);
         var internalPast = internalBuilder
@@ -208,15 +215,14 @@ class MlFeaturePipelineServiceTest {
         MlModelVersionRepository.class
     );
     private final MlFeatureTemplateAppender templateAppender = new MlFeatureTemplateAppender();
-    private final com.voltcanary.analytics.service.MlFeatureInputReader inputReader =
-        new com.voltcanary.analytics.service.MlFeatureInputReader(
-            datasetVersionRepository,
-            canonicalMetricRowRepository,
-            importedFileRepository,
-            rowRepository,
-            labelRepository,
-            new com.voltcanary.analytics.config.MlFeatureGenerationProperties()
-        );
+    private final MlFeatureInputReader inputReader = new MlFeatureInputReader(
+        datasetVersionRepository,
+        canonicalMetricRowRepository,
+        importedFileRepository,
+        rowRepository,
+        labelRepository,
+        new MlFeatureGenerationProperties()
+    );
     private final MlInternalTelemetryFeatureBuilder internalBuilder =
         new MlInternalTelemetryFeatureBuilder(templateAppender);
     private final MlImportedDatasetFeatureBuilder importedBuilder =
@@ -228,11 +234,11 @@ class MlFeaturePipelineServiceTest {
         new MlFeatureSnapshotGenerationService(
             inputReader,
             featureGenerationService,
-            new com.voltcanary.analytics.service.MlFeatureSnapshotAssembler(
+            new MlFeatureSnapshotAssembler(
                 new MlFeatureHashService(new ObjectMapper()),
                 Clock.systemUTC()
             ),
-            new com.voltcanary.analytics.service.MlFeatureSnapshotWrites(
+            new MlFeatureSnapshotWrites(
                 datasetVersionRepository,
                 snapshotRepository,
                 featureRowRepository,
@@ -263,14 +269,14 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(datasetId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(datasetId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(fileId, datasetId)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(fileId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(fileId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(rows(accountId, fileId));
 
@@ -419,14 +425,14 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(datasetId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(datasetId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(fileId, datasetId)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(fileId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(fileId),
+                ArgumentMatchers.any(Pageable.class)
             )
         )
             .thenReturn(rows(accountId, fileId))
@@ -492,14 +498,14 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(datasetId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(datasetId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(fileId, datasetId)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(fileId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(fileId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(rows(accountId, fileId));
 
@@ -594,14 +600,14 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(datasetId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(datasetId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(fileId, datasetId)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(fileId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(fileId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(rows(accountId, fileId));
 
@@ -655,14 +661,14 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             importedFileRepository.findByDatasetIdOrderByImportedAtDesc(
-                org.mockito.ArgumentMatchers.eq(datasetId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(datasetId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(List.of(importedFile(fileId, datasetId)));
         when(
             rowRepository.findByImportedFileIdOrderBySourceRowNumber(
-                org.mockito.ArgumentMatchers.eq(fileId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(fileId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(rows(accountId, fileId));
 
@@ -763,8 +769,8 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             canonicalMetricRowRepository.findByDatasetVersionIdOrderByTimestampAsc(
-                org.mockito.ArgumentMatchers.eq(versionId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(versionId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(
             List.of(
@@ -802,9 +808,9 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             labelRepository.findByAccountIdAndDatasetVersionIdAndDeletedAtIsNull(
-                org.mockito.ArgumentMatchers.eq(accountId),
-                org.mockito.ArgumentMatchers.eq(versionId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(accountId),
+                ArgumentMatchers.eq(versionId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(
             List.of(
@@ -881,8 +887,8 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             canonicalMetricRowRepository.findByDatasetVersionIdOrderByTimestampAsc(
-                org.mockito.ArgumentMatchers.eq(versionId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(versionId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(
             List.of(
@@ -959,8 +965,8 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             canonicalMetricRowRepository.findByDatasetVersionIdOrderByTimestampAsc(
-                org.mockito.ArgumentMatchers.eq(versionId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(versionId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(
             List.of(
@@ -1073,8 +1079,8 @@ class MlFeaturePipelineServiceTest {
         );
         when(
             canonicalMetricRowRepository.findByDatasetVersionIdOrderByTimestampAsc(
-                org.mockito.ArgumentMatchers.eq(versionId),
-                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)
+                ArgumentMatchers.eq(versionId),
+                ArgumentMatchers.any(Pageable.class)
             )
         ).thenReturn(
             List.of(

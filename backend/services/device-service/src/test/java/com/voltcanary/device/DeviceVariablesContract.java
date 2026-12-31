@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
 import com.voltcanary.common.events.telemetry.VariableOperation;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
+import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
@@ -105,7 +109,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         assertThat(revisionTwo.revisions()).hasSize(2);
         assertThat(revisionTwo.revisions().getFirst()).isEqualTo(published.revisions().getFirst());
         assertThatThrownBy(() -> definitions.detail(user(), "FRIDGE", id)).isInstanceOf(
-            com.voltcanary.device.exception.NotFoundException.class
+            NotFoundException.class
         );
         assertThat(definitions.list(user(), "FRIDGE")).isEmpty();
         assertThatThrownBy(() ->
@@ -145,7 +149,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             ApplicationFailure.class
         );
         assertThatThrownBy(() -> bindings.list(user(), device, source)).isInstanceOf(
-            com.voltcanary.device.exception.NotFoundException.class
+            NotFoundException.class
         );
         var sourceRecord = sources.get(owner, device, source);
         assertThatThrownBy(() ->
@@ -185,7 +189,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             new VariableDefaults.Edit(
                 2,
                 1,
-                com.voltcanary.common.events.device.DataSourceType.SENSOR,
+                DataSourceType.SENSOR,
                 Map.of("x", "sensorTemperatureRaw")
             )
         );
@@ -358,11 +362,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         var owner = user();
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
-                owner.id(),
-                owner.email(),
-                owner.role().userRole()
-            )
+            SignedUserTokens.create(owner.id(), owner.email(), owner.role().userRole())
         );
         headers.set("X-User-Email", owner.email());
         headers.set("X-User-Role", "USER");
@@ -458,8 +458,8 @@ abstract class DeviceVariablesContract extends SignedUserTest {
             true
         );
         return new DataSourceRequest(
-            com.voltcanary.common.events.device.DataSourceType.SENSOR,
-            com.voltcanary.common.events.device.DataSourceProtocol.REST,
+            DataSourceType.SENSOR,
+            DataSourceProtocol.REST,
             externalId,
             Map.of("telemetryPolicy", Map.of("fields", List.of(field))),
             Map.of(),

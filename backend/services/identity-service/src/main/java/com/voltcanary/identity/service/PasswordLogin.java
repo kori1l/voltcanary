@@ -10,9 +10,10 @@ import com.voltcanary.identity.repository.UserRepository;
 import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@org.springframework.stereotype.Service
+@Service
 @lombok.RequiredArgsConstructor
 public class PasswordLogin {
 
@@ -22,9 +23,7 @@ public class PasswordLogin {
     private final LoginProtectionService loginProtectionService;
     private final LoginSessions loginSessions;
 
-    @Transactional(
-        propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED
-    )
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AuthTokenResponse login(
         LoginRequest request,
         String clientIp,

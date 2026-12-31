@@ -8,6 +8,7 @@ import com.voltcanary.device.exception.AccountInactiveException;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.workspace.OrganizationPermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
-    private final com.voltcanary.device.workspace.OrganizationPermissions organizationPermissions;
+    private final OrganizationPermissions organizationPermissions;
     private final AccountProvisioning provisioning;
     private final AccountDeletionCleanupService accountDeletionCleanupService;
     private final SourceRuntimeLifecycle sourceRuntimeLifecycle;

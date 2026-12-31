@@ -14,6 +14,7 @@ import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -308,6 +309,6 @@ public class EvidencePolicyReviews {
     }
 
     private JsonNode json(String value) {
-        return parser.readJson(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return parser.readJson(value.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -29,6 +29,7 @@ import java.util.DoubleSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -167,9 +168,9 @@ public class TelemetryQueryService {
                 measurements
                     .stream()
                     .map(measurement ->
-                        java.util.Map.entry(
+                        Map.entry(
                             measurement.metricValue(),
-                            java.util.Objects.toString(measurement.unit(), "")
+                            Objects.toString(measurement.unit(), "")
                         )
                     )
                     .distinct()

@@ -15,6 +15,7 @@ import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.Builder;
@@ -99,7 +100,7 @@ public class DashboardCapabilityResolution {
             request.deviceIds() == null ||
             request.deviceIds().isEmpty() ||
             request.deviceIds().size() > MAX_SELECTED_DEVICES ||
-            request.deviceIds().stream().anyMatch(java.util.Objects::isNull) ||
+            request.deviceIds().stream().anyMatch(Objects::isNull) ||
             Set.copyOf(request.deviceIds()).size() != request.deviceIds().size()
         ) {
             throw new DashboardFailure(
@@ -137,7 +138,7 @@ public class DashboardCapabilityResolution {
                     other ->
                         other.deviceId().equals(choice.deviceId()) &&
                         other.family() == choice.family() &&
-                        (java.util.Objects.equals(choice.key(), other.key()) ||
+                        (Objects.equals(choice.key(), other.key()) ||
                             choice.label().equals(other.label()))
                 )
                 .map(Choice::choiceId)
@@ -149,7 +150,7 @@ public class DashboardCapabilityResolution {
                 .anyMatch(
                     d ->
                         choice.deviceId().equals(d.deviceId()) &&
-                        java.util.Objects.equals(choice.key(), d.key())
+                        Objects.equals(choice.key(), d.key())
                 );
             if (matches.size() > UNIQUE_DATA_MATCH && !reported) diagnostics.add(
                 new Diagnostic(
@@ -185,9 +186,9 @@ public class DashboardCapabilityResolution {
                             wanted.expectedChoiceId().equals(choice.choiceId())) &&
                         (wanted.source() == null || wanted.source().equals(choice.sourceId())) &&
                         (family == WidgetDataKind.REGISTERED_NUMERIC_METRIC
-                            ? java.util.Objects.equals(wanted.metric(), choice.key()) &&
-                              java.util.Objects.equals(wanted.unit(), choice.unit())
-                            : java.util.Objects.equals(wanted.field(), choice.key()))
+                            ? Objects.equals(wanted.metric(), choice.key()) &&
+                              Objects.equals(wanted.unit(), choice.unit())
+                            : Objects.equals(wanted.field(), choice.key()))
                 )
                 .filter(choice ->
                     choice
@@ -242,8 +243,8 @@ public class DashboardCapabilityResolution {
                 choice ->
                     choice.deviceId().equals(device) &&
                     choice.family().widgetKind() == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
-                    java.util.Objects.equals(metric, choice.key()) &&
-                    java.util.Objects.equals(unit, choice.unit())
+                    Objects.equals(metric, choice.key()) &&
+                    Objects.equals(unit, choice.unit())
             );
     }
 }

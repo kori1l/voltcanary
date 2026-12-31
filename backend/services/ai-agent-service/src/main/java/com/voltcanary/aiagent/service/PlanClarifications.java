@@ -4,6 +4,8 @@ import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
+import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -11,11 +13,13 @@ import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -115,7 +119,7 @@ public class PlanClarifications {
             AssistantMessages.USER_ANSWER_TO_THE_PREVIOUS_ASSISTANT_QUESTION.text() +
             answer.trim() +
             "»";
-        var answers = new java.util.ArrayList<String>();
+        var answers = new ArrayList<String>();
         if (state.get("answers") instanceof List<?> previous) {
             for (Object value : previous) if (value instanceof String text) answers.add(text);
         }
@@ -141,7 +145,7 @@ public class PlanClarifications {
         var previousReviews = new DashboardReviewHistory(store, contexts).previousIds(saved);
         input.put(
             "dashboardReviewVersions",
-            java.util.stream.IntStream.range(0, previousReviews.size())
+            IntStream.range(0, previousReviews.size())
                 .mapToObj(index -> Map.of("restoreSteps", previousReviews.size() - index))
                 .toList()
         );
@@ -263,9 +267,7 @@ public class PlanClarifications {
             .plan()
             .actions()
             .stream()
-            .filter(
-                action -> action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD
-            )
+            .filter(action -> action.tool() == AgentTool.CREATE_DASHBOARD)
             .findFirst()
             .ifPresent(action -> {
                 if (action.parameters().get("prepareIntent") instanceof Map<?, ?> intent) {
@@ -320,7 +322,7 @@ public class PlanClarifications {
 
     public Prepared remember(
         Prepared prepared,
-        com.voltcanary.aiagent.model.AgentPlan plan,
+        AgentPlan plan,
         Map<String, Object> input,
         int round,
         UUID parentId,
@@ -338,7 +340,7 @@ public class PlanClarifications {
         );
         if (prepared.context().containsKey("originalDeviceRequest")) {
             for (var action : plan.actions())
-                if (action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_DEVICE) {
+                if (action.tool() == AgentTool.CREATE_DEVICE) {
                     for (String field : List.of("name", "type", "manufacturer", "model")) {
                         if (action.parameters().get(field) != null) working.put(
                             field,
@@ -405,7 +407,7 @@ public class PlanClarifications {
             layouts.get("desktop") instanceof List<?> positions
                 ? positions
                 : List.of();
-        List<Map<String, Object>> result = new java.util.ArrayList<>();
+        List<Map<String, Object>> result = new ArrayList<>();
         for (Object item : widgets)
             if (item instanceof Map<?, ?> widget) {
                 var hint = new LinkedHashMap<String, Object>();

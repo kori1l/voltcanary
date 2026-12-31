@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
@@ -16,17 +17,21 @@ import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDocument;
+import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class VclWorkerDatasetRowsControllerTest {
 
     @Test
     void exactSignedManifestRenewsDatasetAndRejectsChangedRequest() {
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var signer = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var actor = UUID.randomUUID();
         var account = UUID.randomUUID();
@@ -36,9 +41,7 @@ class VclWorkerDatasetRowsControllerTest {
         payload.putObject("document").put("fixture", "query");
         payload.put("intervalFieldId", field.toString());
         payload.putArray("keyFieldIds").add(field.toString());
-        byte[] body = VclCanonical.encode(payload).getBytes(
-            java.nio.charset.StandardCharsets.UTF_8
-        );
+        byte[] body = VclCanonical.encode(payload).getBytes(StandardCharsets.UTF_8);
         var requests = mock(NativeRowsController.class);
         var rows = mock(NativeRowWorkflows.class);
         var queries = mock(NativeRowQueries.class);
@@ -47,9 +50,7 @@ class VclWorkerDatasetRowsControllerTest {
         var spec = new ObjectMapper().createObjectNode();
         spec.putObject("target").put("schemaRevision", 1);
         when(document.spec()).thenReturn(spec);
-        when(
-            requests.queryDocument(eq(dataset), any(com.fasterxml.jackson.databind.JsonNode.class))
-        ).thenReturn(document);
+        when(requests.queryDocument(eq(dataset), any(JsonNode.class))).thenReturn(document);
         when(rows.account(argThat(value -> value != null && actor.equals(value.id())))).thenReturn(
             account
         );
@@ -84,18 +85,14 @@ class VclWorkerDatasetRowsControllerTest {
         );
         assertSame(result, controller.manifest(token, dataset, body));
         verify(descriptions, times(2)).describeForAccount(actor, account, dataset, 0);
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.manifest(token, dataset, new byte[] { '{', '}' })
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.manifest(token, UUID.randomUUID(), body)
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.asOf(token, dataset, body)
-        );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.split(token, dataset, body)
-        );
+        assertThrows(ResponseStatusException.class, () -> controller.asOf(token, dataset, body));
+        assertThrows(ResponseStatusException.class, () -> controller.split(token, dataset, body));
         verify(queries).inspectAsOf(eq(account), eq(actor), eq(document), any());
         verifyNoMoreInteractions(queries);
         var changed = mock(VclDatasetDescription.class);
@@ -109,9 +106,7 @@ class VclWorkerDatasetRowsControllerTest {
         );
         assertEquals(
             "METADATA_SNAPSHOT_CHANGED",
-            assertThrows(com.voltcanary.vcl.VclException.class, () ->
-                controller.manifest(token, dataset, body)
-            ).code()
+            assertThrows(VclException.class, () -> controller.manifest(token, dataset, body)).code()
         );
     }
 }

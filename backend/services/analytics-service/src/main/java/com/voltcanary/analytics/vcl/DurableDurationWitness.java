@@ -11,9 +11,11 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -245,7 +247,7 @@ public final class DurableDurationWitness {
                 "WITNESS_STATE_CORRUPT"
             );
             var result = new ArrayList<Observation>();
-            var ids = new java.util.HashSet<UUID>();
+            var ids = new HashSet<UUID>();
             for (var sample : value.path("samples")) {
                 fields(sample, Set.of("id", "revision", "eventTime", "predicate"));
                 UUID id = UUID.fromString(sample.path("id").textValue());
@@ -260,11 +262,7 @@ public final class DurableDurationWitness {
                 result.add(new Observation(revision, input));
             }
             return result;
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.DateTimeException failure
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException failure) {
             throw new VclException("WITNESS_STATE_CORRUPT", "");
         }
     }
@@ -399,7 +397,7 @@ public final class DurableDurationWitness {
     }
 
     private static void fields(JsonNode value, Set<String> expected) {
-        var actual = new java.util.HashSet<String>();
+        var actual = new HashSet<String>();
         value.fieldNames().forEachRemaining(actual::add);
         require(value.isObject() && actual.equals(expected), "WITNESS_STATE_CORRUPT");
     }

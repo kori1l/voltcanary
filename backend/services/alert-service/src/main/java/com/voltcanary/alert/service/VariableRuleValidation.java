@@ -1,9 +1,11 @@
 package com.voltcanary.alert.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.access.ConfigurationAccount;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.config.VariableRuleProperties;
 import com.voltcanary.alert.domain.AlertFailure;
@@ -13,6 +15,9 @@ import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
+import com.voltcanary.common.security.OrganizationCapability;
+import java.net.http.HttpClient;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -39,9 +44,7 @@ public class VariableRuleValidation {
         this.access = access;
         token = internal.getServiceToken();
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder()
-                .connectTimeout(AlertRulePolicy.METADATA_CONNECT_TIMEOUT)
-                .build()
+            HttpClient.newBuilder().connectTimeout(AlertRulePolicy.METADATA_CONNECT_TIMEOUT).build()
         );
         factory.setReadTimeout(AlertRulePolicy.METADATA_READ_TIMEOUT);
         telemetry = builder
@@ -78,7 +81,7 @@ public class VariableRuleValidation {
             ) ||
             rule.getScopeType() != AlertRuleScopeType.DEVICE ||
             rule.getScopeId() == null ||
-            !java.util.EnumSet.of(
+            !EnumSet.of(
                 AlertRuleConditionType.ABOVE_THRESHOLD,
                 AlertRuleConditionType.BELOW_THRESHOLD
             ).contains(rule.getConditionType()) ||
@@ -108,11 +111,7 @@ public class VariableRuleValidation {
     }
 
     private void requireOwnedDevice(AlertRule rule, String userId) {
-        UUID account = com.voltcanary.alert.access.ConfigurationAccount.resolve(
-            access,
-            userId,
-            com.voltcanary.common.security.OrganizationCapability.RULES
-        );
+        UUID account = ConfigurationAccount.resolve(access, userId, OrganizationCapability.RULES);
         var device = access.resolveDeviceRuleContext(rule.getScopeId(), null);
         if (
             !account.equals(rule.getAccountId()) ||
@@ -166,7 +165,7 @@ public class VariableRuleValidation {
         try {
             return mapper.readValue(
                 rule.getConfigJson() == null ? "{}" : rule.getConfigJson(),
-                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
+                new TypeReference<Map<String, Object>>() {}
             );
         } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid rule configuration", failure);

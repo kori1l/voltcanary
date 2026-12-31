@@ -3,6 +3,8 @@ package com.voltcanary.alert.configurable.adapter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
@@ -12,12 +14,16 @@ import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +92,7 @@ class WorkerGrantScopeAuthorityTest {
         );
         byte[] response = new ObjectMapper()
             .findAndRegisterModules()
-            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .writeValueAsBytes(capture);
         var collection = new ObjectMapper()
             .createObjectNode()
@@ -109,8 +115,8 @@ class WorkerGrantScopeAuthorityTest {
             .put("mode", "NATIVE")
             .put("history", "NONE")
             .putArray("indexedFieldIds");
-        var parsed = new com.voltcanary.vcl.VclParser().parse(collection.toString());
-        var nativeDefinition = (com.fasterxml.jackson.databind.node.ObjectNode) parsed.spec();
+        var parsed = new VclParser().parse(collection.toString());
+        var nativeDefinition = (ObjectNode) parsed.spec();
         var generation = UUID.randomUUID();
         nativeDefinition.put("generation", generation.toString()).put("dataVersion", 1);
         nativeDefinition
@@ -130,15 +136,10 @@ class WorkerGrantScopeAuthorityTest {
         nativeResponse.set("definition", nativeDefinition);
         nativeResponse.putArray("readyIndexedFields");
         nativeResponse.putObject("queryCapabilities").put("profile", "native-live-sql-1");
-        byte[] datasetResponse = nativeResponse
-            .toString()
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        assertEquals(
-            dataset,
-            com.voltcanary.vcl.VclDatasetDescriptions.parse(datasetResponse).id()
-        );
+        byte[] datasetResponse = nativeResponse.toString().getBytes(StandardCharsets.UTF_8);
+        assertEquals(dataset, VclDatasetDescriptions.parse(datasetResponse).id());
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var verifier = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var calls = new AtomicInteger();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

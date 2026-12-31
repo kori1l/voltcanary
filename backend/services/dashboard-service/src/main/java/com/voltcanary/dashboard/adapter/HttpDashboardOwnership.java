@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -251,10 +252,7 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     private <T> T decode(JsonNode value, Class<T> type) {
         try {
             return mapper.treeToValue(value, type);
-        } catch (
-            com.fasterxml.jackson.core.JsonProcessingException
-            | IllegalArgumentException invalid
-        ) {
+        } catch (JsonProcessingException | IllegalArgumentException invalid) {
             throw unavailable();
         }
     }

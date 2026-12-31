@@ -15,10 +15,13 @@ import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.variable.VariableDashboardSeries;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +34,7 @@ import org.testcontainers.utility.DockerImageName;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class VariableTelemetryPostgresTest extends VariableTelemetryTest {
 
     @Container
@@ -56,14 +59,11 @@ class VariableTelemetryPostgresTest extends VariableTelemetryTest {
         var snapshot = bundle(1, UUID.randomUUID(), UUID.randomUUID(), 0.8);
         bundles.apply(snapshot);
         var incoming = event(snapshot, Instant.now().minusSeconds(2), false);
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var workers = Executors.newFixedThreadPool(2)) {
             var first = workers.submit(() -> handler.process(incoming));
             var second = workers.submit(() -> handler.process(incoming));
             assertThat(
-                List.of(
-                    first.get(10, java.util.concurrent.TimeUnit.SECONDS),
-                    second.get(10, java.util.concurrent.TimeUnit.SECONDS)
-                )
+                List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS))
             ).containsExactlyInAnyOrder(0, 2);
         }
         assertThat(
@@ -234,9 +234,7 @@ class VariableTelemetryPostgresTest extends VariableTelemetryTest {
             "device-service"
         );
         bundles.apply(bundle);
-        Instant start = Instant.now()
-            .minusSeconds(120)
-            .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant start = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
         for (int index = 0; index < 3; index++) {
             handler.process(
                 new TelemetryReceivedEvent(

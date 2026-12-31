@@ -17,6 +17,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclType;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -272,7 +273,7 @@ final class NativeSnapshotAsOf {
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
                 remainingRowBytes -= VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    .getBytes(StandardCharsets.UTF_8)
                     .length;
                 if (remainingRowBytes < 0) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
             }
@@ -323,7 +324,7 @@ final class NativeSnapshotAsOf {
             : dataset.schema().type(field);
     }
 
-    private static java.time.OffsetDateTime timestamp(JsonNode value) {
+    private static OffsetDateTime timestamp(JsonNode value) {
         return value.isTextual() ? Instant.parse(value.textValue()).atOffset(ZoneOffset.UTC) : null;
     }
 

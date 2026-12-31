@@ -5,9 +5,11 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** A genuine source choice is user input, not a model schema-repair failure. */
 final class DashboardSourceChoiceRequired extends RuntimeException {
@@ -20,7 +22,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
         AuthorizedPlanningContext.Prepared context
     ) {
         super("An explicit recorded source choice is required");
-        var options = new java.util.LinkedHashMap<String, String>();
+        var options = new LinkedHashMap<String, String>();
         context
             .refs()
             .stream()
@@ -64,7 +66,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
         String options = descriptions
             .stream()
             .map(label -> "«" + label + "»")
-            .collect(java.util.stream.Collectors.joining(", "));
+            .collect(Collectors.joining(", "));
         var question = new PlanningQuestion(
             List.of("sourceId"),
             labels.getFirst(),
@@ -99,7 +101,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             !(context.context().get("name") instanceof String) ||
             PlanningFailure.fromNotes(plan.safetyNotes()).isPresent()
         ) return plan;
-        var options = new java.util.LinkedHashMap<String, String>();
+        var options = new LinkedHashMap<String, String>();
         context
             .refs()
             .stream()
@@ -121,7 +123,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             .entrySet()
             .stream()
             .map(option -> option.getKey() + " — " + option.getValue())
-            .collect(java.util.stream.Collectors.joining("; "));
+            .collect(Collectors.joining("; "));
         return new AgentPlan(
             plan.id(),
             plan.userId(),

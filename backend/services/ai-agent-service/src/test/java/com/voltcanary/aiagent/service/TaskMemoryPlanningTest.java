@@ -17,16 +17,19 @@ import com.voltcanary.aiagent.llm.LlmPlanSanitizer;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapter;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapterRegistry;
+import com.voltcanary.aiagent.llm.adapter.AiModelPlanRequest;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class TaskMemoryPlanningTest {
 
@@ -83,11 +86,11 @@ class TaskMemoryPlanningTest {
             when(adapter.plan(any())).thenReturn(invalid, repaired ? valid : invalid);
             var planner = new ActionPlanner(
                 List.of(),
-                new LlmPlanSanitizer(java.time.Clock.systemUTC()),
+                new LlmPlanSanitizer(Clock.systemUTC()),
                 resolver,
                 registry,
                 mock(AiAgentModelRunRecorder.class),
-                java.time.Clock.systemUTC()
+                Clock.systemUTC()
             );
             var result = planner.plan(
                 user,
@@ -109,9 +112,7 @@ class TaskMemoryPlanningTest {
                 null,
                 null
             );
-            var requests = org.mockito.ArgumentCaptor.forClass(
-                com.voltcanary.aiagent.llm.adapter.AiModelPlanRequest.class
-            );
+            var requests = ArgumentCaptor.forClass(AiModelPlanRequest.class);
             verify(adapter, times(2)).plan(requests.capture());
             assertThat(requests.getAllValues().get(1).context())
                 .containsEntry("name", "bus22")
@@ -184,11 +185,11 @@ class TaskMemoryPlanningTest {
         );
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
+            new LlmPlanSanitizer(Clock.systemUTC()),
             resolver,
             registry,
             mock(AiAgentModelRunRecorder.class),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
         var result = planner.plan(
             user,
@@ -288,17 +289,15 @@ class TaskMemoryPlanningTest {
         when(adapter.plan(any())).thenReturn(invalid, valid);
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
+            new LlmPlanSanitizer(Clock.systemUTC()),
             resolver,
             registry,
             mock(AiAgentModelRunRecorder.class),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
         var result = planner.plan(user, "Create dashboard", Map.of(), null, null);
         assertThat(result.actions()).hasSize(1);
-        var requests = org.mockito.ArgumentCaptor.forClass(
-            com.voltcanary.aiagent.llm.adapter.AiModelPlanRequest.class
-        );
+        var requests = ArgumentCaptor.forClass(AiModelPlanRequest.class);
         verify(adapter, times(2)).plan(requests.capture());
         assertThat(requests.getAllValues().get(1).context()).containsKey("compositionRepair");
         assertThat(result.explanation()).doesNotContain("supported parameters");
@@ -336,11 +335,11 @@ class TaskMemoryPlanningTest {
         );
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
+            new LlmPlanSanitizer(Clock.systemUTC()),
             resolver,
             registry,
             mock(AiAgentModelRunRecorder.class),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
         var result = planner.plan(
             user,
@@ -355,9 +354,7 @@ class TaskMemoryPlanningTest {
             null
         );
         assertThat(result.actions().getFirst().parameters()).isEqualTo(edits);
-        var requests = org.mockito.ArgumentCaptor.forClass(
-            com.voltcanary.aiagent.llm.adapter.AiModelPlanRequest.class
-        );
+        var requests = ArgumentCaptor.forClass(AiModelPlanRequest.class);
         verify(adapter).plan(requests.capture());
         assertThat(requests.getValue().message()).isEqualTo("Make map taller");
         assertThat(requests.getValue().systemPrompt())

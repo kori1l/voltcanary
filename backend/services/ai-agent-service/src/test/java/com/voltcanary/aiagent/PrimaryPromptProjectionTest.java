@@ -5,30 +5,45 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
+import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
+import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import com.voltcanary.aiagent.service.CurrentWidgetInventory;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.aiagent.service.WidgetCatalogueSearch;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class PrimaryPromptProjectionTest {
 
     @Test
     void embeddingIndexAndQueryReplayFromTheDurableLedger() throws Exception {
         var fixture = new IntentScenarioSupport();
-        var network = new java.util.concurrent.atomic.AtomicInteger();
-        var embeddings = new com.voltcanary.aiagent.port.CapabilityEmbeddings() {
+        var network = new AtomicInteger();
+        var embeddings = new CapabilityEmbeddings() {
             public String identity() {
                 return "durable-fixture";
             }
@@ -54,56 +69,47 @@ class PrimaryPromptProjectionTest {
             .putArray("dashboardWidgetTypes")
             .addObject()
             .put("type", "vehicle-map");
-        var limits = new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Limits(
-            2L,
+        var limits = new AssistantProtocol.Limits(2L, 100_000L, 1_000L, 60_000L, 200L, "USD");
+        var candidate = new AssistantProtocol.Candidate(
+            "provider",
+            "pinned",
+            null,
             100_000L,
+            90_000L,
             1_000L,
-            60_000L,
-            200L,
-            "USD"
+            ModelOutputMode.JSON_TEXT,
+            null
         );
-        var candidate =
-            new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate(
-                "provider",
-                "pinned",
-                null,
-                100_000L,
-                90_000L,
-                1_000L,
-                ModelOutputMode.JSON_TEXT,
-                null
-            );
-        var policy =
-            new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy(
-                "assistant-v2",
-                "routing.policy",
-                "fixture",
-                "1",
-                ModelRoutingMode.PINNED,
-                "pinned",
-                List.of(
-                    new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicyProfilesItem(
-                        "primary",
-                        List.of(),
-                        List.of(ModelCallPhase.STEP),
-                        List.of(candidate),
-                        false
-                    )
-                ),
-                limits,
-                limits,
-                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
-                100L,
-                java.math.BigDecimal.ONE,
-                null
-            );
-        var turn = new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+        var policy = new AssistantProtocol.RoutingPolicy(
+            "assistant-v2",
+            "routing.policy",
+            "fixture",
+            "1",
+            ModelRoutingMode.PINNED,
+            "pinned",
+            List.of(
+                new AssistantProtocol.RoutingPolicyProfilesItem(
+                    "primary",
+                    List.of(),
+                    List.of(ModelCallPhase.STEP),
+                    List.of(candidate),
+                    false
+                )
+            ),
+            limits,
+            limits,
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
+            100L,
+            BigDecimal.ONE,
+            null
+        );
+        var turn = new AttemptLedger.Turn(
             fixture.session.owner(),
             fixture.conversation,
-            java.util.UUID.randomUUID(),
-            java.util.UUID.randomUUID()
+            UUID.randomUUID(),
+            UUID.randomUUID()
         );
-        var call = java.util.UUID.randomUUID();
+        var call = UUID.randomUUID();
         var config = new AiModelConfig();
         config.setModelId("fixture");
         var selected = new AiResolvedModel(null, config, "unused");
@@ -112,7 +118,7 @@ class PrimaryPromptProjectionTest {
             selected,
             null,
             null,
-            new com.voltcanary.aiagent.service.WidgetCatalogueSearch(mapper, embeddings)
+            new WidgetCatalogueSearch(mapper, embeddings)
         );
         var ledger = fixture.ledger();
         ledger.open(turn, policy);
@@ -135,7 +141,7 @@ class PrimaryPromptProjectionTest {
             selected,
             null,
             null,
-            new com.voltcanary.aiagent.service.WidgetCatalogueSearch(mapper, embeddings)
+            new WidgetCatalogueSearch(mapper, embeddings)
         );
         assertEquals(
             prepared,
@@ -165,14 +171,8 @@ class PrimaryPromptProjectionTest {
                 "EMBEDDING",
                 mapper.readTree(persisted).at("/route/candidate/outputMode").asText()
             );
-            var restored = mapper.readValue(
-                persisted,
-                com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Attempt.class
-            );
-            assertEquals(
-                com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase.EMBEDDING,
-                restored.phase()
-            );
+            var restored = mapper.readValue(persisted, AttemptLedger.Attempt.class);
+            assertEquals(ModelAttemptPhase.EMBEDDING, restored.phase());
             assertEquals(
                 "EMBEDDING",
                 mapper.readTree(mapper.writeValueAsString(restored)).path("phase").asText()
@@ -183,8 +183,8 @@ class PrimaryPromptProjectionTest {
 
     @Test
     void dashboardWriterRetrievesOnceWithoutRemovingContractsOrLeakingHintsToAssessor() throws Exception {
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var embeddings = new com.voltcanary.aiagent.port.CapabilityEmbeddings() {
+        var calls = new AtomicInteger();
+        var embeddings = new CapabilityEmbeddings() {
             public String identity() {
                 return "projection-test-space";
             }
@@ -204,7 +204,7 @@ class PrimaryPromptProjectionTest {
             new AiResolvedModel(null, config, "unused"),
             null,
             null,
-            new com.voltcanary.aiagent.service.WidgetCatalogueSearch(mapper, embeddings)
+            new WidgetCatalogueSearch(mapper, embeddings)
         );
         var request = fixture();
         request.put("message", "show notices");
@@ -223,43 +223,26 @@ class PrimaryPromptProjectionTest {
             .put("label", "Show notices");
         var before = request.deepCopy();
         var validator = new ProtocolValidator(mapper);
-        var ledger = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.orchestration.routing.AttemptLedger.class
+        var ledger = Mockito.mock(AttemptLedger.class);
+        var turn = new AttemptLedger.Turn(null, null, null, UUID.randomUUID());
+        Mockito.when(ledger.reserve(ArgumentMatchers.eq(turn), ArgumentMatchers.any())).thenReturn(
+            new AttemptLedger.Receipt(true, ModelAttemptStatus.STARTED, null)
         );
-        var turn = new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+        var policy = new AssistantProtocol.RoutingPolicy(
+            "assistant-v2",
+            "routing.policy",
+            "fixture",
+            "1",
+            ModelRoutingMode.PINNED,
+            null,
+            List.of(),
             null,
             null,
+            UnknownPriceBehavior.RESERVED_UPPER_BOUND,
+            100L,
             null,
-            java.util.UUID.randomUUID()
+            null
         );
-        org.mockito.Mockito.when(
-            ledger.reserve(
-                org.mockito.ArgumentMatchers.eq(turn),
-                org.mockito.ArgumentMatchers.any()
-            )
-        ).thenReturn(
-            new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Receipt(
-                true,
-                com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus.STARTED,
-                null
-            )
-        );
-        var policy =
-            new com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy(
-                "assistant-v2",
-                "routing.policy",
-                "fixture",
-                "1",
-                ModelRoutingMode.PINNED,
-                null,
-                List.of(),
-                null,
-                null,
-                UnknownPriceBehavior.RESERVED_UPPER_BOUND,
-                100L,
-                null,
-                null
-            );
         var unprepared = mapper.readTree(
             transport.serialize(
                 request,
@@ -279,7 +262,7 @@ class PrimaryPromptProjectionTest {
             ledger,
             turn,
             policy,
-            java.util.UUID.randomUUID(),
+            UUID.randomUUID(),
             ModelCallPhase.STEP
         );
         for (int i = 0; i < 2; i++) {
@@ -298,9 +281,9 @@ class PrimaryPromptProjectionTest {
             );
         }
         assertEquals(2, calls.get());
-        org.mockito.Mockito.verify(ledger, org.mockito.Mockito.times(2)).reserve(
-            org.mockito.ArgumentMatchers.eq(turn),
-            org.mockito.ArgumentMatchers.any()
+        Mockito.verify(ledger, Mockito.times(2)).reserve(
+            ArgumentMatchers.eq(turn),
+            ArgumentMatchers.any()
         );
         var assessment = mapper.readTree(
             transport.serialize(
@@ -316,28 +299,16 @@ class PrimaryPromptProjectionTest {
         assertEquals(2, calls.get());
         assertEquals(before, request);
 
-        var deniedTurn = new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
-            null,
-            null,
-            null,
-            java.util.UUID.randomUUID()
-        );
-        org.mockito.Mockito.when(
-            ledger.reserve(
-                org.mockito.ArgumentMatchers.eq(deniedTurn),
-                org.mockito.ArgumentMatchers.any()
-            )
-        ).thenThrow(
-            new com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop(
-                "CALL_BUDGET_EXHAUSTED"
-            )
-        );
+        var deniedTurn = new AttemptLedger.Turn(null, null, null, UUID.randomUUID());
+        Mockito.when(
+            ledger.reserve(ArgumentMatchers.eq(deniedTurn), ArgumentMatchers.any())
+        ).thenThrow(new ModelRouting.Stop("CALL_BUDGET_EXHAUSTED"));
         var denied = transport.prepareContext(
             request.deepCopy(),
             ledger,
             deniedTurn,
             policy,
-            java.util.UUID.randomUUID(),
+            UUID.randomUUID(),
             ModelCallPhase.STEP
         );
         assertEquals(
@@ -357,7 +328,7 @@ class PrimaryPromptProjectionTest {
                       {"stepId":"cancelled","status":"CANCELLED","goalIds":["keep"],"dependsOn":["old"]}]}}
             """
         );
-        var projected = new com.voltcanary.aiagent.adapter.PrimaryPlannerProjection(
+        var projected = new PrimaryPlannerProjection(
             mapper,
             request,
             new ProtocolValidator(mapper).projection("plannerResponse")
@@ -387,7 +358,7 @@ class PrimaryPromptProjectionTest {
             .put("reviewId", "accepted")
             .put("explicitBase", true)
             .put("requiredIntent", DashboardSkillContract.REFINE);
-        var projection = new com.voltcanary.aiagent.adapter.PrimaryPlannerProjection(
+        var projection = new PrimaryPlannerProjection(
             mapper,
             request,
             new ProtocolValidator(mapper).projection("plannerResponse")
@@ -668,7 +639,7 @@ class PrimaryPromptProjectionTest {
             DashboardSkillContract.schema(
                 mapper,
                 DashboardSkillContract.REFINE,
-                java.util.Map.of("requestedDashboardName", requestedName)
+                Map.of("requestedDashboardName", requestedName)
             )
         );
         var before = request.deepCopy();
@@ -720,7 +691,7 @@ class PrimaryPromptProjectionTest {
             var variants = wire.at(
                 "/$defs/command/properties/payload/properties/operations/items/anyOf"
             );
-            var rename = java.util.stream.StreamSupport.stream(variants.spliterator(), false)
+            var rename = StreamSupport.stream(variants.spliterator(), false)
                 .filter(variant ->
                     "rename_dashboard".equals(variant.at("/properties/op/enum/0").asText())
                 )

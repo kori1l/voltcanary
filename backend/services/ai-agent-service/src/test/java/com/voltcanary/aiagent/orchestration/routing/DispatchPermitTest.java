@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +21,7 @@ class DispatchPermitTest {
         permit.verifyBody("reserved");
         var start = new CountDownLatch(1);
         try (var workers = Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Callable<String> dispatch = () -> {
+            Callable<String> dispatch = () -> {
                 if (!start.await(2, TimeUnit.SECONDS)) throw new IllegalStateException(
                     "Test start timed out"
                 );
@@ -36,10 +38,7 @@ class DispatchPermitTest {
             var a = first.get(2, TimeUnit.SECONDS);
             var b = second.get(2, TimeUnit.SECONDS);
             assertNotEquals(a, b);
-            assertEquals(
-                java.util.Set.of("consumed", "DISPATCH_PERMIT_CONSUMED"),
-                java.util.Set.of(a, b)
-            );
+            assertEquals(Set.of("consumed", "DISPATCH_PERMIT_CONSUMED"), Set.of(a, b));
         }
     }
 }

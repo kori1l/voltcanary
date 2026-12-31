@@ -12,10 +12,12 @@ import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -41,7 +43,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.ai.secrets.encryption-key=change_me_32_bytes_minimum_local_dev_key",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DashboardWorkingStatePostgresTest {
 
     @Container
@@ -299,7 +301,7 @@ class DashboardWorkingStatePostgresTest {
         );
         jdbc.update(
             "update ai_dashboard_tasks set retain_until=? where branch_id=?",
-            java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
+            Timestamp.from(Instant.now().minusSeconds(1)),
             done.branchId()
         );
         ((JdbcDashboardTasks) tasks).recoverInterrupted();
@@ -399,7 +401,7 @@ class DashboardWorkingStatePostgresTest {
                 null,
                 null,
                 null,
-                java.util.Map.of(),
+                Map.of(),
                 new DashboardTaskState.SelectionOrigin(
                     UUID.randomUUID(),
                     UUID.randomUUID(),

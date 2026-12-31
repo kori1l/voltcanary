@@ -9,9 +9,12 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.eclipse.milo.opcua.stack.core.security.SecurityPolicy;
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger;
 import org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode;
 import org.springframework.boot.convert.DurationStyle;
 
@@ -33,15 +36,13 @@ public record OpcUaAdapterConfig(
     Duration samplingInterval,
     int queueSize,
     OpcUaTimestampPolicy timestampPolicy,
-    java.util.List<OpcUaNodeMapping> nodes,
-    com.voltcanary.ingestion.adapter.http.CredentialProvider.Access credentialAccess
+    List<OpcUaNodeMapping> nodes,
+    CredentialProvider.Access credentialAccess
 ) {
     private static final Duration DEFAULT_SESSION_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration DEFAULT_PUBLISH_INTERVAL = Duration.ofSeconds(1);
     private static final Duration MIN_INTERVAL = Duration.ofMillis(1);
-    private static final Duration MAX_INTERVAL = Duration.ofMillis(
-        org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger.MAX_VALUE
-    );
+    private static final Duration MAX_INTERVAL = Duration.ofMillis(UInteger.MAX_VALUE);
     private static final int DEFAULT_ITEM_QUEUE = 10;
     private static final int MAX_ITEM_QUEUE = 10_000;
 
@@ -95,7 +96,7 @@ public record OpcUaAdapterConfig(
                 "timestampPolicy"
             ),
             nodes(sourceRuntimeConfig.mapping()),
-            new com.voltcanary.ingestion.adapter.http.CredentialProvider.Access(
+            new CredentialProvider.Access(
                 sourceRuntimeConfig.accountId(),
                 sourceRuntimeConfig.dataSourceId(),
                 endpoint
@@ -232,13 +233,13 @@ public record OpcUaAdapterConfig(
         }
     }
 
-    private static java.util.List<OpcUaNodeMapping> nodes(Map<String, Object> mapping) {
+    private static List<OpcUaNodeMapping> nodes(Map<String, Object> mapping) {
         Object value = mapping.get("nodes");
-        if (!(value instanceof java.util.List<?> rawNodes) || rawNodes.isEmpty()) {
+        if (!(value instanceof List<?> rawNodes) || rawNodes.isEmpty()) {
             throw new IllegalArgumentException("OPC UA mapping nodes must be a non-empty array");
         }
-        java.util.List<OpcUaNodeMapping> nodes = new ArrayList<>();
-        var metrics = new java.util.HashSet<String>();
+        List<OpcUaNodeMapping> nodes = new ArrayList<>();
+        var metrics = new HashSet<String>();
         for (Object item : rawNodes) {
             if (!(item instanceof Map<?, ?> raw)) {
                 throw new IllegalArgumentException("OPC UA node mapping entries must be objects");
@@ -247,7 +248,7 @@ public record OpcUaAdapterConfig(
             if (!metrics.add(mappingEntry.metric())) throw new IllegalArgumentException("metric");
             nodes.add(mappingEntry);
         }
-        return java.util.List.copyOf(nodes);
+        return List.copyOf(nodes);
     }
 
     private static OpcUaNodeMapping node(Map<?, ?> raw) {

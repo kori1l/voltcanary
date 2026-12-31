@@ -10,11 +10,18 @@ import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.StreamSupport;
 
 /** Planner chooses scoped references; the server supplies resource identities and current source provenance. */
 public final class PrimaryPlannerProjection {
@@ -287,11 +294,7 @@ public final class PrimaryPlannerProjection {
         }
         var impacts = mapper.createObjectNode();
         for (var id : dependencies.keySet()) {
-            var affected =
-                com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
-                    java.util.Set.of(id),
-                    dependencies
-                );
+            var affected = IntentPlanGraph.supersessionClosure(Set.of(id), dependencies);
             affected.remove(id);
             if (!affected.isEmpty()) impacts.set(id, mapper.valueToTree(affected));
         }
@@ -343,7 +346,7 @@ public final class PrimaryPlannerProjection {
                 choice.path("properties") instanceof ObjectNode properties
             ) properties.put("role", "CONTEXT_RESOURCE");
         }
-        var unavailable = new java.util.HashSet<String>();
+        var unavailable = new HashSet<String>();
         result
             .at("/activeSubject/unavailableIntents")
             .forEach(intent -> unavailable.add(intent.asText()));
@@ -375,11 +378,7 @@ public final class PrimaryPlannerProjection {
                 step.status() == null ||
                 step.status().hasImmutableExecution()
             ) continue;
-            var affected =
-                com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
-                    java.util.Set.of(step.stepId()),
-                    dependencies
-                );
+            var affected = IntentPlanGraph.supersessionClosure(Set.of(step.stepId()), dependencies);
             if (
                 planSummary
                     .steps()
@@ -405,7 +404,7 @@ public final class PrimaryPlannerProjection {
     }
 
     private void restrictInputReferences(ObjectNode projected) {
-        var fields = new java.util.TreeSet<String>();
+        var fields = new TreeSet<String>();
         for (var intent : request().path("catalogue"))
             for (var field : intent.path("inputKeys")) fields.add(field.asText());
         if (fields.isEmpty()) return;
@@ -442,20 +441,20 @@ public final class PrimaryPlannerProjection {
     private void restrictStepInputs(ObjectNode projected) {
         var groups = new LinkedHashMap<Map<String, String>, List<String>>();
         for (var intent : request().path("catalogue")) {
-            var fields = new java.util.TreeSet<String>();
+            var fields = new TreeSet<String>();
             intent.path("inputKeys").forEach(field -> fields.add(field.asText()));
             var types = new LinkedHashMap<String, String>();
             fields.forEach(field ->
                 types.put(
                     field,
-                    java.util.Objects.requireNonNullElse(
+                    Objects.requireNonNullElse(
                         bindingScope.inputType(intent.path("intentId").asText(), field),
                         ""
                     )
                 )
             );
             groups
-                .computeIfAbsent(Map.copyOf(types), ignored -> new java.util.ArrayList<>())
+                .computeIfAbsent(Map.copyOf(types), ignored -> new ArrayList<>())
                 .add(intent.path("intentId").asText());
         }
         if (groups.isEmpty()) return;
@@ -519,17 +518,14 @@ public final class PrimaryPlannerProjection {
             checkReferences(choice.path("bindings"), wire);
         for (var step : wire.path("steps")) {
             var intent = step.path("intentId");
-            var entry = java.util.stream.StreamSupport.stream(
-                request.path("catalogue").spliterator(),
-                false
-            )
+            var entry = StreamSupport.stream(request.path("catalogue").spliterator(), false)
                 .filter(item -> intent.equals(item.path("intentId")))
                 .findFirst()
                 .orElse(null);
             if (entry == null) continue;
             for (var input : step.path("inputs")) {
                 var field = input.path("field");
-                boolean allowed = java.util.stream.StreamSupport.stream(
+                boolean allowed = StreamSupport.stream(
                     entry.path("inputKeys").spliterator(),
                     false
                 ).anyMatch(field::equals);
@@ -542,7 +538,7 @@ public final class PrimaryPlannerProjection {
                 );
             }
         }
-        var usedGoalIds = new java.util.HashSet<String>();
+        var usedGoalIds = new HashSet<String>();
         request
             .at("/planSummary/goals")
             .forEach(goal -> usedGoalIds.add(goal.path("goalId").asText()));
@@ -592,7 +588,7 @@ public final class PrimaryPlannerProjection {
         }
         for (var step : result.path("steps")) {
             var dependencies = ((ObjectNode) step).withArray("dependsOn");
-            var declared = new java.util.HashSet<String>();
+            var declared = new HashSet<String>();
             dependencies.forEach(dependency -> declared.add(dependency.asText()));
             for (var input : step.path("inputs")) {
                 var binding = input.path("binding");

@@ -1,14 +1,19 @@
 package com.voltcanary.aiagent.nativeops;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingReview;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -99,7 +104,7 @@ public class NativeTableExecutor {
             revision.isIntegralNumber() && revision.canConvertToLong(),
             "NATIVE_MAPPING_REVIEW_REQUIRED"
         );
-        var scope = new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
+        var scope = new AuthorizedPlanningContext.Scope(
             UUID.fromString(value.path("userId").asText()),
             UUID.fromString(value.path("accountId").asText())
         );
@@ -114,7 +119,7 @@ public class NativeTableExecutor {
         require(
             example.isObject() &&
                 example.size() == MATERIALIZATION_EXAMPLE_FIELD_COUNT &&
-                com.voltcanary.vcl.VclSourceMappingReview.convert(
+                VclSourceMappingReview.convert(
                     VclSourceFieldType.TEXT,
                     mapping.conversion(),
                     example.path("sample")
@@ -124,10 +129,7 @@ public class NativeTableExecutor {
         var receipt = inspect
             ? mapping.inspect(owner, authorization, scope)
             : mapping.confirm(owner, authorization, scope);
-        return mapper.convertValue(
-            receipt,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(receipt, new TypeReference<Map<String, Object>>() {});
     }
 
     public Map<String, Object> reconcile(AgentAction action, String authorization) {
@@ -225,7 +227,7 @@ public class NativeTableExecutor {
                 expected.document().spec().equals(review.diff()),
             "NATIVE_OWNER_REVIEW_CHANGED"
         );
-        var reviewedFields = new java.util.HashSet<UUID>();
+        var reviewedFields = new HashSet<UUID>();
         expected
             .document()
             .spec()
@@ -257,7 +259,7 @@ public class NativeTableExecutor {
         try {
             var response = owner.dataset(authorization, expected.datasetId());
             var actual = VclDatasetDescriptions.parse(
-                response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                response.toString().getBytes(StandardCharsets.UTF_8)
             );
             require(
                 actual.id().equals(expected.datasetId()) &&

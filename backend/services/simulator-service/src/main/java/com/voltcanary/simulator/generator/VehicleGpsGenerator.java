@@ -1,6 +1,7 @@
 package com.voltcanary.simulator.generator;
 
 import com.voltcanary.simulator.yaml.GpsConfig;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -120,7 +121,7 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
 
     private RouteRun route(long now, GpsConfig config) {
         List<GpsConfig.Waypoint> points = config.waypoints().isEmpty()
-            ? java.util.Arrays.stream(ROUTE)
+            ? Arrays.stream(ROUTE)
                   .limit(ROUTE.length - 1)
                   .map(p -> new GpsConfig.Waypoint(p[0], p[1], 0))
                   .toList()

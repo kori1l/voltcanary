@@ -1,5 +1,6 @@
 package com.voltcanary.alert.configurable.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
@@ -90,7 +91,7 @@ public final class AutomationGrantRequests {
         AutomationGrantScope.fields(PARSER.readJson(body), Set.of());
     }
 
-    private static String key(com.fasterxml.jackson.databind.JsonNode value) {
+    private static String key(JsonNode value) {
         String key = value.asText();
         if (
             !value.isTextual() ||

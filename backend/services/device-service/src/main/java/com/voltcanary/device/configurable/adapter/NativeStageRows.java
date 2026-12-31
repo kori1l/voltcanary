@@ -13,13 +13,18 @@ import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Exact replacement row set and deletion impact. Shadow names are reserved by the owner. */
 final class NativeStageRows {
@@ -127,7 +132,7 @@ final class NativeStageRows {
             );
             if (row.has("createdAt")) {
                 columns.add("created_at");
-                parameters.add(java.time.OffsetDateTime.parse(row.path("createdAt").asText()));
+                parameters.add(OffsetDateTime.parse(row.path("createdAt").asText()));
             }
             for (var field : stage.schema().fields()) {
                 UUID id = UUID.fromString(field.path("id").asText());
@@ -142,9 +147,9 @@ final class NativeStageRows {
                     columns
                         .stream()
                         .map(NativeSqlLayout::identifier)
-                        .collect(java.util.stream.Collectors.joining(",")) +
+                        .collect(Collectors.joining(",")) +
                     ") VALUES(" +
-                    String.join(",", java.util.Collections.nCopies(parameters.size(), "?")) +
+                    String.join(",", Collections.nCopies(parameters.size(), "?")) +
                     ")",
                 parameters
             );
@@ -154,7 +159,7 @@ final class NativeStageRows {
                 .columns()
                 .stream()
                 .map(column -> NativeSqlLayout.identifier(column.name()))
-                .collect(java.util.stream.Collectors.joining(","));
+                .collect(Collectors.joining(","));
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "INSERT INTO " +
@@ -258,15 +263,15 @@ final class NativeStageRows {
     ) throws SQLException {
         if (row.has("createdAt")) require(
             rows
-                .getObject("created_at", java.time.OffsetDateTime.class)
+                .getObject("created_at", OffsetDateTime.class)
                 .toInstant()
-                .equals(java.time.Instant.parse(row.path("createdAt").asText())),
+                .equals(Instant.parse(row.path("createdAt").asText())),
             "STAGE_INTEGRITY"
         );
         String key = stage.schema().keys().isEmpty()
             ? null
             : VclCanonical.sha256(NativeRowCodec.keyTuple(stage.schema(), wanted));
-        require(java.util.Objects.equals(key, rows.getString("external_key")), "STAGE_INTEGRITY");
+        require(Objects.equals(key, rows.getString("external_key")), "STAGE_INTEGRITY");
     }
 
     private static void requireValues(Map<UUID, JsonNode> wanted, NativeRow actual) {
@@ -335,7 +340,7 @@ final class NativeStageRows {
             .columns()
             .stream()
             .map(column -> NativeSqlLayout.identifier(column.name()))
-            .collect(java.util.stream.Collectors.joining(","));
+            .collect(Collectors.joining(","));
         for (var row : removed) {
             require(row.path("recordVersion").asLong() < Long.MAX_VALUE, "ROW_VERSION_LIMIT");
             execute(

@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl;
 
+import com.voltcanary.common.test.OwnerMigrationChain;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -14,7 +15,7 @@ class RuleDeploymentH2Test extends RuleDeploymentContract {
 
     @BeforeAll
     static void migrate() {
-        com.voltcanary.common.test.OwnerMigrationChain.apply(SOURCE, "vcl_");
+        OwnerMigrationChain.apply(SOURCE, "vcl_");
     }
 
     @Override

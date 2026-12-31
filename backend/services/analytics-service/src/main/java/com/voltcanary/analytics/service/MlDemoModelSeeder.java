@@ -4,7 +4,9 @@ import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import com.voltcanary.analytics.domain.MlModelVersion;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,9 +20,9 @@ public class MlDemoModelSeeder {
 
     private static final int INITIAL_DEMO_VERSION = 1;
     private static final int ACCOUNT_KEY_PREFIX_LENGTH = 8;
-    private static final java.time.Duration ANOMALY_DEMO_AGE = java.time.Duration.ofMinutes(3);
-    private static final java.time.Duration DEGRADATION_DEMO_AGE = java.time.Duration.ofMinutes(2);
-    private static final java.time.Duration FORECAST_DEMO_AGE = java.time.Duration.ofMinutes(1);
+    private static final Duration ANOMALY_DEMO_AGE = Duration.ofMinutes(3);
+    private static final Duration DEGRADATION_DEMO_AGE = Duration.ofMinutes(2);
+    private static final Duration FORECAST_DEMO_AGE = Duration.ofMinutes(1);
     private static final Map<String, Object> ANOMALY_DEMO_METRICS = Map.of(
         "precision",
         0.86,
@@ -133,10 +135,7 @@ public class MlDemoModelSeeder {
         model.setArtifactManifestUri("artifact://demo/" + modelKeySuffix + "/manifest.json");
         model.setArtifactHash("sha256:demo-artifact-" + modelKeySuffix);
         model.setArtifactSizeBytes(
-            (long) auditWriter
-                .writeJson(evaluationMetrics)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                .length
+            (long) auditWriter.writeJson(evaluationMetrics).getBytes(StandardCharsets.UTF_8).length
         );
         model.setCompatibleDeviceTypesJson(auditWriter.writeJson(compatibleDeviceTypes));
         model.setSupportedMetricsJson(auditWriter.writeJson(supportedMetrics));

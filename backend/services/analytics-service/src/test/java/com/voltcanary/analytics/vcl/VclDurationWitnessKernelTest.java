@@ -17,10 +17,15 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -211,7 +216,7 @@ class VclDurationWitnessKernelTest {
         );
         var expected = evaluate(plan, batch);
         for (int i = 0; i < 30; i++) {
-            Collections.shuffle(batch, new java.util.Random(i));
+            Collections.shuffle(batch, new Random(i));
             var actual = evaluate(plan, batch);
             assertEquals(expected.coveredDurationUs(), actual.coveredDurationUs());
             assertEquals(expected.firstObservationId(), actual.firstObservationId());
@@ -244,7 +249,7 @@ class VclDurationWitnessKernelTest {
         assertEquals("WITNESS_INPUT_REQUIRED", evaluate(plan, null).value().reason());
         assertEquals(
             "WITNESS_INPUT_REQUIRED",
-            evaluate(plan, java.util.Arrays.asList((Input) null))
+            evaluate(plan, Arrays.asList((Input) null))
                 .value()
                 .reason()
         );
@@ -387,7 +392,7 @@ class VclDurationWitnessKernelTest {
                 .value()
                 .reason()
         );
-        var evidence = java.util.stream.IntStream.range(10, 138)
+        var evidence = IntStream.range(10, 138)
             .mapToObj(i -> new UUID(0, i))
             .toList();
         var value = ScalarValue.unknown("MISSING", evidence);
@@ -481,15 +486,14 @@ class VclDurationWitnessKernelTest {
 
     @Test
     void sustainedPlanSharesTheSameMeasuredDurationKernel() {
-        var example = java.util.stream.StreamSupport.stream(
+        var example = StreamSupport.stream(
             BundleFixtures.EXAMPLES.path("documents").spliterator(),
             false
         )
             .filter(doc ->
-                java.util.stream.StreamSupport.stream(
-                    doc.at("/spec/nodes").spliterator(),
-                    false
-                ).anyMatch(node -> VclGraphMethod.SUSTAINED.matches(node.path("method")))
+                StreamSupport.stream(doc.at("/spec/nodes").spliterator(), false).anyMatch(node ->
+                    VclGraphMethod.SUSTAINED.matches(node.path("method"))
+                )
             )
             .findFirst()
             .orElseThrow()
@@ -526,7 +530,7 @@ class VclDurationWitnessKernelTest {
         for (int minimum = 1; minimum <= 12; minimum++) plans.add(
             observed(minimum, new HoldContract("bounded-sample-hold-1", 2))
         );
-        var random = new java.util.Random(628457);
+        var random = new Random(628457);
         for (int iteration = 0; iteration < 200; iteration++) {
             int required = 1 + random.nextInt(12);
             var batch = new ArrayList<Input>();
@@ -650,7 +654,7 @@ class VclDurationWitnessKernelTest {
         assertTrue(result.value().literal().path("value").asBoolean());
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 }

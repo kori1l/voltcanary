@@ -3,12 +3,13 @@ package com.voltcanary.alert.configurable.port;
 import com.voltcanary.alert.configurable.domain.EvidencePolicy;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyReview;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface EvidencePolicyStore {
     record Inspection(EvidencePolicy policy, boolean usable) {}
 
-    java.util.Optional<EvidencePolicyReview> reservation(
+    Optional<EvidencePolicyReview> reservation(
         UUID account,
         UUID actor,
         UUID grant,

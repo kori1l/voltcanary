@@ -44,10 +44,13 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class MlModelRegistryServiceTest {
 
@@ -69,7 +72,7 @@ class MlModelRegistryServiceTest {
         Clock.systemUTC()
     );
     private final MlModelRegistryResponseMapper mapper = new MlModelRegistryResponseMapper(
-        new com.fasterxml.jackson.databind.ObjectMapper()
+        new ObjectMapper()
     );
     private final MlModelRegistryService service = new MlModelRegistryService(
         new MlModelQueryService(
@@ -107,9 +110,7 @@ class MlModelRegistryServiceTest {
 
         assertThat(service.listModels(accountId)).isEmpty();
 
-        verify(modelRepository, org.mockito.Mockito.never()).save(
-            org.mockito.ArgumentMatchers.any()
-        );
+        verify(modelRepository, Mockito.never()).save(ArgumentMatchers.any());
     }
 
     @Test
@@ -122,9 +123,7 @@ class MlModelRegistryServiceTest {
 
         service.listModels(accountId);
 
-        verify(modelRepository, org.mockito.Mockito.times(3)).save(
-            org.mockito.ArgumentMatchers.any(MlModelVersion.class)
-        );
+        verify(modelRepository, Mockito.times(3)).save(ArgumentMatchers.any(MlModelVersion.class));
     }
 
     @Test
@@ -181,7 +180,7 @@ class MlModelRegistryServiceTest {
         ArgumentCaptor<MlDeploymentAuditEvent> audit = ArgumentCaptor.forClass(
             MlDeploymentAuditEvent.class
         );
-        verify(auditRepository, org.mockito.Mockito.times(3)).save(audit.capture());
+        verify(auditRepository, Mockito.times(3)).save(audit.capture());
         assertThat(audit.getAllValues())
             .extracting(MlDeploymentAuditEvent::getAction)
             .containsExactly("MODEL_APPROVED", "MODEL_REJECTED", "MODEL_ARCHIVED");
@@ -240,9 +239,7 @@ class MlModelRegistryServiceTest {
         assertThat(impact.dependencies()).anySatisfy(dependency -> {
             assertThat(dependency).containsEntry("type", "deploymentPolicy");
             @SuppressWarnings("unchecked")
-            java.util.Map<String, Object> details = (java.util.Map<String, Object>) dependency.get(
-                "details"
-            );
+            Map<String, Object> details = (Map<String, Object>) dependency.get("details");
             assertThat(details).containsEntry("scope", "ACCOUNT").containsEntry("mode", "ACTIVE");
         });
     }
@@ -279,9 +276,7 @@ class MlModelRegistryServiceTest {
         assertThat(policy.mode()).isEqualTo(MlDeploymentMode.ACTIVE);
         assertThat(model.getStatus()).isEqualTo(MlModelStatus.ACTIVE);
         verify(auditRepository).save(
-            org.mockito.ArgumentMatchers.argThat(event ->
-                "POLICY_UPDATED".equals(event.getAction())
-            )
+            ArgumentMatchers.argThat(event -> "POLICY_UPDATED".equals(event.getAction()))
         );
     }
 
@@ -518,7 +513,7 @@ class MlModelRegistryServiceTest {
         assertThat(response.mode()).isEqualTo(MlDeploymentMode.DISABLED);
         assertThat(response.modelVersionId()).isNull();
         verify(auditRepository).save(
-            org.mockito.ArgumentMatchers.argThat(
+            ArgumentMatchers.argThat(
                 event ->
                     "POLICY_ROLLED_BACK".equals(event.getAction()) &&
                     modelId.equals(event.getModelVersionId())

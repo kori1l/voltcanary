@@ -1,13 +1,21 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.WorkspaceAuthorization;
 import com.voltcanary.common.security.WorkspaceAuthorization.Decision;
+import com.voltcanary.common.web.ResourceAccessDecisionResponse;
 import com.voltcanary.device.config.InternalServiceAuth;
+import com.voltcanary.device.dto.DashboardScopeRequest;
+import com.voltcanary.device.dto.DashboardScopeResponse;
+import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.device.service.DashboardScopeReadService;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
+import com.voltcanary.device.workspace.ResourceGrantRepository;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Association;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
+import com.voltcanary.device.workspace.ResourceScopeKind;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +40,11 @@ public class WorkspaceResourceController {
     public record GrantRequest(Grant grant, boolean reviewed) {}
 
     private final WorkspaceResourceAccess access;
-    private final com.voltcanary.device.workspace.ResourceGrantRepository resources;
+    private final ResourceGrantRepository resources;
     private final AuthenticatedUserResolver users;
     private final InternalServiceAuth internal;
     private final CurrentWorkspaceMembership membership;
-    private final com.voltcanary.device.service.DashboardScopeReadService scopes;
+    private final DashboardScopeReadService scopes;
 
     @GetMapping("/workspaces/{workspaceId}/resource-accounts")
     public List<Association> accounts(
@@ -105,7 +113,7 @@ public class WorkspaceResourceController {
     public boolean resourceOwned(
         @RequestHeader("X-Internal-Service-Token") String token,
         @PathVariable("account") UUID account,
-        @PathVariable("kind") com.voltcanary.device.workspace.ResourceScopeKind kind,
+        @PathVariable("kind") ResourceScopeKind kind,
         @PathVariable("resource") UUID resource
     ) {
         internal.require(token);
@@ -113,7 +121,7 @@ public class WorkspaceResourceController {
     }
 
     @GetMapping("/internal/workspaces/{workspaceId}/resource-access")
-    public com.voltcanary.common.web.ResourceAccessDecisionResponse decision(
+    public ResourceAccessDecisionResponse decision(
         @RequestHeader("X-Internal-Service-Token") String token,
         @PathVariable("workspaceId") UUID workspaceId,
         @RequestParam(value = "accountId") UUID accountId,
@@ -121,7 +129,7 @@ public class WorkspaceResourceController {
         @RequestParam(value = "action") ResourceAction action
     ) {
         internal.require(token);
-        return com.voltcanary.common.web.ResourceAccessDecisionResponse.from(
+        return ResourceAccessDecisionResponse.from(
             access.resolve(workspaceId, accountId, userId, action)
         );
     }
@@ -133,15 +141,15 @@ public class WorkspaceResourceController {
     }
 
     @PostMapping("/workspaces/{workspaceId}/devices/query")
-    public com.voltcanary.device.dto.DashboardScopeResponse devices(
+    public DashboardScopeResponse devices(
         @RequestHeader HttpHeaders headers,
         @PathVariable("workspaceId") UUID workspaceId,
-        @RequestBody com.voltcanary.device.dto.DashboardScopeRequest request
+        @RequestBody DashboardScopeRequest request
     ) {
         UUID user = actor(headers);
         return scopes.read(
-            new com.voltcanary.device.security.AuthenticatedUser(user, "", DeviceActorRole.USER),
-            new com.voltcanary.device.dto.DashboardScopeRequest(
+            new AuthenticatedUser(user, "", DeviceActorRole.USER),
+            new DashboardScopeRequest(
                 request.mode(),
                 request.deviceIds(),
                 request.locationIds(),
@@ -156,7 +164,7 @@ public class WorkspaceResourceController {
     }
 
     @GetMapping("/internal/workspaces/{workspaceId}/membership")
-    public com.voltcanary.common.security.WorkspaceAuthorization.Membership membership(
+    public WorkspaceAuthorization.Membership membership(
         @RequestHeader("X-Internal-Service-Token") String token,
         @PathVariable("workspaceId") UUID workspaceId,
         @RequestParam(value = "userId") UUID userId

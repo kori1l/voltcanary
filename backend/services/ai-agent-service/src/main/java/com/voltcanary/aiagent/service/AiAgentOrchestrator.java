@@ -15,10 +15,13 @@ import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -67,7 +70,7 @@ public class AiAgentOrchestrator {
         UUID providerId,
         UUID modelConfigId,
         String authorization,
-        java.util.function.Consumer<String> confirmedName
+        Consumer<String> confirmedName
     ) {
         var prepared =
             confirmedName == null
@@ -120,13 +123,13 @@ public class AiAgentOrchestrator {
         String answer,
         String authorization,
         Map<String, Object> working,
-        java.util.function.Consumer<String> confirmedName
+        Consumer<String> confirmedName
     ) {
         var continuation = clarifications.prepare(user, parentId, answer, authorization);
         var parent = continuation.parent().plan();
         var input = StableOrder.copy(continuation.input());
         input.putAll(StableOrder.of(working));
-        java.util.function.Function<AgentPlan, CreationTaskPlanning.PreparedTask> restore = draft ->
+        Function<AgentPlan, CreationTaskPlanning.PreparedTask> restore = draft ->
             reviews.restore(draft, continuation.parent(), authorization);
         var prepared =
             confirmedName == null
@@ -210,7 +213,7 @@ public class AiAgentOrchestrator {
     }
 
     private void recordReview(PlanStore.Stored saved) {
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "REVIEW",
             TraceStatus.SUCCEEDED,
             null,

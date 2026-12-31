@@ -2,6 +2,8 @@ package com.voltcanary.analytics.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -22,11 +24,11 @@ public class AnalyticsJob {
     private UUID deviceId;
 
     @Column(name = "job_type", nullable = false)
-    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     private AnalyticsJobType jobType;
 
     @Column(name = "status", nullable = false)
-    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     private AnalyticsJobStatus status;
 
     @Column(name = "active_key")

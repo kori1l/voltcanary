@@ -1,5 +1,6 @@
 package com.voltcanary.alert.configurable.adapter;
 
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -60,10 +61,7 @@ public class RuleAlertEvidence {
                 admittedAt.plus(retentionDays, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC)
             );
             insert.setObject(13, device);
-            insert.setString(
-                14,
-                com.voltcanary.vcl.VclCanonical.encode(proposal.observationReferences())
-            );
+            insert.setString(14, VclCanonical.encode(proposal.observationReferences()));
             insert.executeUpdate();
         }
     }

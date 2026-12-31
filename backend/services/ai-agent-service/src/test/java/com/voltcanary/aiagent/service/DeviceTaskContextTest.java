@@ -3,11 +3,14 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -136,10 +139,10 @@ class DeviceTaskContextTest {
             )
         ).doesNotContainKey("originalDeviceRequest");
         var routing = new DashboardPlanningContext(
-            new com.voltcanary.aiagent.settings.AiAgentProperties(),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            new AiAgentProperties(),
+            JacksonRestClients.builder(),
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         assertThat(
             routing.requested(

@@ -6,10 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.notification.application.NotificationAttemptLeases;
 import com.voltcanary.alert.notification.application.NotificationAttemptService;
+import com.voltcanary.alert.notification.application.NotificationDeliveryWorker;
+import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
@@ -22,9 +26,16 @@ import com.voltcanary.alert.notification.repository.NotificationAttemptRepositor
 import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.alert.service.AlertCreationWrites;
+import com.voltcanary.alert.service.AlertLifecycleWrites;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +47,12 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -48,6 +64,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -64,19 +82,19 @@ import org.springframework.http.ResponseEntity;
 )
 class NotificationChannelApiTest extends SignedUserTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private com.voltcanary.common.web.CommercialClient commercial;
+    @MockitoBean
+    private CommercialClient commercial;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.alert.access.AlertAccessService accountAccess;
+    @MockitoSpyBean
+    private AlertAccessService accountAccess;
 
     @Autowired
-    private io.micrometer.core.instrument.MeterRegistry meters;
+    private MeterRegistry meters;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void accountOwnership() {
-        org.mockito.Mockito.doReturn(ACCOUNT_ID).when(accountAccess).ownAccount(USER_ID.toString());
-        org.mockito.Mockito.doReturn(OTHER_ACCOUNT_ID)
+        Mockito.doReturn(ACCOUNT_ID).when(accountAccess).ownAccount(USER_ID.toString());
+        Mockito.doReturn(OTHER_ACCOUNT_ID)
             .when(accountAccess)
             .ownAccount(OTHER_ACCOUNT_ID.toString());
     }
@@ -115,13 +133,13 @@ class NotificationChannelApiTest extends SignedUserTest {
     private HttpServer webhookServer;
 
     @Autowired
-    private com.voltcanary.alert.notification.application.NotificationDeliveryWorker deliveryWorker;
+    private NotificationDeliveryWorker deliveryWorker;
 
     @Autowired
-    private com.voltcanary.alert.service.AlertCreationWrites creation;
+    private AlertCreationWrites creation;
 
     @Autowired
-    private com.voltcanary.alert.service.AlertLifecycleWrites lifecycle;
+    private AlertLifecycleWrites lifecycle;
 
     private AnomalyDetectedEvent deviation(UUID device, UUID rule, Instant at) {
         return new AnomalyDetectedEvent(
@@ -233,8 +251,8 @@ class NotificationChannelApiTest extends SignedUserTest {
         webhookServer.start();
         destination(ACCOUNT_ID, "/demo");
         var alert = saveAlertWithAccount();
-        org.mockito.Mockito.when(commercial.demonstration(ACCOUNT_ID, alert.getDeviceId()))
-            .thenThrow(com.voltcanary.common.web.CommercialClient.conflict(null))
+        Mockito.when(commercial.demonstration(ACCOUNT_ID, alert.getDeviceId()))
+            .thenThrow(CommercialClient.conflict(null))
             .thenReturn(true);
         alertNotificationPort.alertCreated(
             AlertNotificationRequest.fromAlert(
@@ -312,10 +330,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         });
     }
 
-    private com.voltcanary.alert.notification.domain.NotificationAttempt pending(
-        Alert alert,
-        UUID channel
-    ) {
+    private NotificationAttempt pending(Alert alert, UUID channel) {
         return notificationAttemptService.createPendingAttempt(
             AlertNotificationRequest.fromAlert(
                 alert,
@@ -359,14 +374,11 @@ class NotificationChannelApiTest extends SignedUserTest {
         return created.getBody().id();
     }
 
-    private ResponseEntity<com.voltcanary.alert.dto.AlertRuleResponse> createRule(List<UUID> ids) {
+    private ResponseEntity<AlertRuleResponse> createRule(List<UUID> ids) {
         return createRule("Temperature", ids);
     }
 
-    private ResponseEntity<com.voltcanary.alert.dto.AlertRuleResponse> createRule(
-        String name,
-        List<UUID> ids
-    ) {
+    private ResponseEntity<AlertRuleResponse> createRule(String name, List<UUID> ids) {
         return restTemplate.exchange(
             RULES,
             HttpMethod.POST,
@@ -389,7 +401,7 @@ class NotificationChannelApiTest extends SignedUserTest {
                     ids
                 )
             ),
-            com.voltcanary.alert.dto.AlertRuleResponse.class
+            AlertRuleResponse.class
         );
     }
 
@@ -633,20 +645,20 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     void testDeliveryCreatesAttemptWithoutAlertLifecycleRows(boolean exhausted) throws Exception {
         if (exhausted) {
-            var denied = new com.voltcanary.common.web.Commercial.Decision(
-                com.voltcanary.common.web.Commercial.Reason.EXHAUSTED,
-                com.voltcanary.common.web.Commercial.Recovery.WAIT_OR_UPGRADE,
-                com.voltcanary.common.web.Commercial.Meter.NOTIFICATION,
+            var denied = new Commercial.Decision(
+                Commercial.Reason.EXHAUSTED,
+                Commercial.Recovery.WAIT_OR_UPGRADE,
+                Commercial.Meter.NOTIFICATION,
                 0,
                 null
             );
-            org.mockito.Mockito.doThrow(new com.voltcanary.common.web.UsageDenied(denied))
+            Mockito.doThrow(new UsageDenied(denied))
                 .when(commercial)
-                .require(org.mockito.ArgumentMatchers.any());
+                .require(ArgumentMatchers.any());
         }
         UUID accountId = UUID.randomUUID();
         AtomicInteger requests = new AtomicInteger();
@@ -792,7 +804,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         var attempt = notificationAttemptService.createTestAttempt(channel, Map.of());
         notificationAttemptLeases.markFailed(
             notificationAttemptLeases
-                .claimAttempt(attempt.getId(), "test", java.time.Duration.ofMinutes(1))
+                .claimAttempt(attempt.getId(), "test", Duration.ofMinutes(1))
                 .orElseThrow(),
             "HTTP_401",
             "provider rejected token=super-secret-value",
@@ -990,14 +1002,14 @@ class NotificationChannelApiTest extends SignedUserTest {
         );
         var retrying = notificationAttemptLeases.markRetrying(
             notificationAttemptLeases
-                .claimAttempt(pending.getId(), "test", java.time.Duration.ofMinutes(1))
+                .claimAttempt(pending.getId(), "test", Duration.ofMinutes(1))
                 .orElseThrow(),
             "HTTP_503",
             "Provider unavailable"
         );
         var sent = notificationAttemptLeases.markSent(
             notificationAttemptLeases
-                .claimAttempt(retrying.getId(), "test", java.time.Duration.ofMinutes(1))
+                .claimAttempt(retrying.getId(), "test", Duration.ofMinutes(1))
                 .orElseThrow(),
             "Accepted by provider"
         );
@@ -1092,8 +1104,8 @@ class NotificationChannelApiTest extends SignedUserTest {
         assertThat(current.getStatus().name()).isEqualTo("PROCESSING");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     void webhookNotificationDeliveryCreatesSentAttempt(boolean configurable) throws Exception {
         AtomicInteger requests = new AtomicInteger();
         AtomicReference<String> requestBody = new AtomicReference<>("");
@@ -1335,7 +1347,7 @@ class NotificationChannelApiTest extends SignedUserTest {
     private HttpEntity<Object> entity(UUID accountId, Object body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
+            SignedUserTokens.create(
                 OTHER_ACCOUNT_ID.equals(accountId) ? OTHER_ACCOUNT_ID : USER_ID,
                 "actor@example.invalid",
                 "USER"

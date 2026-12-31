@@ -10,7 +10,9 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.BusinessResourceAuthorization;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.Currency;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -65,14 +67,14 @@ public class EnergyTariffPolicy {
         var previous = history
             .stream()
             .filter(t -> t.tariffId().equals(id))
-            .max(java.util.Comparator.comparingInt(EnergyTariff::version))
+            .max(Comparator.comparingInt(EnergyTariff::version))
             .orElse(null);
         if (
             request.version() != (previous == null ? 0 : previous.version()) ||
             (previous != null && previous.archived())
         ) throw DeviceFailure.ENERGY_TARIFF_CHANGED.because("Tariff revision changed or archived");
         if (history.size() >= 1000) throw invalid();
-        var current = new java.util.HashMap<UUID, EnergyTariff>();
+        var current = new HashMap<UUID, EnergyTariff>();
         history.forEach(t -> current.put(t.tariffId(), t));
         for (var tariff : current.values())
             if (

@@ -8,6 +8,7 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.http.ConnectorCredentialGrants;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
+import com.voltcanary.ingestion.adapter.http.EnvironmentCredentialProvider;
 import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TransportType;
@@ -43,9 +44,7 @@ class SecureOpcUaIT {
 
             @Override
             public Optional<URI> endpoint(String reference, UUID owner, UUID id) {
-                return new com.voltcanary.ingestion.adapter.http.EnvironmentCredentialProvider(
-                    grants
-                ).endpoint(reference, owner, id);
+                return new EnvironmentCredentialProvider(grants).endpoint(reference, owner, id);
             }
         },
         host -> {}

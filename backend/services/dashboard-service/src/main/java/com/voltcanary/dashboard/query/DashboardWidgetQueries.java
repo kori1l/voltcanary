@@ -8,6 +8,7 @@ import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.contract.QueryTypes.Panel;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -93,7 +94,7 @@ public class DashboardWidgetQueries {
     ) {
         UUID id = UUID.nameUUIDFromBytes(
             QueryHash.of(mapper, List.of("unsaved-preview", actor, definition)).getBytes(
-                java.nio.charset.StandardCharsets.UTF_8
+                StandardCharsets.UTF_8
             )
         );
         return queryDefinition(

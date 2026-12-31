@@ -6,14 +6,20 @@ import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.domain.TelemetryProjection;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -26,18 +32,18 @@ public class QueryReadScheduler {
     private static final int OWNER_READ_CONCURRENCY = 6;
     private static final int OWNER_READ_QUEUE_CAPACITY = 144;
     private static final long FIXED_POOL_KEEP_ALIVE_MILLIS = 0;
-    private static final java.time.Duration LATEST_ONLY_LOOKBACK = java.time.Duration.ofSeconds(1);
+    private static final Duration LATEST_ONLY_LOOKBACK = Duration.ofSeconds(1);
 
     public record Key(EvidenceOwner owner, ReadRequest request) {}
 
     private final DashboardEvidenceReads reads;
-    private final ExecutorService pool = new java.util.concurrent.ThreadPoolExecutor(
+    private final ExecutorService pool = new ThreadPoolExecutor(
         OWNER_READ_CONCURRENCY,
         OWNER_READ_CONCURRENCY,
         FIXED_POOL_KEEP_ALIVE_MILLIS,
         TimeUnit.MILLISECONDS,
-        new java.util.concurrent.ArrayBlockingQueue<>(OWNER_READ_QUEUE_CAPACITY),
-        new java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
+        new ArrayBlockingQueue<>(OWNER_READ_QUEUE_CAPACITY),
+        new ThreadPoolExecutor.AbortPolicy()
     );
 
     public JsonNode businessVersion(
@@ -52,7 +58,7 @@ public class QueryReadScheduler {
     public CompletableFuture<JsonNode> configuredEvidence(
         String authorization,
         DashboardActor actor,
-        com.voltcanary.dashboard.domain.DashboardDefinition.Widget widget
+        DashboardDefinition.Widget widget
     ) {
         return CompletableFuture.supplyAsync(
             () ->
@@ -107,10 +113,10 @@ public class QueryReadScheduler {
         boolean telemetry = owner == EvidenceOwner.TELEMETRY;
         var frame = request.time();
         boolean latestOnly =
-            telemetry && request.projections().equals(java.util.Set.of(TelemetryProjection.LATEST));
+            telemetry && request.projections().equals(Set.of(TelemetryProjection.LATEST));
         boolean seriesRead =
             telemetry && request.projections().contains(TelemetryProjection.SERIES);
-        if (latestOnly) frame = new com.voltcanary.dashboard.contract.QueryTypes.Frame(
+        if (latestOnly) frame = new QueryTypes.Frame(
             frame.asOf().minus(LATEST_ONLY_LOOKBACK),
             frame.asOf(),
             frame.asOf(),
@@ -124,7 +130,7 @@ public class QueryReadScheduler {
             request.deviceIds(),
             request.accountId(),
             frame,
-            telemetry && !latestOnly ? request.metrics() : java.util.Set.of(),
+            telemetry && !latestOnly ? request.metrics() : Set.of(),
             seriesRead
                 ? request
                       .series()
@@ -133,14 +139,14 @@ public class QueryReadScheduler {
                       .distinct()
                       .sorted()
                       .toList()
-                : java.util.List.of(),
+                : List.of(),
             paged ? request.rows() : DashboardReadPolicy.MIN_ROWS,
             paged ? request.offset() : DashboardReadPolicy.MIN_OFFSET,
             owner == EvidenceOwner.INCIDENTS ? request.incidentMode() : IncidentMode.ACTIVE,
-            seriesRead ? request.series() : java.util.List.of(),
+            seriesRead ? request.series() : List.of(),
             owner.metered() && request.independentMetersConfirmed(),
             request.workspaceId(),
-            telemetry ? request.projections() : java.util.Set.of(),
+            telemetry ? request.projections() : Set.of(),
             request.sourceId(),
             request.vehicleSources()
         );

@@ -8,10 +8,12 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.Map;
 import java.util.UUID;
@@ -24,16 +26,15 @@ class PrimaryAlertRuleContractTest {
 
     @Test
     void selectedVclSourceCannotFallBackToAnUnboundLegacyRule() {
-        var selection = new com.fasterxml.jackson.databind.ObjectMapper().createArrayNode();
+        var selection = new ObjectMapper().createArrayNode();
         selection.addObject().put("field", "deviceId").put("ref", UUID.randomUUID().toString());
         PrimaryCommandPayloads.requireLegacyRuleSourceCompatibility(selection);
         selection
             .addObject()
             .put("field", "sourceBinding")
             .put("ref", UUID.randomUUID() + ":2");
-        var failure = assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () -> PrimaryCommandPayloads.requireLegacyRuleSourceCompatibility(selection)
+        var failure = assertThrows(StepPreparationFailure.class, () ->
+            PrimaryCommandPayloads.requireLegacyRuleSourceCompatibility(selection)
         );
         assertEquals("VCL_SOURCE_RULE_EXECUTION_UNAVAILABLE", failure.diagnostic().code());
         assertEquals(false, failure.diagnostic().retriable());

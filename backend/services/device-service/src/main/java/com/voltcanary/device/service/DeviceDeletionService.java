@@ -2,7 +2,9 @@ package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.commercial.DemoDeviceRemoval;
+import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceDeletionReceipt;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceResponse;
@@ -11,6 +13,7 @@ import com.voltcanary.device.repository.DeviceDeletionRepository;
 import com.voltcanary.device.repository.DeviceDeletionRepository.NewDeletion;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.security.DeviceActorRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -67,23 +70,11 @@ public class DeviceDeletionService implements DemoDeviceRemoval {
             !deletions.temporaryDemo(id, account) ||
             !sources.lockSimulatorsOnly(id)
         ) return false;
-        retire(
-            device,
-            new AuthenticatedUser(
-                system,
-                null,
-                com.voltcanary.device.security.DeviceActorRole.USER
-            ),
-            true
-        );
+        retire(device, new AuthenticatedUser(system, null, DeviceActorRole.USER), true);
         return true;
     }
 
-    private void retire(
-        com.voltcanary.device.domain.Device device,
-        AuthenticatedUser user,
-        boolean deleteHistory
-    ) {
+    private void retire(Device device, AuthenticatedUser user, boolean deleteHistory) {
         UUID account = device.getAccountId();
         UUID id = device.getId();
         Instant now = clock.instant();
@@ -91,7 +82,7 @@ public class DeviceDeletionService implements DemoDeviceRemoval {
         DeviceResponse snapshot = transitions.transitionLocked(
             user,
             device,
-            com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED
+            DeviceStatus.DECOMMISSIONED
         );
         device.setDeletedAt(now);
         registry.save(device);

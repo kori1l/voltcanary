@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -111,8 +112,8 @@ class OrganizationConfirmationTest {
             ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
                 assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
             );
-            org.mockito.Mockito.verify(journal).review(scope, review);
-            org.mockito.Mockito.verifyNoInteractions(runtime, reviews, plans);
+            Mockito.verify(journal).review(scope, review);
+            Mockito.verifyNoInteractions(runtime, reviews, plans);
             verifyNoMoreInteractions(journal);
             server.verify();
         } finally {

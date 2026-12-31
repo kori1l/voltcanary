@@ -11,8 +11,13 @@ import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclStorageMode;
 import com.voltcanary.vcl.VclType;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -33,7 +38,7 @@ public class DatasetDescriptions {
         UUID generation,
         VclStorageMode sourceMode,
         Set<NativeDatasetAction> actions,
-        java.util.Map<NativeDatasetAction, String> unavailableReasons
+        Map<NativeDatasetAction, String> unavailableReasons
     ) {}
 
     private final AccountService accounts;
@@ -46,7 +51,7 @@ public class DatasetDescriptions {
 
     public Capabilities capabilities(AuthenticatedUser user, UUID id) {
         var dataset = describe(user, id, CURRENT_SCHEMA_REVISION);
-        var actions = java.util.EnumSet.of(
+        var actions = EnumSet.of(
             NativeDatasetAction.QUERY,
             NativeDatasetAction.INSERT,
             NativeDatasetAction.UPDATE,
@@ -55,7 +60,7 @@ public class DatasetDescriptions {
             NativeDatasetAction.SHARE,
             NativeDatasetAction.DASHBOARD
         );
-        var reasons = new java.util.EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
+        var reasons = new EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
         if (!dataset.definition().path("keyFieldIds").isEmpty()) actions.add(
             NativeDatasetAction.IMPORT
         );
@@ -69,10 +74,9 @@ public class DatasetDescriptions {
             DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
         );
         if (
-            java.util.stream.StreamSupport.stream(
-                dataset.definition().path("fields").spliterator(),
-                false
-            ).anyMatch(field -> VclType.from(field).kind() == VclType.Kind.INTERVAL)
+            StreamSupport.stream(dataset.definition().path("fields").spliterator(), false).anyMatch(
+                field -> VclType.from(field).kind() == VclType.Kind.INTERVAL
+            )
         ) actions.add(NativeDatasetAction.TEMPORAL_QUERY);
         else reasons.put(
             NativeDatasetAction.TEMPORAL_QUERY,
@@ -85,7 +89,7 @@ public class DatasetDescriptions {
             dataset.generation(),
             VclStorageMode.NATIVE,
             Set.copyOf(actions),
-            java.util.Map.copyOf(reasons)
+            Map.copyOf(reasons)
         );
     }
 
@@ -112,7 +116,7 @@ public class DatasetDescriptions {
         }
     }
 
-    public java.util.List<Summary> list(AuthenticatedUser actor) {
+    public List<Summary> list(AuthenticatedUser actor) {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
@@ -136,7 +140,7 @@ public class DatasetDescriptions {
         return result;
     }
 
-    public java.util.List<NativeDatasetCatalog.ArchivedTable> archived(AuthenticatedUser actor) {
+    public List<NativeDatasetCatalog.ArchivedTable> archived(AuthenticatedUser actor) {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));

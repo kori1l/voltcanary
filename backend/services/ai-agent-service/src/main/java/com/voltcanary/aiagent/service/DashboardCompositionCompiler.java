@@ -17,7 +17,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.StreamSupport;
 import org.springframework.web.client.RestClient;
 
 /** Resolves model references; the owning dashboard service compiles the real definition. */
@@ -176,10 +178,7 @@ public final class DashboardCompositionCompiler {
             String diagnostics =
                 response == null
                     ? AssistantMessages.DASHBOARD_PREPARATION_UNAVAILABLE.text()
-                    : java.util.stream.StreamSupport.stream(
-                          response.path("diagnostics").spliterator(),
-                          false
-                      )
+                    : StreamSupport.stream(response.path("diagnostics").spliterator(), false)
                           .map(JsonNode::asText)
                           .reduce((a, b) -> a + " " + b)
                           .orElse(AssistantMessages.SPECIFY_THE_DASHBOARD_WIDGETS.text());
@@ -242,11 +241,11 @@ public final class DashboardCompositionCompiler {
                             ref.kind() == PlanningResourceKind.DASHBOARD_DATA &&
                             "string".equals(ref.summary().get("valueType")) &&
                             (ref.resourceId().equals(widget.get("dataChoiceId")) ||
-                                (java.util.Objects.equals(
+                                (Objects.equals(
                                     ref.summary().get("key"),
                                     widget.get("vehicleField")
                                 ) &&
-                                    java.util.Objects.equals(
+                                    Objects.equals(
                                         ref.summary().get("sourceId"),
                                         widget.get("sourceId")
                                     ) &&

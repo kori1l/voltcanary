@@ -3,6 +3,8 @@ package com.voltcanary.device.workspace;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Association;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
@@ -30,7 +32,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
 
     public Resolved resolvePinned(UUID workspace, UUID account, UUID user, ResourceAction action) {
         require(action != null, DeviceFailure.RESOURCE_GRANT_INVALID);
-        UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
+        UUID selected = OrganizationSelection.current();
         require(
             selected == null ||
                 (selected.equals(workspace) && grants.organization(workspace, account)),
@@ -179,8 +181,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     private void manage(UUID actor, UUID workspace, UUID account, boolean lock) {
         Membership manager = memberships.manager(workspace, actor);
         boolean organizationOwner =
-            manager.role() == com.voltcanary.common.security.WorkspaceRole.OWNER &&
-            grants.organization(workspace, account);
+            manager.role() == WorkspaceRole.OWNER && grants.organization(workspace, account);
         require(
             (organizationOwner || grants.owner(account, actor)) &&
                 grants.version(workspace, account, lock) != null,

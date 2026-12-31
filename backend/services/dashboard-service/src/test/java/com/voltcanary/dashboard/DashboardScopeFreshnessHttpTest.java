@@ -3,8 +3,10 @@ package com.voltcanary.dashboard;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
@@ -45,10 +47,7 @@ class DashboardScopeFreshnessHttpTest {
             .put("sourcePolicy", "PERIODIC")
             .put("cadenceSeconds", 60);
         var body = new AtomicReference<ObjectNode>(response);
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new InetSocketAddress("localhost", 0),
-            0
-        );
+        var server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/internal/dashboard/scope", exchange -> {
             exchange.getRequestBody().readAllBytes();
             var bytes = mapper.writeValueAsBytes(body.get());
@@ -108,7 +107,7 @@ class DashboardScopeFreshnessHttpTest {
                     .set("freshnessPolicy", mapper.valueToTree(invalid));
                 assertThatThrownBy(() ->
                     mapper.treeToValue(query, QueryTypes.Config.class)
-                ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+                ).isInstanceOf(JsonMappingException.class);
             }
             // Keep the second canonical owner provenance value distinct from widget overrides.
             device.put("cadenceSource", "dashboard_default").put("sourcePolicy", "MANUAL");

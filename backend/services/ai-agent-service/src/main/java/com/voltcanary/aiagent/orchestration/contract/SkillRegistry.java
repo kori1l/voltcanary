@@ -6,11 +6,16 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Immutable deployment-owned packages. Model output can never register skills or grant capabilities. */
 public final class SkillRegistry {
@@ -40,7 +45,7 @@ public final class SkillRegistry {
             requires = Set.copyOf(requires);
             loaderSchemas = Map.copyOf(loaderSchemas);
             if (plannerFields == null) {
-                var fields = new java.util.HashSet<String>();
+                var fields = new HashSet<String>();
                 manifest
                     .path("parameterRules")
                     .forEach(rule -> fields.add(rule.path("field").asText()));
@@ -97,7 +102,7 @@ public final class SkillRegistry {
                     .parameterRules()
                     .stream()
                     .map(rule -> rule.field())
-                    .collect(java.util.stream.Collectors.toSet())
+                    .collect(Collectors.toSet())
                     .containsAll(pkg.plannerFields())
             ) reject("UNKNOWN_PLANNER_FIELD");
             if (
@@ -125,7 +130,7 @@ public final class SkillRegistry {
                     authorizedIntents.contains(entry.manifest().intentId()) &&
                     capabilities.containsAll(entry.requires())
             )
-            .sorted(java.util.Comparator.comparing(entry -> entry.manifest().intentId()))
+            .sorted(Comparator.comparing(entry -> entry.manifest().intentId()))
             .map(entry ->
                 new IntentSummary(
                     entry.manifest().intentId(),
@@ -153,7 +158,7 @@ public final class SkillRegistry {
     }
 
     private String catalogueDescription(Entry entry) {
-        var constraints = new java.util.ArrayList<String>();
+        var constraints = new ArrayList<String>();
         entry
             .schemas()
             .get(entry.manifest().inputSchemaId())
@@ -248,7 +253,7 @@ public final class SkillRegistry {
         );
     }
 
-    private String versionDigest(java.util.stream.Stream<Entry> selected) {
+    private String versionDigest(Stream<Entry> selected) {
         return digest(
             selected
                 .map(
@@ -264,7 +269,7 @@ public final class SkillRegistry {
                         String.join(",", entry.plannerFields().stream().sorted().toList())
                 )
                 .sorted()
-                .collect(java.util.stream.Collectors.joining("\n"))
+                .collect(Collectors.joining("\n"))
         );
     }
 
@@ -413,7 +418,7 @@ public final class SkillRegistry {
                     .path("commandSchema")
                     .equals(commandSchema(manifest.intentId(), authorizedIntents, capabilities))
             ) reject("SKILL_PARAMETER_CONTRACT_MISMATCH");
-            var seen = new java.util.HashSet<String>();
+            var seen = new HashSet<String>();
             for (var loader : contract.path("loaders")) {
                 String id = loader.path("loaderId").asText();
                 String schemaId = loader.path("argumentsSchemaId").asText();

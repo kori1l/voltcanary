@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
@@ -17,7 +18,9 @@ import com.voltcanary.vcl.VclUnits;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -437,7 +440,7 @@ class VclScalarEvaluatorTest {
             SCOPE
         );
         assertEquals(List.of(A, B), result.evidence());
-        var evidence = java.util.stream.LongStream.range(0, 128)
+        var evidence = LongStream.range(0, 128)
             .mapToObj(i -> new UUID(0, i))
             .toList();
         assertEquals(
@@ -463,7 +466,7 @@ class VclScalarEvaluatorTest {
             false,
             "1",
             null,
-            java.util.Set.of("OPEN", "CLOSED")
+            Set.of("OPEN", "CLOSED")
         );
         var program = compile(field(A), Map.of(A, enumeration));
         assertEquals(
@@ -513,12 +516,9 @@ class VclScalarEvaluatorTest {
     @Test
     void resultAndProgramSnapshotsCannotBeMutated() {
         var program = compile(constant("TEXT", "private"), Map.of());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) program.root().literal()).put(
-            "value",
-            "changed"
-        );
+        ((ObjectNode) program.root().literal()).put("value", "changed");
         var result = EVALUATOR.evaluate(program, Map.of(), REJECT, SCOPE);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) result.literal()).put("value", "changed");
+        ((ObjectNode) result.literal()).put("value", "changed");
         assertValue("private", result);
         assertFalse(result.toString().contains("private"));
     }

@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -64,7 +65,7 @@ class MlTrainingLeaseBoundaryTest {
             run.setCreatedAt(Instant.now());
             transactions.executeWithoutResult(status -> entityManager.persist(run));
             var barrier = new CyclicBarrier(2);
-            List<java.util.Optional<MlTrainingRun>> claims;
+            List<Optional<MlTrainingRun>> claims;
             try (var executor = Executors.newFixedThreadPool(2)) {
                 var first = executor.submit(() -> {
                     barrier.await(5, TimeUnit.SECONDS);
@@ -76,8 +77,8 @@ class MlTrainingLeaseBoundaryTest {
                 });
                 claims = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
             }
-            assertThat(claims.stream().filter(java.util.Optional::isPresent).count()).isEqualTo(1);
-            var old = claims.stream().flatMap(java.util.Optional::stream).findFirst().orElseThrow();
+            assertThat(claims.stream().filter(Optional::isPresent).count()).isEqualTo(1);
+            var old = claims.stream().flatMap(Optional::stream).findFirst().orElseThrow();
             transactions.executeWithoutResult(status ->
                 entityManager
                     .find(MlTrainingRun.class, run.getId())

@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,7 +54,7 @@ public final class NativeGenerationRetention {
         for (var candidate : candidates) {
             try {
                 reclaim(candidate);
-            } catch (com.voltcanary.vcl.VclException unavailable) {
+            } catch (VclException unavailable) {
                 log.warn(
                     "Native generation retention deferred for {} ({})",
                     candidate.generation(),

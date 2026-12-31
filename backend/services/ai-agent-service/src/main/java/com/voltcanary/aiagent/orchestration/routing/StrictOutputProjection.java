@@ -1,8 +1,10 @@
 package com.voltcanary.aiagent.orchestration.routing;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 
@@ -123,15 +125,13 @@ public final class StrictOutputProjection {
         if (free(schema)) {
             if (!value.isTextual()) throw new ModelRouting.Stop("STRICT_JSON_VALUE_INVALID");
             try (var parser = mapper.getFactory().createParser(value.asText())) {
-                parser.enable(
-                    com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION
-                );
+                parser.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
                 JsonNode decoded = mapper.readTree(parser);
                 if (decoded == null || parser.nextToken() != null) throw new ModelRouting.Stop(
                     "STRICT_JSON_VALUE_INVALID"
                 );
                 return decoded;
-            } catch (java.io.IOException invalid) {
+            } catch (IOException invalid) {
                 throw new ModelRouting.Stop("STRICT_JSON_VALUE_INVALID");
             }
         }

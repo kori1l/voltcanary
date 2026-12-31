@@ -8,12 +8,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
 import org.springframework.web.client.RestClient;
 
 class ExplicitDashboardLookupTest {
@@ -35,10 +38,7 @@ class ExplicitDashboardLookupTest {
     private static final String MESSAGE = fixture("withId").formatted(DASHBOARD_ID);
 
     private static String fixture(String name) {
-        return com.voltcanary.common.test.LanguageFixtures.text(
-            FIXTURES,
-            "ExplicitDashboardLookupTest." + name
-        );
+        return LanguageFixtures.text(FIXTURES, "ExplicitDashboardLookupTest." + name);
     }
 
     private static final String AUTHORIZATION = "Bearer fixture";
@@ -126,7 +126,7 @@ class ExplicitDashboardLookupTest {
         server.verify();
     }
 
-    private org.springframework.test.web.client.ResponseActions expectRead() {
+    private ResponseActions expectRead() {
         return server
             .expect(
                 requestTo(
@@ -136,7 +136,7 @@ class ExplicitDashboardLookupTest {
             .andExpect(header(HttpHeaders.AUTHORIZATION, AUTHORIZATION));
     }
 
-    private com.fasterxml.jackson.databind.node.ObjectNode plannerRequest() {
+    private ObjectNode plannerRequest() {
         var request = mapper.createObjectNode().put("message", MESSAGE);
         request.putObject("planSummary").putArray("steps");
         request.putArray("resourceChoices");

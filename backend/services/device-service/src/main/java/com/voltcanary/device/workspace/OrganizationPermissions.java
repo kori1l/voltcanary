@@ -8,6 +8,7 @@ import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.device.domain.DeviceFailure;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +68,7 @@ public class OrganizationPermissions {
                 "Reviewed request of the organization owner required"
             );
         }
-        if (capabilities == null || capabilities.stream().anyMatch(java.util.Objects::isNull)) {
+        if (capabilities == null || capabilities.stream().anyMatch(Objects::isNull)) {
             throw DeviceFailure.ORGANIZATION_CAPABILITIES_INVALID.because(
                 "Invalid organization capabilities"
             );

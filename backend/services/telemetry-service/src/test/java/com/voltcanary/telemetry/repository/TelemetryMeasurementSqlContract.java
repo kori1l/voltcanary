@@ -9,7 +9,9 @@ import com.voltcanary.telemetry.domain.TelemetryMeasurement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -124,7 +126,7 @@ abstract class TelemetryMeasurementSqlContract {
             start.plusSeconds(SOURCE_ROWS + 10),
             repository.latestTimestamp(device, "voltage").orElseThrow()
         );
-        assertEquals(java.util.Optional.empty(), repository.latestTimestamp(device, "invented"));
+        assertEquals(Optional.empty(), repository.latestTimestamp(device, "invented"));
         var series = repository.findSeries(
             device,
             "power",
@@ -133,7 +135,7 @@ abstract class TelemetryMeasurementSqlContract {
         );
         assertEquals(EXPECTED_SERIES_LIMIT, series.size());
         assertEquals(start.plusSeconds(EXPECTED_SERIES_LIMIT - 1), series.getLast().recordedAt());
-        var times = new java.util.ArrayList<Instant>();
+        var times = new ArrayList<Instant>();
         repository.forEachValue(
             device,
             "power",
@@ -158,7 +160,7 @@ abstract class TelemetryMeasurementSqlContract {
         String metric = "current";
         var live = new ObservationProvenance(source, revision, ObservationClock.SOURCE, false);
         var history = new ObservationProvenance(source, revision, ObservationClock.SOURCE, true);
-        java.util.function.Function<Instant, TelemetryMeasurement> reading = at ->
+        Function<Instant, TelemetryMeasurement> reading = at ->
             new TelemetryMeasurement(device, "source", at, metric, 1, "A", QualityFlag.OK, at, at);
         Instant latest = start.plusSeconds(5);
         repository.insertAll(
@@ -195,29 +197,29 @@ abstract class TelemetryMeasurementSqlContract {
         assertEquals(ObservationClock.RECEIPT, evidence.clock());
         assertEquals("A", evidence.unit());
         assertEquals(
-            java.util.Optional.empty(),
+            Optional.empty(),
             repository.latestLive(UUID.randomUUID(), device, source, revision, metric, now)
         );
         assertEquals(
-            java.util.Optional.empty(),
+            Optional.empty(),
             repository.latestLive(account, device, UUID.randomUUID(), revision, metric, now)
         );
         assertEquals(
-            java.util.Optional.empty(),
+            Optional.empty(),
             repository.latestLive(account, device, source, revision + 1, metric, now)
         );
-        assertEquals(java.util.Optional.of(account), repository.latestAccount(device, now));
-        assertEquals(java.util.Optional.empty(), repository.latestAccount(UUID.randomUUID(), now));
+        assertEquals(Optional.of(account), repository.latestAccount(device, now));
+        assertEquals(Optional.empty(), repository.latestAccount(UUID.randomUUID(), now));
         assertEquals(
-            java.util.Optional.of(metric),
+            Optional.of(metric),
             repository.nextSourceMetric(account, device, source, revision, "")
         );
         assertEquals(
-            java.util.Optional.empty(),
+            Optional.empty(),
             repository.nextSourceMetric(account, device, source, revision, metric)
         );
         assertEquals(
-            java.util.Optional.empty(),
+            Optional.empty(),
             repository.nextSourceMetric(account, device, UUID.randomUUID(), revision, "")
         );
         assertEquals(

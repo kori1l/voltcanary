@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.DurableWindowSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
@@ -17,14 +18,14 @@ import java.util.UUID;
 final class RuleSessionBatch {
 
     private final RuleCompilationSnapshot snapshot;
-    final com.voltcanary.analytics.vcl.VclWindowSessionKernel.Plan plan;
+    final VclWindowSessionKernel.Plan plan;
     final VclTimingPlan timing;
     final SourceCaptureSnapshot journal;
     final VclJournalInputPlan input;
 
     RuleSessionBatch(
         RuleCompilationSnapshot snapshot,
-        com.voltcanary.analytics.vcl.VclWindowSessionKernel.Plan plan,
+        VclWindowSessionKernel.Plan plan,
         VclTimingPlan timing,
         SourceCaptureSnapshot journal,
         VclJournalInputPlan input
@@ -59,12 +60,12 @@ final class RuleSessionBatch {
         ) return Optional.empty();
         var selection = input.select(fields);
         if (selection == VclJournalInputPlan.Selection.EXCLUDED) return Optional.empty();
-        var key = new com.voltcanary.analytics.vcl.KeyedStateStore.Key(
+        var key = new KeyedStateStore.Key(
             journal.accountId(),
             plan.rule(),
             epoch,
-            com.voltcanary.analytics.vcl.VclWindowSessionKernel.identity(subject),
-            com.voltcanary.analytics.vcl.VclWindowSessionKernel.identity(occurrence)
+            VclWindowSessionKernel.identity(subject),
+            VclWindowSessionKernel.identity(occurrence)
         );
         return Optional.of(
             new SessionObservation<>(
@@ -102,16 +103,16 @@ final class RuleSessionBatch {
             );
     }
 
-    com.voltcanary.analytics.vcl.DurableWindowSession durable(
+    DurableWindowSession durable(
         JdbcKeyedStateStore store,
         RuleDeployment deployment,
-        com.voltcanary.analytics.vcl.KeyedStateStore.Key key,
+        KeyedStateStore.Key key,
         Runnable deploymentCheck
     ) {
         return durable(store, deployment, key, deploymentCheck, null, null, null);
     }
 
-    com.voltcanary.analytics.vcl.DurableWindowSession durable(
+    DurableWindowSession durable(
         JdbcKeyedStateStore store,
         RuleDeployment deployment,
         KeyedStateStore.Key key,
@@ -120,7 +121,7 @@ final class RuleSessionBatch {
         String checkpoint,
         Instant observedAt
     ) {
-        return new com.voltcanary.analytics.vcl.DurableWindowSession(
+        return new DurableWindowSession(
             store,
             plan,
             key,

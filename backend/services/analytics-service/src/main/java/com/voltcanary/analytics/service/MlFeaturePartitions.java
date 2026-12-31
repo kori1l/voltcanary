@@ -3,8 +3,11 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
 import com.voltcanary.analytics.json.PlainJson;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +52,7 @@ public final class MlFeaturePartitions {
                 ) throw new IllegalArgumentException("Invalid dataset split weights");
                 seed = config.path("seed").asLong(DEFAULT_SPLIT_SEED);
             }
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new IllegalArgumentException("Invalid dataset split configuration", invalid);
         }
         var strategy =
@@ -80,9 +83,9 @@ public final class MlFeaturePartitions {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                 key.getBytes(StandardCharsets.UTF_8)
             );
-            long value = java.nio.ByteBuffer.wrap(digest).getLong() >>> UNUSED_HASH_BITS;
+            long value = ByteBuffer.wrap(digest).getLong() >>> UNUSED_HASH_BITS;
             return value * HASH_UNIT_INTERVAL_SCALE;
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

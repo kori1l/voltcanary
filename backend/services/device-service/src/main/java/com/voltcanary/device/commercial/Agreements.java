@@ -16,6 +16,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +96,7 @@ public class Agreements {
         if (history.hasAllocation(account)) return;
         // SQL timestamps are stored at microsecond precision. Rounding up could make
         // a just-created trial invisible to a second read in the same clock tick.
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var plan = new PlanRevision(
             UUID.randomUUID(),
             Plan.TRIAL,

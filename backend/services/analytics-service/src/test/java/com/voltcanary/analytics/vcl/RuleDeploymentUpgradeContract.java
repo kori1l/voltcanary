@@ -7,6 +7,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
@@ -67,7 +68,7 @@ abstract class RuleDeploymentUpgradeContract {
                 Integer.class
             )
         );
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+        assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update(
                 """
                 UPDATE vcl_rule_deployments SET state='ACTIVE',active_slot=1 WHERE account_id=? AND deployment_epoch=?

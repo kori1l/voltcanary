@@ -11,9 +11,12 @@ import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
+import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 final class BundleFixtures {
 
@@ -33,7 +36,7 @@ final class BundleFixtures {
             )
         ) {
             EXAMPLES = new ObjectMapper().readTree(input);
-        } catch (java.io.IOException error) {
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
     }
@@ -56,7 +59,7 @@ final class BundleFixtures {
         }
 
         private Optional<Snapshot> find(String group, UUID id, long revision, String field) {
-            return java.util.stream.StreamSupport.stream(
+            return StreamSupport.stream(
                 EXAMPLES.at("/fixtureRegistry/" + group).spliterator(),
                 false
             )
@@ -111,7 +114,7 @@ final class BundleFixtures {
             "2026-11-03T00:00:00Z",
             "c".repeat(64),
             "d".repeat(64),
-            java.util.List.of(
+            List.of(
                 new CompilationOwnerValidation.ResourcePin(
                     CompilationOwnerValidation.ResourceKind.EXECUTION_GRANT,
                     GRANT,

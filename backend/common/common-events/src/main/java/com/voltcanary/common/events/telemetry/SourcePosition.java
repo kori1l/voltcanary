@@ -2,11 +2,12 @@ package com.voltcanary.common.events.telemetry;
 
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Producer-declared position. It proves neither a complete feed nor event-time coverage. */
 public record SourcePosition(UUID epoch, String sequence) {
     public static final int MAX_SEQUENCE_DIGITS = 18;
-    private static final java.util.regex.Pattern SEQUENCE_TEXT = java.util.regex.Pattern.compile(
+    private static final Pattern SEQUENCE_TEXT = Pattern.compile(
         "[1-9][0-9]{0," + (MAX_SEQUENCE_DIGITS - 1) + "}"
     );
 

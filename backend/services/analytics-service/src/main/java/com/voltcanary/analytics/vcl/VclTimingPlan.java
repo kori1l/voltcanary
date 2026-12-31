@@ -10,11 +10,13 @@ import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Pure event-time arithmetic over explicitly supplied trusted progress; no coverage or durable timers. */
 public final class VclTimingPlan {
@@ -112,7 +114,7 @@ public final class VclTimingPlan {
             .stream()
             .map(Object::toString)
             .sorted()
-            .collect(java.util.stream.Collectors.joining("\n"));
+            .collect(Collectors.joining("\n"));
         digest = VclCanonical.sha256(
             VERSION + "\n" + compilation.semanticDigest() + "\n" + scopeDigest + "\n" + pins
         );
@@ -131,7 +133,7 @@ public final class VclTimingPlan {
     }
 
     public Instant windowCloseDueAt(Instant end) {
-        var due = end.plus(allowedLatenessUs, java.time.temporal.ChronoUnit.MICROS);
+        var due = end.plus(allowedLatenessUs, ChronoUnit.MICROS);
         VclWindowPlan.micros(due);
         return due;
     }

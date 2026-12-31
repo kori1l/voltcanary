@@ -1,8 +1,11 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,11 +28,11 @@ public record VclEvidencePolicyDescription(
     private static final VclParser PARSER = new VclParser();
 
     public VclEvidencePolicyDescription {
-        java.util.Objects.requireNonNull(id);
-        java.util.Objects.requireNonNull(accountId);
-        java.util.Objects.requireNonNull(actorId);
-        java.util.Objects.requireNonNull(ruleId);
-        java.util.Objects.requireNonNull(grantId);
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(ruleId);
+        Objects.requireNonNull(grantId);
         if (
             !grantEpoch.matches("[1-9][0-9]{0,18}") ||
             Long.parseLong(grantEpoch) < 1 ||
@@ -37,7 +40,7 @@ public record VclEvidencePolicyDescription(
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !(usable ? "ACTIVE" : "INACTIVE").equals(status)
         ) throw new IllegalArgumentException();
-        int year = expiresAt.atOffset(java.time.ZoneOffset.UTC).getYear();
+        int year = expiresAt.atOffset(ZoneOffset.UTC).getYear();
         if (
             year < 1 || year > 9999 || expiresAt.getNano() % 1000 != 0
         ) throw new IllegalArgumentException();
@@ -108,11 +111,7 @@ public record VclEvidencePolicyDescription(
                 value.path("definitionDigest").textValue(),
                 value.path("definition")
             );
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.DateTimeException failure
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException failure) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
     }

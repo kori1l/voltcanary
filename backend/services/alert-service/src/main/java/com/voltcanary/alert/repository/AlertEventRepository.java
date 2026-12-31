@@ -2,6 +2,7 @@ package com.voltcanary.alert.repository;
 
 import com.voltcanary.alert.domain.AlertEvent;
 import com.voltcanary.alert.domain.AlertEventType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -24,5 +25,5 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, UUID> {
         @Param("eventType") AlertEventType eventType
     );
 
-    long deleteByCreatedAtBefore(java.time.Instant createdAtBefore);
+    long deleteByCreatedAtBefore(Instant createdAtBefore);
 }

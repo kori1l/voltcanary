@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -193,7 +194,7 @@ public class LlmPlanSanitizer {
         for (LlmActionDraft actionDraft : safeActions(draft)) {
             AgentTool tool = parseTool(actionDraft.tool());
             if (tool == null) {
-                com.voltcanary.aiagent.trace.AssistantTrace.event(
+                AssistantTrace.event(
                     "SANITIZATION",
                     TraceStatus.FAILED,
                     "UNSUPPORTED_TOOL",
@@ -211,7 +212,7 @@ public class LlmPlanSanitizer {
             actions.add(action(tool, actionDraft, fallback));
         }
 
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "SANITIZATION",
             TraceStatus.SUCCEEDED,
             null,
@@ -244,7 +245,7 @@ public class LlmPlanSanitizer {
         AgentTool tool,
         LlmActionDraft actionDraft
     ) {
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "SANITIZATION",
             TraceStatus.FAILED,
             "UNSUPPORTED_FIELDS",

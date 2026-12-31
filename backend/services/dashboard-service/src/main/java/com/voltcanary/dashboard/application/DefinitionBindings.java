@@ -11,8 +11,11 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import com.voltcanary.dashboard.query.WidgetQueryDecoder;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -52,7 +55,7 @@ public class DefinitionBindings {
         DashboardDefinition definition
     ) {
         if (definition.defaultContext().path("scope").hasNonNull("workspaceId")) {
-            var decoder = new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper);
+            var decoder = new WidgetQueryDecoder(mapper);
             if (reads == null) throw new DashboardFailure(
                 DashboardFailureCode.NO_ACCESS,
                 "Workspace resource authority unavailable"
@@ -128,7 +131,7 @@ public class DefinitionBindings {
     private void stripCollaboration(JsonNode tree) {
         if (tree.isObject()) {
             ((ObjectNode) tree).remove(
-                java.util.List.of("workspaceId", "accountId", "authorizationFingerprint")
+                List.of("workspaceId", "accountId", "authorizationFingerprint")
             );
         }
         tree.forEach(this::stripCollaboration);
@@ -229,7 +232,7 @@ public class DefinitionBindings {
         }
         if (node.isObject()) {
             ObjectNode object = (ObjectNode) node;
-            var fields = new java.util.ArrayList<String>();
+            var fields = new ArrayList<String>();
             object.fieldNames().forEachRemaining(fields::add);
             for (String field : fields) {
                 JsonNode value = object.get(field);

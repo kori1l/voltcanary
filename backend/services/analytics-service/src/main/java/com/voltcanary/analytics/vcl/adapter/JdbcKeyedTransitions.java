@@ -14,6 +14,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /** Focused transitions operations sharing the original state-store transaction boundary. */
 final class JdbcKeyedTransitions {
@@ -41,9 +42,9 @@ final class JdbcKeyedTransitions {
             lease,
             transition,
             new KeyedCommit.JournalWindow(
-                java.util.Optional.ofNullable(deployment),
+                Optional.ofNullable(deployment),
                 openedAt,
-                java.util.Optional.ofNullable(watermark)
+                Optional.ofNullable(watermark)
             )
         );
     }
@@ -96,11 +97,7 @@ final class JdbcKeyedTransitions {
             key,
             lease,
             transition,
-            new KeyedCommit.CoveredAggregate(
-                deployment,
-                java.util.Optional.ofNullable(openedAt),
-                watermark
-            )
+            new KeyedCommit.CoveredAggregate(deployment, Optional.ofNullable(openedAt), watermark)
         );
     }
 
@@ -255,7 +252,7 @@ final class JdbcKeyedTransitions {
                 connection,
                 key,
                 revision,
-                java.util.List.of(measure),
+                List.of(measure),
                 now,
                 OutputKind.MEASURE
             ) == 1,

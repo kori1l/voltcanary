@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
@@ -13,7 +14,11 @@ import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.DashboardSkillGuide;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 
 class DashboardCreationPeriodWireTest {
@@ -52,13 +57,13 @@ class DashboardCreationPeriodWireTest {
                     DashboardSkillContract.schema(
                         mapper,
                         intent,
-                        java.util.Map.of(
+                        Map.of(
                             "dashboardDataChoices",
                             List.of(),
                             "previousDashboardIntent",
-                            java.util.Map.of(
+                            Map.of(
                                 "widgets",
-                                List.of(java.util.Map.of("key", "map-card", "type", "vehicle-map"))
+                                List.of(Map.of("key", "map-card", "type", "vehicle-map"))
                             )
                         )
                     )
@@ -108,7 +113,7 @@ class DashboardCreationPeriodWireTest {
             var variants = wireSchema.at(
                 "/$defs/command/properties/payload/properties/operations/items/anyOf"
             );
-            var placement = java.util.stream.StreamSupport.stream(variants.spliterator(), false)
+            var placement = StreamSupport.stream(variants.spliterator(), false)
                 .filter(branch ->
                     "place_widgets".equals(branch.at("/properties/op/enum/0").asText())
                 )
@@ -134,7 +139,7 @@ class DashboardCreationPeriodWireTest {
                     .asText()
                     .contains("earlier operation")
             );
-            var settings = java.util.stream.StreamSupport.stream(variants.spliterator(), false)
+            var settings = StreamSupport.stream(variants.spliterator(), false)
                 .filter(branch ->
                     "set_presentation".equals(branch.at("/properties/op/enum/0").asText())
                 )
@@ -155,15 +160,9 @@ class DashboardCreationPeriodWireTest {
                  "settings":[{"key":"showTitle","value":false}]}
                 """
             );
-            (
-                (com.fasterxml.jackson.databind.node.ArrayNode) proposal.at(
-                    "/command/payload/operations"
-                )
-            ).set(0, presentation);
+            ((ArrayNode) proposal.at("/command/payload/operations")).set(0, presentation);
             assertDoesNotThrow(() -> validator.validateRegistered(wireSchema, reply));
-            ((com.fasterxml.jackson.databind.node.ArrayNode) presentation.path("targets")).add(
-                "map-card"
-            );
+            ((ArrayNode) presentation.path("targets")).add("map-card");
             assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
                 validator.validateRegistered(
                     request.at("/loadResults/0/data/operationSchema"),
@@ -175,11 +174,7 @@ class DashboardCreationPeriodWireTest {
                 {"op":"place_widgets","id":"move","targets":["widget:1"],"position":"TOP","anchor":null}
                 """
             );
-            (
-                (com.fasterxml.jackson.databind.node.ArrayNode) proposal.at(
-                    "/command/payload/operations"
-                )
-            ).set(0, move);
+            ((ArrayNode) proposal.at("/command/payload/operations")).set(0, move);
             validator.validateRegistered(wireSchema, reply);
             var lowered = transport.normalize(proposal, body);
             assertEquals(
@@ -241,7 +236,7 @@ class DashboardCreationPeriodWireTest {
                 var operations = wireSchema.at(
                     "/$defs/command/properties/payload/properties/operations/items/anyOf"
                 );
-                var current = java.util.stream.StreamSupport.stream(operations.spliterator(), false)
+                var current = StreamSupport.stream(operations.spliterator(), false)
                     .filter(branch ->
                         "show_current".equals(branch.at("/properties/op/enum/0").asText())
                     )
@@ -250,15 +245,15 @@ class DashboardCreationPeriodWireTest {
                 assertTrue(
                     current.path("description").asText().contains("separate show_history operation")
                 );
-                var rename = java.util.stream.StreamSupport.stream(operations.spliterator(), false)
+                var rename = StreamSupport.stream(operations.spliterator(), false)
                     .filter(branch ->
                         "rename_dashboard".equals(branch.at("/properties/op/enum/0").asText())
                     )
                     .findFirst()
                     .orElseThrow();
-                var fields = new java.util.HashSet<String>();
+                var fields = new HashSet<String>();
                 rename.path("properties").fieldNames().forEachRemaining(fields::add);
-                assertEquals(java.util.Set.of("op", "id", "name"), fields);
+                assertEquals(Set.of("op", "id", "name"), fields);
                 assertFalse(rename.path("additionalProperties").asBoolean(true));
                 int count = 0;
                 for (String line : DashboardSkillGuide.render(mapper, DashboardSkillContract.CREATE)

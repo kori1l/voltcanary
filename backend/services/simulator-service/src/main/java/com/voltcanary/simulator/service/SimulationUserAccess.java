@@ -7,6 +7,7 @@ import com.voltcanary.simulator.repository.SimulationRunRepository;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Service
@@ -43,7 +44,7 @@ public class SimulationUserAccess {
                 SimulationFailure.DEVICE_AUTHORITY_UNAVAILABLE,
                 "Device authorization unavailable"
             );
-        } catch (org.springframework.web.client.RestClientException exception) {
+        } catch (RestClientException exception) {
             throw new ApplicationFailure(
                 SimulationFailure.DEVICE_AUTHORITY_UNAVAILABLE,
                 "Device authorization unavailable"

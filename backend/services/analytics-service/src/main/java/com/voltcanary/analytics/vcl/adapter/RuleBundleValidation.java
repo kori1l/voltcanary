@@ -1,7 +1,10 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourcePin;
 import com.voltcanary.analytics.vcl.DurableSustained;
+import com.voltcanary.analytics.vcl.DurableWindowSession;
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
@@ -9,12 +12,15 @@ import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclIntervalUnionKernel;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
 import com.voltcanary.analytics.vcl.VclWindowAggregateKernel;
+import com.voltcanary.analytics.vcl.Wgs84ScalarKernel;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,10 +39,10 @@ final class RuleBundleValidation {
         this.snapshot = snapshot;
     }
 
-    com.voltcanary.analytics.vcl.CompilationOwnerValidation bundleValidation(
+    CompilationOwnerValidation bundleValidation(
         VclCompiler compiler,
         RuleCompilationSnapshots.PreparedStart prepared,
-        List<com.voltcanary.vcl.VclCircleRevision> circles
+        List<VclCircleRevision> circles
     ) {
         var compilation = prepared.compilation();
         var checkpoint = prepared.checkpoint();
@@ -85,25 +91,25 @@ final class RuleBundleValidation {
         work = Math.multiplyExact(work, evaluator.fanout());
         var versions = new LinkedHashMap<VclGraphMethod, String>();
         compilation.graph().forEach(node -> versions.put(node.method(), evaluator.profile()));
-        var execution = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.ExecutionPins(
+        var execution = new CompilationOwnerValidation.ExecutionPins(
             snapshot.grantPin.id(),
             Map.of(input.binding(), input.proof().inputGeneration()),
             checkpoint.source().boundary().toString(),
             VclCanonical.sha256(evaluator.subjectField()),
             checkpoint.digest(),
             resources(checkpoint, circles),
-            com.voltcanary.analytics.vcl.Wgs84ScalarKernel.VERSION,
+            Wgs84ScalarKernel.VERSION,
             versions
         );
         long workPerRow = intervals.isEmpty() ? WORK_UNITS_PER_ROW : INTERVAL_WORK_UNITS_PER_ROW;
-        var cost = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.Cost(
+        var cost = new CompilationOwnerValidation.Cost(
             evaluator.fanout() * KeyedStateStore.MAX_STATE_BYTES,
             STATE_BUDGET_WINDOWS * KeyedStateStore.MAX_STATE_BYTES,
             work,
             workPerRow * evaluator.maxRows()
         );
         snapshot.reauthorize(prepared.lookups() != null);
-        return new com.voltcanary.analytics.vcl.CompilationOwnerValidation(
+        return new CompilationOwnerValidation(
             compilation.documentDigest(),
             compilation.accessScopeDigest(),
             checks(compilation, journal, checkpoint),
@@ -118,7 +124,7 @@ final class RuleBundleValidation {
     private Evaluator sessionEvaluator(
         VclCompiler compiler,
         RuleCompilationSnapshots.PreparedStart prepared,
-        List<com.voltcanary.vcl.VclCircleRevision> circles,
+        List<VclCircleRevision> circles,
         List<String> sessions,
         List<String> zones
     ) {
@@ -133,7 +139,7 @@ final class RuleBundleValidation {
                             circle.id(),
                             circle.revision(),
                             new SpatialFeatureSnapshot.Point(shape.longitude(), shape.latitude()),
-                            new java.math.BigDecimal(shape.radiusMetres())
+                            new BigDecimal(shape.radiusMetres())
                         );
                         return new SpatialFeatureSnapshot(
                             snapshot.sessionScope(),
@@ -153,9 +159,7 @@ final class RuleBundleValidation {
             .orElseThrow()
             .config();
         return new Evaluator(
-            zones.isEmpty()
-                ? com.voltcanary.analytics.vcl.DurableWindowSession.PROFILE
-                : com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE,
+            zones.isEmpty() ? DurableWindowSession.PROFILE : DurableZoneSession.PROFILE,
             session.path("subjectFieldId").textValue() +
                 "\n" +
                 session.path("occurrenceFieldId").textValue(),
@@ -236,10 +240,10 @@ final class RuleBundleValidation {
 
     private List<ResourcePin> resources(
         RuleStartCheckpoint checkpoint,
-        List<com.voltcanary.vcl.VclCircleRevision> circles
+        List<VclCircleRevision> circles
     ) {
         var startPin = new ResourcePin(
-            com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind.RULE_START_CHECKPOINT,
+            CompilationOwnerValidation.ResourceKind.RULE_START_CHECKPOINT,
             UUID.fromString(snapshot.document.spec().path("ruleId").textValue()),
             1,
             checkpoint.digest()
@@ -250,7 +254,7 @@ final class RuleBundleValidation {
         circles.forEach(circle ->
             resources.add(
                 new ResourcePin(
-                    com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind.SPATIAL_FEATURE,
+                    CompilationOwnerValidation.ResourceKind.SPATIAL_FEATURE,
                     circle.id(),
                     circle.revision(),
                     circle.digest()
@@ -260,7 +264,7 @@ final class RuleBundleValidation {
         return resources;
     }
 
-    private static List<com.voltcanary.analytics.vcl.CompilationOwnerValidation.DependencyCheck> checks(
+    private static List<CompilationOwnerValidation.DependencyCheck> checks(
         VclCompilation compilation,
         SourceCaptureSnapshot journal,
         RuleStartCheckpoint checkpoint
@@ -270,13 +274,13 @@ final class RuleBundleValidation {
             .stream()
             .map(dependency -> {
                 boolean binding = dependency.kind() == VclMetadata.Resource.BINDING;
-                return new com.voltcanary.analytics.vcl.CompilationOwnerValidation.DependencyCheck(
+                return new CompilationOwnerValidation.DependencyCheck(
                     dependency,
                     true,
                     true,
                     binding
-                        ? com.voltcanary.analytics.vcl.CompilationOwnerValidation.IndexReadiness.NOT_REQUIRED
-                        : com.voltcanary.analytics.vcl.CompilationOwnerValidation.IndexReadiness.READY,
+                        ? CompilationOwnerValidation.IndexReadiness.NOT_REQUIRED
+                        : CompilationOwnerValidation.IndexReadiness.READY,
                     binding ? journal.cutDigest() : checkpoint.digest()
                 );
             })

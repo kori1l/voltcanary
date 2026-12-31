@@ -36,7 +36,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = { "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false" }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class IdentityPostgresIntegrationTest {
 
     @Container

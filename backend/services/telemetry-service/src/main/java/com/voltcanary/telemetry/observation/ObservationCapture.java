@@ -12,12 +12,18 @@ import com.voltcanary.telemetry.producer.TelemetryOutboxService;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
+import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,7 +73,7 @@ public class ObservationCapture {
             return capture(event, mapper.writeValueAsString(event));
         } catch (ObservationCaptureUnavailable failure) {
             throw failure;
-        } catch (RuntimeException | java.io.IOException failure) {
+        } catch (RuntimeException | IOException failure) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
                 failure
@@ -91,7 +97,7 @@ public class ObservationCapture {
             );
         } catch (ObservationCaptureUnavailable failure) {
             throw failure;
-        } catch (RuntimeException | java.io.IOException failure) {
+        } catch (RuntimeException | IOException failure) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
                 failure
@@ -191,7 +197,7 @@ public class ObservationCapture {
             event.receivedAt() == null ||
             !event.timestamp().equals(event.occurredAt()) ||
             !EXPECTED_INPUT_PRODUCER.equals(event.producer()) ||
-            wire.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_INPUT_BYTES ||
+            wire.getBytes(StandardCharsets.UTF_8).length > MAX_INPUT_BYTES ||
             event.timestamp().getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0
         ) {
             throw new ObservationCaptureUnavailable(
@@ -225,7 +231,7 @@ public class ObservationCapture {
     ) {
         var value = mapper
             .createObjectNode()
-            .put("profile", com.voltcanary.vcl.VclObservationProfile.VERSION)
+            .put("profile", VclObservationProfile.VERSION)
             .put("inputEventId", event.eventId().toString())
             .put("inputGeneration", generation.toString())
             .put("eventTime", event.timestamp().toString())
@@ -239,8 +245,8 @@ public class ObservationCapture {
         value.set("bindingSchemaPin", mapper.valueToTree(event.bindingSchemaPin()));
         value.set("fields", fields);
         try {
-            new com.voltcanary.vcl.VclParser().readJson(mapper.writeValueAsBytes(value));
-        } catch (java.io.IOException | RuntimeException invalid) {
+            new VclParser().readJson(mapper.writeValueAsBytes(value));
+        } catch (IOException | RuntimeException invalid) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_VALUE_INVALID,
                 invalid
@@ -315,7 +321,7 @@ public class ObservationCapture {
 
     private Instant now() {
         return jdbc.execute(
-            (org.springframework.jdbc.core.ConnectionCallback<Instant>) connection -> {
+            (ConnectionCallback<Instant>) connection -> {
                 boolean h2 =
                     DatabaseDriver.fromProductName(
                         connection.getMetaData().getDatabaseProductName()
@@ -332,7 +338,7 @@ public class ObservationCapture {
                     return rows
                         .getObject(FIRST_RESULT_COLUMN, OffsetDateTime.class)
                         .toInstant()
-                        .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                        .truncatedTo(ChronoUnit.MICROS);
                 }
             }
         );

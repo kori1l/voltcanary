@@ -7,6 +7,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 
 /** Selects the one supported evaluator profile of a document and digests its plan. */
@@ -19,7 +20,7 @@ final class RuleEvaluatorPlans {
         VclCompiler compiler,
         RuleStartCheckpoint checkpoint,
         RulePreparedLookups lookups,
-        java.util.function.Supplier<List<SpatialFeatureSnapshot>> circles,
+        Supplier<List<SpatialFeatureSnapshot>> circles,
         String bundleDigest
     ) {
         var intervalNodes = nodes(VclGraphMethod.INTERVAL_UNION_WINDOW);

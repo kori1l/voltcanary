@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -62,7 +63,7 @@ public class WidgetScopeResolver {
                 ids.clear();
                 continue;
             }
-            var candidates = new java.util.TreeSet<>(ids);
+            var candidates = new TreeSet<>(ids);
             if (!restriction.deviceIds().isEmpty()) candidates.retainAll(restriction.deviceIds());
             if (candidates.isEmpty()) {
                 ids.clear();
@@ -83,7 +84,7 @@ public class WidgetScopeResolver {
                 .devices()
                 .stream()
                 .map(DashboardEvidenceReads.Device::id)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
             ids.retainAll(allowedIds);
             if (allowed.deniedBindingCount() > 0) throw new DashboardFailure(
                 DashboardFailureCode.NO_ACCESS,

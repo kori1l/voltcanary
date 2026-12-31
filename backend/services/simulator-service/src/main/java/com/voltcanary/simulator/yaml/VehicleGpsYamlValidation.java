@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.dto.ValidationError;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -89,7 +90,7 @@ public final class VehicleGpsYamlValidation {
             points.isArray() && points.size() >= 2 && points.size() <= 100,
             "Route requires 2–100 waypoints"
         );
-        java.util.Set<String> distinct = new java.util.HashSet<>();
+        Set<String> distinct = new HashSet<>();
         for (JsonNode point : points) {
             require(
                 errors,
@@ -198,7 +199,7 @@ public final class VehicleGpsYamlValidation {
         JsonNode gps,
         List<ValidationError> errors
     ) {
-        java.util.Set<String> names = new java.util.HashSet<>(METRICS);
+        Set<String> names = new HashSet<>(METRICS);
         if (gps.path("vehicleMetrics").asBoolean(false)) names.addAll(
             Set.of("ignition", "fuelPercent", "odometerKm")
         );

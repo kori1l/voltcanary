@@ -1,6 +1,8 @@
 package com.voltcanary.device.workspace;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.web.ResourceActionJsonSerializer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -18,10 +20,7 @@ public class SupportGrantRepository {
         UUID approver,
         UUID support,
         UUID deviceId,
-        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-            using = com.voltcanary.common.web.ResourceActionJsonSerializer.class
-        )
-        ResourceAction action,
+        @JsonSerialize(using = ResourceActionJsonSerializer.class) ResourceAction action,
         Instant expiresAt,
         Instant revokedAt
     ) {}

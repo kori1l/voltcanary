@@ -19,6 +19,7 @@ import com.voltcanary.identity.workspace.WorkspaceMembership.TeamRequest;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Workspace;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WorkspaceAdministration {
 
-    private static final java.util.Set<WorkspaceRole> ASSIGNABLE_ROLES = java.util.Set.of(
+    private static final Set<WorkspaceRole> ASSIGNABLE_ROLES = Set.of(
         WorkspaceRole.MEMBER,
         WorkspaceRole.MANAGER
     );

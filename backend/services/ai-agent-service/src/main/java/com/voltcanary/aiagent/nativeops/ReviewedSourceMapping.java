@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,7 +29,7 @@ record ReviewedSourceMapping(
             throw new IllegalArgumentException("NATIVE_MAPPING_REVIEW_CHANGED");
         }
         conversion = conversion.deepCopy();
-        com.voltcanary.vcl.VclBooleanTokens.parse(conversion, "/conversion");
+        VclBooleanTokens.parse(conversion, "/conversion");
     }
 
     @Override

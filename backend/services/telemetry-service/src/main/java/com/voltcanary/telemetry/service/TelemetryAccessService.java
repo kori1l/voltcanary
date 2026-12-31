@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.common.web.OrganizationSelection;
@@ -58,7 +59,7 @@ public class TelemetryAccessService {
                 .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
                     throw denied();
                 })
-                .body(com.fasterxml.jackson.databind.JsonNode.class);
+                .body(JsonNode.class);
             if (decision == null || !decision.path("allowed").asBoolean(false)) throw denied();
         } catch (ApplicationFailure exception) {
             throw exception;

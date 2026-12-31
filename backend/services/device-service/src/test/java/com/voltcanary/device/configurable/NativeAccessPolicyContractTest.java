@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeAccessPolicy;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -18,36 +19,27 @@ class NativeAccessPolicyContractTest {
     @Test
     void typedActionsKeepCanonicalOrderingAndScopeConstraints() throws Exception {
         var input = NativeFixtures.MAPPER.readTree(EXPECTED_CANONICAL);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) input)
-            .putArray("actions")
-            .add("UPDATE")
-            .add("READ")
-            .add("INSERT");
+        ((ObjectNode) input).putArray("actions").add("UPDATE").add("READ").add("INSERT");
         var policy = NativeAccessPolicy.parse(input);
         assertEquals(EXPECTED_CANONICAL, VclCanonical.encode(policy.json()));
         assertEquals(EXPECTED_DIGEST, VclCanonical.sha256(VclCanonical.encode(policy.json())));
         assertEquals(policy, NativeAccessPolicy.parse(policy.json()));
-        ((com.fasterxml.jackson.databind.node.ObjectNode) input.path("rows")).put("mode", "IDS");
+        ((ObjectNode) input.path("rows")).put("mode", "IDS");
         assertThrows(VclException.class, () -> NativeAccessPolicy.parse(input));
     }
 
     @Test
     void foreignAndDuplicateActionsAndModesFailAdmission() throws Exception {
         for (String action : new String[] { "READ_ALL", "read", "ACTIVE" }) {
-            var input =
-                (com.fasterxml.jackson.databind.node.ObjectNode) NativeFixtures.MAPPER.readTree(
-                    EXPECTED_CANONICAL
-                );
+            var input = (ObjectNode) NativeFixtures.MAPPER.readTree(EXPECTED_CANONICAL);
             input.putArray("actions").add("READ").add(action);
             assertThrows(VclException.class, () -> NativeAccessPolicy.parse(input));
         }
-        var input = (com.fasterxml.jackson.databind.node.ObjectNode) NativeFixtures.MAPPER.readTree(
-            EXPECTED_CANONICAL
-        );
+        var input = (ObjectNode) NativeFixtures.MAPPER.readTree(EXPECTED_CANONICAL);
         input.putArray("actions").add("READ").add("READ");
         assertThrows(VclException.class, () -> NativeAccessPolicy.parse(input));
         input.putArray("actions").add("READ");
-        ((com.fasterxml.jackson.databind.node.ObjectNode) input.path("rows")).put("mode", "ANY");
+        ((ObjectNode) input.path("rows")).put("mode", "ANY");
         assertThrows(VclException.class, () -> NativeAccessPolicy.parse(input));
     }
 }

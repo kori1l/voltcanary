@@ -6,9 +6,12 @@ import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardIdentifiers;
+import com.voltcanary.dashboard.domain.VisualizationCompatibility;
+import com.voltcanary.dashboard.domain.WidgetCapabilities;
 import com.voltcanary.dashboard.domain.WidgetLimits;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -116,12 +119,7 @@ public class DefinitionValidation {
             "widgets.title",
             "Widget title exceeds 120 characters"
         );
-        for (String flag : java.util.List.of(
-            "showTitle",
-            "showMapDetails",
-            "showMapNotices",
-            "compact"
-        )) {
+        for (String flag : List.of("showTitle", "showMapDetails", "showMapNotices", "compact")) {
             require(
                 widget.presentation() == null ||
                     !widget.presentation().hasNonNull(flag) ||
@@ -130,16 +128,12 @@ public class DefinitionValidation {
                 "Visibility must be a boolean"
             );
         }
-        com.voltcanary.dashboard.domain.WidgetCapabilities.validate(
-            widget.type(),
-            widget.presentation(),
-            false
-        );
+        WidgetCapabilities.validate(widget.type(), widget.presentation(), false);
         if (widget.presentation() != null && widget.presentation().hasNonNull("visualization")) {
             require(
-                com.voltcanary.dashboard.domain.VisualizationCompatibility.choices(
-                    widget.type()
-                ).contains(widget.presentation().path("visualization").asText()),
+                VisualizationCompatibility.choices(widget.type()).contains(
+                    widget.presentation().path("visualization").asText()
+                ),
                 "widgets.presentation.visualization",
                 "Visualization is incompatible with this evidence shape"
             );

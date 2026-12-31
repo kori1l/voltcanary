@@ -1,13 +1,20 @@
 package com.voltcanary.telemetry.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class ProcessingKafkaConfig {
@@ -15,9 +22,7 @@ public class ProcessingKafkaConfig {
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, String> processingKafkaListenerContainerFactory(
         KafkaProperties kafka,
-        @org.springframework.beans.factory.annotation.Qualifier(
-            "telemetryStringKafkaTemplate"
-        ) org.springframework.kafka.core.KafkaTemplate<String, String> template
+        @Qualifier("telemetryStringKafkaTemplate") KafkaTemplate<String, String> template
     ) {
         Map<String, Object> properties = kafka.buildConsumerProperties();
         properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
@@ -25,29 +30,18 @@ public class ProcessingKafkaConfig {
         properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         var factory = new ConcurrentKafkaListenerContainerFactory<String, String>();
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(properties));
-        var recoverer = new org.springframework.kafka.listener.DeadLetterPublishingRecoverer(
-            template,
-            (record, exception) ->
-                new org.apache.kafka.common.TopicPartition(
-                    "source.processing-config.dlq.v1",
-                    record.partition()
-                )
+        var recoverer = new DeadLetterPublishingRecoverer(template, (record, exception) ->
+            new TopicPartition("source.processing-config.dlq.v1", record.partition())
         );
         recoverer.setFailIfSendResultIsError(true);
-        var errors = new org.springframework.kafka.listener.DefaultErrorHandler(
-            recoverer,
-            new org.springframework.util.backoff.FixedBackOff(1000, 2)
-        );
+        var errors = new DefaultErrorHandler(recoverer, new FixedBackOff(1000, 2));
         errors.setBackOffFunction((record, exception) -> {
             Throwable cause = exception;
             while (cause.getCause() != null) cause = cause.getCause();
             return cause instanceof IllegalArgumentException ||
-                cause instanceof com.fasterxml.jackson.core.JsonProcessingException
-                ? new org.springframework.util.backoff.FixedBackOff(1000, 2)
-                : new org.springframework.util.backoff.FixedBackOff(
-                      5000,
-                      org.springframework.util.backoff.FixedBackOff.UNLIMITED_ATTEMPTS
-                  );
+                cause instanceof JsonProcessingException
+                ? new FixedBackOff(1000, 2)
+                : new FixedBackOff(5000, FixedBackOff.UNLIMITED_ATTEMPTS);
         });
         factory.setCommonErrorHandler(errors);
         return factory;

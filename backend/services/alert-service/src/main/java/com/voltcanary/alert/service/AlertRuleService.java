@@ -11,6 +11,7 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -78,7 +79,7 @@ public class AlertRuleService {
     private AlertRuleResponse replayed(AlertRule rule, CreateAlertRuleRequest request) {
         if (
             request == null ||
-            !java.util.Objects.equals(rule.getScopeId(), request.scopeId()) ||
+            !Objects.equals(rule.getScopeId(), request.scopeId()) ||
             !rule.getMetric().equals(definition.normalizeMetric(request.metric())) ||
             rule.getRuleType() != request.ruleType()
         ) throw new ApplicationFailure(

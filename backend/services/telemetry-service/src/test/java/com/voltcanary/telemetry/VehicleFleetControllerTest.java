@@ -12,6 +12,7 @@ import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.DashboardScopes;
 import com.voltcanary.telemetry.service.FleetPositionReads;
 import com.voltcanary.telemetry.service.PositionReads;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class VehicleFleetControllerTest {
         assertThatThrownBy(() ->
             controller.latest(
                 new VehicleFleetController.Request(
-                    java.util.Collections.nCopies(101, targets.getFirst()),
+                    Collections.nCopies(101, targets.getFirst()),
                     null
                 ),
                 "user",

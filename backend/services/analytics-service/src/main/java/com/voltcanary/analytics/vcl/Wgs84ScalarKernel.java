@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl;
 
+import com.voltcanary.vcl.VclScalarContracts;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import net.sf.geographiclib.Geodesic;
@@ -14,11 +15,9 @@ public final class Wgs84ScalarKernel {
         UNCERTAIN,
     }
 
-    public static final String VERSION = com.voltcanary.vcl.VclScalarContracts.SPATIAL_VERSION;
-    public static final BigDecimal ERROR_BOUND_METRES =
-        com.voltcanary.vcl.VclScalarContracts.SPATIAL_ERROR_METRES;
-    public static final int OUTPUT_SCALE =
-        com.voltcanary.vcl.VclScalarContracts.SPATIAL_OUTPUT_SCALE;
+    public static final String VERSION = VclScalarContracts.SPATIAL_VERSION;
+    public static final BigDecimal ERROR_BOUND_METRES = VclScalarContracts.SPATIAL_ERROR_METRES;
+    public static final int OUTPUT_SCALE = VclScalarContracts.SPATIAL_OUTPUT_SCALE;
 
     private Wgs84ScalarKernel() {}
 

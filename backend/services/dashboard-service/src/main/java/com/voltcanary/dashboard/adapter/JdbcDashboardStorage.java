@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
+import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
@@ -136,7 +137,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
         if (
             dashboard.publishedRevision() == UNPUBLISHED_REVISION &&
             !author.equals(dashboard.ownerUserId())
-        ) throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        ) throw new DashboardFailure(
             DashboardFailureCode.CONFLICT,
             "Initial publication is required before another author's draft"
         );

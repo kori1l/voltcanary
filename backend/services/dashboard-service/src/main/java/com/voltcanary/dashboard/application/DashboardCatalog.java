@@ -114,7 +114,7 @@ public class DashboardCatalog {
             );
     }
 
-    public java.util.List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
+    public List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
         return access.permissions(actor, id);
     }
 

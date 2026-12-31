@@ -11,6 +11,7 @@ import com.voltcanary.common.web.Commercial.Recovery;
 import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.Commercial.Retention;
 import com.voltcanary.common.web.Commercial.Settlement;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,7 +40,7 @@ public class CommercialClient {
         @Value("${INTERNAL_SERVICE_TOKEN}") String token
     ) {
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(TIMEOUT).build()
+            HttpClient.newBuilder().connectTimeout(TIMEOUT).build()
         );
         factory.setReadTimeout(TIMEOUT);
         client = JacksonRestClients.builder()

@@ -2,9 +2,13 @@ package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 
 final class VclExpressionTypes {
 
@@ -13,15 +17,11 @@ final class VclExpressionTypes {
     private static final int ROOT_DEPTH = 1;
     private final VclRegistry registry;
     private final VclUnits units;
-    private final java.util.function.Function<java.util.UUID, VclType> references;
+    private final Function<UUID, VclType> references;
     private int count;
-    private final Map<JsonNode, VclType> inferred = new java.util.IdentityHashMap<>();
+    private final Map<JsonNode, VclType> inferred = new IdentityHashMap<>();
 
-    VclExpressionTypes(
-        VclRegistry registry,
-        VclUnits units,
-        java.util.function.Function<java.util.UUID, VclType> references
-    ) {
+    VclExpressionTypes(VclRegistry registry, VclUnits units, Function<UUID, VclType> references) {
         this.registry = registry;
         this.units = units;
         this.references = references;
@@ -54,10 +54,7 @@ final class VclExpressionTypes {
     }
 
     VclType inferredType(JsonNode expression) {
-        return java.util.Objects.requireNonNull(
-            inferred.get(expression),
-            "Expression was not checked"
-        );
+        return Objects.requireNonNull(inferred.get(expression), "Expression was not checked");
     }
 
     private VclType inferType(
@@ -79,7 +76,7 @@ final class VclExpressionTypes {
             VclValues.normalized(literal);
             var result = VclType.from(literal);
             if (result.kind() == VclType.Kind.REF) result = references.apply(
-                java.util.UUID.fromString(literal.path("value").asText())
+                UUID.fromString(literal.path("value").asText())
             );
             if (result.numeric()) units.require(result.unit(), path);
             return result;

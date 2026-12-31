@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Request;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Role;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -205,7 +206,7 @@ public final class ConsultationContracts {
         Set<UUID> authorizedEvidence
     ) {
         var reads = task.assignment().reads();
-        var assigned = new java.util.HashSet<>(reads.artifacts().keySet());
+        var assigned = new HashSet<>(reads.artifacts().keySet());
         for (var slotId : reads.slots().keySet()) {
             var slot = requirements.slots().get(slotId);
             if (slot != null) assigned.addAll(slot.evidence());
@@ -222,7 +223,7 @@ public final class ConsultationContracts {
     ) {
         for (var question : response.path("questions")) {
             evidence(question.path("evidenceRefs"), authorizedEvidence);
-            var allowed = new java.util.HashSet<UUID>();
+            var allowed = new HashSet<UUID>();
             for (var id : question.path("slotIds")) {
                 UUID slot = UUID.fromString(id.asText());
                 requireSlot(assignment, slot);

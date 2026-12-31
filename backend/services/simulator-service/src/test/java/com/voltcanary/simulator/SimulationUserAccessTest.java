@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.simulator.config.SimulationTargetProperties;
 import com.voltcanary.simulator.domain.SimulationRun;
 import com.voltcanary.simulator.repository.SimulationRunRepository;
@@ -26,7 +27,7 @@ class SimulationUserAccessTest {
 
     @Test
     void deviceAndRunReadsForwardCurrentJwtAndFailClosedOnDeniedOrUnavailableOwner() {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new SimulationTargetProperties();
         properties.setDeviceServiceBaseUrl("http://devices");

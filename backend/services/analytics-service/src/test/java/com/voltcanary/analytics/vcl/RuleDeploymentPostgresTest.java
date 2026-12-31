@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl;
 
+import com.voltcanary.common.test.OwnerMigrationChain;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -10,7 +11,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class RuleDeploymentPostgresTest extends RuleDeploymentContract {
 
     @Container
@@ -25,7 +26,7 @@ class RuleDeploymentPostgresTest extends RuleDeploymentContract {
             POSTGRES.getUsername(),
             POSTGRES.getPassword()
         );
-        com.voltcanary.common.test.OwnerMigrationChain.apply(source, "vcl_");
+        OwnerMigrationChain.apply(source, "vcl_");
     }
 
     @Override

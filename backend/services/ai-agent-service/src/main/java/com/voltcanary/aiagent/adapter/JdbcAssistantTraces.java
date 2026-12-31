@@ -12,15 +12,18 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.TracePayload;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Repository
@@ -47,9 +50,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
         this.clock = clock;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions.getTransactionManager());
-        this.transactions.setPropagationBehavior(
-            org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW
-        );
+        this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.conversations = conversations;
         this.properties = properties;
         payloads = new TracePayload(mapper);
@@ -76,7 +77,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
         return rows.getFirst();
     }
 
-    public java.util.Optional<Correlation> plan(Scope owner, UUID plan) {
+    public Optional<Correlation> plan(Scope owner, UUID plan) {
         var rows = jdbc.query(
             """
             select c.id,m.request_id from ai_conversations c join ai_conversation_messages m on m.conversation_id=c.id
@@ -305,7 +306,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
             Timestamp.from(clock.instant().minus(INTERRUPTED_AFTER))
         );
         for (var start : starts) {
-            var details = new java.util.LinkedHashMap<String, Object>();
+            var details = new LinkedHashMap<String, Object>();
             details.put("replayed", false);
             TraceStatus status = TraceStatus.UNKNOWN;
             String code = "PROCESS_INTERRUPTED";
@@ -401,7 +402,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 duration +
                 ":" +
                 payload
-            ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            ).getBytes(StandardCharsets.UTF_8)
         );
     }
 

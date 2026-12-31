@@ -3,6 +3,8 @@ package com.voltcanary.dashboard;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.business.OperationalFact;
 import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.business.OperationalFactKind;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DashboardBusinessEnergyBatchHttpTest {
@@ -31,7 +34,7 @@ class DashboardBusinessEnergyBatchHttpTest {
     void cyclesOneSixTwelveTwentyFourThirtyTwoUseOneEnergyHttpBatch() throws Exception {
         var mapper = new ObjectMapper()
             .findAndRegisterModules()
-            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         UUID device = UUID.randomUUID(),
             source = UUID.randomUUID();
         var actor = new DashboardActor(UUID.randomUUID(), UUID.randomUUID());
@@ -40,10 +43,7 @@ class DashboardBusinessEnergyBatchHttpTest {
         var count = new AtomicInteger();
         var batches = new AtomicInteger();
         var factsCalls = new AtomicInteger();
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new InetSocketAddress("localhost", 0),
-            0
-        );
+        var server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/internal/dashboard/operations", exchange -> {
             factsCalls.incrementAndGet();
             var result = mapper
@@ -51,7 +51,7 @@ class DashboardBusinessEnergyBatchHttpTest {
                 .put("evaluatedCount", 1)
                 .put("deniedBindingCount", 0);
             result.putArray("authorizedDeviceIds").add(device.toString());
-            var facts = java.util.stream.IntStream.range(0, count.get())
+            var facts = IntStream.range(0, count.get())
                 .mapToObj(i ->
                     new OperationalFact(
                         UUID.randomUUID(),

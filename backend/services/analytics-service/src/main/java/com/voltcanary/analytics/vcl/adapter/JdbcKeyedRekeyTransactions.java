@@ -131,7 +131,7 @@ final class JdbcKeyedRekeyTransactions {
                 connection,
                 sourceKey,
                 origin.snapshot().revision(),
-                java.util.List.of(
+                List.of(
                     new Acknowledgement(
                         output.output().id(),
                         output.output().digest(),

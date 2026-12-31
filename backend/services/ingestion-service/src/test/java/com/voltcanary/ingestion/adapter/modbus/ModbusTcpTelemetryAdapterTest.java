@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
 
 class ModbusTcpTelemetryAdapterTest {
@@ -187,7 +188,7 @@ class ModbusTcpTelemetryAdapterTest {
         assertThat(message.metrics()).containsEntry("activePowerW", 840L);
         assertThat((Double) message.metrics().get("voltageV")).isCloseTo(
             230.1,
-            org.assertj.core.data.Offset.offset(0.0001)
+            Offset.offset(0.0001)
         );
         assertThat(message.origin().adapterType()).isEqualTo(AdapterType.GENERIC_MODBUS_TCP);
         assertThat(message.origin().metadata()).containsEntry("endpointHost", "plc-1.internal");
