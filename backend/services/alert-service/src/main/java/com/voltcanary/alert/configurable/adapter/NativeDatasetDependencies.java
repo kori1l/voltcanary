@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
+import com.voltcanary.alert.configurable.port.DatasetDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
-public class NativeDatasetDependencies {
+public class NativeDatasetDependencies implements DatasetDependencies {
 
     private static final int MAX_DEPENDENCIES = 500;
     private static final int SCAN_LOOKAHEAD_ROWS = MAX_DEPENDENCIES + 1;
@@ -26,6 +27,7 @@ public class NativeDatasetDependencies {
     private static final long MIN_SCHEMA_REVISION = 1;
     private final DataSource source;
 
+    @Override
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
         if (revision < MIN_SCHEMA_REVISION) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
         var output = JsonNodeFactory.instance

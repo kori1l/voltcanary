@@ -3,6 +3,7 @@ package com.voltcanary.alert.notification.repository;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.alert.repository.ManagedRows;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -16,10 +17,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface NotificationAttemptRepository extends JpaRepository<NotificationAttempt, UUID> {
+public interface NotificationAttemptRepository
+    extends JpaRepository<NotificationAttempt, UUID>, ManagedRows
+{
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select attempt from NotificationAttempt attempt where attempt.id=:id")
     Optional<NotificationAttempt> lockById(@Param("id") UUID id);
+
+    default Optional<NotificationAttempt> lockCurrent(UUID id) {
+        Optional<NotificationAttempt> attempt = lockById(id);
+        attempt.ifPresent(this::refresh);
+        return attempt;
+    }
 
     List<NotificationAttempt> findByAlertIdOrderByCreatedAtDesc(UUID alertId);
 

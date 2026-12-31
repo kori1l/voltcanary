@@ -1,6 +1,8 @@
 package com.voltcanary.ingestion.source;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -10,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Authenticated cache-miss recovery; never forward the device's raw source token. */
 public class SourceRegistryLookup {
@@ -67,27 +68,27 @@ public class SourceRegistryLookup {
             if (
                 response.statusCode() != HttpStatus.OK.value() ||
                 response.body().length() > MAX_RESPONSE_CHARACTERS
-            ) throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            ) throw new ApplicationFailure(
+                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
             );
             var source = mapper.readValue(response.body(), InternalDataSourceResponse.class);
             if (source.configVersion() < MIN_CONFIG_REVISION) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw new ApplicationFailure(
+                    IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                     "Source registry configuration revision unavailable"
                 );
             }
             return Optional.of(source);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
             );
         } catch (java.io.IOException unavailable) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
             );
         }

@@ -1,12 +1,16 @@
 package com.voltcanary.simulator.yaml;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.simulator.domain.SimulationAnomalyType;
 import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.domain.SimulationProtocol;
+import com.voltcanary.simulator.dto.ValidationError;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -21,11 +25,9 @@ public class SimulationYamlValidator {
         "derived",
         "accumulator"
     );
-    private static final Set<String> ANOMALY_TYPES = Set.of(
-        "POWER_SPIKE",
-        "CONSUMPTION_GROWTH",
-        "OFFLINE"
-    );
+    private static final Set<String> ANOMALY_TYPES = Arrays.stream(SimulationAnomalyType.values())
+        .map(Enum::name)
+        .collect(Collectors.toUnmodifiableSet());
 
     public List<ValidationError> validate(String yaml) {
         List<ValidationError> errors = new ArrayList<>();
@@ -62,7 +64,7 @@ public class SimulationYamlValidator {
             if (interval.isZero() || interval.isNegative()) {
                 errors.add(new ValidationError("schedule.interval", "interval must be positive"));
             }
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException exception) {
             errors.add(
                 new ValidationError(
                     "schedule.interval",
@@ -74,7 +76,11 @@ public class SimulationYamlValidator {
         if (!metrics.isObject() || metrics.isEmpty()) {
             errors.add(new ValidationError("metrics", "at least one metric is required"));
         } else {
-            if (!"VEHICLE_GPS".equals(root.path("simulator").path("profile").asText())) {
+            if (
+                !SimulationProfile.VEHICLE_GPS.name().equals(
+                    root.path("simulator").path("profile").asText()
+                )
+            ) {
                 validateMetrics(errors, metrics);
             }
         }
@@ -85,7 +91,11 @@ public class SimulationYamlValidator {
             false
         );
         validateAnomalies(errors, root.path("anomalies"));
-        if ("VEHICLE_GPS".equals(root.path("simulator").path("profile").asText())) {
+        if (
+            SimulationProfile.VEHICLE_GPS.name().equals(
+                root.path("simulator").path("profile").asText()
+            )
+        ) {
             VehicleGpsYamlValidation.validate(root, parser, errors);
         } else if (root.has("gps")) {
             errors.add(new ValidationError("gps", "GPS configuration requires VEHICLE_GPS"));
@@ -167,7 +177,7 @@ public class SimulationYamlValidator {
             if (min.isNegative() || max.isNegative() || min.compareTo(max) >= 0) {
                 errors.add(new ValidationError(path, "min must be less than max"));
             }
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException exception) {
             errors.add(new ValidationError(path, "duration range must use values like 5s or 1m"));
         }
     }
@@ -186,7 +196,7 @@ public class SimulationYamlValidator {
             if (duration.isNegative() || (!allowZero && duration.isZero())) {
                 errors.add(new ValidationError(path, "duration must be positive"));
             }
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException exception) {
             errors.add(new ValidationError(path, "duration must use values like 5s or 1m"));
         }
     }

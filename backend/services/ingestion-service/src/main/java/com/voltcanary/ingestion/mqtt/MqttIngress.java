@@ -1,22 +1,24 @@
 package com.voltcanary.ingestion.mqtt;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.UsageDenied;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
-import com.voltcanary.ingestion.adapter.api.TransportType;
 import com.voltcanary.ingestion.adapter.mqtt.MqttAdapterRequest;
 import com.voltcanary.ingestion.adapter.mqtt.MqttPayloadMappingException;
 import com.voltcanary.ingestion.adapter.mqtt.MqttTopicResolver;
 import com.voltcanary.ingestion.adapter.mqtt.UnsupportedMqttTopicException;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import com.voltcanary.ingestion.ingress.IngressOrchestrator;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.EnumSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttCallback;
@@ -29,6 +31,16 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 public class MqttIngress implements MqttCallback {
 
     private static final String ADAPTER_ID = "generic-mqtt";
+
+    /** The same reading can succeed later, so the broker must deliver it again. */
+    private static final Set<FailureKind> RETRIED_KINDS = Set.copyOf(
+        EnumSet.of(
+            FailureKind.LIMIT_REACHED,
+            FailureKind.INTERNAL,
+            FailureKind.BAD_DEPENDENCY_RESPONSE,
+            FailureKind.UNAVAILABLE
+        )
+    );
 
     private final IngressOrchestrator ingressOrchestrator;
     private final MeterRegistry meterRegistry;
@@ -170,9 +182,14 @@ public class MqttIngress implements MqttCallback {
             record(Outcome.UNSUPPORTED_TOPIC);
         } catch (MqttPayloadMappingException exception) {
             record(Outcome.INVALID_PAYLOAD);
-        } catch (ResponseStatusException failure) {
-            if (failure.getStatusCode().is5xxServerError() ||
-                (failure.getStatusCode().equals(HttpStatus.TOO_MANY_REQUESTS) && !(failure instanceof UsageDenied))) {
+        } catch (ApplicationFailure failure) {
+            if (RETRIED_KINDS.contains(failure.kind())) {
+                record(Outcome.RETRY);
+                throw failure;
+            }
+            record(Outcome.PIPELINE_REJECTION);
+        } catch (UsageDenied failure) {
+            if (failure.getStatusCode().is5xxServerError()) {
                 record(Outcome.RETRY);
                 throw failure;
             }

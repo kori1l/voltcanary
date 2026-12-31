@@ -4,20 +4,26 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEvent;
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AlertSuppression;
 import com.voltcanary.alert.domain.MaintenanceWindowReadModel;
+import com.voltcanary.alert.domain.SuppressedEventType;
+import com.voltcanary.alert.domain.SuppressionReason;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.alert.repository.AlertSuppressionRepository;
 import com.voltcanary.alert.repository.MaintenanceWindowReadModelRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,17 +34,17 @@ public class AlertMaintenanceSuppressionService {
 
     private final MaintenanceWindowReadModelRepository maintenanceRepository;
     private final AlertSuppressionRepository suppressionRepository;
-    private final jakarta.persistence.EntityManager entityManager;
     private final AlertRepository alertRepository;
     private final AlertEventRepository alertEventRepository;
     private final MeterRegistry meterRegistry;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Transactional
     public boolean suppressesEvent(
         UUID deviceId,
         UUID sourceEventId,
-        String sourceEventType,
+        SuppressedEventType sourceEventType,
         Instant from,
         Instant to,
         Instant eventTime
@@ -51,15 +57,22 @@ public class AlertMaintenanceSuppressionService {
             .filter(MaintenanceWindowReadModel::isSuppressAlerts)
             .findFirst()
             .map(window -> {
-                recordSuppression(
-                    deviceId,
-                    null,
-                    sourceEventId,
-                    sourceEventType,
-                    window,
-                    "EVENT_SUPPRESSED_BY_MAINTENANCE",
-                    eventTime == null ? Instant.now() : eventTime
-                );
+                if (
+                    sourceEventId == null ||
+                    !suppressionRepository.existsBySourceEventId(sourceEventId)
+                ) {
+                    suppressionRepository.saveAndFlush(
+                        suppression(
+                            deviceId,
+                            null,
+                            sourceEventId,
+                            sourceEventType,
+                            window,
+                            SuppressionReason.EVENT_SUPPRESSED_BY_MAINTENANCE,
+                            eventTime
+                        )
+                    );
+                }
                 meterRegistry
                     .counter("alert.maintenance.suppressions", "outcome", "event_suppressed")
                     .increment();
@@ -80,40 +93,41 @@ public class AlertMaintenanceSuppressionService {
         if (window.getCancelledAt() != null || !window.isSuppressAlerts()) {
             return 0;
         }
-        int resolved = 0;
-        for (Alert alert : alertRepository.findSuppressibleOverlapping(
+        List<Alert> alerts = alertRepository.findSuppressibleOverlapping(
             window.getDeviceId(),
+            window.getMaintenanceWindowId(),
             window.getStartAt(),
             window.getEndAt(),
             AlertStatus.RESOLVED
-        )) {
-            if (
-                suppressionRepository.existsByAlertIdAndMaintenanceWindowId(
-                    alert.getId(),
-                    window.getMaintenanceWindowId()
-                )
-            ) {
-                continue;
-            }
+        );
+        Set<UUID> recordedSourceEvents = recordedSourceEvents(alerts);
+        for (Alert alert : alerts) {
             alert.setStatus(AlertStatus.RESOLVED);
-            alert.setResolvedAt(Instant.now());
+            alert.setResolvedAt(clock.instant());
             alert.setResolvedBy(null);
             alert.setResolutionReason(
                 "Auto-resolved because the device is in a maintenance window."
             );
             alertRepository.save(alert);
             saveAlertEvent(alert, window);
-            recordSuppression(
-                alert.getDeviceId(),
-                alert.getId(),
-                alert.getSourceEventId(),
-                "EXISTING_ALERT",
-                window,
-                "AUTO_RESOLVED_BY_MAINTENANCE",
-                alert.getCreatedAt()
-            );
-            resolved++;
+            if (
+                alert.getSourceEventId() == null ||
+                !recordedSourceEvents.contains(alert.getSourceEventId())
+            ) {
+                suppressionRepository.save(
+                    suppression(
+                        alert.getDeviceId(),
+                        alert.getId(),
+                        alert.getSourceEventId(),
+                        SuppressedEventType.EXISTING_ALERT,
+                        window,
+                        SuppressionReason.AUTO_RESOLVED_BY_MAINTENANCE,
+                        alert.getCreatedAt()
+                    )
+                );
+            }
         }
+        int resolved = alerts.size();
         if (resolved > 0) {
             meterRegistry
                 .counter("alert.maintenance.suppressions", "outcome", "alerts_auto_resolved")
@@ -128,18 +142,27 @@ public class AlertMaintenanceSuppressionService {
         return resolved;
     }
 
-    private void recordSuppression(
+    private Set<UUID> recordedSourceEvents(List<Alert> alerts) {
+        List<UUID> sourceEvents = alerts
+            .stream()
+            .map(Alert::getSourceEventId)
+            .filter(Objects::nonNull)
+            .toList();
+        return sourceEvents.isEmpty()
+            ? Set.of()
+            : suppressionRepository.findRecordedSourceEvents(sourceEvents);
+    }
+
+    private AlertSuppression suppression(
         UUID deviceId,
         UUID alertId,
         UUID sourceEventId,
-        String sourceEventType,
+        SuppressedEventType sourceEventType,
         MaintenanceWindowReadModel window,
-        String reason,
+        SuppressionReason reason,
         Instant eventTime
     ) {
-        if (sourceEventId != null && suppressionRepository.existsBySourceEventId(sourceEventId)) {
-            return;
-        }
+        Instant now = clock.instant();
         AlertSuppression suppression = new AlertSuppression();
         suppression.setId(UUID.randomUUID());
         suppression.setDeviceId(deviceId);
@@ -149,24 +172,24 @@ public class AlertMaintenanceSuppressionService {
         suppression.setMaintenanceWindowId(window.getMaintenanceWindowId());
         suppression.setMaintenanceWindowVersion(window.getVersion());
         suppression.setSuppressionReason(reason);
-        suppression.setEventTime(eventTime == null ? Instant.now() : eventTime);
-        suppression.setCreatedAt(Instant.now());
-        suppressionRepository.saveAndFlush(suppression);
+        suppression.setEventTime(eventTime == null ? now : eventTime);
+        suppression.setCreatedAt(now);
+        return suppression;
     }
 
     private void saveAlertEvent(Alert alert, MaintenanceWindowReadModel window) {
         UUID eventId = UUID.randomUUID();
-        Instant createdAt = Instant.now();
+        Instant createdAt = clock.instant();
         AlertEvent event = new AlertEvent();
         event.setId(eventId);
         event.setAlertId(alert.getId());
-        event.setEventType("AUTO_RESOLVED_BY_MAINTENANCE");
+        event.setEventType(AlertEventType.AUTO_RESOLVED_BY_MAINTENANCE);
         event.setPayloadJson(
             writeJson(
                 new AlertEventPayload(
                     eventId,
                     alert.getId(),
-                    "AUTO_RESOLVED_BY_MAINTENANCE",
+                    AlertEventType.AUTO_RESOLVED_BY_MAINTENANCE,
                     createdAt,
                     alert.getStatus(),
                     alert.getResolutionReason(),
@@ -189,7 +212,7 @@ public class AlertMaintenanceSuppressionService {
         if (to != null && from != null && to.isAfter(from)) {
             return to;
         }
-        Instant base = from == null ? Instant.now() : from;
+        Instant base = from == null ? clock.instant() : from;
         return base.plusMillis(1);
     }
 
@@ -207,7 +230,7 @@ public class AlertMaintenanceSuppressionService {
     private record AlertEventPayload(
         UUID eventId,
         UUID alertId,
-        String action,
+        AlertEventType action,
         Instant timestamp,
         AlertStatus status,
         String reason,

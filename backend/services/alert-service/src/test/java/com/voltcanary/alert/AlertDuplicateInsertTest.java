@@ -34,7 +34,7 @@ class AlertDuplicateInsertTest {
     private DeviceHistoryDeletion deletions;
 
     @Mock
-    private com.voltcanary.alert.service.AlertAccessService access;
+    private com.voltcanary.alert.access.AlertAccessService access;
 
     @InjectMocks
     private AlertService alerts;

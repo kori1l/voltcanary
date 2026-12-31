@@ -1,5 +1,7 @@
 package com.voltcanary.simulator.yaml;
 
+import com.voltcanary.simulator.domain.SimulationProfile;
+import com.voltcanary.simulator.domain.SimulationProtocol;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -7,9 +9,9 @@ import java.util.Map;
 public record SimulationConfigModel(
     int schemaVersion,
     String name,
-    String profile,
+    SimulationProfile profile,
     String mode,
-    String protocol,
+    SimulationProtocol protocol,
     TargetConfig target,
     ScheduleConfig schedule,
     Map<String, MetricConfig> metrics,
@@ -19,8 +21,8 @@ public record SimulationConfigModel(
     public SimulationConfigModel(
         int schemaVersion,
         String name,
-        String profile,
-        String protocol,
+        SimulationProfile profile,
+        SimulationProtocol protocol,
         String sourceId,
         Duration interval,
         Duration duration
@@ -42,9 +44,9 @@ public record SimulationConfigModel(
     public SimulationConfigModel(
         int schemaVersion,
         String name,
-        String profile,
+        SimulationProfile profile,
         String mode,
-        String protocol,
+        SimulationProtocol protocol,
         TargetConfig target,
         ScheduleConfig schedule,
         Map<String, MetricConfig> metrics,

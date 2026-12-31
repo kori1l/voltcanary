@@ -1,5 +1,6 @@
 package com.voltcanary.simulator.sender;
 
+import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.generator.GeneratedTelemetryPoint;
 import java.util.Map;
 import org.springframework.http.MediaType;
@@ -19,8 +20,8 @@ public class HttpTelemetrySender implements TelemetrySender {
     }
 
     @Override
-    public boolean supports(String protocol) {
-        return "HTTP".equalsIgnoreCase(protocol);
+    public boolean supports(SimulationProtocol protocol) {
+        return protocol == SimulationProtocol.HTTP;
     }
 
     @Override

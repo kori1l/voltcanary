@@ -1,25 +1,34 @@
 package com.voltcanary.alert.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.alert.config.AlertAuthorizationProperties;
+import com.voltcanary.alert.config.AlertInternalProperties;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientException;
 
 /** Service-authenticated recheck binds a signed caller to an explicit resource action. */
-public final class WorkspaceGrantClient {
+@Component
+public class WorkspaceGrantClient {
 
     private final RestClient client;
     private final String serviceToken;
 
-    public WorkspaceGrantClient(RestClient client, String serviceToken) {
-        this.client = client;
-        this.serviceToken = serviceToken;
+    public WorkspaceGrantClient(
+        RestClient.Builder builder,
+        AlertAuthorizationProperties authorization,
+        AlertInternalProperties internal
+    ) {
+        this.client = builder.baseUrl(authorization.getDeviceServiceBaseUrl()).build();
+        this.serviceToken = internal.getServiceToken();
     }
 
     public Set<UUID> require(
@@ -37,8 +46,8 @@ public final class WorkspaceGrantClient {
             account == null ||
             user == null ||
             devices.size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
-        ) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
+        ) throw new ApplicationFailure(
+            AlertFailure.WORKSPACE_ACTION_DENIED,
             "Explicit signed workspace action required"
         );
         try {
@@ -69,29 +78,27 @@ public final class WorkspaceGrantClient {
                 !response.path("userId").asText().equals(user.toString()) ||
                 !response.path("accountId").asText().equals(account.toString()) ||
                 !response.path("devices").isArray()
-            ) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            ) throw new ApplicationFailure(
+                AlertFailure.WORKSPACE_ACTION_DENIED,
                 "Current workspace actor mismatch"
             );
             Set<UUID> permitted = new java.util.HashSet<>();
             response
                 .path("devices")
                 .forEach(device -> permitted.add(UUID.fromString(device.path("id").asText())));
-            if (!devices.containsAll(permitted)) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            if (!devices.containsAll(permitted)) throw new ApplicationFailure(
+                AlertFailure.WORKSPACE_ACTION_DENIED,
                 "Unexpected workspace resource subset"
             );
             return Set.copyOf(permitted);
         } catch (org.springframework.web.client.HttpClientErrorException denied) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw new ApplicationFailure(
+                AlertFailure.WORKSPACE_ACTION_DENIED,
                 "Current workspace capability unavailable"
             );
-        } catch (ResponseStatusException denied) {
-            throw denied;
-        } catch (Exception unavailable) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+        } catch (RestClientException | IllegalArgumentException unavailable) {
+            throw new ApplicationFailure(
+                AlertFailure.RESOURCE_AUTHORITY_UNAVAILABLE,
                 "Resource authority unavailable"
             );
         }

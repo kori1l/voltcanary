@@ -43,4 +43,23 @@ public interface SimulationRunRepository extends JpaRepository<SimulationRun, UU
         @Param("leaseOwner") String leaseOwner,
         @Param("leaseUntil") Instant leaseUntil
     );
+
+    /** Changes nothing when the run ended or belongs to another replica. */
+    @Modifying
+    @Transactional
+    @Query(
+        """
+        update SimulationRun run
+        set run.generatedPoints = :generatedPoints, run.leaseUntil = :leaseUntil
+        where run.id = :runId
+          and run.leaseOwner = :leaseOwner
+          and run.status = com.voltcanary.simulator.domain.SimulationRunStatus.RUNNING
+        """
+    )
+    int recordPoint(
+        @Param("runId") UUID runId,
+        @Param("leaseOwner") String leaseOwner,
+        @Param("generatedPoints") long generatedPoints,
+        @Param("leaseUntil") Instant leaseUntil
+    );
 }

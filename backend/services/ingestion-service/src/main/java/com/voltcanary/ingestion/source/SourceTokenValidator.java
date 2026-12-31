@@ -3,6 +3,7 @@ package com.voltcanary.ingestion.source;
 import com.voltcanary.common.business.source.SourceTokenPolicy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +36,7 @@ public class SourceTokenValidator {
                 value.getBytes(StandardCharsets.UTF_8)
             );
             return HexFormat.of().formatHex(digest);
-        } catch (Exception exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Failed to hash source token", exception);
         }
     }

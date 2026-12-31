@@ -1,25 +1,27 @@
 package com.voltcanary.simulator.service;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.simulator.client.VehicleSimulationTarget;
 import com.voltcanary.simulator.domain.SimulationConfig;
 import com.voltcanary.simulator.domain.SimulationConfigStatus;
+import com.voltcanary.simulator.domain.SimulationFailure;
 import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.dto.SaveSimulationConfigRequest;
 import com.voltcanary.simulator.dto.SimulationConfigResponse;
 import com.voltcanary.simulator.dto.SimulationConfigVersionResponse;
 import com.voltcanary.simulator.dto.SimulationPresetResponse;
 import com.voltcanary.simulator.dto.ValidateConfigResponse;
+import com.voltcanary.simulator.dto.ValidationError;
 import com.voltcanary.simulator.repository.SimulationConfigRepository;
 import com.voltcanary.simulator.yaml.SimulationTemplates;
 import com.voltcanary.simulator.yaml.SimulationYamlValidator;
-import com.voltcanary.simulator.yaml.ValidationError;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -32,15 +34,11 @@ public class SimulationProfileService {
     private final SimulationTemplates templates;
     private final VehicleSimulationTarget target;
     private final com.voltcanary.simulator.yaml.SimulationYamlParser parser;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public SimulationConfigResponse get(UUID deviceId) {
-        return configRepository
-            .findByDeviceId(deviceId)
-            .map(mapper::toResponse)
-            .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Simulation config not found")
-            );
+        return mapper.toResponse(configRepository.required(deviceId));
     }
 
     @Transactional
@@ -52,18 +50,15 @@ public class SimulationProfileService {
         List<ValidationError> errors = validator.validate(request.yamlConfig());
         if (errors.isEmpty()) {
             var model = parser.parse(request.yamlConfig());
-            if (
-                !model.profile().equals(request.profile().name()) ||
-                !model.protocol().equals(request.protocol().name())
-            ) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+            if (model.profile() != request.profile() || model.protocol() != request.protocol()) {
+                throw new ApplicationFailure(
+                    SimulationFailure.CONFIG_DOES_NOT_MATCH_YAML,
                     "Profile/protocol must match YAML"
                 );
             }
             target.require(userId, deviceId, request.dataSourceId(), model);
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         SimulationConfig config = configRepository.findByDeviceId(deviceId).orElseGet(() -> {
             SimulationConfig created = new SimulationConfig();
             created.setId(UUID.randomUUID());
@@ -115,11 +110,7 @@ public class SimulationProfileService {
 
     @Transactional(readOnly = true)
     public List<SimulationConfigVersionResponse> versions(UUID deviceId) {
-        SimulationConfig config = configRepository
-            .findByDeviceId(deviceId)
-            .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Simulation config not found")
-            );
+        SimulationConfig config = configRepository.required(deviceId);
         return versionWriter.versions(config.getId());
     }
 }

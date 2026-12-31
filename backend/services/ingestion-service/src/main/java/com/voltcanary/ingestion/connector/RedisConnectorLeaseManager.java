@@ -108,7 +108,7 @@ public class RedisConnectorLeaseManager implements ConnectorLeaseManager {
                 payload.substring(0, separator),
                 Long.parseLong(payload.substring(separator + 1))
             );
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException malformedPayload) {
             return null;
         }
     }

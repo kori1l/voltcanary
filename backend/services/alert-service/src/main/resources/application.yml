@@ -25,6 +25,11 @@ spring:
         delivery.timeout.ms: 120000
         retry.backoff.ms: 100
 
+logging:
+  level:
+    # At DEBUG the JDK client logs request lines, and these contain bot tokens and webhook secrets.
+    sun.net.www.protocol.http: INFO
+
 app:
   jwt:
     key-id: ${JWT_KEY_ID:dev-rsa}

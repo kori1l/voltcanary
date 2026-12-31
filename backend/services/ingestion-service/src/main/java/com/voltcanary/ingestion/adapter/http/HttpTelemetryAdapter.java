@@ -3,21 +3,23 @@ package com.voltcanary.ingestion.adapter.http;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.InboundTelemetryAdapter;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
+import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
-import java.time.Instant;
+import com.voltcanary.ingestion.canonical.TransportType;
+import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class HttpTelemetryAdapter implements InboundTelemetryAdapter<HttpAdapterRequest> {
 
     private static final AdapterManifest MANIFEST = new AdapterManifest(
@@ -29,6 +31,8 @@ public class HttpTelemetryAdapter implements InboundTelemetryAdapter<HttpAdapter
         AdapterCapabilities.of(AdapterCapability.INBOUND),
         "v1"
     );
+
+    private final Clock clock;
 
     @Override
     public AdapterManifest manifest() {
@@ -45,7 +49,7 @@ public class HttpTelemetryAdapter implements InboundTelemetryAdapter<HttpAdapter
             request.reading().deviceId(),
             null,
             request.reading().timestamp(),
-            Instant.now(),
+            clock.instant(),
             request.reading().metrics(),
             origin(),
             new IngestionContext(

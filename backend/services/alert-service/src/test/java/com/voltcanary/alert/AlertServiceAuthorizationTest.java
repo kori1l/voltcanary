@@ -7,10 +7,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.dto.AlertActionResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
-import com.voltcanary.alert.service.AlertAccessService;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.security.UserRole;

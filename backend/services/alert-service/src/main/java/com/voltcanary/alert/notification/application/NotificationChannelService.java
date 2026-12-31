@@ -3,41 +3,35 @@ package com.voltcanary.alert.notification.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import com.voltcanary.alert.notification.dto.NotificationChannelRequest;
 import com.voltcanary.alert.notification.dto.NotificationChannelResponse;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
 import com.voltcanary.alert.notification.repository.NotificationChannelRepository;
-import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.OrganizationAudit.Action;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
+import com.voltcanary.common.web.OrganizationAudit;
+import com.voltcanary.common.web.OrganizationSelection;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import com.voltcanary.common.web.OrganizationAudit;
-import com.voltcanary.common.web.OrganizationAudit.Action;
-import com.voltcanary.common.web.OrganizationAudit.Snapshot;
-import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationChannelService {
 
     private static final TypeReference<Map<String, Object>> CONFIG_TYPE = new TypeReference<>() {};
-    private static final Set<String> SUPPORTED_TYPES = Set.of(
-        "EMAIL",
-        "WEBHOOK",
-        "TELEGRAM",
-        "SLACK",
-        "SMS",
-        "PUSH"
-    );
     private static final Set<String> SECRET_KEY_PARTS = Set.of(
         "secret",
         "token",
@@ -52,6 +46,7 @@ public class NotificationChannelService {
     private final NotificationProviderRegistry providerRegistry;
     private final AlertAccessService access;
     private final OrganizationAudit audit;
+    private final Clock clock;
 
     private Snapshot snapshot(NotificationChannel channel) {
         return new Snapshot(null, channel.isEnabled(), null, null, null);
@@ -81,7 +76,7 @@ public class NotificationChannelService {
         NotificationChannelRequest request
     ) {
         UUID scope = accountScope(userId, accountId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         NotificationChannel channel = new NotificationChannel();
         channel.setId(UUID.randomUUID());
         channel.setAccountId(scope);
@@ -102,7 +97,7 @@ public class NotificationChannelService {
         NotificationChannel channel = loadOwned(id, userId, accountId);
         var previous = snapshot(channel);
         applyRequest(channel, request, false);
-        channel.setUpdatedAt(Instant.now());
+        channel.setUpdatedAt(clock.instant());
         record(channel, userId, previous, snapshot(channel));
         return toResponse(channel);
     }
@@ -117,7 +112,7 @@ public class NotificationChannelService {
         NotificationChannel channel = loadOwned(id, userId, accountId);
         var previous = snapshot(channel);
         channel.setEnabled(enabled);
-        channel.setUpdatedAt(Instant.now());
+        channel.setUpdatedAt(clock.instant());
         record(channel, userId, previous, snapshot(channel));
         return toResponse(channel);
     }
@@ -133,7 +128,10 @@ public class NotificationChannelService {
         return repository
             .findByIdAndAccountId(id, accountScope(userId, accountId))
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification channel not found")
+                new ApplicationFailure(
+                    AlertFailure.NOTIFICATION_CHANNEL_NOT_FOUND,
+                    "Notification channel not found"
+                )
             );
     }
 
@@ -143,35 +141,30 @@ public class NotificationChannelService {
         boolean create
     ) {
         if (request == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Notification channel request is required"
-            );
+            throw invalid("Notification channel request is required");
         }
         if (request.name() != null) {
             channel.setName(
                 nonBlank(request.name(), "name", NotificationTextLimits.CHANNEL_NAME_CHARACTERS)
             );
         } else if (create) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name is required");
+            throw invalid("name is required");
         }
-        String originalType = channel.getChannelType();
+        NotificationChannelType originalType = channel.getChannelType();
         String originalCredentials = channel.getCredentialsRef();
         if (request.channelType() != null) {
             String type = nonBlank(
                 request.channelType(),
                 "channelType",
                 NotificationTextLimits.CHANNEL_TYPE_CHARACTERS
-            ).toUpperCase(Locale.ROOT);
-            if (!SUPPORTED_TYPES.contains(type)) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Unsupported notification channel type"
-                );
-            }
-            channel.setChannelType(type);
+            );
+            channel.setChannelType(
+                NotificationChannelType.parse(type).orElseThrow(() ->
+                    invalid("Unsupported notification channel type")
+                )
+            );
         } else if (create) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "channelType is required");
+            throw invalid("channelType is required");
         }
         if (request.config() != null) {
             validateConfig(channel.getChannelType(), request.config());
@@ -186,7 +179,7 @@ public class NotificationChannelService {
         if (
             !create &&
             request.config() == null &&
-            (!java.util.Objects.equals(originalType, channel.getChannelType()) ||
+            (originalType != channel.getChannelType() ||
                 !java.util.Objects.equals(originalCredentials, channel.getCredentialsRef()))
         ) {
             var config = new java.util.LinkedHashMap<>(readConfig(channel.getConfigJson()));
@@ -202,18 +195,22 @@ public class NotificationChannelService {
     }
 
     UUID accountScope(String userId, String accountId) {
-        return com.voltcanary.alert.service.ConfigurationAccount.resolve(
+        return com.voltcanary.alert.access.ConfigurationAccount.resolve(
                 access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
             );
+    }
+
+    private static ApplicationFailure invalid(String diagnostic) {
+        return new ApplicationFailure(AlertFailure.NOTIFICATION_CHANNEL_INVALID, diagnostic);
     }
 
     private String nonBlank(String value, String field, int maxLength) {
         String trimmed = value == null ? "" : value.trim();
         if (trimmed.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
+            throw invalid(field + " is required");
         }
         if (trimmed.length() > maxLength) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is too long");
+            throw invalid(field + " is too long");
         }
         return trimmed;
     }
@@ -224,12 +221,12 @@ public class NotificationChannelService {
             return null;
         }
         if (trimmed.length() > NotificationTextLimits.CREDENTIAL_REFERENCE_CHARACTERS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "credentialsRef is too long");
+            throw invalid("credentialsRef is too long");
         }
         return trimmed;
     }
 
-    private void validateConfig(String channelType, Map<String, Object> config) {
+    private void validateConfig(NotificationChannelType channelType, Map<String, Object> config) {
         validateConfigObject(config);
         if (
             config.containsKey("configurableRuleIds") &&
@@ -237,10 +234,7 @@ public class NotificationChannelService {
                 rules.size() > NotificationTextLimits.MAX_RULE_SUBSCRIPTIONS ||
                 rules.stream().anyMatch(value -> !isRuleId(value)))
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "configurableRuleIds must contain canonical rule UUIDs"
-            );
+            throw invalid("configurableRuleIds must contain canonical rule UUIDs");
         }
         providerRegistry.find(channelType).ifPresent(adapter -> adapter.validateConfig(config));
     }
@@ -259,8 +253,7 @@ public class NotificationChannelService {
             String key = entry.getKey();
             String normalized = key.toLowerCase(Locale.ROOT);
             if (SECRET_KEY_PARTS.stream().anyMatch(normalized::contains)) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw invalid(
                     "notification channel config must not contain secrets; use credentialsRef"
                 );
             }
@@ -283,8 +276,8 @@ public class NotificationChannelService {
         try {
             return objectMapper.writeValueAsString(config);
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.NOTIFICATION_CHANNEL_INVALID,
                 "Invalid notification channel config",
                 exception
             );

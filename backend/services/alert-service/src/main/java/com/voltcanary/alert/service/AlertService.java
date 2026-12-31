@@ -1,11 +1,14 @@
 package com.voltcanary.alert.service;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertReadLimits;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.security.ResourceAction;
@@ -15,11 +18,9 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Network authorization precedes short local read/write transactions. */
 @Service
@@ -107,8 +108,8 @@ public class AlertService {
     ) {
         access.requirePrivileged(userId, role);
         UUID own = access.ownAccount(userId);
-        if (accountId != null && !own.equals(accountId)) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
+        if (accountId != null && !own.equals(accountId)) throw new ApplicationFailure(
+            AlertFailure.FOREIGN_ACCOUNT_REQUESTED,
             "Explicit resource scope required"
         );
         return reads.page(own, normalized(filters), normalizedPage(page), normalizedSize(size));

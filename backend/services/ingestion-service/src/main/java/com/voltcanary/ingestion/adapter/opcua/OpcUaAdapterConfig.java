@@ -54,6 +54,58 @@ public record OpcUaAdapterConfig(
             throw new IllegalArgumentException("Unsupported OPC UA adapter config schema version");
         }
         Map<String, Object> config = sourceRuntimeConfig.adapterConfig();
+        Map<String, String> refs = sourceRuntimeConfig.credentialReferences();
+        URI endpoint = endpoint(sourceRuntimeConfig, provider);
+        OpcUaAuthenticationMode authMode = enumValue(
+            OpcUaAuthenticationMode.class,
+            string(config, "authenticationMode", OpcUaAuthenticationMode.ANONYMOUS.name()),
+            "authenticationMode"
+        );
+        validateAuth(refs, authMode);
+        SessionSecurity session = sessionSecurity(config, refs, authMode);
+        Timing timing = timing(config);
+        int queueSize = integer(config, "queueSize", DEFAULT_ITEM_QUEUE);
+        if (queueSize < 1 || queueSize > MAX_ITEM_QUEUE) {
+            throw new IllegalArgumentException("OPC UA queueSize must be between 1 and 10000");
+        }
+        return new OpcUaAdapterConfig(
+            endpoint,
+            clean(string(config, "endpointReference", null)),
+            session.policy(),
+            session.mode(),
+            authMode,
+            clean(refs.get("username")),
+            clean(refs.get("password")),
+            clean(refs.get("clientCertificate")),
+            clean(refs.get("privateKey")),
+            clean(refs.get("trustList")),
+            clean(refs.get("applicationCertificate")),
+            clean(refs.get("applicationPrivateKey")),
+            timing.session(),
+            timing.publishing(),
+            timing.sampling(),
+            queueSize,
+            enumValue(
+                OpcUaTimestampPolicy.class,
+                string(config, "timestampPolicy", OpcUaTimestampPolicy.SOURCE_TIME.name()),
+                "timestampPolicy"
+            ),
+            nodes(sourceRuntimeConfig.mapping()),
+            new com.voltcanary.ingestion.adapter.http.CredentialProvider.Access(
+                sourceRuntimeConfig.accountId(),
+                sourceRuntimeConfig.dataSourceId(),
+                endpoint
+            )
+        );
+    }
+
+    private record SessionSecurity(SecurityPolicy policy, MessageSecurityMode mode) {}
+
+    private record Timing(Duration session, Duration publishing, Duration sampling) {}
+
+    /** The endpoint of the configuration, or the one granted to its reference. */
+    private static URI endpoint(SourceRuntimeConfig source, CredentialProvider provider) {
+        Map<String, Object> config = source.adapterConfig();
         String endpointUrl = string(config, "endpointUrl", null);
         if (endpointUrl == null) {
             endpointUrl = string(config, "endpoint", null);
@@ -62,8 +114,8 @@ public record OpcUaAdapterConfig(
         if (endpointReference != null) {
             if (clean(endpointUrl) != null) throw new IllegalArgumentException("endpointReference");
             if (provider == null) throw new SecurityException("endpointReference");
-            endpointUrl = provider.endpoint(endpointReference, sourceRuntimeConfig.accountId(),
-                sourceRuntimeConfig.dataSourceId()).orElseThrow(SecurityException::new).toString();
+            endpointUrl = provider.endpoint(endpointReference, source.accountId(),
+                source.dataSourceId()).orElseThrow(SecurityException::new).toString();
         }
         if (
             (endpointUrl == null || endpointUrl.isBlank()) &&
@@ -79,12 +131,14 @@ public record OpcUaAdapterConfig(
             endpoint.getHost() == null || endpoint.getUserInfo() != null || endpoint.getFragment() != null) {
             throw new IllegalArgumentException("OPC UA endpointUrl must use opc.tcp");
         }
-        OpcUaAuthenticationMode authMode = enumValue(
-            OpcUaAuthenticationMode.class,
-            string(config, "authenticationMode", OpcUaAuthenticationMode.ANONYMOUS.name()),
-            "authenticationMode"
-        );
-        validateAuth(sourceRuntimeConfig.credentialReferences(), authMode);
+        return endpoint;
+    }
+
+    private static SessionSecurity sessionSecurity(
+        Map<String, Object> config,
+        Map<String, String> refs,
+        OpcUaAuthenticationMode authMode
+    ) {
         var policy = SecurityPolicy.valueOf(string(config, "securityPolicy", SecurityPolicy.None.name()));
         var defaultMode = policy == SecurityPolicy.None ? MessageSecurityMode.None : MessageSecurityMode.SignAndEncrypt;
         var mode = MessageSecurityMode.valueOf(string(config, "securityMode", defaultMode.name()));
@@ -94,7 +148,6 @@ public record OpcUaAdapterConfig(
             policy == SecurityPolicy.None && authMode != OpcUaAuthenticationMode.ANONYMOUS) {
             throw new IllegalArgumentException("securityMode");
         }
-        var refs = sourceRuntimeConfig.credentialReferences();
         if (policy != SecurityPolicy.None &&
             (clean(refs.get("trustList")) == null || clean(refs.get("applicationCertificate")) == null ||
              clean(refs.get("applicationPrivateKey")) == null)) {
@@ -103,6 +156,10 @@ public record OpcUaAdapterConfig(
         if (policy == SecurityPolicy.None && !refs.isEmpty()) {
             throw new IllegalArgumentException("credentialReferences");
         }
+        return new SessionSecurity(policy, mode);
+    }
+
+    private static Timing timing(Map<String, Object> config) {
         Duration sessionTimeout = duration(config, "sessionTimeout", DEFAULT_SESSION_TIMEOUT);
         Duration publishingInterval = duration(config, "publishingInterval", DEFAULT_PUBLISH_INTERVAL);
         Duration samplingInterval = duration(config, "samplingInterval", publishingInterval);
@@ -115,39 +172,7 @@ public record OpcUaAdapterConfig(
         if (!validInterval(samplingInterval)) {
             throw new IllegalArgumentException("OPC UA samplingInterval must be positive");
         }
-        int queueSize = integer(config, "queueSize", DEFAULT_ITEM_QUEUE);
-        if (queueSize < 1 || queueSize > MAX_ITEM_QUEUE) {
-            throw new IllegalArgumentException("OPC UA queueSize must be between 1 and 10000");
-        }
-        return new OpcUaAdapterConfig(
-            endpoint,
-            clean(endpointReference),
-            policy,
-            mode,
-            authMode,
-            clean(sourceRuntimeConfig.credentialReferences().get("username")),
-            clean(sourceRuntimeConfig.credentialReferences().get("password")),
-            clean(sourceRuntimeConfig.credentialReferences().get("clientCertificate")),
-            clean(sourceRuntimeConfig.credentialReferences().get("privateKey")),
-            clean(sourceRuntimeConfig.credentialReferences().get("trustList")),
-            clean(sourceRuntimeConfig.credentialReferences().get("applicationCertificate")),
-            clean(sourceRuntimeConfig.credentialReferences().get("applicationPrivateKey")),
-            sessionTimeout,
-            publishingInterval,
-            samplingInterval,
-            queueSize,
-            enumValue(
-                OpcUaTimestampPolicy.class,
-                string(config, "timestampPolicy", OpcUaTimestampPolicy.SOURCE_TIME.name()),
-                "timestampPolicy"
-            ),
-            nodes(sourceRuntimeConfig.mapping()),
-            new com.voltcanary.ingestion.adapter.http.CredentialProvider.Access(
-                sourceRuntimeConfig.accountId(),
-                sourceRuntimeConfig.dataSourceId(),
-                endpoint
-            )
-        );
+        return new Timing(sessionTimeout, publishingInterval, samplingInterval);
     }
 
     private static boolean validInterval(Duration interval) {

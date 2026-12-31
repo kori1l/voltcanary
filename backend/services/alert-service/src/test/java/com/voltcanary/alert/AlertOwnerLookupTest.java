@@ -1,20 +1,23 @@
 package com.voltcanary.alert;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.client.WorkspaceGrantClient;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
-import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 
 class AlertOwnerLookupTest {
 
@@ -23,7 +26,13 @@ class AlertOwnerLookupTest {
         var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AlertAuthorizationProperties();
-        var access = new AlertAccessService(properties, builder, new AlertInternalProperties());
+        var internal = new AlertInternalProperties();
+        var access = new AlertAccessService(
+            properties,
+            builder,
+            internal,
+            new WorkspaceGrantClient(JacksonRestClients.builder(), properties, internal)
+        );
         UUID device = UUID.randomUUID();
         String url =
             properties.getDeviceServiceBaseUrl() + "/internal/devices/" + device + "/owner";
@@ -37,12 +46,8 @@ class AlertOwnerLookupTest {
     }
 
     private void assertUnavailable(Runnable action) {
-        assertThatThrownBy(action::run).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error ->
-                org.assertj.core.api.Assertions.assertThat(error.getStatusCode()).isEqualTo(
-                    HttpStatus.SERVICE_UNAVAILABLE
-                )
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.UNAVAILABLE)
         );
     }
 }

@@ -113,6 +113,7 @@ public record AlertNotificationRequest(
     ) {
         Objects.requireNonNull(accountId, "accountId is required");
         Objects.requireNonNull(channelId, "channelId is required");
+        Objects.requireNonNull(occurredAt, "occurredAt is required");
         String title = sampleString(sample, "title", "VoltCanary notification test");
         return new AlertNotificationRequest(
             null,
@@ -132,7 +133,7 @@ public record AlertNotificationRequest(
             NotificationAlertStatus.TEST,
             title,
             sampleString(sample, "description", "Operator-triggered notification delivery test."),
-            occurredAt == null ? Instant.now() : occurredAt,
+            occurredAt,
             idempotencyKey == null || idempotencyKey.isBlank()
                 ? "notification-test:" + channelId
                 : idempotencyKey

@@ -1,9 +1,10 @@
 package com.voltcanary.simulator.yaml;
 
+import com.voltcanary.simulator.domain.SimulationAnomalyType;
 import java.time.Duration;
 
 public record AnomalyConfig(
-    String type,
+    SimulationAnomalyType type,
     boolean enabled,
     Duration startAfter,
     Duration duration,

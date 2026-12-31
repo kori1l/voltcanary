@@ -1,7 +1,7 @@
 package com.voltcanary.alert.notification.provider;
 
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -11,28 +11,26 @@ import org.springframework.stereotype.Component;
 @Component
 public class NotificationProviderRegistry {
 
-    private final Map<String, NotificationProviderAdapter> adapters;
+    private final Map<NotificationChannelType, NotificationProviderAdapter> adapters;
 
     public NotificationProviderRegistry(List<NotificationProviderAdapter> adapters) {
         this.adapters = adapters
             .stream()
             .collect(
                 Collectors.toUnmodifiableMap(
-                    adapter -> normalize(adapter.channelType()),
+                    NotificationProviderAdapter::channelType,
                     Function.identity()
                 )
             );
     }
 
-    public Optional<NotificationProviderAdapter> find(String channelType) {
-        return Optional.ofNullable(adapters.get(normalize(channelType)));
+    public Optional<NotificationProviderAdapter> find(NotificationChannelType channelType) {
+        return channelType == null
+            ? Optional.empty()
+            : Optional.ofNullable(adapters.get(channelType));
     }
 
-    public boolean hasAdapter(String channelType) {
-        return adapters.containsKey(normalize(channelType));
-    }
-
-    private String normalize(String channelType) {
-        return channelType == null ? "" : channelType.trim().toUpperCase(Locale.ROOT);
+    public boolean hasAdapter(NotificationChannelType channelType) {
+        return find(channelType).isPresent();
     }
 }

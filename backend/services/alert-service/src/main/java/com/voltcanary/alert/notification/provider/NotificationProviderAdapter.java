@@ -1,9 +1,10 @@
 package com.voltcanary.alert.notification.provider;
 
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import java.util.Map;
 
 public interface NotificationProviderAdapter {
-    String channelType();
+    NotificationChannelType channelType();
 
     default void validateConfig(Map<String, Object> config) {}
 

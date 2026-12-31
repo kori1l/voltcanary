@@ -2,16 +2,22 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.deduplication.AlertDeduplicationService;
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.domain.AnalyticsLevel;
+import com.voltcanary.alert.domain.SuppressedEventType;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +29,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class AlertCreationWrites {
 
+    private static final String DEFAULT_TITLE = "Anomaly detected";
+    /** Analytics can send other types too, so the text of the event is the key. */
+    private static final Map<String, String> TITLES = Map.of(
+        AlertRuleType.POWER_SPIKE.name(),
+        "Power spike detected",
+        AlertRuleType.CONSUMPTION_GROWTH.name(),
+        "Consumption growth detected",
+        AlertRuleType.LONG_CYCLE.name(),
+        "Long cycle detected"
+    );
+
     private final AlertRepository alertRepository;
     private final AlertDeduplicationService deduplicationService;
     private final AlertMaintenanceSuppressionService maintenanceSuppressionService;
@@ -30,11 +47,15 @@ public class AlertCreationWrites {
     private final AlertNotificationPort alertNotificationPort;
     private final AlertEventWrites events;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Transactional
     public Alert handleAnomaly(AnomalyDetectedEvent event, UUID accountId) {
         if (!deletions.writable(event.deviceId())) return null;
-        AlertSeverity severity = anomalySeverity(event.severity());
+        AlertSeverity severity = AnalyticsLevel.parse(
+            event.severity(),
+            AnalyticsLevel.MEDIUM
+        ).alertSeverity();
         String type = valueOrDefault(event.type(), "ANOMALY");
         String deduplicationKey = deduplicationService.anomalyKey(event, severity, type);
         var existingBySourceEvent = deduplicationService.findBySourceEventId(event.eventId());
@@ -46,7 +67,7 @@ public class AlertCreationWrites {
             maintenanceSuppressionService.suppressesEvent(
                 event.deviceId(),
                 event.eventId(),
-                "ANOMALY_DETECTED",
+                SuppressedEventType.ANOMALY_DETECTED,
                 event.windowStart(),
                 event.windowEnd(),
                 event.detectedAt()
@@ -65,25 +86,10 @@ public class AlertCreationWrites {
             .map(existing -> deduplicationService.reopenedKey(deduplicationKey, event.eventId()))
             .orElse(deduplicationKey);
         return findOrCreateAlert(createDeduplicationKey, () ->
-            createAlert(
-                accountId,
-                event.deviceId(),
-                event.eventId(),
-                event.anomalyId(),
-                null,
-                event.ruleId(),
-                event.windowStart(),
-                event.windowEnd(),
-                event.inputHash(),
-                createDeduplicationKey,
-                type,
-                title(type),
-                event.description(),
-                severity,
-                "ANOMALY_DETECTED",
-                event,
-                event.detectedAt(),
-                "anomaly:" + event.eventId()
+            open(
+                anomalyAlert(event, accountId, severity, type, createDeduplicationKey),
+                AlertEventType.ANOMALY_DETECTED,
+                event
             )
         );
     }
@@ -91,7 +97,10 @@ public class AlertCreationWrites {
     @Transactional
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event, UUID accountId) {
         if (!deletions.writable(event.deviceId())) return null;
-        AlertSeverity severity = riskSeverity(event.riskLevel());
+        AlertSeverity severity = AnalyticsLevel.parse(
+            event.riskLevel(),
+            AnalyticsLevel.LOW
+        ).alertSeverity();
         if (severity == AlertSeverity.INFO) {
             return null;
         }
@@ -111,7 +120,7 @@ public class AlertCreationWrites {
             maintenanceSuppressionService.suppressesEvent(
                 event.deviceId(),
                 event.eventId(),
-                "RISK_SCORE_CHANGED",
+                SuppressedEventType.RISK_SCORE_CHANGED,
                 event.windowStart(),
                 event.windowEnd(),
                 event.changedAt()
@@ -135,25 +144,10 @@ public class AlertCreationWrites {
             .map(existing -> deduplicationService.reopenedKey(deduplicationKey, event.eventId()))
             .orElse(deduplicationKey);
         return findOrCreateAlert(createDeduplicationKey, () ->
-            createAlert(
-                accountId,
-                event.deviceId(),
-                event.eventId(),
-                null,
-                event.riskScoreId(),
-                null,
-                event.windowStart(),
-                event.windowEnd(),
-                event.inputHash(),
-                createDeduplicationKey,
-                type,
-                "Risk score changed to " + event.riskLevel(),
-                "Risk score is " + event.currentScore() + " (" + event.riskLevel() + ").",
-                severity,
-                "RISK_SCORE_CHANGED",
-                event,
-                event.changedAt(),
-                "risk-score:" + event.eventId()
+            open(
+                riskAlert(event, accountId, severity, type, createDeduplicationKey),
+                AlertEventType.RISK_SCORE_CHANGED,
+                event
             )
         );
     }
@@ -163,55 +157,83 @@ public class AlertCreationWrites {
         UUID source = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var type = rule.getRuleType().name();
         if (maintenanceSuppressionService.suppressesEvent(
-            rule.getScopeId(), source, type, observedAt, observedAt, observedAt
+            rule.getScopeId(), source, SuppressedEventType.THRESHOLD, observedAt, observedAt,
+            observedAt
         )) return null;
-        return createAlert(
-            rule.getAccountId(), rule.getScopeId(), source, null, null, rule.getId().toString(),
-            observedAt, observedAt, null, key, type, rule.getName(),
-            rule.getDescription() == null ? rule.getName() : rule.getDescription(),
-            rule.getSeverity(), com.voltcanary.alert.domain.AlertStatus.OPEN.name(),
-            java.util.Map.of("ruleVersion", rule.getVersion()), observedAt, key
+        var alert = new Alert();
+        alert.setAccountId(rule.getAccountId());
+        alert.setDeviceId(rule.getScopeId());
+        alert.setSourceEventId(source);
+        alert.setRuleId(rule.getId().toString());
+        alert.setCalculationWindowStart(observedAt);
+        alert.setCalculationWindowEnd(observedAt);
+        alert.setDeduplicationKey(key);
+        alert.setAlertType(type);
+        alert.setTitle(rule.getName());
+        alert.setDescription(
+            rule.getDescription() == null ? rule.getName() : rule.getDescription()
         );
+        alert.setSeverity(rule.getSeverity());
+        alert.setCreatedAt(observedAt);
+        return open(alert, AlertEventType.OPEN, Map.of("ruleVersion", rule.getVersion()));
     }
 
-    private Alert createAlert(
+    private static Alert anomalyAlert(
+        AnomalyDetectedEvent event,
         UUID accountId,
-        UUID deviceId,
-        UUID sourceEventId,
-        UUID anomalyId,
-        UUID riskScoreId,
-        String ruleId,
-        Instant calculationWindowStart,
-        Instant calculationWindowEnd,
-        String calculationInputHash,
-        String deduplicationKey,
-        String type,
-        String title,
-        String description,
         AlertSeverity severity,
-        String eventType,
-        Object payload,
-        Instant createdAt,
-        String correlationId
+        String type,
+        String deduplicationKey
     ) {
-        Alert alert = new Alert();
-        alert.setId(UUID.randomUUID());
-        alert.setDeviceId(deviceId);
+        var alert = new Alert();
         alert.setAccountId(accountId);
-        alert.setSourceEventId(sourceEventId);
-        alert.setAnomalyId(anomalyId);
-        alert.setRiskScoreId(riskScoreId);
-        alert.setRuleId(ruleId);
-        alert.setCalculationWindowStart(calculationWindowStart);
-        alert.setCalculationWindowEnd(calculationWindowEnd);
-        alert.setCalculationInputHash(calculationInputHash);
+        alert.setDeviceId(event.deviceId());
+        alert.setSourceEventId(event.eventId());
+        alert.setAnomalyId(event.anomalyId());
+        alert.setRuleId(event.ruleId());
+        alert.setCalculationWindowStart(event.windowStart());
+        alert.setCalculationWindowEnd(event.windowEnd());
+        alert.setCalculationInputHash(event.inputHash());
         alert.setDeduplicationKey(deduplicationKey);
         alert.setAlertType(type);
-        alert.setTitle(title);
-        alert.setDescription(description);
+        alert.setTitle(TITLES.getOrDefault(type, DEFAULT_TITLE));
+        alert.setDescription(event.description());
         alert.setSeverity(severity);
+        alert.setCreatedAt(event.detectedAt());
+        return alert;
+    }
+
+    private static Alert riskAlert(
+        RiskScoreChangedEvent event,
+        UUID accountId,
+        AlertSeverity severity,
+        String type,
+        String deduplicationKey
+    ) {
+        var alert = new Alert();
+        alert.setAccountId(accountId);
+        alert.setDeviceId(event.deviceId());
+        alert.setSourceEventId(event.eventId());
+        alert.setRiskScoreId(event.riskScoreId());
+        alert.setCalculationWindowStart(event.windowStart());
+        alert.setCalculationWindowEnd(event.windowEnd());
+        alert.setCalculationInputHash(event.inputHash());
+        alert.setDeduplicationKey(deduplicationKey);
+        alert.setAlertType(type);
+        alert.setTitle("Risk score changed to " + event.riskLevel());
+        alert.setDescription(
+            "Risk score is " + event.currentScore() + " (" + event.riskLevel() + ")."
+        );
+        alert.setSeverity(severity);
+        alert.setCreatedAt(event.changedAt());
+        return alert;
+    }
+
+    /** Stores a new alert, its first event and the request to notify. */
+    private Alert open(Alert alert, AlertEventType eventType, Object payload) {
+        alert.setId(UUID.randomUUID());
         alert.setStatus(AlertStatus.OPEN);
-        alert.setCreatedAt(createdAt == null ? Instant.now() : createdAt);
+        if (alert.getCreatedAt() == null) alert.setCreatedAt(clock.instant());
         Alert saved = alertRepository.saveAndFlush(alert);
         UUID alertEventId = events.saveEvent(saved, eventType, null, null, payload);
         recordCreated(saved, eventType);
@@ -232,7 +254,7 @@ public class AlertCreationWrites {
             .orElseGet(factory::create);
     }
 
-    private void recordCreated(Alert alert, String eventType) {
+    private void recordCreated(Alert alert, AlertEventType eventType) {
         meterRegistry
             .counter(
                 "alert.alerts.created",
@@ -241,7 +263,7 @@ public class AlertCreationWrites {
                 "severity",
                 alert.getSeverity().name(),
                 "eventType",
-                safeTag(eventType)
+                eventType.name()
             )
             .increment();
         log.info(
@@ -275,33 +297,6 @@ public class AlertCreationWrites {
             alert.getDeduplicationKey(),
             reason
         );
-    }
-
-    private AlertSeverity anomalySeverity(String severity) {
-        return switch (valueOrDefault(severity, "MEDIUM").toUpperCase()) {
-            case "CRITICAL" -> AlertSeverity.CRITICAL;
-            case "HIGH" -> AlertSeverity.HIGH;
-            case "LOW" -> AlertSeverity.INFO;
-            default -> AlertSeverity.WARNING;
-        };
-    }
-
-    private AlertSeverity riskSeverity(String level) {
-        return switch (valueOrDefault(level, "LOW").toUpperCase()) {
-            case "CRITICAL" -> AlertSeverity.CRITICAL;
-            case "HIGH" -> AlertSeverity.HIGH;
-            case "MEDIUM" -> AlertSeverity.WARNING;
-            default -> AlertSeverity.INFO;
-        };
-    }
-
-    private String title(String type) {
-        return switch (type) {
-            case "POWER_SPIKE" -> "Power spike detected";
-            case "CONSUMPTION_GROWTH" -> "Consumption growth detected";
-            case "LONG_CYCLE" -> "Long cycle detected";
-            default -> "Anomaly detected";
-        };
     }
 
     private String valueOrDefault(String value, String defaultValue) {

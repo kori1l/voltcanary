@@ -3,6 +3,7 @@ package com.voltcanary.ingestion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
@@ -12,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class ReviewedMappingNormalizationTest {
 
@@ -43,7 +43,7 @@ class ReviewedMappingNormalizationTest {
                 .get("door")
                 .get("value")
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             normalizer.normalize(message("OPEN"), mapping("boolean", true))
         );
     }

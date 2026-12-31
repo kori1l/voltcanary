@@ -8,19 +8,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.sdk.client.identity.IdentityProvider;
-import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.eclipse.milo.opcua.stack.core.types.builtin.DataValue;
 import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
+import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.junit.jupiter.api.Test;
 
 class MiloEndpointPolicyTest {

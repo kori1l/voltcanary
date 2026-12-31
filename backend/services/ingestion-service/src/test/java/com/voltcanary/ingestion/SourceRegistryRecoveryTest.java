@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
@@ -27,7 +29,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class SourceRegistryRecoveryTest {
 
@@ -51,9 +52,10 @@ class SourceRegistryRecoveryTest {
         assertThat(resolver.resolve(message("current-token")).dataSourceId()).isEqualTo(id);
         assertThat(cache.getByTokenPrefix("old-token")).isEmpty();
         cache.apply(event(snapshot("current-token", "REVOKED", 30L)));
-        assertThatThrownBy(() -> resolver.resolve(message("current-token")))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("403");
+        assertThatThrownBy(() -> resolver.resolve(message("current-token"))).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -89,9 +91,10 @@ class SourceRegistryRecoveryTest {
                 "http://127.0.0.1:" + server.getAddress().getPort(),
                 "internal-fixture"
             );
-            assertThatThrownBy(() -> lookup.tokenPrefix("current-token"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("503");
+            assertThatThrownBy(() -> lookup.tokenPrefix("current-token")).isInstanceOfSatisfying(
+                ApplicationFailure.class,
+                failure -> assertThat(failure.kind()).isEqualTo(FailureKind.UNAVAILABLE)
+            );
             response.set(snapshot("current-token", "ACTIVE", 20L));
             assertThat(lookup.tokenPrefix("current-token")).hasValueSatisfying(value ->
                 assertThat(value.configVersion()).isEqualTo(20L)
@@ -110,9 +113,11 @@ class SourceRegistryRecoveryTest {
                 );
                 malformed.set("status", mapper.readTree(invalid));
                 response.set(malformed);
-                assertThatThrownBy(() -> lookup.tokenPrefix("current-token"))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining("503");
+                assertThatThrownBy(() ->
+                    lookup.tokenPrefix("current-token")
+                ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                    assertThat(failure.kind()).isEqualTo(FailureKind.UNAVAILABLE)
+                );
             }
         } finally {
             server.stop(0);

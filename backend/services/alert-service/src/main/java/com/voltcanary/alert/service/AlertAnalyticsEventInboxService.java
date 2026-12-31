@@ -8,6 +8,7 @@ import com.voltcanary.alert.domain.AlertAnalyticsEventInboxEntry;
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
 import com.voltcanary.alert.repository.AlertAnalyticsEventInboxRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,12 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AlertAnalyticsEventInboxService {
 
-    private final jakarta.persistence.EntityManager entityManager;
     private final AlertAnalyticsEventInboxRepository repository;
     private final AlertReconciliationProperties properties;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
     private final DeviceHistoryDeletion deletions;
+    private final Clock clock;
 
     @Transactional
     public AlertAnalyticsEventInboxEntry recordReceived(
@@ -57,7 +58,7 @@ public class AlertAnalyticsEventInboxService {
     public AlertAnalyticsEventInboxEntry markProcessing(UUID id) {
         var entry = locked(id);
         if (entry == null) return null;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (
             entry.getStatus() == AlertAnalyticsEventInboxStatus.PROCESSED ||
             entry.getStatus() == AlertAnalyticsEventInboxStatus.NO_ALERT
@@ -72,17 +73,14 @@ public class AlertAnalyticsEventInboxService {
         entry.setProcessingStartedAt(now);
         entry.setUpdatedAt(now);
         entry.setLastError(null);
-        repository.saveAndFlush(entry);
-        entityManager.refresh(entry);
-        entityManager.detach(entry);
-        return entry;
+        return repository.saveAsSnapshot(entry);
     }
 
     @Transactional
     public boolean markProcessed(AlertAnalyticsEventInboxEntry claim, Alert alert) {
         var entry = owned(claim);
         if (entry == null) return false;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         entry.setStatus(
             alert == null
                 ? AlertAnalyticsEventInboxStatus.NO_ALERT
@@ -110,7 +108,7 @@ public class AlertAnalyticsEventInboxService {
     public void markFailed(AlertAnalyticsEventInboxEntry claim, RuntimeException exception) {
         var entry = owned(claim);
         if (entry == null) return;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         entry.setStatus(AlertAnalyticsEventInboxStatus.FAILED);
         entry.setProcessingStartedAt(null);
         entry.setNextAttemptAt(now.plus(properties.getRetryDelay()));
@@ -132,7 +130,7 @@ public class AlertAnalyticsEventInboxService {
             entry.getAttempts() != attempt ||
             !java.util.Objects.equals(started, entry.getProcessingStartedAt()) ||
             started == null ||
-            !started.isAfter(Instant.now().minus(properties.getProcessingTimeout()))
+            !started.isAfter(clock.instant().minus(properties.getProcessingTimeout()))
         ) return null;
         return entry;
     }
@@ -140,9 +138,7 @@ public class AlertAnalyticsEventInboxService {
     private AlertAnalyticsEventInboxEntry locked(UUID id) {
         var snapshot = repository.findById(id).orElse(null);
         if (snapshot == null || !writable(snapshot)) return null;
-        var actual = repository.lockById(id).orElse(null);
-        if (actual != null) entityManager.refresh(actual);
-        return actual;
+        return repository.lockCurrent(id).orElse(null);
     }
 
     private boolean writable(AlertAnalyticsEventInboxEntry entry) {
@@ -159,7 +155,7 @@ public class AlertAnalyticsEventInboxService {
 
     @Transactional(readOnly = true)
     public List<AlertAnalyticsEventInboxEntry> findDueForReconciliation() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         return repository.findDue(
             List.of(AlertAnalyticsEventInboxStatus.RECEIVED, AlertAnalyticsEventInboxStatus.FAILED),
             AlertAnalyticsEventInboxStatus.PROCESSING,
@@ -186,7 +182,7 @@ public class AlertAnalyticsEventInboxService {
         String eventType,
         Object event
     ) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         AlertAnalyticsEventInboxEntry entry = new AlertAnalyticsEventInboxEntry();
         entry.setId(UUID.randomUUID());
         entry.setSourceName(sourceName);
@@ -209,12 +205,5 @@ public class AlertAnalyticsEventInboxService {
                 exception
             );
         }
-    }
-
-    private String truncate(String value) {
-        if (value == null) {
-            return null;
-        }
-        return value.length() > 1024 ? value.substring(0, 1024) : value;
     }
 }

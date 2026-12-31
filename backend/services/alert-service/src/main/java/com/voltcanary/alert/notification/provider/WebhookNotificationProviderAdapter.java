@@ -1,6 +1,9 @@
 package com.voltcanary.alert.notification.provider;
 
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -24,8 +27,8 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
     }
 
     @Override
-    public String channelType() {
-        return "WEBHOOK";
+    public NotificationChannelType channelType() {
+        return NotificationChannelType.WEBHOOK;
     }
 
     @Override
@@ -41,8 +44,8 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
         } catch (IllegalArgumentException invalid) {
             // Use the same bounded validation error for malformed URI syntax.
         }
-        throw new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.BAD_REQUEST,
+        throw new ApplicationFailure(
+            AlertFailure.NOTIFICATION_CHANNEL_INVALID,
             "Webhook config.url must be an absolute HTTP(S) URL with a host"
         );
     }
@@ -56,10 +59,19 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
                 command.channelType() + " channel requires config.url"
             );
         }
+        URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException invalid) {
+            return NotificationDeliveryResult.retryableFailure(
+                invalid.getClass().getSimpleName(),
+                ProviderFailureText.of(invalid)
+            );
+        }
         try {
             HttpStatusCode status = restClient
                 .post()
-                .uri(URI.create(url))
+                .uri(uri)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", command.idempotencyKey())
                 .body(AlertNotificationMessage.from(command).payload())
@@ -72,17 +84,17 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
             if (exception.getStatusCode().is5xxServerError()) {
                 return NotificationDeliveryResult.retryableFailure(
                     errorCode,
-                    responseSummary(exception)
+                    ProviderFailureText.of(exception, uri)
                 );
             }
             return NotificationDeliveryResult.permanentFailure(
                 errorCode,
-                responseSummary(exception)
+                ProviderFailureText.of(exception, uri)
             );
         } catch (Exception exception) {
             return NotificationDeliveryResult.retryableFailure(
                 exception.getClass().getSimpleName(),
-                exception.getMessage()
+                ProviderFailureText.of(exception)
             );
         }
     }
@@ -93,14 +105,6 @@ public class WebhookNotificationProviderAdapter implements NotificationProviderA
             return value.trim();
         }
         return null;
-    }
-
-    private String responseSummary(RestClientResponseException exception) {
-        String body = exception.getResponseBodyAsString();
-        if (body == null || body.isBlank()) {
-            return "HTTP " + exception.getStatusCode().value();
-        }
-        return "HTTP " + exception.getStatusCode().value() + ": " + body;
     }
 
     private SimpleClientHttpRequestFactory requestFactory(AlertNotificationProperties properties) {

@@ -4,8 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEvent;
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertEventRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,19 +23,20 @@ public class AlertEventWrites {
 
     private final AlertEventRepository alertEventRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @org.springframework.transaction.annotation.Transactional(
         propagation = org.springframework.transaction.annotation.Propagation.MANDATORY
     )
     public UUID saveEvent(
         Alert alert,
-        String eventType,
+        AlertEventType eventType,
         UUID actorId,
         String reason,
         Object details
     ) {
         UUID eventId = UUID.randomUUID();
-        Instant createdAt = Instant.now();
+        Instant createdAt = clock.instant();
         AlertEvent event = new AlertEvent();
         event.setId(eventId);
         event.setAlertId(alert.getId());
@@ -80,7 +83,7 @@ public class AlertEventWrites {
         UUID eventId,
         UUID alertId,
         UUID actorId,
-        String action,
+        AlertEventType action,
         Instant timestamp,
         AlertStatus status,
         String reason,

@@ -1,34 +1,21 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
+@RequiredArgsConstructor
 public class SourceResolver {
 
     private final SourceRegistryCache cache;
     private final SourceTokenValidator tokenValidator;
     private final SourceRegistryLookup registry;
-
-    public SourceResolver(SourceRegistryCache cache, SourceTokenValidator tokenValidator) {
-        this(cache, tokenValidator, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public SourceResolver(
-        SourceRegistryCache cache,
-        SourceTokenValidator tokenValidator,
-        SourceRegistryLookup registry
-    ) {
-        this.cache = cache;
-        this.tokenValidator = tokenValidator;
-        this.registry = registry;
-    }
 
     public ResolvedSource resolve(IncomingTelemetryMessage message) {
         if (message.sourceToken() == null || message.sourceToken().isBlank()) {
@@ -43,31 +30,41 @@ public class SourceResolver {
             .getByTokenPrefix(tokenPrefix)
             .or(() -> recover(tokenPrefix, true))
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid source token")
+                new ApplicationFailure(
+                    IngestionFailure.SOURCE_TOKEN_INVALID,
+                    "Invalid source token"
+                )
             );
         if (!tokenValidator.matches(message.sourceToken(), source.tokenHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid source token");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_TOKEN_INVALID,
+                "Invalid source token"
+            );
         }
         if (source.status() != SourceStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_INACTIVE,
+                "Data source is not active"
+            );
         }
         if (message.sourceId() != null && !message.sourceId().equals(source.externalId())) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_IDENTITY_MISMATCH,
                 "Source token does not belong to submitted sourceId"
             );
         }
         if (message.deviceId() != null && !message.deviceId().equals(source.deviceId())) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_IDENTITY_MISMATCH,
                 "Source token does not belong to submitted deviceId"
             );
         }
         if (
-            message.protocol() == ProtocolType.REST && !"REST".equalsIgnoreCase(source.protocol())
+            message.protocol() == ProtocolType.REST &&
+            !ProtocolType.REST.name().equalsIgnoreCase(source.protocol())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_PROTOCOL_MISMATCH,
                 "Data source protocol does not allow REST ingestion"
             );
         }
@@ -77,19 +74,31 @@ public class SourceResolver {
     private ResolvedSource resolveDevMode(IncomingTelemetryMessage message) {
         UUID deviceId = message.deviceId();
         if (deviceId == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Source token is required");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_TOKEN_REQUIRED,
+                "Source token is required"
+            );
         }
         InternalDataSourceResponse source = cache
             .getByExternalId(message.sourceId())
             .or(() -> recover(message.sourceId(), false))
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown device data source")
+                new ApplicationFailure(
+                    IngestionFailure.SOURCE_UNKNOWN,
+                    "Unknown device data source"
+                )
             );
         if (!deviceId.equals(source.deviceId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown device data source");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_UNKNOWN,
+                "Unknown device data source"
+            );
         }
         if (source.status() != SourceStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_INACTIVE,
+                "Data source is not active"
+            );
         }
         return resolved(source);
     }
@@ -99,17 +108,26 @@ public class SourceResolver {
             .getByExternalId(message.sourceId())
             .or(() -> recover(message.sourceId(), false))
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown device data source")
+                new ApplicationFailure(
+                    IngestionFailure.SOURCE_UNKNOWN,
+                    "Unknown device data source"
+                )
             );
         if (source.status() != SourceStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Data source is not active");
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_INACTIVE,
+                "Data source is not active"
+            );
         }
         if (message.accountId() != null && !message.accountId().equals(source.accountId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_IDENTITY_MISMATCH,
+                "Data source belongs to another account"
+            );
         }
         if (!ProtocolType.MQTT.name().equalsIgnoreCase(source.protocol())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                IngestionFailure.SOURCE_PROTOCOL_MISMATCH,
                 "Data source protocol does not allow MQTT ingestion"
             );
         }
@@ -120,7 +138,6 @@ public class SourceResolver {
         String identity,
         boolean tokenPrefix
     ) {
-        if (registry == null) return java.util.Optional.empty();
         var source = tokenPrefix ? registry.tokenPrefix(identity) : registry.externalId(identity);
         source.ifPresent(item -> cache.put(item, item.configVersion()));
         return tokenPrefix ? cache.getByTokenPrefix(identity) : cache.getByExternalId(identity);

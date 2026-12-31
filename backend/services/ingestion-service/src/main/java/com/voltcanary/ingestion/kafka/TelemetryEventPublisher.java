@@ -1,17 +1,17 @@
 package com.voltcanary.ingestion.kafka;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import com.voltcanary.ingestion.event.TelemetryTopics;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @Slf4j
@@ -41,8 +41,8 @@ public class TelemetryEventPublisher {
                 .counter("voltcanary.ingestion.kafka.publish", "outcome", outcome)
                 .increment();
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                IngestionFailure.BROKER_UNAVAILABLE,
                 "Telemetry broker publish interrupted",
                 exception
             );
@@ -51,8 +51,8 @@ public class TelemetryEventPublisher {
             meterRegistry
                 .counter("voltcanary.ingestion.kafka.publish", "outcome", outcome)
                 .increment();
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                IngestionFailure.BROKER_UNAVAILABLE,
                 "Telemetry broker publish failed",
                 exception
             );

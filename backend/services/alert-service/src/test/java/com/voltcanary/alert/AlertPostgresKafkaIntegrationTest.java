@@ -6,8 +6,8 @@ import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
-import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
@@ -103,7 +103,7 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.alert.service.AlertAccessService access;
+    private com.voltcanary.alert.access.AlertAccessService access;
 
     private static final Duration THRESHOLD_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration OBSERVATION_STEP = Duration.ofSeconds(1);

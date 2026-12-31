@@ -2,6 +2,7 @@ package com.voltcanary.gateway.filter;
 
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.gateway.config.GatewayHeaders;
 import com.voltcanary.gateway.error.GatewayErrorResponseWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -23,7 +24,7 @@ public class GatewayAuthorizationGlobalFilter implements GlobalFilter, Ordered {
             String correlationId = exchange
                 .getRequest()
                 .getHeaders()
-                .getFirst(CorrelationIdGlobalFilter.CORRELATION_ID_HEADER);
+                .getFirst(GatewayHeaders.CORRELATION_ID);
             log.warn(
                 "securityEvent=authorization_rejected correlationId={} requiredRole=ADMIN path={}",
                 correlationId,

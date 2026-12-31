@@ -2,9 +2,9 @@ package com.voltcanary.alert.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.alert.config.AlertEscalationProperties;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEvent;
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
@@ -12,81 +12,67 @@ import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
-import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Atomically records escalation and its delivery attempts. Called through a Spring proxy. */
+/**
+ * Records the escalation of one page of alerts together with its delivery attempts. Called through
+ * a Spring proxy, so every page is a transaction of its own.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AlertEscalationWrites {
 
-    private static final String ESCALATED = "ESCALATED";
-    private final jakarta.persistence.EntityManager entityManager;
+    static final int PAGE_SIZE = 100;
+
     private final AlertRepository alertRepository;
     private final AlertEventRepository alertEventRepository;
-    private final AlertEscalationProperties properties;
     private final AlertNotificationPort alertNotificationPort;
     private final MeterRegistry meterRegistry;
     private final ObjectMapper objectMapper;
 
-    @Transactional
-    public int escalateDueAlerts(Instant now) {
-        if (!properties.isEnabled()) {
-            return 0;
-        }
-        Instant effectiveNow = now == null ? Instant.now() : now;
-        int escalated = 0;
-        escalated += escalateSeverity(
-            AlertSeverity.WARNING,
-            properties.getWarningAfter(),
-            effectiveNow
-        );
-        escalated += escalateSeverity(AlertSeverity.HIGH, properties.getHighAfter(), effectiveNow);
-        escalated += escalateSeverity(
-            AlertSeverity.CRITICAL,
-            properties.getCriticalAfter(),
-            effectiveNow
-        );
-        return escalated;
-    }
+    /** @param more true when the page was full, so newer alerts can still wait for the next page */
+    public record Page(int escalated, boolean more) {}
 
-    private int escalateSeverity(AlertSeverity severity, Duration threshold, Instant now) {
-        List<Alert> candidates =
-            alertRepository.findByStatusAndSeverityAndCreatedAtBeforeOrderByCreatedAtAsc(
-                AlertStatus.OPEN,
-                severity,
-                now.minus(threshold)
-            );
+    @Transactional
+    public Page escalatePage(AlertSeverity severity, Duration threshold, Instant now) {
+        List<Alert> candidates = alertRepository.lockOldestWithoutEvent(
+            AlertStatus.OPEN,
+            severity,
+            now.minus(threshold),
+            AlertEventType.ESCALATED,
+            Limit.of(PAGE_SIZE)
+        );
+        if (candidates.isEmpty()) {
+            return new Page(0, false);
+        }
+        // Another scan can have escalated an alert while this one waited for the lock.
+        Set<UUID> alreadyEscalated = alertEventRepository.findAlertIdsWithEvent(
+            candidates.stream().map(Alert::getId).toList(),
+            AlertEventType.ESCALATED
+        );
         int escalated = 0;
-        for (Alert candidate : candidates) {
-            Alert alert = alertRepository.lockById(candidate.getId()).orElse(null);
-            if (alert == null) continue;
-            entityManager.refresh(alert);
-            if (alert.getStatus() != AlertStatus.OPEN) continue;
-            if (alertEventRepository.existsByAlertIdAndEventType(alert.getId(), ESCALATED)) {
+        for (Alert alert : candidates) {
+            if (alert.getStatus() != AlertStatus.OPEN || alreadyEscalated.contains(alert.getId())) {
                 continue;
             }
-            var alertEventId = saveEscalationEvent(alert, threshold, now);
-            if (alertEventId.isEmpty()) {
-                continue;
-            }
+            UUID alertEventId = saveEscalationEvent(alert, threshold, now);
             alertNotificationPort.alertEscalated(
                 AlertNotificationRequest.fromAlert(
                     alert,
-                    alertEventId.get(),
+                    alertEventId,
                     NotificationEventType.ALERT_ESCALATED,
                     now
                 )
@@ -109,25 +95,21 @@ public class AlertEscalationWrites {
             );
             escalated++;
         }
-        return escalated;
+        return new Page(escalated, candidates.size() == PAGE_SIZE);
     }
 
-    private java.util.Optional<UUID> saveEscalationEvent(
-        Alert alert,
-        Duration threshold,
-        Instant now
-    ) {
+    private UUID saveEscalationEvent(Alert alert, Duration threshold, Instant now) {
         UUID eventId = UUID.randomUUID();
         AlertEvent event = new AlertEvent();
         event.setId(eventId);
         event.setAlertId(alert.getId());
-        event.setEventType(ESCALATED);
+        event.setEventType(AlertEventType.ESCALATED);
         event.setActorId(null);
         event.setCreatedAt(now);
-        event.setDeduplicationKey(alert.getId() + ":" + ESCALATED);
+        event.setDeduplicationKey(alert.getId() + ":" + AlertEventType.ESCALATED);
         event.setPayloadJson(writeJson(escalationPayload(eventId, alert, threshold, now)));
         alertEventRepository.saveAndFlush(event);
-        return java.util.Optional.of(eventId);
+        return eventId;
     }
 
     private Map<String, Object> escalationPayload(
@@ -151,7 +133,7 @@ public class AlertEscalationWrites {
         payload.put("eventId", eventId);
         payload.put("alertId", alert.getId());
         payload.put("actorId", null);
-        payload.put("action", ESCALATED);
+        payload.put("action", AlertEventType.ESCALATED);
         payload.put("timestamp", now);
         payload.put("status", alert.getStatus().name());
         payload.put("reason", "Alert was not acknowledged before escalation threshold.");

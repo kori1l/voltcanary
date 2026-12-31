@@ -3,11 +3,18 @@ package com.voltcanary.simulator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.simulator.domain.SimulationFailure;
 import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.domain.SimulationRun;
@@ -17,18 +24,23 @@ import com.voltcanary.simulator.repository.SimulationConfigRepository;
 import com.voltcanary.simulator.repository.SimulationRunEventRepository;
 import com.voltcanary.simulator.repository.SimulationRunRepository;
 import com.voltcanary.simulator.runner.SimulationRunManager;
+import com.voltcanary.simulator.runner.SimulationRunQueries;
+import com.voltcanary.simulator.runner.SimulationRunReconciliation;
 import com.voltcanary.simulator.runner.SimulationRunner;
 import com.voltcanary.simulator.service.SimulationProfileService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest(
     properties = {
@@ -38,7 +50,7 @@ import org.springframework.web.server.ResponseStatusException;
 class SimulationPersistenceTest {
 
     @MockitoBean
-    private com.voltcanary.simulator.service.VehicleSimulationTarget target;
+    private com.voltcanary.simulator.client.VehicleSimulationTarget target;
 
     private final UUID ownerAccount = UUID.randomUUID();
 
@@ -68,7 +80,8 @@ class SimulationPersistenceTest {
         org.mockito.Mockito.doThrow(new com.voltcanary.common.web.UsageDenied(denial))
             .when(commercial)
             .require(any());
-        runManager.reconcileExpiredLeases();
+        doReturn(Map.of(run.runId(), denial)).when(commercial).reserveSimulatorRuns(anyList());
+        reconciliation.reconcileExpiredLeases();
         verify(scheduledFuture).cancel(false);
         assertThat(runRepository.findById(run.runId()).orElseThrow().getStatus()).isEqualTo(
             SimulationRunStatus.STOPPED
@@ -78,11 +91,77 @@ class SimulationPersistenceTest {
         );
     }
 
+    @Test
+    void usageIsReservedWithoutAnOpenTransaction() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        profileService.save(user, device, request(UUID.randomUUID(), "sim-no-tx", "no-tx"));
+        var transactionOpen = new AtomicBoolean(true);
+        doAnswer(call -> {
+            transactionOpen.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return null;
+        })
+            .when(commercial)
+            .require(any());
+
+        var started = runManager.start(user, device);
+
+        assertThat(started.status()).isEqualTo(SimulationRunStatus.RUNNING);
+        assertThat(transactionOpen).isFalse();
+        // Runs that other tests left behind can be settled here, but not the new one.
+        verify(commercial, never()).settle(
+            argThat(settlement -> settlement.operation().equals(started.runId()))
+        );
+    }
+
+    @Test
+    void theSlotIsReleasedWhenTheRunCannotBeWritten() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        UUID source = UUID.randomUUID();
+        profileService.save(user, device, request(source, "sim-lost-race", "lost-race"));
+        var config = configRepository.findByDeviceId(device).orElseThrow();
+        var reserved = new AtomicReference<Commercial.Request>();
+        doAnswer(call -> {
+            reserved.set(call.getArgument(0));
+            // Another replica starts the same device while this one waits for the answer.
+            var other = activeRun(config.getId(), config.getAccountId(), device, source);
+            other.setLeaseUntil(Instant.now().plusSeconds(300));
+            runRepository.saveAndFlush(other);
+            return null;
+        })
+            .when(commercial)
+            .require(any());
+
+        assertThatThrownBy(() -> runManager.start(user, device))
+            .isInstanceOf(ApplicationFailure.class)
+            .hasFieldOrPropertyWithValue("code", SimulationFailure.ALREADY_RUNNING);
+
+        verify(commercial).settle(
+            new Commercial.Settlement(
+                ownerAccount,
+                reserved.get().operation(),
+                Commercial.Outcome.SUCCESS,
+                null,
+                null,
+                null
+            )
+        );
+        assertThat(runRepository.findById(reserved.get().operation())).isEmpty();
+        verify(simulationRunner, never()).schedule(any(), any(), anyLong());
+    }
+
     @Autowired
     private SimulationProfileService profileService;
 
     @Autowired
     private SimulationRunManager runManager;
+
+    @Autowired
+    private SimulationRunQueries runQueries;
+
+    @Autowired
+    private SimulationRunReconciliation reconciliation;
 
     @Autowired
     private SimulationRunEventRepository runEventRepository;
@@ -123,9 +202,9 @@ class SimulationPersistenceTest {
         }
         var foreign = activeRun(config.getId(), config.getAccountId(), UUID.randomUUID(), source);
         runRepository.saveAndFlush(foreign);
-        var first = runManager.runs(deviceId, 0, 3);
-        var second = runManager.runs(deviceId, 1, 3);
-        var third = runManager.runs(deviceId, 2, 3);
+        var first = runQueries.runs(deviceId, 0, 3);
+        var second = runQueries.runs(deviceId, 1, 3);
+        var third = runQueries.runs(deviceId, 2, 3);
         assertThat(first.totalElements()).isEqualTo(7);
         assertThat(first.totalPages()).isEqualTo(3);
         assertThat(first.content())
@@ -135,12 +214,12 @@ class SimulationPersistenceTest {
             .extracting("runId")
             .containsExactly(new UUID(0, 4), new UUID(0, 3), new UUID(0, 2));
         assertThat(third.content()).extracting("runId").containsExactly(new UUID(0, 1));
-        assertThat(runManager.runs(deviceId, 3, 3).content()).isEmpty();
-        assertThatThrownBy(() -> runManager.runs(deviceId, -1, 25)).isInstanceOf(
-            ResponseStatusException.class
+        assertThat(runQueries.runs(deviceId, 3, 3).content()).isEmpty();
+        assertThatThrownBy(() -> runQueries.runs(deviceId, -1, 25)).isInstanceOf(
+            ApplicationFailure.class
         );
-        assertThatThrownBy(() -> runManager.runs(deviceId, 0, 101)).isInstanceOf(
-            ResponseStatusException.class
+        assertThatThrownBy(() -> runQueries.runs(deviceId, 0, 101)).isInstanceOf(
+            ApplicationFailure.class
         );
     }
 
@@ -183,7 +262,7 @@ class SimulationPersistenceTest {
             configRepository.findByDeviceId(deviceId).orElseThrow().getSourceToken()
         ).isNull();
         assertThatThrownBy(() -> runManager.start(userId, deviceId))
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("Simulation source token is missing");
     }
 
@@ -205,10 +284,15 @@ class SimulationPersistenceTest {
         assertThat(stopped.status()).isEqualTo(SimulationRunStatus.STOPPED);
         verify(scheduledFuture).cancel(false);
 
-        var detail = runManager.run(started.runId());
+        var detail = runQueries.run(started.runId());
         assertThat(detail.events())
             .extracting("eventType")
-            .containsExactly("STARTING", "RUNNING", "STOPPING", "STOPPED");
+            .containsExactly(
+                SimulationRunStatus.STARTING,
+                SimulationRunStatus.RUNNING,
+                SimulationRunStatus.STOPPING,
+                SimulationRunStatus.STOPPED
+            );
         assertThat(runEventRepository.findByRunIdOrderByCreatedAtAsc(started.runId())).hasSize(4);
     }
 
@@ -234,8 +318,8 @@ class SimulationPersistenceTest {
         runRepository.saveAndFlush(run);
 
         assertThatThrownBy(() -> runManager.start(userId, deviceId))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("409 CONFLICT");
+            .isInstanceOf(ApplicationFailure.class)
+            .hasFieldOrPropertyWithValue("code", SimulationFailure.ALREADY_RUNNING);
     }
 
     @Test

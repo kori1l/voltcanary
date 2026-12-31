@@ -3,6 +3,8 @@ package com.voltcanary.alert.configurable.adapter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.alert.configurable.domain.WindowAlertReceipt;
+import com.voltcanary.alert.configurable.domain.WindowAlertSettlement;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
@@ -132,7 +134,7 @@ class RuleWindowAlertSettlementTest {
             worker.grant()
         );
         var first = effects.settle(worker, proposalId, bytes());
-        assertEquals("GRANT_CLOSED", first.outcome());
+        assertEquals(WindowAlertSettlement.Outcome.GRANT_CLOSED, first.outcome());
         assertNull(first.alertId());
         assertEquals(first, effects.settle(worker, proposalId, bytes()));
         assertEquals(
@@ -151,7 +153,10 @@ class RuleWindowAlertSettlementTest {
             Instant.EPOCH.atOffset(ZoneOffset.UTC),
             worker.grant()
         );
-        assertEquals("GRANT_CLOSED", effects.settle(worker, proposalId, bytes()).outcome());
+        assertEquals(
+            WindowAlertSettlement.Outcome.GRANT_CLOSED,
+            effects.settle(worker, proposalId, bytes()).outcome()
+        );
     }
 
     @Test
@@ -168,7 +173,7 @@ class RuleWindowAlertSettlementTest {
             receipt
         );
         var result = effects.settle(worker, proposalId, bytes());
-        assertEquals("RECORDED", result.outcome());
+        assertEquals(WindowAlertSettlement.Outcome.RECORDED, result.outcome());
         assertEquals(receipt, result.receiptId());
         proposal.put("severity", "CRITICAL");
         assertCode("ALERT_PROPOSAL_CONFLICT");
@@ -222,7 +227,7 @@ class RuleWindowAlertSettlementTest {
         ).thenReturn(fixture.device());
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var start = new java.util.concurrent.CyclicBarrier(2);
-            java.util.concurrent.Callable<RuleWindowAlertEffects.Receipt> deliver = () -> {
+            java.util.concurrent.Callable<WindowAlertReceipt> deliver = () -> {
                 start.await(10, java.util.concurrent.TimeUnit.SECONDS);
                 return apply(fixture.effects());
             };
@@ -246,6 +251,74 @@ class RuleWindowAlertSettlementTest {
         org.mockito.Mockito.verifyNoInteractions(fixture.notifications());
     }
 
+    @Test
+    void aRetractionResolvesTheAlertAndACorrectionReopensIt() {
+        proposal
+            .put("profile", "VCL_INTERVAL_WINDOW_ALERT_PROPOSAL/1")
+            .remove("coverageProofDigest");
+        var fixture = effectFixture();
+        org.mockito.Mockito.when(
+            fixture
+                .sources()
+                .verifyWindowSource(
+                    org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any()
+                )
+        ).thenReturn(fixture.device());
+        UUID alert = apply(fixture.effects()).alertId();
+        assertEquals("OPEN", alertStatus(alert));
+
+        UUID retraction = UUID.randomUUID();
+        proposal.put("profile", "VCL_INTERVAL_WINDOW_ALERT_RETRACTION/1");
+        assertEquals(alert, apply(fixture.effects(), retraction).alertId());
+        assertEquals("RESOLVED", alertStatus(alert));
+        assertCorrection("CONFIGURABLE_RULE_RETRACTED", "RESOLVED", fixture.device(), retraction);
+
+        UUID correction = UUID.randomUUID();
+        proposal.put("profile", "VCL_INTERVAL_WINDOW_ALERT_CORRECTION/1");
+        assertEquals(alert, apply(fixture.effects(), correction).alertId());
+        assertEquals("OPEN", alertStatus(alert));
+        assertCorrection("CONFIGURABLE_RULE_REOPENED", "OPEN", fixture.device(), correction);
+    }
+
+    private String alertStatus(UUID alert) {
+        return jdbc.queryForObject("SELECT status FROM alerts WHERE id=?", String.class, alert);
+    }
+
+    private void assertCorrection(String type, String status, UUID device, UUID source) {
+        var event = GrantJson.read(
+            jdbc.queryForObject(
+                "SELECT payload_json FROM alert_events WHERE event_type=?",
+                String.class,
+                type
+            )
+        );
+        assertEquals(type, event.path("action").asText());
+        assertEquals(status, event.path("status").asText());
+        assertFalse(event.path("reason").asText().isBlank());
+        assertEquals(device.toString(), event.at("/context/deviceId").asText());
+        assertEquals(worker.rule().toString(), event.at("/context/ruleId").asText());
+        assertEquals(source.toString(), event.at("/context/details/proposalId").asText());
+    }
+
+    private WindowAlertReceipt apply(RuleWindowAlertEffects writer, UUID id) {
+        var scope = new VclWorkerAssertion.Scope(
+            worker.actor(),
+            worker.account(),
+            worker.rule(),
+            worker.epoch(),
+            worker.grant(),
+            id,
+            worker.operation(),
+            worker.requestDigest()
+        );
+        return new org.springframework.transaction.support.TransactionTemplate(
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(
+                jdbc.getDataSource()
+            )
+        ).execute(status -> writer.apply(scope, id, bytes()));
+    }
+
     private void assertNoEffect() {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM alerts", Integer.class));
         assertEquals(
@@ -261,7 +334,7 @@ class RuleWindowAlertSettlementTest {
         );
     }
 
-    private RuleWindowAlertEffects.Receipt apply(RuleWindowAlertEffects writer) {
+    private WindowAlertReceipt apply(RuleWindowAlertEffects writer) {
         var transaction = new org.springframework.transaction.support.TransactionTemplate(
             new org.springframework.jdbc.datasource.DataSourceTransactionManager(
                 jdbc.getDataSource()

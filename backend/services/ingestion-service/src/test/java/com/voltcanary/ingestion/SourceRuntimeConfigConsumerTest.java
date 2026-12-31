@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
 import com.voltcanary.ingestion.source.SourceRuntimeConfigConsumer;
 import com.voltcanary.ingestion.source.SourceRuntimeConfigStore;

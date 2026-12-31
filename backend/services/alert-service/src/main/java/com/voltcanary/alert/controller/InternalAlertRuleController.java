@@ -2,7 +2,7 @@ package com.voltcanary.alert.controller;
 
 import com.voltcanary.alert.config.AlertInternalServiceAuth;
 import com.voltcanary.alert.dto.AlertRuleSnapshotResponse;
-import com.voltcanary.alert.service.AlertRuleService;
+import com.voltcanary.alert.service.AlertRuleQueries;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class InternalAlertRuleController {
 
-    private final AlertRuleService service;
+    private final AlertRuleQueries queries;
     private final AlertInternalServiceAuth internalServiceAuth;
 
     @GetMapping("/effective")
@@ -30,6 +30,6 @@ public class InternalAlertRuleController {
         @RequestParam("deviceId") UUID deviceId
     ) {
         internalServiceAuth.require(internalToken);
-        return service.effectiveRuleSnapshotsForDevice(deviceId, correlationId);
+        return queries.effectiveRuleSnapshotsForDevice(deviceId, correlationId);
     }
 }

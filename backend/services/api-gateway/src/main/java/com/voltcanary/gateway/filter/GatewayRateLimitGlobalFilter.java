@@ -1,10 +1,12 @@
 package com.voltcanary.gateway.filter;
 
 import com.voltcanary.common.security.BoundedWindowRateLimiter;
+import com.voltcanary.gateway.config.GatewayHeaders;
 import com.voltcanary.gateway.config.GatewayRateLimitProperties;
 import com.voltcanary.gateway.error.GatewayErrorResponseWriter;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -41,11 +43,14 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
         MAX_LOCAL_RATE_LIMIT_KEYS
     );
     private final ReactiveStringRedisTemplate redisTemplate;
+    private final Clock clock;
 
     public GatewayRateLimitGlobalFilter(
         GatewayRateLimitProperties properties,
-        Optional<ReactiveStringRedisTemplate> redisTemplate
+        Optional<ReactiveStringRedisTemplate> redisTemplate,
+        Clock clock
     ) {
+        this.clock = clock;
         this.properties = properties;
         this.redisTemplate = redisTemplate.orElse(null);
     }
@@ -97,7 +102,7 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
         String correlationId = exchange
             .getRequest()
             .getHeaders()
-            .getFirst(CorrelationIdGlobalFilter.CORRELATION_ID_HEADER);
+            .getFirst(GatewayHeaders.CORRELATION_ID);
         log.warn(
             "securityEvent=rate_limited correlationId={} category={} clientIp={} path={}",
             correlationId,
@@ -176,7 +181,7 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     private long currentWindowStartedAt() {
         long windowMillis = Math.max(1, properties.getWindow().toMillis());
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         return now - (now % windowMillis);
     }
 

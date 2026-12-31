@@ -2,8 +2,10 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.AlertDownstreamProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
@@ -13,13 +15,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @Slf4j
@@ -88,22 +88,20 @@ public class AlertRuleEvaluationClient {
                 .retrieve()
                 .body(AnalyticsRuleTestResponse.class);
             if (response == null) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw new ApplicationFailure(
+                    AlertFailure.RULE_EVALUATION_UNAVAILABLE,
                     "Analytics rule evaluation unavailable"
                 );
             }
             return toAlertResponse(response);
-        } catch (ResponseStatusException exception) {
-            throw exception;
         } catch (RestClientException exception) {
             log.warn(
                 "alertRuleEvaluationFailed deviceId={} reason={}",
                 deviceId,
                 exception.getClass().getSimpleName()
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                AlertFailure.RULE_EVALUATION_UNAVAILABLE,
                 "Analytics rule evaluation unavailable",
                 exception
             );

@@ -2,10 +2,10 @@ package com.voltcanary.ingestion.source;
 
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

@@ -1,15 +1,15 @@
 package com.voltcanary.ingestion.source;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.ingestion.config.VariableProcessingProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -65,8 +65,8 @@ public class SourceProcessingProjection {
     }
 
     private void unavailable() {
-        throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        throw new ApplicationFailure(
+            IngestionFailure.PROCESSING_CONFIGURATION_UNAVAILABLE,
             "Source processing configuration is propagating"
         );
     }
@@ -92,8 +92,8 @@ public class SourceProcessingProjection {
         try {
             configured = com.voltcanary.common.events.telemetry.ConfiguredFields.values(metrics);
         } catch (IllegalArgumentException invalid) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                IngestionFailure.INVALID_READING,
                 "Invalid configured numeric input",
                 invalid
             );
@@ -113,8 +113,8 @@ public class SourceProcessingProjection {
                     (contract.minimum() != null && number.doubleValue() < contract.minimum()) ||
                     (contract.maximum() != null && number.doubleValue() > contract.maximum())
                 ) {
-                    throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
+                    throw new ApplicationFailure(
+                        IngestionFailure.INVALID_READING,
                         "Invalid configured numeric input"
                     );
                 }

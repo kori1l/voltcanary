@@ -1,38 +1,42 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertEventType;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AlertLifecycleWrites {
 
+    private static final int MAX_REASON_CHARACTERS = 1000;
+
     private final AlertRepository alertRepository;
-    private final jakarta.persistence.EntityManager entityManager;
     private final AlertEventWrites events;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Transactional
     public AlertResponse acknowledge(UUID id, UUID actorId, String correlationId) {
         Alert alert = locked(id);
         if (alert.getStatus() == AlertStatus.OPEN) {
             alert.setStatus(AlertStatus.ACKNOWLEDGED);
-            alert.setAcknowledgedAt(Instant.now());
+            alert.setAcknowledgedAt(clock.instant());
             alert.setAcknowledgedBy(actorId);
-            events.saveEvent(alert, "ACKNOWLEDGED", actorId, null, null);
+            events.saveEvent(alert, AlertEventType.ACKNOWLEDGED, actorId, null, null);
             recordAcknowledged(alert, actorId, correlationId);
         }
         return AlertViews.response(alert);
@@ -43,10 +47,16 @@ public class AlertLifecycleWrites {
         Alert alert = locked(id);
         if (alert.getStatus() != AlertStatus.RESOLVED) {
             alert.setStatus(AlertStatus.RESOLVED);
-            alert.setResolvedAt(Instant.now());
+            alert.setResolvedAt(clock.instant());
             alert.setResolvedBy(actorId);
             alert.setResolutionReason(normalizeReason(reason));
-            events.saveEvent(alert, "RESOLVED", actorId, alert.getResolutionReason(), null);
+            events.saveEvent(
+                alert,
+                AlertEventType.RESOLVED,
+                actorId,
+                alert.getResolutionReason(),
+                null
+            );
             recordResolved(alert, actorId, correlationId);
         }
         return AlertViews.response(alert);
@@ -124,16 +134,16 @@ public class AlertLifecycleWrites {
             return "Resolved without a reason.";
         }
         String trimmed = reason.trim();
-        return trimmed.length() > 1000 ? trimmed.substring(0, 1000) : trimmed;
+        return trimmed.length() > MAX_REASON_CHARACTERS
+            ? trimmed.substring(0, MAX_REASON_CHARACTERS)
+            : trimmed;
     }
 
     private Alert locked(UUID id) {
-        var alert = alertRepository
-            .lockById(id)
+        return alertRepository
+            .lockCurrent(id)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found")
+                new ApplicationFailure(AlertFailure.ALERT_NOT_FOUND, "Alert not found")
             );
-        entityManager.refresh(alert);
-        return alert;
     }
 }

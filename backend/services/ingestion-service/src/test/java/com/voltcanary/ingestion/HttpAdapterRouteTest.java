@@ -6,10 +6,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.pipeline.IngestionResult;
 import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import java.time.Instant;
@@ -28,7 +30,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -102,7 +103,7 @@ class HttpAdapterRouteTest {
         Instant secondTimestamp = Instant.now().minusSeconds(31);
         when(pipeline.ingest(any()))
             .thenReturn(new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID()))
-            .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "bad metric"));
+            .thenThrow(new ApplicationFailure(IngestionFailure.INVALID_READING, "bad metric"));
 
         ResponseEntity<String> response = restTemplate.exchange(
             "/ingestion/readings/batch",

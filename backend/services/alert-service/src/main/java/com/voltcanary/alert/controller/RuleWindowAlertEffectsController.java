@@ -1,6 +1,8 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.configurable.adapter.RuleWindowAlertEffects;
+import com.voltcanary.alert.configurable.domain.WindowAlertReceipt;
+import com.voltcanary.alert.configurable.domain.WindowAlertSettlement;
+import com.voltcanary.alert.configurable.port.WindowAlertEffects;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
@@ -19,11 +21,11 @@ public class RuleWindowAlertEffectsController {
 
     private static final int MAX_ATTESTATION_BYTES = 8_192;
 
-    private final RuleWindowAlertEffects effects;
+    private final WindowAlertEffects effects;
     private final VclWorkerAssertion verifier;
 
     public RuleWindowAlertEffectsController(
-        RuleWindowAlertEffects effects,
+        WindowAlertEffects effects,
         VclWorkerIdentityProperties identity
     ) {
         this.effects = effects;
@@ -31,7 +33,7 @@ public class RuleWindowAlertEffectsController {
     }
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}")
-    public RuleWindowAlertEffects.Receipt apply(
+    public WindowAlertReceipt apply(
         @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
@@ -44,7 +46,7 @@ public class RuleWindowAlertEffectsController {
     }
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}/receipt")
-    public RuleWindowAlertEffects.Receipt receipt(
+    public WindowAlertReceipt receipt(
         @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
@@ -57,7 +59,7 @@ public class RuleWindowAlertEffectsController {
     }
 
     @PostMapping("/internal/vcl/window-alert-proposals/{id}/settlement")
-    public RuleWindowAlertEffects.Settlement settlement(
+    public WindowAlertSettlement settlement(
         @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body

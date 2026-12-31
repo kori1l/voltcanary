@@ -8,6 +8,7 @@ import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 public class MqttPayloadMapper {
 
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public IncomingTelemetryMessage map(String sourceId, byte[] payload) {
         return map(sourceId, null, payload);
@@ -47,7 +49,7 @@ public class MqttPayloadMapper {
                 null,
                 accountId,
                 timestamp,
-                Instant.now(),
+                clock.instant(),
                 metrics,
                 TelemetryOrigin.mqtt(topic),
                 null,

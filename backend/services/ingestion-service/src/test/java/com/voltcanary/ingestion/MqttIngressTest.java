@@ -6,6 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.UsageDenied;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.pipeline.IngestionResult;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -23,6 +27,7 @@ import com.voltcanary.ingestion.ingress.IngressOrchestrator;
 import com.voltcanary.ingestion.mqtt.MqttIngress;
 import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.util.List;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.junit.jupiter.api.Test;
@@ -106,17 +111,44 @@ class MqttIngressTest {
     @Test
     void transientFailureEscapesCallbackWhileInvalidInputIsConsumed() {
         var pipeline = mock(TelemetryIngestionPipeline.class);
-        var busy = new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE
+        var busy = new ApplicationFailure(
+            IngestionFailure.DELIVERY_IN_PROGRESS,
+            "Telemetry publication is in progress"
         );
         when(pipeline.ingest(any())).thenThrow(busy).thenThrow(
-            new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)
+            new ApplicationFailure(IngestionFailure.SOURCE_INACTIVE, "Data source is not active")
         );
         var ingress = mqttIngress(pipeline);
         assertThatThrownBy(() -> ingress.messageArrived(TOPIC, sample())).isSameAs(busy);
         ingress.messageArrived(TOPIC, sample());
         assertThat(meterRegistry.get(COUNTER).tag("outcome", "retry").counter().count()).isOne();
         assertThat(meterRegistry.get(COUNTER).tag("outcome", "pipeline_rejection").counter().count()).isOne();
+    }
+
+    @Test
+    void aRateLimitedReadingIsDeliveredAgainAndAnExhaustedAllowanceIsNot() {
+        var pipeline = mock(TelemetryIngestionPipeline.class);
+        var limited = new ApplicationFailure(
+            IngestionFailure.RATE_LIMIT_EXCEEDED,
+            "Ingestion rate limit exceeded"
+        );
+        var exhausted = new UsageDenied(
+            new Commercial.Decision(
+                Commercial.Reason.EXHAUSTED,
+                Commercial.Recovery.CONTACT_OPERATOR,
+                null,
+                0,
+                null
+            )
+        );
+        when(pipeline.ingest(any())).thenThrow(limited).thenThrow(exhausted);
+        var ingress = mqttIngress(pipeline);
+        assertThatThrownBy(() -> ingress.messageArrived(TOPIC, sample())).isSameAs(limited);
+        ingress.messageArrived(TOPIC, sample());
+        assertThat(meterRegistry.get(COUNTER).tag("outcome", "retry").counter().count()).isOne();
+        assertThat(
+            meterRegistry.get(COUNTER).tag("outcome", "pipeline_rejection").counter().count()
+        ).isOne();
     }
 
     private MqttIngress mqttIngress(TelemetryIngestionPipeline pipeline) {
@@ -126,12 +158,12 @@ class MqttIngressTest {
         properties.getMqtt().setTopicFilter("voltcanary/sources/+/telemetry");
         MqttTelemetryAdapter adapter = new MqttTelemetryAdapter(
             new MqttTopicResolver(),
-            new MqttPayloadMapper(new ObjectMapper())
+            new MqttPayloadMapper(new ObjectMapper(), Clock.systemUTC())
         );
         IngressOrchestrator orchestrator = new IngressOrchestrator(
             pipeline,
             new RegistryBackedTelemetryIngressDispatcher(
-                new DefaultIngestionAdapterRegistry(List.of(new HttpTelemetryAdapter(), adapter))
+                new DefaultIngestionAdapterRegistry(List.of(new HttpTelemetryAdapter(Clock.systemUTC()), adapter))
             ),
             properties,
             meterRegistry

@@ -2,10 +2,15 @@ package com.voltcanary.simulator.yaml;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.voltcanary.simulator.domain.SimulationAnomalyType;
+import com.voltcanary.simulator.domain.SimulationProfile;
+import com.voltcanary.simulator.domain.SimulationProtocol;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +30,7 @@ public class SimulationYamlParser {
         }
     }
 
+    /** Only for YAML that the validator accepted. Other text fails with an exception. */
     public SimulationConfigModel parse(String yaml) {
         JsonNode root = tree(yaml);
         JsonNode simulator = root.path("simulator");
@@ -32,9 +38,9 @@ public class SimulationYamlParser {
         return new SimulationConfigModel(
             root.path("schemaVersion").asInt(),
             simulator.path("name").asText("simulator"),
-            simulator.path("profile").asText("GENERIC_APPLIANCE"),
+            SimulationProfile.valueOf(simulator.path("profile").asText()),
             simulator.path("mode").asText("NORMAL"),
-            simulator.path("protocol").asText("HTTP"),
+            SimulationProtocol.valueOf(simulator.path("protocol").asText()),
             new TargetConfig(root.path("target").path("sourceId").asText()),
             new ScheduleConfig(
                 parseDuration(schedule.path("interval").asText("5s")),
@@ -107,7 +113,7 @@ public class SimulationYamlParser {
         for (JsonNode anomaly : anomalies) {
             parsed.add(
                 new AnomalyConfig(
-                    anomaly.path("type").asText(),
+                    SimulationAnomalyType.valueOf(anomaly.path("type").asText()),
                     anomaly.path("enabled").asBoolean(false),
                     parseDuration(anomaly.path("startAfter").asText("0s")),
                     parseDuration(anomaly.path("duration").asText("0s")),
@@ -120,11 +126,20 @@ public class SimulationYamlParser {
         return parsed;
     }
 
+    /** @throws IllegalArgumentException for every text that is not a duration */
     public Duration parseDuration(String value) {
         if (value == null || value.isBlank()) {
             return Duration.ZERO;
         }
-        String trimmed = value.trim().toLowerCase();
+        try {
+            return duration(value);
+        } catch (DateTimeException | ArithmeticException invalid) {
+            throw new IllegalArgumentException("Invalid duration", invalid);
+        }
+    }
+
+    private static Duration duration(String value) {
+        String trimmed = value.trim().toLowerCase(Locale.ROOT);
         if (trimmed.startsWith("pt")) {
             return Duration.parse(value);
         }

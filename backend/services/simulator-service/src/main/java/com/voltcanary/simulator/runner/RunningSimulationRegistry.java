@@ -21,6 +21,13 @@ public class RunningSimulationRegistry {
         return Optional.ofNullable(byDeviceId.remove(deviceId));
     }
 
+    /** Returns whether this replica had scheduled work for the device. */
+    public boolean cancel(UUID deviceId) {
+        return remove(deviceId)
+            .map(future -> future.cancel(false))
+            .isPresent();
+    }
+
     public boolean isRunning(UUID deviceId) {
         return byDeviceId.containsKey(deviceId);
     }

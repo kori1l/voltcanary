@@ -1,5 +1,6 @@
 package com.voltcanary.alert.service;
 
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
@@ -66,7 +67,9 @@ public class ThresholdTransitions {
         alert.setStatus(AlertStatus.RESOLVED);
         alert.setResolvedAt(at);
         var type = NotificationEventType.ALERT_RECOVERED;
-        var event = events.saveEvent(alert, type.name(), null, null, window.eventId());
+        var event = events.saveEvent(
+            alert, AlertEventType.ALERT_RECOVERED, null, null, window.eventId()
+        );
         notifications.alertRecovered(AlertNotificationRequest.fromAlert(alert, event, type, at));
     }
 }

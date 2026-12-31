@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.service.AlertEscalationService;
@@ -77,13 +78,13 @@ class AlertEscalationBoundaryTest {
             IllegalStateException.class
         );
         assertThat(events.findByAlertIdOrderByCreatedAtDesc(alert.getId())).noneSatisfy(event ->
-            assertThat(event.getEventType()).isEqualTo("ESCALATED")
+            assertThat(event.getEventType()).isEqualTo(AlertEventType.ESCALATED)
         );
         doNothing().when(notifications).alertEscalated(any());
         escalation.scheduledEscalationScan();
         escalation.scheduledEscalationScan();
         assertThat(events.findByAlertIdOrderByCreatedAtDesc(alert.getId()))
-            .filteredOn(event -> "ESCALATED".equals(event.getEventType()))
+            .filteredOn(event -> event.getEventType() == AlertEventType.ESCALATED)
             .hasSize(1);
     }
 }

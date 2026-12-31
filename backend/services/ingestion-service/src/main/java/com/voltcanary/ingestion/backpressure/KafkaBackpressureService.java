@@ -1,27 +1,29 @@
 package com.voltcanary.ingestion.backpressure;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
 public class KafkaBackpressureService {
 
     private final IngestionProperties properties;
+    private final Clock clock;
     private final AtomicReference<Instant> rejectUntil = new AtomicReference<>(Instant.EPOCH);
 
     public void check() {
         if (!properties.isBackpressureEnabled()) {
             return;
         }
-        if (Instant.now().isBefore(rejectUntil.get())) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+        if (clock.instant().isBefore(rejectUntil.get())) {
+            throw new ApplicationFailure(
+                IngestionFailure.BROKER_UNAVAILABLE,
                 "Telemetry broker is under backpressure; retry later"
             );
         }
@@ -29,7 +31,7 @@ public class KafkaBackpressureService {
 
     public void markPublishFailure() {
         if (properties.isBackpressureEnabled()) {
-            rejectUntil.set(Instant.now().plus(properties.getBackpressureCooldown()));
+            rejectUntil.set(clock.instant().plus(properties.getBackpressureCooldown()));
         }
     }
 

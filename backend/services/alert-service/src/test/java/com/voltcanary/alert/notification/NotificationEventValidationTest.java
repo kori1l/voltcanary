@@ -14,7 +14,7 @@ class NotificationEventValidationTest {
     @Test
     void unsupportedEventCannotCreateOrReuseADeliveryAttempt() {
         NotificationAttemptRepository attempts = mock(NotificationAttemptRepository.class);
-        var service = new NotificationAttemptService(null, attempts, null, null, null, null, null);
+        var service = new NotificationAttemptService(attempts, null, null, null, null, null, null);
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
         var failure = assertThrows(
             com.fasterxml.jackson.databind.JsonMappingException.class,

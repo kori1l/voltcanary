@@ -2,6 +2,7 @@ package com.voltcanary.alert.configurable.application;
 
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyDefinition;
+import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.Set;
@@ -23,7 +24,7 @@ public final class EvidencePolicyRequests {
             value,
             Set.of("kind", "grantId", "expectedGrantEpoch", "idempotencyKey")
         );
-        if (!"EVIDENCE_POLICY".equals(value.path("kind").textValue())) throw new VclException(
+        if (!ReservationKind.EVIDENCE_POLICY.matches(value.path("kind"))) throw new VclException(
             "REQUEST_FIELDS_INVALID",
             ""
         );

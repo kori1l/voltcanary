@@ -8,11 +8,8 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterManifest;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.api.TelemetryAdapter;
-import com.voltcanary.ingestion.adapter.api.TransportType;
 import com.voltcanary.ingestion.adapter.http.HttpAdapterRequest;
 import com.voltcanary.ingestion.adapter.http.HttpPollingResponseMapper;
 import com.voltcanary.ingestion.adapter.http.HttpPollingTelemetryAdapter;
@@ -25,7 +22,10 @@ import com.voltcanary.ingestion.adapter.opcua.OpcUaValueMapper;
 import com.voltcanary.ingestion.adapter.registry.DefaultIngestionAdapterRegistry;
 import com.voltcanary.ingestion.adapter.registry.DefaultIngestionAdapterResolver;
 import com.voltcanary.ingestion.adapter.registry.RegistryBackedTelemetryIngressDispatcher;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import com.voltcanary.ingestion.dto.TelemetryIngestionRequest;
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -129,7 +129,7 @@ class AdapterContractTest {
 
     @Test
     void inboundDispatcherResolvesRegisteredAdapterWithoutPipelineChanges() {
-        HttpTelemetryAdapter httpAdapter = new HttpTelemetryAdapter();
+        HttpTelemetryAdapter httpAdapter = new HttpTelemetryAdapter(Clock.systemUTC());
         DefaultIngestionAdapterRegistry registry = new DefaultIngestionAdapterRegistry(
             List.of(httpAdapter)
         );
@@ -165,7 +165,7 @@ class AdapterContractTest {
     void mqttAdapterRegistersInboundMqttManifest() {
         MqttTelemetryAdapter mqttAdapter = new MqttTelemetryAdapter(
             new MqttTopicResolver(),
-            new MqttPayloadMapper(new ObjectMapper())
+            new MqttPayloadMapper(new ObjectMapper(), Clock.systemUTC())
         );
 
         assertThat(mqttAdapter.adapterId()).isEqualTo("generic-mqtt");

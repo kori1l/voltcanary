@@ -1,6 +1,9 @@
 package com.voltcanary.ingestion.adapter.api;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;

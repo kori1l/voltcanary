@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.business.source.ConnectorProfile.OpcValue;
-import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.api.SubscriptionTelemetrySink;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

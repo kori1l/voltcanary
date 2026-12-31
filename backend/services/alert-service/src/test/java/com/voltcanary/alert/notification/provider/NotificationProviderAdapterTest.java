@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import jakarta.mail.Session;
@@ -51,7 +52,7 @@ class NotificationProviderAdapterTest {
             emailProperties()
         );
         NotificationDeliveryCommand command = command(
-            "EMAIL",
+            NotificationChannelType.EMAIL,
             Map.of(
                 "recipients",
                 List.of("ops@example.com"),
@@ -86,11 +87,15 @@ class NotificationProviderAdapterTest {
         NotificationDeliveryResult retryable = new EmailNotificationProviderAdapter(
             mailSenderProvider(retrySender),
             emailProperties()
-        ).deliver(command("EMAIL", Map.of("recipients", List.of("ops@example.com"))));
+        ).deliver(
+            command(NotificationChannelType.EMAIL, Map.of("recipients", List.of("ops@example.com")))
+        );
         NotificationDeliveryResult permanent = new EmailNotificationProviderAdapter(
             mailSenderProvider(permanentSender),
             emailProperties()
-        ).deliver(command("EMAIL", Map.of("recipients", List.of("ops@example.com"))));
+        ).deliver(
+            command(NotificationChannelType.EMAIL, Map.of("recipients", List.of("ops@example.com")))
+        );
 
         assertThat(retryable.status()).isEqualTo(NotificationDeliveryStatus.RETRYABLE_FAILURE);
         assertThat(retryable.errorCode()).isEqualTo("MailSendException");
@@ -108,7 +113,7 @@ class NotificationProviderAdapterTest {
             new ObjectMapper()
         );
         NotificationDeliveryCommand command = command(
-            "TELEGRAM",
+            NotificationChannelType.TELEGRAM,
             Map.of(
                 "chatId",
                 "-1001234567890",
@@ -140,7 +145,7 @@ class NotificationProviderAdapterTest {
         );
 
         NotificationDeliveryResult retryable = retryAdapter.deliver(
-            command("TELEGRAM", Map.of("chatId", "-1001234567890"))
+            command(NotificationChannelType.TELEGRAM, Map.of("chatId", "-1001234567890"))
         );
         server.stop(0);
         server = telegramServer(400, "{\"ok\":false,\"description\":\"chat not found\"}", ignored);
@@ -151,7 +156,7 @@ class NotificationProviderAdapterTest {
                 new ObjectMapper()
             );
         NotificationDeliveryResult permanent = permanentAdapter.deliver(
-            command("TELEGRAM", Map.of("chatId", "-1001234567890"))
+            command(NotificationChannelType.TELEGRAM, Map.of("chatId", "-1001234567890"))
         );
 
         assertThat(retryable.status()).isEqualTo(NotificationDeliveryStatus.RETRYABLE_FAILURE);
@@ -211,7 +216,10 @@ class NotificationProviderAdapterTest {
         return httpServer;
     }
 
-    private NotificationDeliveryCommand command(String channelType, Map<String, Object> config) {
+    private NotificationDeliveryCommand command(
+        NotificationChannelType channelType,
+        Map<String, Object> config
+    ) {
         return new NotificationDeliveryCommand(
             UUID.randomUUID(),
             UUID.randomUUID(),
@@ -240,7 +248,8 @@ class NotificationProviderAdapterTest {
                 "Power moved outside the expected range.",
                 Instant.parse("2026-09-08T10:15:00Z"),
                 "event:channel"
-            )
+            ),
+            Instant.parse("2026-09-08T10:16:00Z")
         );
     }
 }

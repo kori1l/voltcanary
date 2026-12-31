@@ -3,12 +3,12 @@ package com.voltcanary.alert.service;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.alert.adapter.DashboardReadAuthorization;
 import com.voltcanary.alert.config.AlertInternalProperties;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.repository.DashboardIncidentRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DashboardEvidenceReads {
@@ -37,8 +37,8 @@ public class DashboardEvidenceReads {
         DashboardOwnerReadRequest request
     ) {
         if (request == null || !workspace.equals(request.workspaceId())) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw new ApplicationFailure(
+                AlertFailure.WORKSPACE_CONTEXT_MISMATCH,
                 "Explicit workspace context required"
             );
         }

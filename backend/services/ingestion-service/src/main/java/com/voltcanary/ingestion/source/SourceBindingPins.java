@@ -1,16 +1,17 @@
 package com.voltcanary.ingestion.source;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Reads only source-resolved metadata. Incoming metrics/context never supply these pins. */
 public final class SourceBindingPins {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    /** A pin is exact, so the lenient JSON settings of the application must not apply. */
+    private static final ObjectMapper STRICT_PIN_MAPPER = new ObjectMapper();
 
     private SourceBindingPins() {}
 
@@ -43,7 +44,7 @@ public final class SourceBindingPins {
                     revision instanceof Long
                 )
             ) throw new IllegalArgumentException();
-            var pin = MAPPER.convertValue(raw, SourceBindingSchemaPin.class);
+            var pin = STRICT_PIN_MAPPER.convertValue(raw, SourceBindingSchemaPin.class);
             if (
                 !pin.bindingId().equals(source.dataSourceId()) ||
                 !pin.accountId().equals(source.accountId()) ||
@@ -52,8 +53,8 @@ public final class SourceBindingPins {
             ) throw new IllegalArgumentException();
             return pin;
         } catch (IllegalArgumentException failure) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                IngestionFailure.BINDING_SCHEMA_UNAVAILABLE,
                 "Source binding schema is unavailable"
             );
         }

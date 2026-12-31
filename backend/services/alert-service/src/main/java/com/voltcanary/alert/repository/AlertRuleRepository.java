@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface AlertRuleRepository
-    extends JpaRepository<AlertRule, UUID>, JpaSpecificationExecutor<AlertRule>
+    extends JpaRepository<AlertRule, UUID>, JpaSpecificationExecutor<AlertRule>, ManagedRows
 {
     List<AlertRule> findByAccountIdOrderByUpdatedAtDesc(UUID accountId);
 
@@ -24,4 +24,10 @@ public interface AlertRuleRepository
         @org.springframework.data.repository.query.Param("id") UUID id,
         @org.springframework.data.repository.query.Param("accountId") UUID accountId
     );
+
+    default Optional<AlertRule> lockCurrentOwned(UUID id, UUID accountId) {
+        Optional<AlertRule> rule = lockOwned(id, accountId);
+        rule.ifPresent(this::refresh);
+        return rule;
+    }
 }

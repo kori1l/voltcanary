@@ -1,11 +1,14 @@
 package com.voltcanary.ingestion.abuse;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.BoundedWindowRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -14,9 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @Slf4j
@@ -36,12 +37,15 @@ public class IngestionRateLimiter {
     );
     private final StringRedisTemplate redisTemplate;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     public IngestionRateLimiter(
         IngestionProperties properties,
         Optional<StringRedisTemplate> redisTemplate,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        Clock clock
     ) {
+        this.clock = clock;
         this.properties = properties;
         this.redisTemplate = redisTemplate.orElse(null);
         this.meterRegistry = meterRegistry;
@@ -70,9 +74,7 @@ public class IngestionRateLimiter {
             message.sourceToken().isBlank() ||
             source.accountId() == null ||
             source.dataSourceId() == null ||
-            message
-                .occurredAt()
-                .isBefore(java.time.Instant.now().minus(properties.getFallbackReadingAge()))
+            message.occurredAt().isBefore(clock.instant().minus(properties.getFallbackReadingAge()))
         ) return false;
         return Boolean.TRUE.equals(
             allowRedis(
@@ -132,8 +134,8 @@ public class IngestionRateLimiter {
                 exception.getClass().getSimpleName()
             );
             if (!properties.isLocalCorrectnessStateEnabled()) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw new ApplicationFailure(
+                    IngestionFailure.RATE_LIMIT_STORE_UNAVAILABLE,
                     "Shared ingestion rate limit store unavailable",
                     exception
                 );
@@ -166,15 +168,15 @@ public class IngestionRateLimiter {
     }
 
     private void reject() {
-        throw new ResponseStatusException(
-            HttpStatus.TOO_MANY_REQUESTS,
+        throw new ApplicationFailure(
+            IngestionFailure.RATE_LIMIT_EXCEEDED,
             "Ingestion rate limit exceeded"
         );
     }
 
     private long currentWindowStartedAt() {
         long windowMillis = Math.max(1, properties.getRateLimitWindow().toMillis());
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         return now - (now % windowMillis);
     }
 }

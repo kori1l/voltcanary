@@ -1,6 +1,7 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.alert.configurable.domain.RuleReservation;
 import com.voltcanary.alert.configurable.domain.RuleReservationLimits;
 import com.voltcanary.alert.configurable.domain.RuleReservationStatus;
@@ -11,7 +12,6 @@ import com.voltcanary.vcl.VclParser;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,7 +35,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
     @Override
     public RuleReservation reserve(UUID account, UUID actor, List<String> keys, String key) {
         ensureFence(account);
-        var request = JsonNodeFactory.instance.objectNode().put("kind", "RULE");
+        var request = JsonNodeFactory.instance
+            .objectNode()
+            .put("kind", ReservationKind.RULE.name());
         var names = request.putArray("outputKeys");
         keys.stream().sorted().forEach(names::add);
         String digest = VclCanonical.sha256(VclCanonical.encode(request));

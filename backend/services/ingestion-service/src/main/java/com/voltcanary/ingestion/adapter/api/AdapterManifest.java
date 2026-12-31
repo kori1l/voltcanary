@@ -1,5 +1,8 @@
 package com.voltcanary.ingestion.adapter.api;
 
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.util.Objects;
 
 public record AdapterManifest(

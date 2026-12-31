@@ -1,17 +1,21 @@
 package com.voltcanary.alert.notification.application;
 
+import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertTypeNames;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.alert.notification.domain.NotificationPreference;
 import com.voltcanary.alert.notification.dto.NotificationPreferenceRequest;
 import com.voltcanary.alert.notification.dto.NotificationPreferenceResponse;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.repository.NotificationPreferenceRepository;
-import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -19,10 +23,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +33,7 @@ public class NotificationPreferenceService {
     private static final String ALL = "*";
     private final NotificationPreferenceRepository repository;
     private final AlertAccessService access;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public NotificationPreferenceResponse getDefault(String userId, String accountId) {
@@ -52,12 +55,12 @@ public class NotificationPreferenceService {
             .findByAccountIdAndUserIdIsNull(scope)
             .orElseGet(() -> newPreference(scope));
         applyRequest(preference, request);
-        preference.setUpdatedAt(Instant.now());
+        preference.setUpdatedAt(clock.instant());
         return toResponse(repository.save(preference));
     }
 
     @Transactional(readOnly = true)
-    public boolean shouldDeliver(AlertNotificationRequest request, String channelType) {
+    public boolean shouldDeliver(AlertNotificationRequest request, NotificationChannelType channelType) {
         if (AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) {
             return repository
                 .findByAccountIdAndUserIdIsNull(request.accountId())
@@ -89,12 +92,12 @@ public class NotificationPreferenceService {
     private boolean matches(
         NotificationPreference preference,
         AlertNotificationRequest request,
-        String channelType
+        NotificationChannelType channelType
     ) {
         if (!contains(preference.getSeverityFilter(), request.severity())) {
             return false;
         }
-        if (!contains(preference.getChannelTypeFilter(), normalize(channelType))) {
+        if (!contains(preference.getChannelTypeFilter(), channelType.name())) {
             return false;
         }
         if (!contains(preference.getDeviceFilter(), request.deviceId().toString())) {
@@ -114,7 +117,7 @@ public class NotificationPreferenceService {
             return false;
         }
         ZoneId zone = ZoneId.of(preference.getTimezone());
-        LocalTime now = ZonedDateTime.now(zone).toLocalTime();
+        LocalTime now = clock.instant().atZone(zone).toLocalTime();
         LocalTime start = preference.getQuietHoursStart();
         LocalTime end = preference.getQuietHoursEnd();
         if (start.equals(end)) {
@@ -131,8 +134,8 @@ public class NotificationPreferenceService {
         NotificationPreferenceRequest request
     ) {
         if (request == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.NOTIFICATION_PREFERENCE_INVALID,
                 "Notification preference request is required"
             );
         }
@@ -172,7 +175,7 @@ public class NotificationPreferenceService {
     private NotificationPreference newPreference(UUID accountId) {
         NotificationPreference preference = defaultPreference(accountId);
         preference.setId(UUID.randomUUID());
-        preference.setCreatedAt(Instant.now());
+        preference.setCreatedAt(clock.instant());
         preference.setUpdatedAt(preference.getCreatedAt());
         return preference;
     }
@@ -186,14 +189,14 @@ public class NotificationPreferenceService {
         preference.setDeviceFilter(ALL);
         preference.setTimezone("UTC");
         preference.setCriticalBypassQuietHours(true);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         preference.setCreatedAt(now);
         preference.setUpdatedAt(now);
         return preference;
     }
 
     private UUID accountScope(String userId, String accountId) {
-        return com.voltcanary.alert.service.ConfigurationAccount.resolve(
+        return com.voltcanary.alert.access.ConfigurationAccount.resolve(
                 access, userId, com.voltcanary.common.security.OrganizationCapability.DELIVERY
             );
     }
@@ -227,8 +230,12 @@ public class NotificationPreferenceService {
     private String validateZone(String timezone) {
         try {
             return ZoneId.of(timezone.trim()).getId();
-        } catch (Exception exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid timezone");
+        } catch (DateTimeException unknownZone) {
+            throw new ApplicationFailure(
+                AlertFailure.NOTIFICATION_PREFERENCE_INVALID,
+                "Invalid timezone",
+                unknownZone
+            );
         }
     }
 

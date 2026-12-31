@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.dto.AlertRuleResponse;
-import com.voltcanary.alert.service.AlertAccessService;
 import com.voltcanary.alert.service.VariableRuleValidation;
 import java.util.Map;
 import java.util.UUID;

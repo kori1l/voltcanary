@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.alert.access.AlertAccessService;
+import com.voltcanary.alert.client.WorkspaceGrantClient;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
-import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.alert.domain.AlertFailure;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -15,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class AlertAccessServiceTest {
 
@@ -94,8 +97,8 @@ class AlertAccessServiceTest {
         assertThatThrownBy(() ->
             accessService.requireReadAccess(UUID.randomUUID(), null, UserRole.USER, "corr-1")
         )
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("401 UNAUTHORIZED");
+            .isInstanceOf(ApplicationFailure.class)
+            .hasFieldOrPropertyWithValue("code", AlertFailure.USER_MISSING);
     }
 
     private AlertAccessService accessService(String baseUrl) {
@@ -106,8 +109,13 @@ class AlertAccessServiceTest {
         internalProperties.setServiceToken("internal-token");
         return new AlertAccessService(
             authorizationProperties,
-            com.voltcanary.common.web.JacksonRestClients.builder(),
-            internalProperties
+            JacksonRestClients.builder(),
+            internalProperties,
+            new WorkspaceGrantClient(
+                JacksonRestClients.builder(),
+                authorizationProperties,
+                internalProperties
+            )
         );
     }
 }

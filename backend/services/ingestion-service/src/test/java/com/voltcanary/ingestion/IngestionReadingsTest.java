@@ -7,8 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
@@ -455,8 +457,8 @@ class IngestionReadingsTest {
         Instant timestamp = recentTimestamp(36);
         seedSource(deviceId, sourceId, "ACTIVE");
         doThrow(
-            new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            new ApplicationFailure(
+                IngestionFailure.BROKER_UNAVAILABLE,
                 "Telemetry broker publish failed"
             )
         )

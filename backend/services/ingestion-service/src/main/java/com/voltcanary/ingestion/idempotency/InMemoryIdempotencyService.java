@@ -17,8 +17,8 @@ class InMemoryIdempotencyService implements IdempotencyService {
 
     private final LocalDeliveryReservations deliveries;
 
-    InMemoryIdempotencyService(ObjectMapper mapper, IngestionProperties properties) {
-        deliveries = new LocalDeliveryReservations(mapper, properties, Clock.systemUTC());
+    InMemoryIdempotencyService(ObjectMapper mapper, IngestionProperties properties, Clock clock) {
+        deliveries = new LocalDeliveryReservations(mapper, properties, clock);
     }
 
     @Override

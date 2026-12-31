@@ -1,19 +1,23 @@
 package com.voltcanary.ingestion;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.abuse.IngestionRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.web.server.ResponseStatusException;
 
 class IngestionSharedRateLimitTest {
 
@@ -42,21 +45,24 @@ class IngestionSharedRateLimitTest {
         IngestionRateLimiter firstReplica = new IngestionRateLimiter(
             properties,
             Optional.of(redisTemplate),
-            new SimpleMeterRegistry()
+            new SimpleMeterRegistry(),
+            Clock.systemUTC()
         );
         IngestionRateLimiter secondReplica = new IngestionRateLimiter(
             properties,
             Optional.of(redisTemplate),
-            new SimpleMeterRegistry()
+            new SimpleMeterRegistry(),
+            Clock.systemUTC()
         );
         ResolvedSource source = source();
         IncomingTelemetryMessage message = message(source.deviceId(), source.externalId());
 
         firstReplica.check(message, source);
 
-        assertThatThrownBy(() -> secondReplica.check(message, source))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("429 TOO_MANY_REQUESTS");
+        assertThatThrownBy(() -> secondReplica.check(message, source)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.code()).isEqualTo(IngestionFailure.RATE_LIMIT_EXCEEDED)
+        );
     }
 
     private StringRedisTemplate redisTemplateWithSharedCounters() {

@@ -1,5 +1,6 @@
 package com.voltcanary.gateway.filter;
 
+import com.voltcanary.gateway.config.GatewayHeaders;
 import com.voltcanary.gateway.error.GatewayErrorResponseWriter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class DownstreamFailureGlobalFilter implements GlobalFilter, Ordered {
             String correlationId = exchange
                 .getRequest()
                 .getHeaders()
-                .getFirst(CorrelationIdGlobalFilter.CORRELATION_ID_HEADER);
+                .getFirst(GatewayHeaders.CORRELATION_ID);
             log.warn(
                 "downstreamFailure correlationId={} path={} reason={}",
                 correlationId,

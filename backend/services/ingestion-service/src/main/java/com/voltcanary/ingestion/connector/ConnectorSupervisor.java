@@ -25,9 +25,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class ConnectorSupervisor {
 
@@ -113,6 +115,7 @@ public class ConnectorSupervisor {
                                 try {
                                     if (!stopped) tick(clock.instant());
                                 } catch (RuntimeException unavailable) {
+                                    logDropped("connectorTickFailed", unavailable);
                                     leaseLost(clock.instant());
                                 } finally {
                                     activeWork.remove(config.dataSourceId(), this);
@@ -120,6 +123,7 @@ public class ConnectorSupervisor {
                             })
                         ) activeWork.remove(config.dataSourceId(), this);
                     } catch (RuntimeException unavailable) {
+                        logDropped("connectorHeartbeatFailed", unavailable);
                         leaseLost(clock.instant());
                     } finally {
                         heartbeatPending.set(false);
@@ -332,8 +336,19 @@ public class ConnectorSupervisor {
                     leaseManager.release(released);
                 } catch (RuntimeException unavailable) {
                     // Local authority is already dropped; a remote lease expires conservatively.
+                    logDropped("connectorLeaseReleaseFailed", unavailable);
                 }
             }
+        }
+
+        /** Only the type is safe: the message can hold an address or a credential reference. */
+        private void logDropped(String event, RuntimeException failure) {
+            log.warn(
+                "{} sourceId={} reason={}",
+                event,
+                config.sourceId(),
+                failure.getClass().getSimpleName()
+            );
         }
 
         private void stopSubscriptionIfStarted() {

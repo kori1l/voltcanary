@@ -1,6 +1,7 @@
 package com.voltcanary.alert.configurable.application;
 
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -25,7 +26,7 @@ public final class AutomationGrantRequests {
     public static Reservation reserve(byte[] body) {
         var value = PARSER.readJson(body);
         AutomationGrantScope.fields(value, Set.of("kind", "ruleReviewId", "idempotencyKey"));
-        if (!value.path("kind").asText().equals("AUTOMATION_GRANT")) throw new VclException(
+        if (!ReservationKind.AUTOMATION_GRANT.matches(value.path("kind"))) throw new VclException(
             "REQUEST_FIELDS_INVALID",
             ""
         );

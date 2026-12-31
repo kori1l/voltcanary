@@ -25,14 +25,14 @@ public class ConnectorRuntimeHealthIndicator implements HealthIndicator {
                     snapshot.state() == ConnectorRuntimeState.DEGRADED ||
                     snapshot.state() == ConnectorRuntimeState.LEASE_LOST
             );
-        Health.Builder builder = failed
-            ? Health.down()
-            : degraded
-              ? Health.status("DEGRADED")
-              : Health.up();
-        return builder
+        return status(failed, degraded)
             .withDetail("sources", snapshots.size())
             .withDetail("states", snapshots)
             .build();
+    }
+
+    private static Health.Builder status(boolean failed, boolean degraded) {
+        if (failed) return Health.down();
+        return degraded ? Health.status("DEGRADED") : Health.up();
     }
 }

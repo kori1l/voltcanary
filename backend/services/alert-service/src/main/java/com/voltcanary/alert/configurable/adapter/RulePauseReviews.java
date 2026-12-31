@@ -1,6 +1,8 @@
 package com.voltcanary.alert.configurable.adapter;
 
+import com.voltcanary.alert.configurable.domain.RulePauseReview;
 import com.voltcanary.alert.configurable.port.RuleAccountAuthority;
+import com.voltcanary.alert.configurable.port.RulePauseConsent;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclRulePauseIntent;
 import java.sql.Connection;
@@ -19,26 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 /** Records owner consent for a stop operation without requiring a still-active execution grant. */
 @Service
 @RequiredArgsConstructor
-public class RulePauseReviews {
+public class RulePauseReviews implements RulePauseConsent {
 
     private final JdbcTemplate jdbc;
     private final RuleAccountAuthority accounts;
 
-    public record Review(
-        UUID id,
-        UUID accountId,
-        UUID actorId,
-        VclRulePauseIntent intent,
-        String reviewDigest,
-        Instant expiresAt,
-        Instant confirmedAt
-    ) {}
-
+    @Override
     @Transactional
-    public Review prepare(UUID actor, VclRulePauseIntent intent) {
+    public RulePauseReview prepare(UUID actor, VclRulePauseIntent intent) {
         UUID account = accounts.account(actor);
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RulePauseReview>) connection -> {
                 lockAccount(connection, account);
                 verifyRuleOwner(connection, account, actor, intent);
                 var now = OwnerDatabaseClock.now(connection);
@@ -85,16 +78,17 @@ public class RulePauseReviews {
                     insert.setObject(10, expiry.atOffset(ZoneOffset.UTC));
                     insert.executeUpdate();
                 }
-                return new Review(id, account, actor, intent, digest, expiry, null);
+                return new RulePauseReview(id, account, actor, intent, digest, expiry, null);
             }
         );
     }
 
+    @Override
     @Transactional
-    public Review confirm(UUID actor, UUID id, String digest) {
+    public RulePauseReview confirm(UUID actor, UUID id, String digest) {
         UUID account = accounts.account(actor);
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RulePauseReview>) connection -> {
                 lockAccount(connection, account);
                 var review = find(connection, account, actor, id);
                 require(review.reviewDigest().equals(digest), "REVIEW_CONFLICT");
@@ -111,7 +105,7 @@ public class RulePauseReviews {
                     update.setObject(2, id);
                     update.executeUpdate();
                 }
-                return new Review(
+                return new RulePauseReview(
                     id,
                     account,
                     actor,
@@ -124,11 +118,12 @@ public class RulePauseReviews {
         );
     }
 
+    @Override
     @Transactional(readOnly = true)
-    public Review confirmed(UUID actor, UUID id) {
+    public RulePauseReview confirmed(UUID actor, UUID id) {
         UUID account = accounts.account(actor);
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RulePauseReview>) connection -> {
                 var review = find(connection, account, actor, id);
                 verifyRuleOwner(connection, account, actor, review.intent());
                 require(
@@ -177,7 +172,7 @@ public class RulePauseReviews {
         }
     }
 
-    private static Review find(
+    private static RulePauseReview find(
         Connection connection,
         UUID account,
         UUID actor,
@@ -198,7 +193,7 @@ public class RulePauseReviews {
         }
     }
 
-    private static Review read(ResultSet rows) throws SQLException {
+    private static RulePauseReview read(ResultSet rows) throws SQLException {
         UUID id = rows.getObject("id", UUID.class);
         UUID account = rows.getObject("account_id", UUID.class);
         UUID actor = rows.getObject("actor_id", UUID.class);
@@ -212,7 +207,7 @@ public class RulePauseReviews {
         String digest = rows.getString("review_digest");
         require(intent.reviewDigest(account, actor, id).equals(digest), "REVIEW_CONFLICT");
         var confirmed = rows.getObject("confirmed_at", OffsetDateTime.class);
-        return new Review(
+        return new RulePauseReview(
             id,
             account,
             actor,

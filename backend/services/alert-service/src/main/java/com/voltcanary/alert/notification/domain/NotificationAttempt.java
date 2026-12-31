@@ -29,8 +29,9 @@ public class NotificationAttempt {
     @Column(name = "account_id", nullable = false)
     private UUID accountId;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "channel_type", nullable = false)
-    private String channelType;
+    private NotificationChannelType channelType;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "delivery_event_type", nullable = false)
@@ -81,4 +82,8 @@ public class NotificationAttempt {
 
     @Column(name = "locked_by")
     private String lockedBy;
+
+    public boolean isTestDelivery() {
+        return deliveryEventType == NotificationEventType.NOTIFICATION_TEST;
+    }
 }
