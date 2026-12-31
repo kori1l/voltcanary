@@ -56,6 +56,26 @@
   white-space: nowrap;
   flex: 0 0 auto;
 }
+/* In a narrow card the state goes under the value, because next to it the value itself was cut off. */
+@container (width < 170px) {
+  .dashboard-value-compact .dashboard-widget-content,
+  .dashboard-edit-grid .dashboard-value-compact .dashboard-widget-content {
+    padding-block: 1px;
+  }
+  .vehicle-field-compact {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .vehicle-field-compact .dashboard-primary-value {
+    max-width: 100%;
+    font-size: 16px;
+    line-height: 17px;
+  }
+  .vehicle-field-compact .vehicle-field-age {
+    line-height: 10px;
+  }
+}
 .dashboard-value-compact .dashboard-panel-info-button {
   top: 3px;
   right: 3px;

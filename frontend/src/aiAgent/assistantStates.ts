@@ -39,6 +39,37 @@ export const cancellableConsultationStatuses: ReadonlySet<ConsultationStatus> = 
   ConsultationStatus.WAITING_CHILD, ConsultationStatus.WAITING_USER,
 ]);
 
+export const RefinementOutcomeTypeSchema = z.enum([
+  "APPLIED", "ALREADY_SATISFIED", "KEPT", "RESTORED", "REJECTED",
+]);
+export const RefinementOutcomeType = RefinementOutcomeTypeSchema.enum;
+export type RefinementOutcomeType = z.infer<typeof RefinementOutcomeTypeSchema>;
+
+export const RefinementChangeKindSchema = z.enum([
+  "DASHBOARD_RENAMED", "DASHBOARD_PERIOD", "WIDGET_ADDED", "WIDGET_REMOVED", "WIDGET_RENAMED",
+  "WIDGET_DATA", "WIDGET_PERIOD", "WIDGET_DISPLAY", "WIDGET_TEXT", "WIDGET_MOVED",
+  "WIDGET_RESIZED", "LAYOUT_REFLOWED",
+]);
+export const RefinementChangeKind = RefinementChangeKindSchema.enum;
+export type RefinementChangeKind = z.infer<typeof RefinementChangeKindSchema>;
+
+export const RefinementOutcomeSchema = z.object({
+  type: RefinementOutcomeTypeSchema,
+  requestId: z.string().uuid(),
+  baseReviewId: z.string().uuid().nullish(),
+  changes: z.array(z.object({
+    kind: RefinementChangeKindSchema,
+    widgetId: z.string().min(1).nullish(),
+    title: z.string().min(1).nullish(),
+    before: z.string().nullish(),
+    after: z.string().nullish(),
+  })),
+  settledGoalIds: z.array(z.string().min(1)),
+  openGoalIds: z.array(z.string().min(1)),
+  failedChecks: z.array(z.string().min(1)),
+});
+export type RefinementOutcome = z.infer<typeof RefinementOutcomeSchema>;
+
 export const OrchestrationProgressSchema = z.object({
   version: z.literal("assistant-v2"),
   planId: z.string().min(1),
@@ -53,6 +84,7 @@ export const OrchestrationProgressSchema = z.object({
     reviewId: z.string().nullish(),
     diagnostic: z.object({ category: z.string(), code: z.string(), message: z.string() }).nullish(),
     existingDevices: z.array(z.object({ deviceId: z.string().uuid(), name: z.string().min(1) })).optional(),
+    refinementOutcome: RefinementOutcomeSchema.nullish(),
   })),
 });
 export type OrchestrationProgress = z.infer<typeof OrchestrationProgressSchema>;

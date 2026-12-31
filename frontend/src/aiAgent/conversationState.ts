@@ -26,6 +26,7 @@ export interface ConversationTurn {
   text: string;
   planId?: string;
   turnId?: string;
+  requestId?: string;
   automatic?: boolean;
   redacted?: boolean;
   kind?: ConversationMessageKind;

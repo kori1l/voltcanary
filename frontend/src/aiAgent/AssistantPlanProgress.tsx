@@ -4,6 +4,7 @@ import {
   terminalPlanStatuses,
   type ControlAction,
 } from "./assistantStates";
+import { AssistantRefinementOutcome } from "./AssistantRefinementOutcome";
 import { DEVICE_GROUP_INTENT } from "./deviceGroup";
 import type { MessageKey } from "../i18n";
 import { useTranslation } from "react-i18next";
@@ -46,11 +47,13 @@ const intents: Partial<Record<string, MessageKey>> = {
 };
 export function AssistantPlanProgress({
   plan,
+  requestId,
   busy,
   onControl,
   onContinue,
 }: {
   plan: OrchestrationProgress;
+  requestId?: string;
   busy: boolean;
   onControl: (action: ControlAction, stepId?: string | null) => void;
   onContinue?: (stepId: string) => void;
@@ -77,6 +80,12 @@ export function AssistantPlanProgress({
                 ))}
               </ul>
             ) : step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
+            {step.refinementOutcome ? (
+              <AssistantRefinementOutcome
+                outcome={step.refinementOutcome}
+                current={step.refinementOutcome.requestId === requestId}
+              />
+            ) : null}
             {onContinue && plan.status === PlanStatus.ACTIVE && step.status === StepStatus.READY ? (
               <button type="button" disabled={busy} onClick={() => onContinue(step.stepId)}>
                 {t("aiAgent.continuePreparation")}
