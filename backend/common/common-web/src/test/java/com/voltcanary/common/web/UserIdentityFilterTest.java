@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.security.BearerUserIdentity;
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
@@ -44,7 +45,10 @@ class UserIdentityFilterTest {
                 request.addHeader("Authorization", credential);
                 request.addHeader("X-User-Id", UUID.randomUUID().toString());
                 request.addHeader("X-User-Role", "ADMIN");
-                request.addHeader("X-Internal-Service-Token", "dev-internal-token");
+                request.addHeader(
+                    "X-Internal-Service-Token",
+                    IsolatedTestEnvironment.INTERNAL_TOKEN
+                );
                 var response = new MockHttpServletResponse();
                 AtomicBoolean called = new AtomicBoolean();
                 filter.doFilter(request, response, (req, res) -> called.set(true));
@@ -67,7 +71,7 @@ class UserIdentityFilterTest {
         request.addHeader("X-Account-Id", UUID.randomUUID().toString());
         request.addHeader("X-Workspace-Role", "OWNER");
         request.addHeader("X-Capabilities", "*");
-        request.addHeader("X-Internal-Service-Token", "dev-internal-token");
+        request.addHeader("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         request.addHeader("X-Correlation-Id", "trace");
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (req, res) -> {

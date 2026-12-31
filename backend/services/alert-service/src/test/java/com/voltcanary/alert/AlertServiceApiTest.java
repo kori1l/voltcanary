@@ -105,6 +105,54 @@ class AlertServiceApiTest extends SignedUserTest {
     }
 
     @Test
+    void parallelEventsWithOneDeduplicationKeyGiveOneAlert() throws Exception {
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int iteration = 0; iteration < 5; iteration++) {
+                var device = UUID.randomUUID();
+                var anomaly = UUID.randomUUID();
+                var detectedAt = Instant.now();
+                var start = new CountDownLatch(1);
+                List<Future<UUID>> attempts = new ArrayList<>();
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    attempts.add(
+                        executor.submit(() -> {
+                            start.await();
+                            return alertService
+                                .handleAnomaly(
+                                    new AnomalyDetectedEvent(
+                                        UUID.randomUUID(),
+                                        device,
+                                        anomaly,
+                                        "POWER_SPIKE",
+                                        "HIGH",
+                                        80,
+                                        "Parallel deduplication regression",
+                                        detectedAt
+                                    )
+                                )
+                                .getId();
+                        })
+                    );
+                }
+                start.countDown();
+                assertThat(attempts.get(0).get(10, TimeUnit.SECONDS)).isEqualTo(
+                    attempts.get(1).get(10, TimeUnit.SECONDS)
+                );
+                assertThat(
+                    jdbc.queryForObject(
+                        "select count(*) from alerts where device_id=?",
+                        Integer.class,
+                        device
+                    )
+                ).isOne();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void concurrentAcknowledgeAndResolveCannotReopenAnIncidentOrLoseItsHistory() throws Exception {
         var executor = Executors.newFixedThreadPool(2);
         try {

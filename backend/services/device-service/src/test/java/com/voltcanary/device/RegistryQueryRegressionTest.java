@@ -30,7 +30,7 @@ import org.springframework.data.domain.PageRequest;
         "app.kafka.consume-enabled=false",
         "spring.datasource.url=jdbc:h2:mem:registry-query-boundaries;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
         "spring.jpa.properties.hibernate.generate_statistics=true",
-        "spring.jpa.open-in-view=false",
+        "spring.jpa.hibernate.ddl-auto=none",
     }
 )
 class RegistryQueryRegressionTest {

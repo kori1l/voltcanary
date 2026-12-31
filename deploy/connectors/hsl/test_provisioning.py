@@ -1,3 +1,4 @@
+import os
 import io
 from unittest.mock import patch
 import json
@@ -30,13 +31,20 @@ class ProvisioningTests(unittest.TestCase):
             {"deviceId": self.device, "key": "0012-02512", "mode": "bus", "sourceToken": "target-secret"},
             {"deviceId": other, "key": "0012-02618", "mode": "bus", "sourceToken": "preserved-secret"}]}))
         before = self.path.read_text()
+        with patch.dict("os.environ"):
+            os.environ.pop("INTERNAL_SERVICE_TOKEN", None)
+            with self.assertRaises(SetupError):
+                self.service.delete_binding(self.device, "dev-internal-token")
+        environment = patch.dict("os.environ", {"INTERNAL_SERVICE_TOKEN": "test-internal-token"})
+        environment.start()
+        self.addCleanup(environment.stop)
         with self.assertRaises(SetupError):
             self.service.delete_binding(self.device, "wrong-token")
         self.assertEqual(before, self.path.read_text())
         for attempt in range(2):
             response = io.BytesIO(json.dumps({"deviceId": self.device, "deleteHistory": True}).encode())
             with patch("provisioning.urlopen", return_value=response):
-                self.assertEqual({"status": "COMPLETED"}, self.service.delete_binding(self.device, "dev-internal-token"))
+                self.assertEqual({"status": "COMPLETED"}, self.service.delete_binding(self.device, "test-internal-token"))
         remaining = json.loads(self.path.read_text())["vehicles"]
         self.assertEqual(1, len(remaining))
         self.assertEqual(other, remaining[0]["deviceId"])

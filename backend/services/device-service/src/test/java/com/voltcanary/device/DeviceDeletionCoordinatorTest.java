@@ -1,6 +1,8 @@
 package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,6 +21,52 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class DeviceDeletionCoordinatorTest {
+
+    private static final int DELETIONS_PER_RUN = 3;
+    private static final int OLDEST_AGE_MINUTES = 10;
+
+    @Test
+    void failingFinalDeletionsDoNotBlockTheNextOne() {
+        JdbcTemplate jdbc = new JdbcTemplate(
+            new DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
+                "sa",
+                ""
+            )
+        );
+        jdbc.execute(
+            "create table device_deletions(device_id uuid primary key,completed_steps varchar(255),source_ids_json text,status varchar(30),last_error varchar(255),created_at timestamp,updated_at timestamp)"
+        );
+        var devices = new ArrayList<UUID>();
+        for (int position = 0; position <= DELETIONS_PER_RUN; position++) {
+            devices.add(UUID.randomUUID());
+            jdbc.update(
+                "insert into device_deletions values(?,'simulator,hsl,telemetry,analytics,alerts','[]','PENDING',null,CURRENT_TIMESTAMP,dateadd('MINUTE',?,CURRENT_TIMESTAMP))",
+                devices.get(position),
+                position - OLDEST_AGE_MINUTES
+            );
+        }
+        UUID healthy = devices.getLast();
+        var finalization = mock(DeviceDeletionFinalization.class);
+        doThrow(new IllegalStateException("registry down"))
+            .when(finalization)
+            .complete(argThat(device -> !healthy.equals(device)));
+        String unused = "http://127.0.0.1:1";
+        var coordinator = new DeviceDeletionCoordinator(
+            jdbc,
+            finalization,
+            "test-internal",
+            unused,
+            unused,
+            unused,
+            unused,
+            unused
+        );
+        coordinator.resume();
+        verify(finalization, never()).complete(healthy);
+        coordinator.resume();
+        verify(finalization, times(1)).complete(healthy);
+    }
 
     @Test
     void retriesUnavailableParticipantWithoutRepeatingCompletedCleanup() throws Exception {

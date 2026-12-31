@@ -29,7 +29,7 @@ import org.springframework.http.ResponseEntity;
         "app.ingestion.local-correctness-state-enabled=true",
         "app.ingestion.horizontal-scale-smoke.enabled=true",
         "app.ingestion.connector-runtime.instance-id=test-replica-a",
-        "spring.kafka.bootstrap-servers=localhost:19092",
+        "spring.kafka.bootstrap-servers=127.0.0.1:1",
     }
 )
 class HorizontalScaleSmokeControllerTest {

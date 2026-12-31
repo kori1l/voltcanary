@@ -4,6 +4,7 @@ import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxEntry;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

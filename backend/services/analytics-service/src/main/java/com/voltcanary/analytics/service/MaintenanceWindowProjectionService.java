@@ -4,6 +4,7 @@ import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.dto.MaintenanceWindowSnapshot;
 import com.voltcanary.analytics.repository.MaintenanceWindowReadModelRepository;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;

@@ -50,6 +50,12 @@
 
         <dependency>
             <groupId>com.voltcanary</groupId>
+            <artifactId>common-test</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.voltcanary</groupId>
             <artifactId>common-web</artifactId>
             <version>${project.version}</version>
         </dependency>

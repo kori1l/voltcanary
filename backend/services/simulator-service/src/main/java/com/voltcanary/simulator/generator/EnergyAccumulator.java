@@ -14,4 +14,8 @@ public class EnergyAccumulator {
         double deltaWh = (activePowerW * context.config().interval().toSeconds()) / 3600.0;
         return energyByRun.merge(context.runId(), deltaWh, Double::sum);
     }
+
+    public void release(UUID runId) {
+        energyByRun.remove(runId);
+    }
 }

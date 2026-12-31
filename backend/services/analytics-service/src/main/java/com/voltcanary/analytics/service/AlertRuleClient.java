@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
+import com.voltcanary.common.web.InternalServiceToken;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -37,9 +38,7 @@ public class AlertRuleClient {
                 .uri("/internal/alert-rules/effective?deviceId={deviceId}", deviceId)
                 .headers(headers -> {
                     headers.set("X-Correlation-Id", correlationId == null ? "" : correlationId);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(AlertRuleSnapshot[].class);

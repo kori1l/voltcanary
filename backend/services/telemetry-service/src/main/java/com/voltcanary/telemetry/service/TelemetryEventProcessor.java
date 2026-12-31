@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
 import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;

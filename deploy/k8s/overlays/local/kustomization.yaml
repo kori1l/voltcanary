@@ -4,6 +4,17 @@ resources:
   - ../../base
   - ha.yaml
 patches:
+  # A developer cluster without TLS and with the published development secrets.
+  - target:
+      kind: ConfigMap
+      name: voltcanary-config
+    patch: |-
+      - op: replace
+        path: /data/SPRING_PROFILES_ACTIVE
+        value: local
+      - op: replace
+        path: /data/BROWSER_SESSION_SECURE_COOKIE
+        value: "false"
   - target:
       kind: Deployment
     patch: |-

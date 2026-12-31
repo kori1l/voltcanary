@@ -157,6 +157,7 @@ class GatewayIdentityIntegrationTest {
         identityContext = new SpringApplicationBuilder(IdentityServiceApplication.class)
             .properties(
                 "spring.config.name=gateway-identity-test",
+                "spring.application.name=identity-service",
                 "server.port=0",
                 "spring.main.web-application-type=servlet",
                 "spring.autoconfigure.exclude=org.springframework.cloud.gateway.config.GatewayClassPathWarningAutoConfiguration," +

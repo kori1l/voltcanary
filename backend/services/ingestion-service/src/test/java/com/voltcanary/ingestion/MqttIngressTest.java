@@ -121,7 +121,7 @@ class MqttIngressTest {
 
     private MqttIngress mqttIngress(TelemetryIngestionPipeline pipeline) {
         IngestionProperties properties = new IngestionProperties();
-        properties.getMqtt().setBrokerUrl("tcp://localhost:1883");
+        properties.getMqtt().setBrokerUrl("tcp://127.0.0.1:1");
         properties.getMqtt().setClientId("test-client");
         properties.getMqtt().setTopicFilter("voltcanary/sources/+/telemetry");
         MqttTelemetryAdapter adapter = new MqttTelemetryAdapter(

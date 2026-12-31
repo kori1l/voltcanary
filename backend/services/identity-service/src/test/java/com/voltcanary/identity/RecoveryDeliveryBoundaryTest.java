@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:recovery-delivery-boundary-test;DB_CLOSE_DELAY=-1",
         "spring.jpa.open-in-view=false",
         "app.auth.mail-encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     }

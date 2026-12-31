@@ -1,7 +1,8 @@
 package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,9 +20,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.web.server.ResponseStatusException;
 
 class IngestionRedisOutageTest {
@@ -81,11 +83,13 @@ class IngestionRedisOutageTest {
 
     private StringRedisTemplate redisTemplateFailingOnIncrement() {
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        ValueOperations<String, String> operations = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(operations);
-        when(operations.increment(anyString())).thenThrow(
-            new RedisConnectionFailureException("redis unavailable")
-        );
+        when(
+            redisTemplate.execute(
+                ArgumentMatchers.<RedisScript<Long>>any(),
+                anyList(),
+                any(Object[].class)
+            )
+        ).thenThrow(new RedisConnectionFailureException("redis unavailable"));
         return redisTemplate;
     }
 

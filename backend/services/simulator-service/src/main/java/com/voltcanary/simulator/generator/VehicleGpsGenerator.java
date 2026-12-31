@@ -145,6 +145,7 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
         return new RouteRun(now, points, lengths, sum, seconds);
     }
 
+    @Override
     public void release(UUID runId) {
         runs.remove(runId);
     }

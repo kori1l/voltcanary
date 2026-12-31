@@ -18,7 +18,11 @@ import org.springframework.http.ResponseEntity;
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = { "spring.jpa.open-in-view=false", "app.auth.login.max-attempts-per-ip=1000" }
+    properties = {
+        "spring.datasource.url=jdbc:h2:mem:browser-session-flow-test;DB_CLOSE_DELAY=-1",
+        "spring.jpa.open-in-view=false",
+        "app.auth.login.max-attempts-per-ip=1000",
+    }
 )
 class BrowserSessionFlowTest {
 

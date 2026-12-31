@@ -36,6 +36,7 @@ import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -156,7 +157,8 @@ class AnalyticsPipelineTest {
         AnalyticsAuthorizationProperties properties = new AnalyticsAuthorizationProperties();
         properties.setDeviceServiceBaseUrl("http://device-service");
         properties.setTimeout(Duration.ofSeconds(1));
-        AnalyticsInternalProperties internalProperties = new AnalyticsInternalProperties();
+        AnalyticsInternalProperties internalProperties =
+            InternalPropertiesFixture.internalProperties();
         internalProperties.setServiceToken("internal-token");
         AnalyticsAccessService accessService = new AnalyticsAccessService(
             properties,
@@ -205,7 +207,7 @@ class AnalyticsPipelineTest {
         TelemetryClient client = new TelemetryClient(
             builder,
             downstreamProperties,
-            new AnalyticsInternalProperties(),
+            InternalPropertiesFixture.internalProperties(),
             new SimpleMeterRegistry()
         );
         UUID deviceId = UUID.randomUUID();
@@ -242,7 +244,7 @@ class AnalyticsPipelineTest {
         var client = new TelemetryClient(
             builder,
             new AnalyticsDownstreamProperties(),
-            new AnalyticsInternalProperties(),
+            InternalPropertiesFixture.internalProperties(),
             new SimpleMeterRegistry()
         );
         var device = UUID.randomUUID();
@@ -268,7 +270,7 @@ class AnalyticsPipelineTest {
             .andExpect(
                 org.springframework.test.web.client.match.MockRestRequestMatchers.header(
                     "X-Internal-Service-Token",
-                    "dev-internal-token"
+                    IsolatedTestEnvironment.INTERNAL_TOKEN
                 )
             )
             .andRespond(
@@ -298,7 +300,7 @@ class AnalyticsPipelineTest {
             builder,
             builder,
             downstreamProperties,
-            new AnalyticsInternalProperties(),
+            InternalPropertiesFixture.internalProperties(),
             new SimpleMeterRegistry()
         );
         server
@@ -320,7 +322,8 @@ class AnalyticsPipelineTest {
     void mlClientSendsInternalBoundaryHeadersForInference() {
         RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        AnalyticsInternalProperties internalProperties = new AnalyticsInternalProperties();
+        AnalyticsInternalProperties internalProperties =
+            InternalPropertiesFixture.internalProperties();
         internalProperties.setServiceName("analytics-service");
         internalProperties.setServiceToken("test-internal-token");
         AnalyticsDownstreamProperties downstreamProperties = new AnalyticsDownstreamProperties();
@@ -377,7 +380,8 @@ class AnalyticsPipelineTest {
     void mlClientSendsInternalBoundaryHeadersForTraining() {
         RestClient.Builder builder = com.voltcanary.common.web.JacksonRestClients.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        AnalyticsInternalProperties internalProperties = new AnalyticsInternalProperties();
+        AnalyticsInternalProperties internalProperties =
+            InternalPropertiesFixture.internalProperties();
         internalProperties.setServiceName("analytics-service");
         internalProperties.setServiceToken("test-internal-token");
         AnalyticsDownstreamProperties downstreamProperties = new AnalyticsDownstreamProperties();

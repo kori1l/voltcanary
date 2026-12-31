@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
@@ -106,10 +107,6 @@ public class TelemetryAccessService {
     }
 
     private boolean isValidInternalServiceToken(String callerInternalServiceToken) {
-        return (
-            callerInternalServiceToken != null &&
-            !callerInternalServiceToken.isBlank() &&
-            callerInternalServiceToken.equals(internalServiceToken)
-        );
+        return InternalServiceToken.matches(internalServiceToken, callerInternalServiceToken);
     }
 }

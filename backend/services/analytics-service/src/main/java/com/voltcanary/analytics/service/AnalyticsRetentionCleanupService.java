@@ -1,7 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsRetentionProperties;
-import com.voltcanary.analytics.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;

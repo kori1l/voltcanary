@@ -11,6 +11,6 @@ import org.springframework.stereotype.Component;
 @Setter
 public class AlertInternalProperties {
 
-    private String serviceToken = "dev-internal-token";
+    private String serviceToken;
     private String serviceName = "alert-service";
 }

@@ -9,10 +9,10 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.repository.AlertEventRepository;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
 import com.voltcanary.alert.service.AlertEscalationService;
 import com.voltcanary.alert.service.AlertService;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
+import com.voltcanary.common.web.SchedulerLockService;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

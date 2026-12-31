@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.common.web.DeviceHistoryCleanup;
 import com.voltcanary.common.web.JdbcDeviceFence;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -10,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class DeviceHistoryDeletion {
+public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
 
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
@@ -21,7 +23,8 @@ public class DeviceHistoryDeletion {
     }
 
     @Transactional
-    public void purgeSources(List<UUID> sources) {
+    @Override
+    public void purgeSources(Collection<UUID> sources) {
         for (UUID source : sources) {
             jdbc.update("delete from variable_rule_evaluations where source_id=?", source);
             jdbc.update("delete from variable_rule_state where source_id=?", source);
@@ -34,6 +37,7 @@ public class DeviceHistoryDeletion {
     }
 
     @Transactional
+    @Override
     public void close(UUID device, boolean purge) {
         fence.close(device);
         jdbc.update(

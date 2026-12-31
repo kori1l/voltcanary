@@ -25,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:variable-rule-account-scope-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.alert.notifications.worker-enabled=false",
         "app.alert.reconciliation.enabled=false",

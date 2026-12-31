@@ -1,6 +1,7 @@
 package com.voltcanary.simulator.generator;
 
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,5 +24,10 @@ public class GenericApplianceGenerator implements TelemetryGenerator {
                 metricValueGenerator.metrics(context)
             )
         );
+    }
+
+    @Override
+    public void release(UUID runId) {
+        metricValueGenerator.release(runId);
     }
 }

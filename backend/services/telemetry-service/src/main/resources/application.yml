@@ -1,6 +1,14 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  datasource:
+    url: jdbc:postgresql://${TIMESCALE_HOST:localhost}:${TIMESCALE_PORT:5433}/${TIMESCALE_DB:voltcanary_telemetry}
+    username: ${TIMESCALE_USER:voltcanary}
+    password: ${TIMESCALE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
   application:
     name: telemetry-service
   flyway:
@@ -10,7 +18,7 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: telemetry-service
       auto-offset-reset: earliest
@@ -61,16 +69,16 @@ app:
     enabled: ${VARIABLE_PROCESSING_ENABLED:false}
     consume-enabled: ${VARIABLE_PROCESSING_ENABLED:false}
     device-service-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-    internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN}
   kafka:
     consume-enabled: true
   internal:
-    service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    service-token: ${INTERNAL_SERVICE_TOKEN}
   telemetry:
     authorization:
       enabled: ${TELEMETRY_AUTHORIZATION_ENABLED:true}
       device-service-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-      internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+      internal-service-token: ${INTERNAL_SERVICE_TOKEN}
       timeout: ${TELEMETRY_AUTHORIZATION_TIMEOUT:2s}
     validation:
       max-future-skew: ${TELEMETRY_MAX_FUTURE_SKEW:5m}

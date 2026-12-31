@@ -113,7 +113,7 @@ The gateway does not include downstream target URIs or service internals in publ
 Gateway metrics are exposed through actuator and Prometheus:
 
 - `voltcanary.gateway.requests` tracks request latency by `routeId`, HTTP method, and status.
-- `voltcanary.gateway.downstream.failures` tracks gateway-generated downstream failures.
+- `voltcanary.gateway.downstream.failures` tracks gateway-generated downstream failures by `route` and `reason`.
 - Spring Cloud Gateway and JVM metrics remain available through `/actuator/metrics` and `/actuator/prometheus`.
 
 ## Service Boundaries

@@ -16,6 +16,7 @@ public class SimulationGeneratorSelection {
     }
 
     public void release(UUID runId) {
+        appliance.release(runId);
         vehicle.release(runId);
     }
 }

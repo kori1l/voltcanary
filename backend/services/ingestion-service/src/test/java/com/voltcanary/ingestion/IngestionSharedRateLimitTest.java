@@ -2,7 +2,7 @@ package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -16,14 +16,16 @@ import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.web.server.ResponseStatusException;
 
 class IngestionSharedRateLimitTest {
@@ -60,12 +62,15 @@ class IngestionSharedRateLimitTest {
     private StringRedisTemplate redisTemplateWithSharedCounters() {
         ConcurrentMap<String, Long> counters = new ConcurrentHashMap<>();
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        ValueOperations<String, String> operations = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(operations);
-        when(operations.increment(anyString())).thenAnswer(invocation ->
-            counters.merge(invocation.getArgument(0), 1L, Long::sum)
+        when(
+            redisTemplate.execute(
+                ArgumentMatchers.<RedisScript<Long>>any(),
+                anyList(),
+                any(Object[].class)
+            )
+        ).thenAnswer(invocation ->
+            counters.merge(invocation.<List<String>>getArgument(1).getFirst(), 1L, Long::sum)
         );
-        when(redisTemplate.expire(anyString(), any())).thenReturn(true);
         return redisTemplate;
     }
 

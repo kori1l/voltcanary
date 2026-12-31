@@ -43,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:device-variables;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.kafka.publish-enabled=false",
         "app.variables.activation-enabled=true",

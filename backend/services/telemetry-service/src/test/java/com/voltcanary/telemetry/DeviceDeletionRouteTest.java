@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.voltcanary.common.web.DeviceDeletionAuthorization;
-import com.voltcanary.telemetry.controller.DeviceHistoryDeletionController;
+import com.voltcanary.common.web.DeviceHistoryDeletionController;
 import com.voltcanary.telemetry.service.DeviceHistoryDeletion;
 import java.util.List;
 import java.util.UUID;

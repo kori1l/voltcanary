@@ -1,18 +1,19 @@
 package com.voltcanary.ingestion.abuse;
 
+import com.voltcanary.common.security.BoundedWindowRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,8 +22,18 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 public class IngestionRateLimiter {
 
+    private static final int MAX_LOCAL_COUNTERS = 100_000;
+
+    /** The counter and its expiry are set together: a key without expiry would never be removed. */
+    private static final RedisScript<Long> COUNT_SCRIPT = new DefaultRedisScript<>(
+        "local n=redis.call('INCR',KEYS[1]); if n==1 or redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[1]); end; return n;",
+        Long.class
+    );
+
     private final IngestionProperties properties;
-    private final ConcurrentMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
+    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(
+        MAX_LOCAL_COUNTERS
+    );
     private final StringRedisTemplate redisTemplate;
     private final MeterRegistry meterRegistry;
 
@@ -99,10 +110,11 @@ public class IngestionRateLimiter {
         Timer.Sample sample = Timer.start(meterRegistry);
         String outcome = "allowed";
         try {
-            Long count = redisTemplate.opsForValue().increment(redisKey);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(redisKey, redisTtl());
-            }
+            Long count = redisTemplate.execute(
+                COUNT_SCRIPT,
+                List.of(redisKey),
+                Long.toString(redisTtl().toMillis())
+            );
             boolean allowed = count != null && count <= limit;
             outcome = allowed ? "allowed" : "limited";
             return allowed;
@@ -146,13 +158,7 @@ public class IngestionRateLimiter {
                 properties.isLocalCorrectnessStateEnabled() ? "explicit" : "implicit"
             )
             .increment();
-        WindowCounter counter = counters.compute(key, (ignored, existing) -> {
-            if (existing == null || existing.windowStartedAt != windowStartedAt) {
-                return new WindowCounter(windowStartedAt);
-            }
-            return existing;
-        });
-        return counter.count.incrementAndGet() <= limit;
+        return counters.allow(key, windowStartedAt, limit);
     }
 
     private Duration redisTtl() {
@@ -170,15 +176,5 @@ public class IngestionRateLimiter {
         long windowMillis = Math.max(1, properties.getRateLimitWindow().toMillis());
         long now = System.currentTimeMillis();
         return now - (now % windowMillis);
-    }
-
-    private static final class WindowCounter {
-
-        private final long windowStartedAt;
-        private final AtomicInteger count = new AtomicInteger();
-
-        private WindowCounter(long windowStartedAt) {
-            this.windowStartedAt = windowStartedAt;
-        }
     }
 }

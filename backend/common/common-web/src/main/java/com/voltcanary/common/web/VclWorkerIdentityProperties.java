@@ -1,13 +1,11 @@
-package com.voltcanary.analytics.config;
+package com.voltcanary.common.web;
 
 import com.voltcanary.common.security.VclWorkerAssertion;
 import java.time.Clock;
 import java.util.Base64;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
-@Component
-public final class VclWorkerIdentityProperties {
+public class VclWorkerIdentityProperties {
 
     private final String encodedKey;
     private final String keyId;

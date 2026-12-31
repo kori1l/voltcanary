@@ -5,7 +5,7 @@ import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;

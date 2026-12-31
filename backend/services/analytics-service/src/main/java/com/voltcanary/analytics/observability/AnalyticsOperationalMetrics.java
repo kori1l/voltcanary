@@ -12,6 +12,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,9 @@ public class AnalyticsOperationalMetrics {
 
     private static final Duration STALE_JOB_THRESHOLD = Duration.ofMinutes(15);
     private static final Duration QUALITY_METRIC_WINDOW = Duration.ofDays(30);
+    /** Zero would look like a healthy empty queue while the database cannot be read. */
+    private static final double UNKNOWN = Double.NaN;
+
     private final JdbcTemplate jdbcTemplate;
 
     public AnalyticsOperationalMetrics(JdbcTemplate jdbcTemplate, MeterRegistry meterRegistry) {
@@ -303,8 +307,8 @@ public class AnalyticsOperationalMetrics {
         try {
             Long value = jdbcTemplate.queryForObject(sql, Long.class, args);
             return value == null ? 0 : value;
-        } catch (RuntimeException ignored) {
-            return 0;
+        } catch (RuntimeException unavailable) {
+            return UNKNOWN;
         }
     }
 
@@ -325,8 +329,10 @@ public class AnalyticsOperationalMetrics {
             return timestamp == null
                 ? 0
                 : Math.max(0, Duration.between(timestamp.toInstant(), Instant.now()).toSeconds());
-        } catch (RuntimeException ignored) {
+        } catch (EmptyResultDataAccessException noneWaiting) {
             return 0;
+        } catch (RuntimeException unavailable) {
+            return UNKNOWN;
         }
     }
 
@@ -370,8 +376,8 @@ public class AnalyticsOperationalMetrics {
         try {
             Number value = jdbcTemplate.queryForObject(sql, Number.class, args);
             return value == null ? 0 : value.doubleValue();
-        } catch (RuntimeException ignored) {
-            return 0;
+        } catch (RuntimeException unavailable) {
+            return UNKNOWN;
         }
     }
 }

@@ -28,7 +28,7 @@ public class CommercialClient {
 
     public CommercialClient(
         @Value("${DEVICE_SERVICE_URI:http://localhost:8082}") String base,
-        @Value("${INTERNAL_SERVICE_TOKEN:dev-internal-token}") String token
+        @Value("${INTERNAL_SERVICE_TOKEN}") String token
     ) {
         var factory = new JdkClientHttpRequestFactory(
             java.net.http.HttpClient.newBuilder().connectTimeout(TIMEOUT).build()

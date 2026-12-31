@@ -30,7 +30,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
 
-@SpringBootTest
+@SpringBootTest(
+    properties = {
+        "spring.datasource.url=jdbc:h2:mem:simulation-persistence-test;DB_CLOSE_DELAY=-1",
+    }
+)
 class SimulationPersistenceTest {
 
     @MockitoBean

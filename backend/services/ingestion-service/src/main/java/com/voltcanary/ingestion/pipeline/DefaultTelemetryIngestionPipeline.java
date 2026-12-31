@@ -15,7 +15,6 @@ import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.normalization.PayloadNormalizer;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import com.voltcanary.ingestion.source.SourceResolver;
-import com.voltcanary.ingestion.source.SourceUsageRecorder;
 import com.voltcanary.ingestion.validation.IngestionValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -32,7 +31,6 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
     private final IngestionValidator ingestionValidator;
     private final PayloadNormalizer payloadNormalizer;
     private final SourceResolver sourceResolver;
-    private final SourceUsageRecorder sourceUsageRecorder;
     private final IdempotencyService idempotencyService;
     private final TelemetryEventPublisher telemetryEventPublisher;
     private final IngestionRateLimiter rateLimiter;
@@ -47,7 +45,6 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
         IngestionValidator ingestionValidator,
         PayloadNormalizer payloadNormalizer,
         SourceResolver sourceResolver,
-        SourceUsageRecorder sourceUsageRecorder,
         IdempotencyService idempotencyService,
         TelemetryEventPublisher telemetryEventPublisher,
         IngestionRateLimiter rateLimiter,
@@ -61,7 +58,6 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
         this.ingestionValidator = ingestionValidator;
         this.payloadNormalizer = payloadNormalizer;
         this.sourceResolver = sourceResolver;
-        this.sourceUsageRecorder = sourceUsageRecorder;
         this.idempotencyService = idempotencyService;
         this.telemetryEventPublisher = telemetryEventPublisher;
         this.rateLimiter = rateLimiter;
@@ -137,7 +133,6 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
             rateLimiter.check(normalizedMessage, source);
             if (normalizedMessage.metrics().isEmpty()) {
                 outcome = "filtered";
-                sourceUsageRecorder.record(source);
                 meterRegistry
                     .counter("voltcanary.ingestion.readings", "outcome", outcome)
                     .increment();
@@ -152,7 +147,6 @@ public class DefaultTelemetryIngestionPipeline implements TelemetryIngestionPipe
                 return new IngestionResult(IngestionResult.Outcome.FILTERED, null);
             }
             ingestionValidator.validate(normalizedMessage, processingContext != null);
-            sourceUsageRecorder.record(source);
             UUID eventId = UUID.randomUUID();
             Instant receivedAt = normalizedMessage.receivedAt();
             TelemetryReceivedEvent event = new TelemetryReceivedEvent(

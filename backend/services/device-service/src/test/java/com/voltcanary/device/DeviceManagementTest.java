@@ -16,6 +16,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
@@ -50,6 +51,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:device-management-test;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "spring.jpa.open-in-view=false",
         "app.kafka.publish-enabled=false",
@@ -446,7 +448,7 @@ class DeviceManagementTest extends SignedUserTest {
         spoofed.set("X-User-Id", owner.toString());
         spoofed.set("X-User-Email", "owner@example.invalid");
         spoofed.set("X-User-Role", "ADMIN");
-        spoofed.set("X-Internal-Service-Token", "dev-internal-token");
+        spoofed.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.POST)) {
             var rejected = restTemplate.exchange(
                 "/devices",
@@ -1488,7 +1490,7 @@ class DeviceManagementTest extends SignedUserTest {
             }
         }
         var internalHeaders = new HttpHeaders();
-        internalHeaders.set("X-Internal-Service-Token", "dev-internal-token");
+        internalHeaders.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         for (String invalid : List.of("0", "true", "ADMIN", "TELEMETRY_READ", "unknown.read")) {
             var rejected = restTemplate.exchange(
                 "/internal/workspaces/" +
@@ -2340,7 +2342,7 @@ class DeviceManagementTest extends SignedUserTest {
 
     private HttpHeaders internalHeaders() {
         HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Internal-Service-Token", "dev-internal-token");
+        headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         return headers;
     }
 }

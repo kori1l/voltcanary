@@ -1,5 +1,6 @@
 package com.voltcanary.simulator.service;
 
+import com.voltcanary.common.web.DeviceHistoryCleanup;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.simulator.runner.RunningSimulationRegistry;
 import java.util.UUID;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DeviceHistoryDeletion {
+public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
 
     private final JdbcTemplate jdbc;
     private final RunningSimulationRegistry registry;
@@ -25,6 +26,7 @@ public class DeviceHistoryDeletion {
     }
 
     @Transactional
+    @Override
     public void close(UUID device, boolean purge) {
         fence.close(device);
         registry.remove(device).ifPresent(future -> future.cancel(false));

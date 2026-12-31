@@ -35,7 +35,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "app.ingestion.multi-replica-mode=false",
         "app.ingestion.local-correctness-state-enabled=true",
         "app.ingestion.backpressure-enabled=false",
-        "spring.kafka.bootstrap-servers=localhost:19092",
+        "spring.kafka.bootstrap-servers=127.0.0.1:1",
     }
 )
 class IngestionReadingsTest {

@@ -11,5 +11,5 @@ import org.springframework.stereotype.Component;
 @Setter
 public class InternalServiceProperties {
 
-    private String serviceToken = "dev-internal-token";
+    private String serviceToken;
 }

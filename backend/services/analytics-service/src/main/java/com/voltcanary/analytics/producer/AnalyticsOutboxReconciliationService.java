@@ -1,9 +1,9 @@
 package com.voltcanary.analytics.producer;
 
 import com.voltcanary.analytics.config.AnalyticsOutboxReconciliationProperties;
-import com.voltcanary.analytics.scheduling.SchedulerLockService;
 import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import com.voltcanary.common.web.EventOutboxPolicy;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;

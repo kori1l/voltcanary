@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
@@ -49,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:source-bindings;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.kafka.publish-enabled=false",
         "app.kafka.consume-enabled=false",
@@ -643,7 +645,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         String path = "/data/source-bindings/" + fixture.source();
         var spoofed = new HttpHeaders();
         spoofed.set("X-User-Id", fixture.actor().id().toString());
-        spoofed.set("X-Internal-Service-Token", "dev-internal-token");
+        spoofed.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         assertEquals(
             HttpStatus.UNAUTHORIZED,
             http

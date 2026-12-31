@@ -2,10 +2,10 @@ package com.voltcanary.identity.service;
 
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.web.SchedulerLockService;
 import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.repository.UserRepository;
-import com.voltcanary.identity.scheduling.SchedulerLockService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;

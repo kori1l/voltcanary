@@ -2,6 +2,7 @@ package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.identity.IdentityAccountLifecycleEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

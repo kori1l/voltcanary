@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.telemetry.observation.ObservationCapture;
 import com.voltcanary.telemetry.observation.ObservationCaptureProperties;
 import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
@@ -49,6 +50,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:observation-capture;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.observations.consume-enabled=false",
@@ -210,7 +212,7 @@ abstract class ObservationCaptureContract {
         String path = "/internal/observations/source-coverage";
         var headers = new org.springframework.http.HttpHeaders();
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-        headers.set("X-Coverage-Attestor-Token", "dev-internal-token");
+        headers.set("X-Coverage-Attestor-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         assertEquals(
             org.springframework.http.HttpStatus.UNAUTHORIZED,
             http
@@ -844,7 +846,7 @@ abstract class ObservationCaptureContract {
         );
         var headers = new org.springframework.http.HttpHeaders();
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-        headers.set("X-Internal-Service-Token", "dev-internal-token");
+        headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         String invalid = body.substring(0, body.length() - 1) + ",\"journalReady\":true}";
         assertEquals(
             org.springframework.http.HttpStatus.BAD_REQUEST,
@@ -867,7 +869,7 @@ abstract class ObservationCaptureContract {
         );
         return com.voltcanary.vcl.VclObservationReadiness.parse(
             reads.observationReadiness(
-                "dev-internal-token",
+                IsolatedTestEnvironment.INTERNAL_TOKEN,
                 mapper.writeValueAsBytes(fixture.schema().pin()),
                 System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos()
             )
@@ -1403,7 +1405,7 @@ abstract class ObservationCaptureContract {
                 )
                 .getStatusCode()
         );
-        headers.set("X-Internal-Service-Token", "dev-internal-token");
+        headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         var response = http.postForEntity(
             "/internal/observations/read",
             new org.springframework.http.HttpEntity<>(request.bytes(), headers),

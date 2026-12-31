@@ -12,5 +12,5 @@ import org.springframework.stereotype.Component;
 public class SimulationTargetProperties {
 
     private String deviceServiceBaseUrl = "http://localhost:8082";
-    private String internalServiceToken = "dev-internal-token";
+    private String internalServiceToken;
 }

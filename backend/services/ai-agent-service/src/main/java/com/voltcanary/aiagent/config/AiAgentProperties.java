@@ -51,7 +51,7 @@ public class AiAgentProperties {
 
         @Getter
         @Setter
-        private String alertBaseUrl = "http://localhost:8084";
+        private String alertBaseUrl = "http://localhost:8086";
 
         @Getter
         @Setter

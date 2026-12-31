@@ -1,6 +1,6 @@
 package com.voltcanary.identity.security;
 
-import com.voltcanary.identity.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;

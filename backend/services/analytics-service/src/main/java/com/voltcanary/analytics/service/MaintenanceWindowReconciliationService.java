@@ -3,7 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.config.MaintenanceReconciliationProperties;
 import com.voltcanary.analytics.dto.MaintenanceOutcomeSnapshot;
 import com.voltcanary.analytics.dto.MaintenanceWindowSnapshot;
-import com.voltcanary.analytics.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;

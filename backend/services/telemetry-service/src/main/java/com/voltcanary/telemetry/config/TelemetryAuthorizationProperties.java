@@ -14,6 +14,6 @@ public class TelemetryAuthorizationProperties {
 
     private boolean enabled = true;
     private String deviceServiceBaseUrl = "http://localhost:8082";
-    private String internalServiceToken = "dev-internal-token";
+    private String internalServiceToken;
     private Duration timeout = Duration.ofSeconds(2);
 }

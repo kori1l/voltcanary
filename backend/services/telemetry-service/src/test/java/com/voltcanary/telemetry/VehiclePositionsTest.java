@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:vehicle-positions-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.validation.redis-rate-limit-enabled=false",

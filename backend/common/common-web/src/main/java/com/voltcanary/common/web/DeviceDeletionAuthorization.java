@@ -1,7 +1,5 @@
 package com.voltcanary.common.web;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -12,6 +10,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Participants read the authoritative deletion receipt, never a caller-supplied policy. */
 public final class DeviceDeletionAuthorization {
+
+    /** The deletion coordinator waits for this state of every participant. */
+    public enum CleanupStatus {
+        COMPLETED,
+    }
 
     private final String token;
     private final RestClient devices;
@@ -28,15 +31,7 @@ public final class DeviceDeletionAuthorization {
     public record Deletion(boolean purge, java.util.List<UUID> sourceIds) {}
 
     public Deletion requireDeletion(UUID deviceId, String suppliedToken) {
-        if (
-            token == null ||
-            token.isBlank() ||
-            suppliedToken == null ||
-            !MessageDigest.isEqual(
-                token.getBytes(StandardCharsets.UTF_8),
-                suppliedToken.getBytes(StandardCharsets.UTF_8)
-            )
-        ) {
+        if (!InternalServiceToken.matches(token, suppliedToken)) {
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
                 "Internal authorization required"
@@ -45,7 +40,7 @@ public final class DeviceDeletionAuthorization {
         Map<?, ?> receipt = devices
             .get()
             .uri("/internal/device-deletions/{id}", deviceId)
-            .header("X-Internal-Service-Token", token)
+            .header(InternalServiceToken.HEADER, token)
             .retrieve()
             .body(Map.class);
         if (

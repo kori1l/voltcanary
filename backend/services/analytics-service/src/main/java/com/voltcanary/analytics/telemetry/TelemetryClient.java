@@ -2,6 +2,7 @@ package com.voltcanary.analytics.telemetry;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.common.web.InternalServiceToken;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
@@ -53,9 +54,7 @@ public class TelemetryClient {
                 )
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .onStatus(
@@ -145,9 +144,7 @@ public class TelemetryClient {
                 })
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .onStatus(

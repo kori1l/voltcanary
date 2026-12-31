@@ -1,12 +1,17 @@
 package com.voltcanary.simulator;
 
+import com.voltcanary.common.web.ApplicationFailureHandler;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UserIdentityConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-@org.springframework.context.annotation.Import({
-    com.voltcanary.common.web.UserIdentityConfiguration.class,
-    com.voltcanary.common.web.CommercialClient.class,
+@Import({
+    ApplicationFailureHandler.class,
+    CommercialClient.class,
+    UserIdentityConfiguration.class,
 })
 @SpringBootApplication
 @EnableScheduling

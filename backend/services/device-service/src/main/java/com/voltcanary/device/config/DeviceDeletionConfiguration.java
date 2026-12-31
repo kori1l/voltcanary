@@ -14,7 +14,7 @@ public class DeviceDeletionConfiguration {
     DeviceDeletionCoordinator deviceDeletionCoordinator(
         JdbcTemplate jdbc,
         DeviceDeletionFinalization finalization,
-        @Value("${INTERNAL_SERVICE_TOKEN:dev-internal-token}") String token,
+        @Value("${INTERNAL_SERVICE_TOKEN}") String token,
         @Value("${TELEMETRY_SERVICE_URI:http://localhost:8084}") String telemetry,
         @Value("${ANALYTICS_SERVICE_URI:http://localhost:8085}") String analytics,
         @Value("${ALERT_SERVICE_URI:http://localhost:8086}") String alerts,

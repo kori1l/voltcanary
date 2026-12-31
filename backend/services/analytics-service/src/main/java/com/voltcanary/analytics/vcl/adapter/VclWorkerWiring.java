@@ -34,7 +34,7 @@ public class VclWorkerWiring {
         DataSource source,
         org.springframework.web.client.RestClient.Builder builder,
         com.voltcanary.analytics.config.AnalyticsDownstreamProperties downstream,
-        com.voltcanary.analytics.config.VclWorkerIdentityProperties identity
+        com.voltcanary.common.web.VclWorkerIdentityProperties identity
     ) {
         return new WorkerWindowAlertDelivery(source, builder, downstream, identity);
     }

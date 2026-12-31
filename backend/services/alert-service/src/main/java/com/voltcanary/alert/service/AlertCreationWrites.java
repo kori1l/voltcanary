@@ -64,7 +64,7 @@ public class AlertCreationWrites {
             .filter(existing -> existing.getStatus() == AlertStatus.RESOLVED)
             .map(existing -> deduplicationService.reopenedKey(deduplicationKey, event.eventId()))
             .orElse(deduplicationKey);
-        return findOrCreateAlert(createDeduplicationKey, event.eventId(), () ->
+        return findOrCreateAlert(createDeduplicationKey, () ->
             createAlert(
                 accountId,
                 event.deviceId(),
@@ -134,7 +134,7 @@ public class AlertCreationWrites {
             .filter(existing -> existing.getStatus() == AlertStatus.RESOLVED)
             .map(existing -> deduplicationService.reopenedKey(deduplicationKey, event.eventId()))
             .orElse(deduplicationKey);
-        return findOrCreateAlert(createDeduplicationKey, event.eventId(), () ->
+        return findOrCreateAlert(createDeduplicationKey, () ->
             createAlert(
                 accountId,
                 event.deviceId(),
@@ -226,16 +226,10 @@ public class AlertCreationWrites {
         return saved;
     }
 
-    private Alert findOrCreateAlert(
-        String deduplicationKey,
-        UUID sourceEventId,
-        AlertFactory factory
-    ) {
-        synchronized (deduplicationService.lockFor(deduplicationKey)) {
-            return deduplicationService
-                .findByDeduplicationKey(deduplicationKey)
-                .orElseGet(factory::create);
-        }
+    private Alert findOrCreateAlert(String deduplicationKey, AlertFactory factory) {
+        return deduplicationService
+            .findByDeduplicationKey(deduplicationKey)
+            .orElseGet(factory::create);
     }
 
     private void recordCreated(Alert alert, String eventType) {

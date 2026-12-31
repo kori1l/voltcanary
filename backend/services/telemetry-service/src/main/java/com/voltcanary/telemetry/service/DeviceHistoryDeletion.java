@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.common.web.DeviceHistoryCleanup;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import java.util.List;
 import java.util.UUID;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DeviceHistoryDeletion {
+public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
 
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
@@ -23,6 +24,7 @@ public class DeviceHistoryDeletion {
     }
 
     @Transactional
+    @Override
     public void close(UUID device, boolean purge) {
         fence.close(device);
         if (!purge) return;

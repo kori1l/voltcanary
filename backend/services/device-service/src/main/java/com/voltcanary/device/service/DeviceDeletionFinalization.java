@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.domain.DeviceDeletionStatus;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +40,8 @@ public class DeviceDeletionFinalization {
             jdbc.update("delete from devices where id=? and deleted_at is not null", device);
         }
         jdbc.update(
-            "update device_deletions set status='COMPLETED',last_error=null,updated_at=CURRENT_TIMESTAMP where device_id=?",
+            "update device_deletions set status=?,last_error=null,updated_at=CURRENT_TIMESTAMP where device_id=?",
+            DeviceDeletionStatus.COMPLETED.name(),
             device
         );
     }

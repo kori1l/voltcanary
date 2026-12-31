@@ -28,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:telemetry-pipeline-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.authorization.enabled=false",
@@ -35,7 +36,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "app.telemetry.reconciliation.enabled=false",
         "app.telemetry.validation.max-past-age=30d",
         "management.health.redis.enabled=false",
-        "spring.kafka.bootstrap-servers=localhost:19092",
+        "spring.kafka.bootstrap-servers=127.0.0.1:1",
     }
 )
 class TelemetryPipelineTest extends SignedUserTest {

@@ -2,6 +2,7 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
 import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.web.DeviceHistoryCleanup;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -9,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DeviceHistoryDeletion {
+public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
 
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
@@ -25,6 +26,7 @@ public class DeviceHistoryDeletion {
     }
 
     @Transactional
+    @Override
     public void close(UUID device, boolean purge) {
         fence.close(device);
         jdbc.update(

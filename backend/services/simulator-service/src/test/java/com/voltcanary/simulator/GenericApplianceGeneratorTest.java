@@ -184,6 +184,25 @@ class GenericApplianceGeneratorTest {
         );
     }
 
+    @Test
+    void anEndedRunLeavesNoEnergyTotalBehind() {
+        var energy = new EnergyAccumulator();
+        var context = new SimulationContext(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "sim-1",
+            Instant.now(),
+            Instant.now(),
+            1,
+            modelWith(new AnomalyConfig("OFFLINE", false, Duration.ZERO, null, null, null, null))
+        );
+        double first = energy.add(context, 100);
+        energy.add(context, 100);
+        energy.release(context.runId());
+        assertThat(energy.add(context, 100)).isEqualTo(first);
+    }
+
     private GenericApplianceGenerator generator() {
         AnomalyInjector anomalyInjector = new AnomalyInjector();
         return new GenericApplianceGenerator(

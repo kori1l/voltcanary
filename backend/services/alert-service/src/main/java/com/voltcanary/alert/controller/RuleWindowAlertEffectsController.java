@@ -1,10 +1,10 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.adapter.RuleWindowAlertEffects;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;

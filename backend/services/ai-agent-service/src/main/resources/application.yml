@@ -1,6 +1,14 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${AI_AGENT_POSTGRES_DB:voltcanary_ai_agent}
+    username: ${POSTGRES_USER:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   application:
     name: ai-agent-service
 
@@ -42,7 +50,7 @@ app:
     services:
       hsl-connector-base-url: ${HSL_CONNECTOR_SERVICE_URI:http://hsl-connector:8091}
       device-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-      alert-base-url: ${ALERT_SERVICE_URI:http://localhost:8084}
+      alert-base-url: ${ALERT_SERVICE_URI:http://localhost:8086}
       simulator-base-url: ${SIMULATOR_SERVICE_URI:http://localhost:8087}
       dashboard-base-url: ${DASHBOARD_SERVICE_URI:http://localhost:8089}
       telemetry-base-url: ${TELEMETRY_SERVICE_URI:http://localhost:8084}

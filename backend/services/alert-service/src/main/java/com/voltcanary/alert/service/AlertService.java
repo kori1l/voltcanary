@@ -12,7 +12,9 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.UserRole;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,18 +35,32 @@ public class AlertService {
 
     public Alert handleAnomaly(AnomalyDetectedEvent event) {
         if (!deletions.writable(event.deviceId())) return null;
-        return creation.handleAnomaly(
-            event,
-            access.resolveDeviceAccountId(event.deviceId(), "anomaly:" + event.eventId())
+        UUID account = access.resolveDeviceAccountId(
+            event.deviceId(),
+            "anomaly:" + event.eventId()
         );
+        return createOrReadExisting(() -> creation.handleAnomaly(event, account));
     }
 
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event) {
         if (!deletions.writable(event.deviceId())) return null;
-        return creation.handleRiskScoreChanged(
-            event,
-            access.resolveDeviceAccountId(event.deviceId(), "risk-score:" + event.eventId())
+        UUID account = access.resolveDeviceAccountId(
+            event.deviceId(),
+            "risk-score:" + event.eventId()
         );
+        return createOrReadExisting(() -> creation.handleRiskScoreChanged(event, account));
+    }
+
+    /**
+     * The unique deduplication key decides between parallel events on every replica. The second
+     * attempt runs in a new transaction and finds the alert of the winner.
+     */
+    private static Alert createOrReadExisting(Supplier<Alert> attempt) {
+        try {
+            return attempt.get();
+        } catch (DataIntegrityViolationException lostRace) {
+            return attempt.get();
+        }
     }
 
     public List<AlertResponse> listAlerts(

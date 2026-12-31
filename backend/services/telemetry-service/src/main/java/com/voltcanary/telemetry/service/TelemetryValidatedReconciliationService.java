@@ -8,6 +8,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,15 +21,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class TelemetryValidatedReconciliationService {
 
-    private static final String VALIDATED_TOPIC = "telemetry.validated.v1";
+    private static final List<String> NO_QUALITY_PROBLEMS = List.of("OK");
 
+    private final TransactionTemplate transactions;
     private final JdbcTemplate jdbcTemplate;
     private final TelemetryValidatedPublisher validatedPublisher;
     private final TelemetryReconciliationProperties properties;
@@ -49,15 +53,24 @@ public class TelemetryValidatedReconciliationService {
         }
     }
 
-    @Transactional
+    /** One batch is one transaction, also when the scheduled method of this object calls it. */
     public ReconciliationResult reconcileMissingValidatedEvents(Instant now) {
+        return transactions.execute(status -> reconcileBatch(now));
+    }
+
+    private ReconciliationResult reconcileBatch(Instant now) {
         List<CandidateReading> candidates = findCandidates(
             now.minus(properties.getReadingGracePeriod())
         );
+        Map<UUID, Map<String, Object>> metricsByReading = metricsFor(candidates);
+        Map<UUID, List<String>> flagsByReading = qualityFlagsFor(candidates);
         int enqueued = 0;
         int skipped = 0;
         for (CandidateReading candidate : candidates) {
-            Map<String, Object> metrics = metricsFor(candidate);
+            Map<String, Object> metrics = metricsByReading.getOrDefault(
+                candidate.readingId(),
+                Map.of()
+            );
             if (metrics.isEmpty()) {
                 skipped++;
                 continue;
@@ -69,7 +82,7 @@ public class TelemetryValidatedReconciliationService {
                     candidate.sourceId(),
                     candidate.recordedAt(),
                     metrics,
-                    qualityFlagsFor(candidate.readingId()),
+                    flagsByReading.getOrDefault(candidate.readingId(), NO_QUALITY_PROBLEMS),
                     now,
                     "v1",
                     null,
@@ -151,45 +164,65 @@ public class TelemetryValidatedReconciliationService {
         );
     }
 
-    private Map<String, Object> metricsFor(CandidateReading candidate) {
-        Map<String, Object> metrics = new LinkedHashMap<>();
+    private Map<UUID, Map<String, Object>> metricsFor(List<CandidateReading> candidates) {
+        Map<UUID, Map<String, Object>> metrics = new HashMap<>();
+        if (candidates.isEmpty()) {
+            return metrics;
+        }
         jdbcTemplate.query(
             """
-            select metric_name, metric_value
-            from telemetry.measurements
-            where device_id = ?
-              and source_id = ?
-              and recorded_at = ?
-            order by metric_name
-            """,
-            ps -> {
-                ps.setObject(1, candidate.deviceId());
-                ps.setString(2, candidate.sourceId());
-                ps.setTimestamp(3, Timestamp.from(candidate.recordedAt()));
+            select r.id, m.metric_name, m.metric_value
+            from telemetry_readings r
+            join telemetry.measurements m on m.device_id = r.device_id
+              and m.source_id = r.source_id
+              and m.recorded_at = r.recorded_at
+            where r.id in (%s)
+            order by r.id, m.metric_name
+            """.formatted(placeholders(candidates)),
+            (RowCallbackHandler) row -> {
+                String name = row.getString("metric_name");
+                if (metricCatalog.isSupported(name)) {
+                    metrics
+                        .computeIfAbsent(row.getObject("id", UUID.class), ignored ->
+                            new LinkedHashMap<>()
+                        )
+                        .put(name, row.getDouble("metric_value"));
+                }
             },
-            (RowCallbackHandler) rs -> {
-                String name = rs.getString("metric_name");
-                if (metricCatalog.isSupported(name)) metrics.put(
-                    name,
-                    rs.getDouble("metric_value")
-                );
-            }
+            identifiers(candidates)
         );
         return metrics;
     }
 
-    private List<String> qualityFlagsFor(UUID readingId) {
-        List<String> flags = jdbcTemplate.query(
+    private Map<UUID, List<String>> qualityFlagsFor(List<CandidateReading> candidates) {
+        Map<UUID, List<String>> flags = new HashMap<>();
+        if (candidates.isEmpty()) {
+            return flags;
+        }
+        jdbcTemplate.query(
             """
-            select flag
+            select reading_id, flag
             from telemetry_quality_flags
-            where reading_id = ?
-            order by flag
-            """,
-            (rs, rowNum) -> rs.getString("flag"),
-            readingId
+            where reading_id in (%s)
+            order by reading_id, flag
+            """.formatted(placeholders(candidates)),
+            (RowCallbackHandler) row ->
+                flags
+                    .computeIfAbsent(row.getObject("reading_id", UUID.class), ignored ->
+                        new ArrayList<>()
+                    )
+                    .add(row.getString("flag")),
+            identifiers(candidates)
         );
-        return flags.isEmpty() ? List.of("OK") : flags;
+        return flags;
+    }
+
+    private static String placeholders(List<CandidateReading> candidates) {
+        return String.join(",", Collections.nCopies(candidates.size(), "?"));
+    }
+
+    private static Object[] identifiers(List<CandidateReading> candidates) {
+        return candidates.stream().map(CandidateReading::readingId).toArray();
     }
 
     private void record(String outcome, int count) {

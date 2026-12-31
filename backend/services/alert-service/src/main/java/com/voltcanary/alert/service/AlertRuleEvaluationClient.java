@@ -8,6 +8,7 @@ import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
+import com.voltcanary.common.web.InternalServiceToken;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -64,9 +65,7 @@ public class AlertRuleEvaluationClient {
                     }
                     headers.set("X-Source-Service", internalServiceName);
                     headers.set("X-Correlation-Id", correlationId == null ? "" : correlationId);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .body(
                     new AnalyticsRuleTestRequest(

@@ -3,7 +3,7 @@ package com.voltcanary.device.controller;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
-import com.voltcanary.device.config.VclWorkerIdentityProperties;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.CircleFeatures;
 import com.voltcanary.device.configurable.domain.CircleFeaturePolicy;
 import com.voltcanary.device.security.AuthenticatedUserResolver;

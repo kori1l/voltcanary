@@ -3,6 +3,7 @@ package com.voltcanary.device;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
@@ -49,7 +50,7 @@ final class CaptureJournalFixture {
                         coverage
                     ) ||
                     !exchange.getRequestMethod().equals("POST") ||
-                    !"dev-internal-token".equals(
+                    !IsolatedTestEnvironment.INTERNAL_TOKEN.equals(
                         exchange.getRequestHeaders().getFirst("X-Internal-Service-Token")
                     )
                 ) {

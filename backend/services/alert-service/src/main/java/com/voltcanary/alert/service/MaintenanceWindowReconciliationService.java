@@ -2,7 +2,7 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.MaintenanceReconciliationProperties;
 import com.voltcanary.alert.dto.MaintenanceWindowSnapshot;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;

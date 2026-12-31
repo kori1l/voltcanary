@@ -10,6 +10,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.dto.DeviceResponse;
@@ -1111,7 +1112,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                 "USER"
             )
         );
-        headers.set("X-Internal-Service-Token", "dev-internal-token");
+        headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         headers.set("X-User-Id", other.toString());
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
         var all = restTemplate.exchange(

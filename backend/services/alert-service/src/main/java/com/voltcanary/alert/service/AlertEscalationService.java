@@ -1,7 +1,7 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.AlertEscalationProperties;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

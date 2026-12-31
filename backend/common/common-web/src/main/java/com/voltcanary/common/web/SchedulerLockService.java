@@ -1,31 +1,29 @@
-package com.voltcanary.analytics.scheduling;
+package com.voltcanary.common.web;
 
-import com.voltcanary.common.web.JdbcSchedulerLease;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 
-@Service
+/** Lets one replica run a scheduled job and counts the attempts of each lock. */
 public class SchedulerLockService {
+
+    private static final String SERVICE_SUFFIX = "-service";
+    private static final String METRIC_SUFFIX = ".scheduler.lock.acquire";
 
     private final JdbcSchedulerLease leases;
 
     public SchedulerLockService(
         JdbcTemplate jdbc,
         PlatformTransactionManager transactions,
-        MeterRegistry metrics
+        MeterRegistry metrics,
+        @Value("${spring.application.name}") String applicationName
     ) {
+        String metric = applicationName.replace(SERVICE_SUFFIX, "") + METRIC_SUFFIX;
         leases = new JdbcSchedulerLease(jdbc, transactions, (name, acquired) ->
             metrics
-                .counter(
-                    "analytics.scheduler.lock.acquire",
-                    "lock",
-                    name,
-                    "outcome",
-                    acquired ? "acquired" : "skipped"
-                )
+                .counter(metric, "lock", name, "outcome", acquired ? "acquired" : "skipped")
                 .increment()
         );
     }

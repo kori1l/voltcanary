@@ -11,8 +11,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +23,6 @@ public class AlertDeduplicationService {
     ).withZone(ZoneOffset.UTC);
 
     private final AlertRepository alertRepository;
-    private final ConcurrentMap<String, Object> locks = new ConcurrentHashMap<>();
 
     public String key(UUID deviceId, String alertType, AlertSeverity severity, Instant occurredAt) {
         return (
@@ -132,9 +129,5 @@ public class AlertDeduplicationService {
         return findBySourceEventId(sourceEventId).or(() ->
             findByDeduplicationKey(deduplicationKey)
         );
-    }
-
-    public Object lockFor(String deduplicationKey) {
-        return locks.computeIfAbsent(deduplicationKey, ignored -> new Object());
     }
 }

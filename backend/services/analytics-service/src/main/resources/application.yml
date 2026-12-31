@@ -1,10 +1,18 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${ANALYTICS_POSTGRES_DB:voltcanary_analytics}
+    username: ${POSTGRES_USER:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
   application:
     name: analytics-service
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: analytics-service
       auto-offset-reset: earliest
@@ -29,7 +37,7 @@ app:
     consume-enabled: false
     publish-enabled: ${ANALYTICS_KAFKA_PUBLISH_ENABLED:true}
   internal:
-    service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    service-token: ${INTERNAL_SERVICE_TOKEN}
     service-name: ${INTERNAL_SERVICE_NAME:analytics-service}
   vcl:
     worker:

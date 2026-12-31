@@ -11,7 +11,7 @@ public class RestClientConfig {
     RestClient.Builder restClientBuilder(
         AiAgentProperties properties,
         @org.springframework.beans.factory.annotation.Value(
-            "${INTERNAL_SERVICE_TOKEN:dev-internal-token}"
+            "${INTERNAL_SERVICE_TOKEN}"
         ) String token
     ) {
         var services = properties.getServices();

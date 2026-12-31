@@ -1,6 +1,14 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${DEVICE_POSTGRES_DB:voltcanary_device}
+    username: ${POSTGRES_USER:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   flyway:
     locations: "classpath:db/migration,classpath:db/platform/{vendor}"
   application:
@@ -69,7 +77,7 @@ app:
       RETENTION_DAYS: 180
   source-capture:
     telemetry-service-base-url: ${TELEMETRY_SERVICE_URI:http://localhost:8084}
-    internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN}
     timeout: ${SOURCE_CAPTURE_OWNER_TIMEOUT:2s}
   native-data:
     retention-enabled: ${NATIVE_GENERATION_RETENTION_ENABLED:false}
@@ -92,9 +100,9 @@ app:
     activation-enabled: ${VARIABLE_ACTIVATION_ENABLED:false}
   workspace-identity:
     base-url: ${IDENTITY_SERVICE_URI:http://localhost:8081}
-    internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN}
   internal:
-    service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    service-token: ${INTERNAL_SERVICE_TOKEN}
   kafka:
     publish-enabled: ${DEVICE_KAFKA_PUBLISH_ENABLED:false}
     consume-enabled: ${DEVICE_KAFKA_CONSUME_ENABLED:false}

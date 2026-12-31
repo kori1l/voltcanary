@@ -1,6 +1,14 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${SIMULATOR_POSTGRES_DB:voltcanary_simulator}
+    username: ${POSTGRES_USER:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   application:
     name: simulator-service
 
@@ -26,7 +34,7 @@ app:
   simulator:
     target:
       device-service-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-      internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+      internal-service-token: ${INTERNAL_SERVICE_TOKEN}
     http:
       ingestion-url: ${SIMULATOR_INGESTION_URL:http://localhost:8083/ingestion/readings}
     mqtt:

@@ -7,7 +7,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.service.AlertRuleClient;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.UUID;
@@ -24,7 +23,11 @@ class AlertRuleClientTest {
         var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AnalyticsDownstreamProperties();
-        var client = new AlertRuleClient(builder, properties, new AnalyticsInternalProperties());
+        var client = new AlertRuleClient(
+            builder,
+            properties,
+            InternalPropertiesFixture.internalProperties()
+        );
         var device = UUID.randomUUID();
         String uri =
             properties.getAlertService().getBaseUrl() +

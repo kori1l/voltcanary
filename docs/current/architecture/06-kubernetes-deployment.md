@@ -102,7 +102,11 @@ Application configuration is stored in:
 - `voltcanary-config` ConfigMap
 - `voltcanary-secrets` Secret
 
-The local Secret uses development values. Production secret management is a
+The base uses the `kubernetes` Spring profile, secure browser cookies and
+placeholder secrets. Java services refuse to start when `INTERNAL_SERVICE_TOKEN`
+is missing or has a value published in this repository, so every overlay except
+the local one must supply its own secrets. The local overlay switches to the
+`local` profile, HTTP cookies and development values. Production secret management is a
 target gap documented in
 [../../target/production-readiness.md](../../target/production-readiness.md).
 
