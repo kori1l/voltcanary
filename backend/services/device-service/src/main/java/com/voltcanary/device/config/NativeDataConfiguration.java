@@ -5,6 +5,7 @@ import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowMutations;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowQueries;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowReviews;
+import com.voltcanary.device.configurable.adapter.NativeDependencyProperties;
 import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;

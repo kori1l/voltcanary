@@ -4,7 +4,6 @@ import static com.voltcanary.device.commercial.Agreements.check;
 import static com.voltcanary.device.commercial.Agreements.conflict;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
-import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.web.Commercial.Allowance;
 import com.voltcanary.common.web.Commercial.Decision;
 import com.voltcanary.common.web.Commercial.Meter;
@@ -18,10 +17,10 @@ import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.Commercial.State;
 import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.device.commercial.Agreements.Allocation;
+import com.voltcanary.device.commercial.UsageOperationRepository.Key;
+import com.voltcanary.device.commercial.UsageOperationRepository.Operation;
+import com.voltcanary.device.commercial.UsageOperationRepository.Reservation;
 import com.voltcanary.device.domain.DeviceFailure;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -39,8 +38,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,22 +52,12 @@ public class UsageLedger {
     private final Agreements agreements;
     private final CommercialPolicy policy;
     private final UsageBalances balances;
-    private final JdbcTemplate jdbc;
-    private final NamedParameterJdbcTemplate named;
+    private final UsageCounterRepository counters;
+    private final UsageOperationRepository operations;
     private final Clock clock;
 
     private Decision blocked(UUID account, Allocation a, Instant now, boolean stopped) {
-        return blocked(
-            a,
-            now,
-            stopped,
-            () ->
-                agreements.count(
-                    "select count(*) from accounts where id=? and status=?",
-                    account,
-                    AccountStatus.ACTIVE.name()
-                ) > 0
-        );
+        return blocked(a, now, stopped, () -> agreements.isActive(account));
     }
 
     private Decision blocked(
@@ -147,7 +134,7 @@ public class UsageLedger {
         Set<UUID> accounts = runs.stream().map(SimulatorRun::account).collect(Collectors.toSet());
         var allocations = agreements.at(accounts, now);
         var active = agreements.activeAccounts(accounts);
-        var prior = operations(runs);
+        var prior = prior(runs);
         Map<UUID, UsageBalances.Balance> balances = new HashMap<>();
         List<SimulatorPermit> permits = new ArrayList<>();
         for (SimulatorRun run : runs) {
@@ -219,123 +206,108 @@ public class UsageLedger {
         if (denied != null) return Permit.denied(denied);
         Meter meter = request.meter();
         if (!balances.rate(meter)) {
-            var prior = find(request.account(), request.operation());
+            var prior = operations.find(request.account(), request.operation());
             if (prior != null) return replay(request, prior, now, () ->
                 balances.balance(a, meter, now)
             );
         }
         var decision = balances.balance(a, meter, now).check(meter, request.units());
         if (!decision.allowed()) return Permit.denied(decision);
-        Phase phase = Phase.COMMITTED;
-        Instant deadline = a.until();
-        switch (meter) {
-            case INGRESS, OUTBOUND -> {
-                balances.increment(a.agreement(), meter, now);
-                balances.increment(UsageBalances.GLOBAL, meter, now);
-                if (meter == Meter.INGRESS) {
-                    var days = balances.balance(a, Meter.RETENTION_DAYS, now);
-                    if (days.left() == 0) return Permit.denied(days.check(Meter.RETENTION_DAYS, 1));
-                    return new Permit(
-                        decision,
-                        phase,
-                        decision.resetAt(),
-                        false,
-                        now.minus(days.left(), ChronoUnit.DAYS)
-                    );
-                }
-                return new Permit(decision, phase, decision.resetAt(), false);
+        return switch (meter) {
+            case INGRESS, OUTBOUND -> count(a, meter, decision, now);
+            case DEVICE -> record(request, a, decision, reservation(a, now), now);
+            case PROVIDER -> {
+                Decision limited = providerLimit(request, a, now);
+                yield limited != null
+                    ? Permit.denied(limited)
+                    : record(request, a, decision, reservation(a, now), now);
             }
-            case DEVICE, PROVIDER -> {
-                phase = Phase.RESERVED;
-                deadline = now.plus(policy.getReservationLifetime());
-                if (deadline.isAfter(a.period(now).end())) deadline = a.period(now).end();
-                if (meter == Meter.PROVIDER) {
-                    for (var cap : java.util.List.of(
-                        Meter.CONCURRENCY,
-                        Meter.TOKENS,
-                        Meter.COST_MICROS
-                    )) {
-                        var amount = switch (cap) {
-                            case TOKENS -> request.tokens();
-                            case COST_MICROS -> request.micros();
-                            default -> 1L;
-                        };
-                        var limit = balances.balance(a, cap, now).check(cap, amount);
-                        if (!limit.allowed()) return Permit.denied(limit);
-                    }
-                }
-            }
-            case SIMULATOR -> {
-                var seconds = balances.balance(a, Meter.SIMULATOR_SECONDS, now);
-                if (seconds.left() == 0) return Permit.denied(
-                    seconds.check(Meter.SIMULATOR_SECONDS, 1)
-                );
-                phase = Phase.RESERVED;
-                deadline = now.plusSeconds(seconds.left());
-                if (deadline.isAfter(a.until())) deadline = a.until();
-            }
-            case TURN, NOTIFICATION -> {
-            }
+            case SIMULATOR -> simulate(request, a, decision, now);
+            case TURN, NOTIFICATION -> record(
+                request,
+                a,
+                decision,
+                new Reservation(Phase.COMMITTED, a.until()),
+                now
+            );
             default -> throw DeviceFailure.USAGE_METER_UNSUPPORTED.because(
                 "This meter cannot be reserved"
             );
-        }
-        jdbc.update(
-            """
-            insert into usage_operation(account_id,operation_id,revision_id,agreement_id,period_start,recorded_at,meter,
-                digest,phase,units,remaining,reserved_tokens,reserved_micros,deadline) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            request.account(),
-            request.operation(),
-            a.revision(),
-            a.agreement(),
-            Timestamp.from(a.period(now).start()),
-            Timestamp.from(now),
-            meter.name(),
-            request.digest(),
-            phase.name(),
-            request.units(),
-            request.units(),
-            request.tokens(),
-            request.micros(),
-            Timestamp.from(deadline)
+        };
+    }
+
+    /** Rates are counted per second and leave no operation behind. */
+    private Permit count(Allocation a, Meter meter, Decision decision, Instant now) {
+        counters.increment(a.agreement(), meter, now);
+        counters.increment(UsageCounterRepository.GLOBAL, meter, now);
+        if (meter != Meter.INGRESS) return new Permit(
+            decision,
+            Phase.COMMITTED,
+            decision.resetAt(),
+            false
         );
-        return new Permit(decision, phase, deadline, false);
+        var days = balances.balance(a, Meter.RETENTION_DAYS, now);
+        if (days.left() == 0) return Permit.denied(days.check(Meter.RETENTION_DAYS, 1));
+        return new Permit(
+            decision,
+            Phase.COMMITTED,
+            decision.resetAt(),
+            false,
+            now.minus(days.left(), ChronoUnit.DAYS)
+        );
     }
 
-    record Operation(
+    private Reservation reservation(Allocation a, Instant now) {
+        Instant deadline = now.plus(policy.getReservationLifetime());
+        Instant periodEnd = a.period(now).end();
+        return new Reservation(Phase.RESERVED, deadline.isAfter(periodEnd) ? periodEnd : deadline);
+    }
+
+    /** @return the first exhausted limit of a provider call, or null */
+    private Decision providerLimit(Request request, Allocation a, Instant now) {
+        for (var cap : List.of(Meter.CONCURRENCY, Meter.TOKENS, Meter.COST_MICROS)) {
+            var amount = switch (cap) {
+                case TOKENS -> request.tokens();
+                case COST_MICROS -> request.micros();
+                default -> 1L;
+            };
+            var limit = balances.balance(a, cap, now).check(cap, amount);
+            if (!limit.allowed()) return limit;
+        }
+        return null;
+    }
+
+    private Permit simulate(Request request, Allocation a, Decision decision, Instant now) {
+        var seconds = balances.balance(a, Meter.SIMULATOR_SECONDS, now);
+        if (seconds.left() == 0) return Permit.denied(seconds.check(Meter.SIMULATOR_SECONDS, 1));
+        Instant deadline = now.plusSeconds(seconds.left());
+        return record(
+            request,
+            a,
+            decision,
+            new Reservation(Phase.RESERVED, deadline.isAfter(a.until()) ? a.until() : deadline),
+            now
+        );
+    }
+
+    private Permit record(
         Request request,
-        Phase phase,
-        Instant deadline,
-        long remaining,
-        Settlement result
-    ) {}
-
-    Operation find(UUID account, UUID id) {
-        return jdbc
-            .query(
-                "select * from usage_operation where account_id=? and operation_id=?",
-                (row, index) -> operation(row),
-                account,
-                id
-            )
-            .stream()
-            .findFirst()
-            .orElse(null);
+        Allocation a,
+        Decision decision,
+        Reservation reservation,
+        Instant now
+    ) {
+        operations.insert(request, a, reservation, now);
+        return new Permit(decision, reservation.phase(), reservation.deadline(), false);
     }
 
-    private Map<SimulatorRun, Operation> operations(List<SimulatorRun> runs) {
-        return named
-            .query(
-                "select * from usage_operation where (account_id,operation_id) in (:keys)",
-                Map.of(
-                    "keys",
-                    runs
-                        .stream()
-                        .map(run -> new Object[] { run.account(), run.operation() })
-                        .toList()
-                ),
-                (row, index) -> operation(row)
+    private Map<SimulatorRun, Operation> prior(List<SimulatorRun> runs) {
+        return operations
+            .findAll(
+                runs
+                    .stream()
+                    .map(run -> new Key(run.account(), run.operation()))
+                    .toList()
             )
             .stream()
             .collect(
@@ -347,35 +319,6 @@ public class UsageLedger {
             );
     }
 
-    private static Operation operation(ResultSet r) throws SQLException {
-        UUID account = r.getObject("account_id", UUID.class);
-        UUID id = r.getObject("operation_id", UUID.class);
-        return new Operation(
-            new Request(
-                account,
-                id,
-                Meter.valueOf(r.getString("meter")),
-                r.getLong("units"),
-                r.getLong("reserved_tokens"),
-                r.getLong("reserved_micros"),
-                r.getString("digest")
-            ),
-            Phase.valueOf(r.getString("phase")),
-            r.getTimestamp("deadline").toInstant(),
-            r.getLong("remaining"),
-            r.getString("outcome") == null
-                ? null
-                : new Settlement(
-                      account,
-                      id,
-                      Outcome.valueOf(r.getString("outcome")),
-                      r.getObject("input_tokens", Long.class),
-                      r.getObject("output_tokens", Long.class),
-                      r.getObject("actual_micros", Long.class)
-                  )
-        );
-    }
-
     @Transactional
     public void finish(Settlement result) {
         agreements.lock();
@@ -385,7 +328,7 @@ public class UsageLedger {
                 nonnegative(result.outputTokens()) &&
                 nonnegative(result.micros())
         );
-        var op = find(result.account(), result.operation());
+        var op = operations.find(result.account(), result.operation());
         if (op == null) conflict();
         if (
             Objects.equals(op.result(), result) ||
@@ -402,19 +345,7 @@ public class UsageLedger {
                 : Phase.COMMITTED;
             default -> throw DeviceFailure.USAGE_CONFLICT.because("This meter cannot be settled");
         };
-        jdbc.update(
-            """
-            update usage_operation set phase=?,outcome=?,input_tokens=?,output_tokens=?,actual_micros=?
-            where account_id=? and operation_id=?
-            """,
-            phase.name(),
-            result.outcome().name(),
-            result.inputTokens(),
-            result.outputTokens(),
-            result.micros(),
-            result.account(),
-            result.operation()
-        );
+        operations.settle(result, phase);
         if (
             op.request().meter() == Meter.PROVIDER &&
             balances.used(null, Meter.COST_MICROS, clock.instant()) >=
@@ -433,40 +364,10 @@ public class UsageLedger {
     @Transactional
     public void reconcile() {
         agreements.lock();
-        var now = Timestamp.from(clock.instant());
-        jdbc.update(
-            """
-            update usage_operation set phase=? where meter=? and phase=? and deadline<=?
-            """,
-            Phase.UNCERTAIN.name(),
-            Meter.PROVIDER.name(),
-            Phase.RESERVED.name(),
-            now
-        );
-        jdbc.update(
-            """
-            update usage_operation set phase=? where meter=? and phase=? and deadline<=?
-            """,
-            Phase.RELEASED.name(),
-            Meter.SIMULATOR.name(),
-            Phase.RESERVED.name(),
-            now
-        );
-        jdbc.update(
-            """
-            update usage_operation o set phase=case when exists(select 1 from usage_device d
-                where d.operation_id=o.operation_id and d.account_id=o.account_id) then ? else ? end
-            where meter=? and phase=? and deadline<=?
-            """,
-            Phase.COMMITTED.name(),
-            Phase.RELEASED.name(),
-            Meter.DEVICE.name(),
-            Phase.RESERVED.name(),
-            now
-        );
-        jdbc.update(
-            "delete from usage_rate where bucket_start<?",
-            Timestamp.from(clock.instant().minus(policy.getReservationLifetime()))
-        );
+        var now = clock.instant();
+        operations.expire(Meter.PROVIDER, Phase.UNCERTAIN, now);
+        operations.expire(Meter.SIMULATOR, Phase.RELEASED, now);
+        operations.expireDevices(now);
+        counters.removeRatesBefore(clock.instant().minus(policy.getReservationLifetime()));
     }
 }

@@ -11,6 +11,7 @@ import com.voltcanary.vcl.VclImportConversionMethod;
 import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -173,69 +174,80 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                             group.getValue().size()
                         )
                     );
-                var byHash = new HashMap<String, Key>();
-                for (var key : batch) {
-                    var previous = byHash.putIfAbsent(key.hash(), key);
-                    require(previous == null || previous.equals(key), "KEY_IDENTITY_COLLISION");
-                }
-                var selected = new ArrayList<String>(
-                    List.of("record_id", "record_version", "external_key")
-                );
-                for (UUID field : owner.schema().keys())
-                    selected.addAll(NativeRowCodec.columns(owner, field));
-                String sql =
-                    "SELECT " +
-                    selected
-                        .stream()
-                        .map(NativeSqlLayout::identifier)
-                        .collect(java.util.stream.Collectors.joining(",")) +
-                    " FROM " +
-                    NativeSqlLayout.identifier(new NativeSqlLayout(owner).table()) +
-                    " WHERE external_key IN (" +
-                    String.join(",", java.util.Collections.nCopies(batch.size(), "?")) +
-                    ")";
-                try (var query = connection.prepareStatement(sql)) {
-                    for (int i = 0; i < batch.size(); i++) query.setString(
-                        i + 1,
-                        batch.get(i).hash()
-                    );
-                    try (var rows = query.executeQuery()) {
-                        while (rows.next()) {
-                            var row = NativeRowCodec.read(rows, owner, owner.schema().keys());
-                            var key = byHash.get(rows.getString("external_key"));
-                            require(
-                                key != null &&
-                                    key
-                                        .tuple()
-                                        .equals(
-                                            NativeRowCodec.keyTuple(owner.schema(), row.values())
-                                        ),
-                                "KEY_IDENTITY_COLLISION"
-                            );
-                            var previous = resolved.putIfAbsent(
-                                key,
-                                new Resolution(
-                                    row.recordId(),
-                                    Long.parseLong(row.recordVersion()),
-                                    null
-                                )
-                            );
-                            if (previous != null) resolved.put(
-                                key,
-                                new Resolution(null, 0, "REF_AMBIGUOUS")
-                            );
-                        }
-                    }
-                }
-                for (var key : batch) {
-                    var result = resolved.computeIfAbsent(key, ignored ->
-                        new Resolution(null, 0, "REF_NOT_FOUND")
-                    );
-                    if (result.failure() == null) permitted
-                        .computeIfAbsent(key.dataset(), ignored -> new HashMap<>())
-                        .put(result.id(), result.version());
+                lookup(connection, owner, batch);
+                permit(batch);
+            }
+        }
+    }
+
+    private void lookup(
+        Connection connection,
+        NativeDataset owner,
+        List<Key> batch
+    ) throws SQLException {
+        var byHash = new HashMap<String, Key>();
+        for (var key : batch) {
+            var previous = byHash.putIfAbsent(key.hash(), key);
+            require(previous == null || previous.equals(key), "KEY_IDENTITY_COLLISION");
+        }
+        String sql = lookupSql(owner, batch.size());
+        try (var query = connection.prepareStatement(sql)) {
+            for (int i = 0; i < batch.size(); i++) query.setString(i + 1, batch.get(i).hash());
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    resolve(rows, owner, byHash);
                 }
             }
+        }
+    }
+
+    private static String lookupSql(NativeDataset owner, int keys) {
+        var selected = new ArrayList<String>(
+            List.of("record_id", "record_version", "external_key")
+        );
+        for (UUID field : owner.schema().keys())
+            selected.addAll(NativeRowCodec.columns(owner, field));
+        return (
+            "SELECT " +
+            selected
+                .stream()
+                .map(NativeSqlLayout::identifier)
+                .collect(java.util.stream.Collectors.joining(",")) +
+            " FROM " +
+            NativeSqlLayout.identifier(new NativeSqlLayout(owner).table()) +
+            " WHERE external_key IN (" +
+            String.join(",", java.util.Collections.nCopies(keys, "?")) +
+            ")"
+        );
+    }
+
+    private void resolve(
+        ResultSet rows,
+        NativeDataset owner,
+        Map<String, Key> byHash
+    ) throws SQLException {
+        var row = NativeRowCodec.read(rows, owner, owner.schema().keys());
+        var key = byHash.get(rows.getString("external_key"));
+        require(
+            key != null &&
+                key.tuple().equals(NativeRowCodec.keyTuple(owner.schema(), row.values())),
+            "KEY_IDENTITY_COLLISION"
+        );
+        var previous = resolved.putIfAbsent(
+            key,
+            new Resolution(row.recordId(), Long.parseLong(row.recordVersion()), null)
+        );
+        if (previous != null) resolved.put(key, new Resolution(null, 0, "REF_AMBIGUOUS"));
+    }
+
+    private void permit(List<Key> batch) {
+        for (var key : batch) {
+            var result = resolved.computeIfAbsent(key, ignored ->
+                new Resolution(null, 0, "REF_NOT_FOUND")
+            );
+            if (result.failure() == null) permitted
+                .computeIfAbsent(key.dataset(), ignored -> new HashMap<>())
+                .put(result.id(), result.version());
         }
     }
 

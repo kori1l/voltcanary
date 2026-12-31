@@ -360,3 +360,11 @@ Configured boolean fields are discoverable chart metrics (type boolean, unit boo
 ## Active bus dashboard and configured state queries
 
 Active dashboard quota defaults to ten per owner. Bounded owner overrides (1..1000) are stored in dashboard_owner_quotas and checked under the existing owner transaction lock for create/restore/clone. Operators may raise a specific owner without changing other owners. Dashboard metric keys accept safe dotted configured fields; telemetry discovers requested units only from measurements of allowed devices/account. Dashboard boolean series include bounded MEASURED_STATES points up to 1000 observations, otherwise observed min/max envelopes. Boolean points keep original timestamps and raw types; rendering uses step states and preserves gaps. LAST_1_HOUR is a rolling relative query period exposed in widget and runtime settings.
+
+## Internal batch reads
+
+`POST /internal/telemetry/metrics` accepts `{deviceIds,from,to}` for 1 to 100 devices and
+returns the metrics of each device. `POST /internal/telemetry/readings` accepts
+`{series:[{deviceId,metric}],from,to}` for 1 to 50 series and returns one entry for each
+series, without points when nothing is stored. Both need the internal service token and use
+the same time limits as the reads of one device.

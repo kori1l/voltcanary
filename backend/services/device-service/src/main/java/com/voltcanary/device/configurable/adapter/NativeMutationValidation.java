@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
@@ -17,6 +18,7 @@ import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +31,9 @@ final class NativeMutationValidation {
         new VclRegistry(PARSER),
         VclUnits.standard()
     );
+
+    /** A row that a mutation points at; the created row may point at itself. */
+    private record Referenced(UUID value, UUID createdId, VclMutationOperation operation) {}
 
     private NativeMutationValidation() {}
 
@@ -67,57 +72,107 @@ final class NativeMutationValidation {
             ""
         );
         NativeSharedMutationChecks.fields(access, dataset, document);
+        var references = references(connection, dataset, document, createdId, resolved, access);
+        var metadata = metadata(dataset, scope, references);
+        String canonical = COMPILER.compile(document, metadata).canonicalDocument();
+        NativeSharedMutationChecks.rows(connection, access, dataset, document);
+        var spec = PARSER.parse(canonical).spec();
+        encodable(dataset, spec);
+        if (
+            !spec.path("expectedRowVersion").isNull() &&
+            Long.parseLong(spec.path("expectedRowVersion").asText()) <= 0
+        ) {
+            throw new VclException("ROW_VERSION_INVALID", "");
+        }
+        return canonical;
+    }
+
+    /** The types of all rows the mutation refers to, each one authorized. */
+    private static Map<UUID, VclType> references(
+        Connection connection,
+        NativeDataset dataset,
+        VclDocument document,
+        UUID createdId,
+        NativeImportReferences resolved,
+        NativeReadScope access
+    ) throws SQLException {
         var references = new LinkedHashMap<UUID, VclType>();
         for (String group : java.util.List.of("key", "values")) {
             for (var pair : document.spec().path(group)) {
                 UUID fieldId = UUID.fromString(pair.path("fieldId").asText());
                 if (VclType.from(pair.path("literal")).kind() == VclType.Kind.REF) {
                     UUID value = UUID.fromString(pair.at("/literal/value").asText());
-                    VclType type;
-                    if (fieldId.equals(dataset.recordIdFieldId())) {
-                        if (!record(connection, dataset, value)) throw new VclException(
-                            "ROW_UNAVAILABLE",
-                            ""
-                        );
-                        type = new VclType(
-                            VclType.Kind.REF,
-                            false,
-                            "1",
-                            VclReferenceTarget.dataset(dataset.schema().id())
-                        );
-                    } else {
-                        var field = dataset.schema().field(fieldId);
-                        type = VclType.from(field);
-                        if (type.kind() != VclType.Kind.REF) throw new VclException(
-                            "TYPE_MISMATCH",
-                            ""
-                        );
-                        NativeSharedMutationChecks.reference(
-                            connection,
-                            access,
-                            dataset,
-                            type.referenceTarget(),
-                            value,
-                            createdId,
-                            document.mutationOperation()
-                        );
-                        if (resolved == null || !resolved.permits(type.referenceTarget(), value)) {
-                            authorize(
-                                connection,
-                                dataset,
-                                type.referenceTarget(),
-                                value,
-                                createdId,
-                                document.mutationOperation()
-                            );
-                        }
-                    }
+                    var type = fieldId.equals(dataset.recordIdFieldId())
+                        ? ownRow(connection, dataset, value)
+                        : reference(
+                              connection,
+                              dataset,
+                              fieldId,
+                              new Referenced(value, createdId, document.mutationOperation()),
+                              resolved,
+                              access
+                          );
                     var previous = references.putIfAbsent(value, type);
                     if (previous != null) previous.compatible(type, "");
                 }
             }
         }
-        var metadata = new VclMetadata() {
+        return references;
+    }
+
+    private static VclType ownRow(
+        Connection connection,
+        NativeDataset dataset,
+        UUID value
+    ) throws SQLException {
+        if (!record(connection, dataset, value)) throw new VclException("ROW_UNAVAILABLE", "");
+        return new VclType(
+            VclType.Kind.REF,
+            false,
+            "1",
+            VclReferenceTarget.dataset(dataset.schema().id())
+        );
+    }
+
+    private static VclType reference(
+        Connection connection,
+        NativeDataset dataset,
+        UUID fieldId,
+        Referenced referenced,
+        NativeImportReferences resolved,
+        NativeReadScope access
+    ) throws SQLException {
+        var field = dataset.schema().field(fieldId);
+        var type = VclType.from(field);
+        if (type.kind() != VclType.Kind.REF) throw new VclException("TYPE_MISMATCH", "");
+        NativeSharedMutationChecks.reference(
+            connection,
+            access,
+            dataset,
+            type.referenceTarget(),
+            referenced.value(),
+            referenced.createdId(),
+            referenced.operation()
+        );
+        if (resolved == null || !resolved.permits(type.referenceTarget(), referenced.value())) {
+            authorize(
+                connection,
+                dataset,
+                type.referenceTarget(),
+                referenced.value(),
+                referenced.createdId(),
+                referenced.operation()
+            );
+        }
+        return type;
+    }
+
+    private static VclMetadata metadata(
+        NativeDataset dataset,
+        String scope,
+        Map<UUID, VclType> references
+    ) {
+        return new VclMetadata() {
             public String accessScopeDigest() {
                 return scope;
             }
@@ -140,9 +195,9 @@ final class NativeMutationValidation {
                 return Optional.ofNullable(references.get(id));
             }
         };
-        String canonical = COMPILER.compile(document, metadata).canonicalDocument();
-        NativeSharedMutationChecks.rows(connection, access, dataset, document);
-        var spec = PARSER.parse(canonical).spec();
+    }
+
+    private static void encodable(NativeDataset dataset, JsonNode spec) {
         for (String group : java.util.List.of("key", "values")) {
             for (var pair : spec.path(group)) {
                 UUID id = UUID.fromString(pair.path("fieldId").asText());
@@ -153,13 +208,6 @@ final class NativeMutationValidation {
                 );
             }
         }
-        if (
-            !spec.path("expectedRowVersion").isNull() &&
-            Long.parseLong(spec.path("expectedRowVersion").asText()) <= 0
-        ) {
-            throw new VclException("ROW_VERSION_INVALID", "");
-        }
-        return canonical;
     }
 
     private static void authorize(

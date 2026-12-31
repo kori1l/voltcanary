@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
@@ -9,6 +10,8 @@ import com.voltcanary.device.configurable.domain.NativeSchemaMigrationReview;
 import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -66,22 +69,7 @@ final class NativeSchemaArchive {
             require(saved.status() == NativeReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
             NativeSchemaMigrationReviews.usable(saved, scope, clock.instant());
             var previous = NativeSchemaMigrationReviews.head(connection, account, dataset, saved);
-            var impact =
-                (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
-                    connection,
-                    previous,
-                    null,
-                    owners,
-                    clock.instant()
-                );
-            var reviewed = NativeImportPlans.payload(saved.impactJson(), false);
-            for (String field : List.of("sourceRows", "validRows", "dataMode", "errors"))
-                impact.set(field, reviewed.path(field));
-            require(
-                !impact.path("blocked").asBoolean() &&
-                    VclCanonical.encode(impact).equals(saved.impactJson()),
-                "VALIDATION_STALE"
-            );
+            requireUnchanged(connection, previous, owners, saved);
             // Account and head fences are shared with reference writers and import dispatch.
             NativeHistoryCapture.retire(connection, previous);
             JdbcNativeDatasetCatalog.execute(
@@ -99,56 +87,93 @@ final class NativeSchemaArchive {
                 dataset,
                 account
             );
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                "UPDATE cfg_import_job SET status='CANCELLED' WHERE dataset_id=? AND account_id=? AND status='PREPARED'",
-                dataset,
-                account
-            );
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                "UPDATE cfg_row_review SET status=?,updated_at=CURRENT_TIMESTAMP WHERE dataset_id=? AND account_id=? AND status IN (?,?,?,?)",
-                NativeReviewStatus.CANCELLED.name(),
-                dataset,
-                account,
-                NativeReviewStatus.RESERVED.name(),
-                NativeReviewStatus.PREPARED.name(),
-                NativeReviewStatus.APPLYING.name(),
-                NativeReviewStatus.UNKNOWN.name()
-            );
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                "UPDATE cfg_native_schema_migration SET status=?,outcome_code='DATASET_ARCHIVED' WHERE dataset_id=? AND account_id=? AND id<>? AND status IN (?,?,?,?)",
-                NativeReviewStatus.CANCELLED.name(),
-                dataset,
-                account,
-                review,
-                NativeReviewStatus.RESERVED.name(),
-                NativeReviewStatus.PREPARED.name(),
-                NativeReviewStatus.APPLYING.name(),
-                NativeReviewStatus.UNKNOWN.name()
-            );
-            var receipt = NativeSchemaMigrationReviews.receipt(saved);
-            String canonical = VclCanonical.encode(receipt);
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                "UPDATE cfg_native_schema_migration SET status=?,result_json=?,outcome_code=NULL WHERE id=?",
-                NativeReviewStatus.SUCCEEDED.name(),
-                canonical,
-                review
-            );
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'NATIVE_DATASET_ARCHIVED',?)",
-                saved.receiptId(),
-                account,
-                dataset,
-                canonical
-            );
+            cancelPending(connection, saved);
+            recordSuccess(connection, saved);
             return NativeSchemaMigrationReviews.view(
                 NativeSchemaMigrationReviews.load(connection, account, actor, dataset, review)
             );
         });
+    }
+
+    private void requireUnchanged(
+        Connection connection,
+        NativeDataset previous,
+        JsonNode owners,
+        NativeSchemaMigrationReview saved
+    ) throws SQLException {
+        var impact = (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
+            connection,
+            previous,
+            null,
+            owners,
+            clock.instant()
+        );
+        var reviewed = NativeImportPlans.payload(saved.impactJson(), false);
+        for (String field : List.of("sourceRows", "validRows", "dataMode", "errors"))
+            impact.set(field, reviewed.path(field));
+        require(
+            !impact.path("blocked").asBoolean() &&
+                VclCanonical.encode(impact).equals(saved.impactJson()),
+            "VALIDATION_STALE"
+        );
+    }
+
+    private static void cancelPending(
+        Connection connection,
+        NativeSchemaMigrationReview saved
+    ) throws SQLException {
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "UPDATE cfg_import_job SET status='CANCELLED' WHERE dataset_id=? AND account_id=? AND status='PREPARED'",
+            saved.datasetId(),
+            saved.accountId()
+        );
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "UPDATE cfg_row_review SET status=?,updated_at=CURRENT_TIMESTAMP WHERE dataset_id=? AND account_id=? AND status IN (?,?,?,?)",
+            NativeReviewStatus.CANCELLED.name(),
+            saved.datasetId(),
+            saved.accountId(),
+            NativeReviewStatus.RESERVED.name(),
+            NativeReviewStatus.PREPARED.name(),
+            NativeReviewStatus.APPLYING.name(),
+            NativeReviewStatus.UNKNOWN.name()
+        );
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "UPDATE cfg_native_schema_migration SET status=?,outcome_code='DATASET_ARCHIVED' WHERE dataset_id=? AND account_id=? AND id<>? AND status IN (?,?,?,?)",
+            NativeReviewStatus.CANCELLED.name(),
+            saved.datasetId(),
+            saved.accountId(),
+            saved.id(),
+            NativeReviewStatus.RESERVED.name(),
+            NativeReviewStatus.PREPARED.name(),
+            NativeReviewStatus.APPLYING.name(),
+            NativeReviewStatus.UNKNOWN.name()
+        );
+    }
+
+    private static void recordSuccess(
+        Connection connection,
+        NativeSchemaMigrationReview saved
+    ) throws SQLException {
+        var receipt = NativeSchemaMigrationReviews.receipt(saved);
+        String canonical = VclCanonical.encode(receipt);
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "UPDATE cfg_native_schema_migration SET status=?,result_json=?,outcome_code=NULL WHERE id=?",
+            NativeReviewStatus.SUCCEEDED.name(),
+            canonical,
+            saved.id()
+        );
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'NATIVE_DATASET_ARCHIVED',?)",
+            saved.receiptId(),
+            saved.accountId(),
+            saved.datasetId(),
+            canonical
+        );
     }
 
     private static void confirmation(

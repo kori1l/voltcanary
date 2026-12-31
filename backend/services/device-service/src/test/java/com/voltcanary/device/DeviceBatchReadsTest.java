@@ -3,6 +3,7 @@ package com.voltcanary.device;
 import static com.voltcanary.common.test.SqlStatementCounter.statementsOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 
 import com.voltcanary.common.business.OperationalFact;
 import com.voltcanary.common.business.OperationalFactCompleteness;
@@ -19,7 +20,6 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.test.SqlStatementCounter;
 import com.voltcanary.common.web.Commercial;
 import com.voltcanary.common.web.VehiclePositionTargets;
-import com.voltcanary.device.business.BusinessResourceAuthorization;
 import com.voltcanary.device.business.OperationalFacts;
 import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.commercial.CommercialPolicy;
@@ -30,13 +30,22 @@ import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
+import com.voltcanary.device.dto.LocationRequest;
+import com.voltcanary.device.dto.PositionSources;
+import com.voltcanary.device.dto.ReadableResources;
+import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
+import com.voltcanary.device.service.BusinessResourceAuthorization;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceReads;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.service.InternalDeviceQueries;
+import com.voltcanary.device.service.InternalSourceReads;
+import com.voltcanary.device.service.LocationService;
 import com.voltcanary.device.service.PositionSourceReads;
+import com.voltcanary.device.service.ReadableResourceQueries;
 import com.voltcanary.device.variable.adapter.VariableLifecycleWorker;
 import com.voltcanary.device.variable.application.VariableBindings;
 import com.voltcanary.device.variable.application.VariableBundles;
@@ -48,6 +57,8 @@ import com.voltcanary.device.workspace.ResourceSubjectKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,9 +71,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The number of statements must not follow the number of items. */
 @SpringBootTest(
@@ -89,7 +102,19 @@ class DeviceBatchReadsTest extends SignedUserTest {
     DeviceService devices;
 
     @Autowired
+    DeviceReads deviceReads;
+
+    @Autowired
+    LocationService locations;
+
+    @Autowired
+    ReadableResourceQueries readable;
+
+    @Autowired
     DataSourceService sources;
+
+    @Autowired
+    InternalSourceReads internalSources;
 
     @Autowired
     AccountService accounts;
@@ -148,6 +173,59 @@ class DeviceBatchReadsTest extends SignedUserTest {
         var many = statementsOf(() -> checkFleet(owner, fleet));
 
         assertThat(many).hasSameSizeAs(one).isNotEmpty();
+    }
+
+    @Test
+    void readsPositionSourcesLikeTheSingleRead() throws Exception {
+        AuthenticatedUser owner = user();
+        List<PositionSources.Target> targets = vehicles(owner)
+            .stream()
+            .map(target -> new PositionSources.Target(target.deviceId(), target.sourceId()))
+            .toList();
+        List<PositionSources.Target> asked = new ArrayList<>(targets);
+        asked.add(new PositionSources.Target(targets.getFirst().deviceId(), "unknown"));
+        asked.add(new PositionSources.Target(UUID.randomUUID(), targets.getFirst().sourceId()));
+
+        var expected = targets
+            .stream()
+            .map(target ->
+                new PositionSources.Found(
+                    target.deviceId(),
+                    positions.source(TOKEN, target.deviceId(), target.sourceId())
+                )
+            )
+            .toList();
+
+        var one = statementsOf(() -> positionSources(targets.subList(0, 1)));
+        var many = statementsOf(() -> assertThat(positionSources(asked)).isEqualTo(expected));
+
+        assertThat(many).hasSameSizeAs(one).isNotEmpty();
+    }
+
+    @Test
+    void readsPositionSourcesOnlyForAService() {
+        doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED))
+            .when(internalAuth)
+            .require(TOKEN);
+
+        assertThatThrownBy(() -> positionSources(List.of())).isInstanceOf(
+            ResponseStatusException.class
+        );
+    }
+
+    @Test
+    void refusesPositionSourcesWithoutBoundedTargets() {
+        var target = new PositionSources.Target(UUID.randomUUID(), "source");
+        for (var targets : List.of(
+            List.<PositionSources.Target>of(),
+            Collections.nCopies(101, target),
+            List.of(new PositionSources.Target(null, "source"))
+        ))
+            assertThatThrownBy(() -> positionSources(targets))
+                .isInstanceOf(ApplicationFailure.class)
+                .extracting(failure -> ((ApplicationFailure) failure).code())
+                .isEqualTo(DeviceFailure.POSITION_SOURCE_TARGETS_INVALID);
+        assertThat(positionSources(Collections.nCopies(100, target))).isEmpty();
     }
 
     @Test
@@ -386,13 +464,55 @@ class DeviceBatchReadsTest extends SignedUserTest {
         String first = source(owner, device);
         source(owner, device);
 
-        assertThat(statementsOf(() -> assertThat(sources.exists(device, first)).isTrue())).hasSize(
-            1
-        );
-        assertThat(sources.exists(device, "unknown")).isFalse();
-        assertThat(sources.exists(UUID.randomUUID(), first)).isFalse();
+        assertThat(
+            statementsOf(() -> assertThat(internalSources.exists(device, first)).isTrue())
+        ).hasSize(1);
+        assertThat(internalSources.exists(device, "unknown")).isFalse();
+        assertThat(internalSources.exists(UUID.randomUUID(), first)).isFalse();
         accounts.syncUser(owner.id(), owner.email(), AccountStatus.DISABLED);
-        assertThat(sources.exists(device, first)).isFalse();
+        assertThat(internalSources.exists(device, first)).isFalse();
+    }
+
+    @Test
+    void answersReadableResourcesLikeTheSingleReads() throws Exception {
+        AuthenticatedUser owner = user();
+        AuthenticatedUser stranger = user();
+        Set<UUID> mine = many(() -> device(owner, "FRIDGE"));
+        UUID foreign = device(stranger, "FRIDGE");
+        UUID myLocation = location(owner);
+        UUID foreignLocation = location(stranger);
+        var asked = new HashSet<>(mine);
+        asked.add(foreign);
+
+        var answer = readable.read(
+            owner,
+            new ReadableResources(asked, Set.of(myLocation, foreignLocation))
+        );
+
+        assertThat(answer).isEqualTo(new ReadableResources(mine, Set.of(myLocation)));
+        assertThatThrownBy(() -> deviceReads.get(owner, foreign)).isInstanceOf(
+            NotFoundException.class
+        );
+        assertThatThrownBy(() -> locations.get(owner, foreignLocation)).isInstanceOf(
+            NotFoundException.class
+        );
+        var one = new ReadableResources(Set.of(mine.iterator().next()), Set.of(myLocation));
+        var many = new ReadableResources(asked, Set.of(myLocation, foreignLocation));
+        assertThat(statementsOf(() -> readable.read(owner, many)))
+            .hasSameSizeAs(statementsOf(() -> readable.read(owner, one)))
+            .isNotEmpty();
+    }
+
+    @Test
+    void refusesTooManyReadableResources() {
+        var ids = Stream.generate(UUID::randomUUID)
+            .limit(ReadableResourceQueries.MAX_RESOURCES_PER_KIND + 1)
+            .collect(Collectors.toSet());
+        assertThatThrownBy(() ->
+            readable.read(user(), new ReadableResources(ids, Set.of()))
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(DeviceFailure.READABLE_RESOURCES_TOO_MANY)
+        );
     }
 
     private void checkFleet(AuthenticatedUser owner, List<VehiclePositionTargets.Target> targets) {
@@ -417,6 +537,10 @@ class DeviceBatchReadsTest extends SignedUserTest {
             .stream()
             .map(device -> new VehiclePositionTargets.Target(device, source(owner, device)))
             .toList();
+    }
+
+    private List<PositionSources.Found> positionSources(List<PositionSources.Target> targets) {
+        return positions.sources(TOKEN, new PositionSources.Request(targets));
     }
 
     private Set<UUID> subset(AuthenticatedUser owner, Set<UUID> requested) {
@@ -556,6 +680,15 @@ class DeviceBatchReadsTest extends SignedUserTest {
     private UUID device(AuthenticatedUser owner, String type) {
         return devices
             .create(owner, new DeviceRequest(null, "Counted device", type, null, null, Map.of()))
+            .id();
+    }
+
+    private UUID location(AuthenticatedUser owner) {
+        return locations
+            .create(
+                owner,
+                new LocationRequest(null, "Counted location", null, null, null, null, null, null)
+            )
             .id();
     }
 

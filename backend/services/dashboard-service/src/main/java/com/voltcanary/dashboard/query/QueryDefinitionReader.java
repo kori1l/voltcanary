@@ -1,6 +1,6 @@
 package com.voltcanary.dashboard.query;
 
-import com.voltcanary.dashboard.application.DashboardAccess;
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;

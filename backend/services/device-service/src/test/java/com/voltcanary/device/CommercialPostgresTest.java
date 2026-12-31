@@ -35,6 +35,7 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceCsv;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.OrganizationAccounts;
@@ -111,6 +112,9 @@ class CommercialPostgresTest {
 
     @Autowired
     DeviceService devices;
+
+    @Autowired
+    DeviceCsv deviceCsv;
 
     @Autowired
     AccountService accounts;
@@ -487,7 +491,7 @@ class CommercialPostgresTest {
     void bulkRollbackPartialReconciliationAndFinalDeletion() {
         var id = personal(actor);
         assertThatThrownBy(() ->
-            devices.importCsv(user, "a,FRIDGE\nb,FRIDGE\nc,FRIDGE")
+            deviceCsv.importCsv(user, "a,FRIDGE\nb,FRIDGE\nc,FRIDGE")
         ).isInstanceOf(UsageDenied.class);
         assertThat(ledger.allowance(id).remaining().get(Meter.DEVICE)).isEqualTo(TWO_DEVICES);
         var demo = devices

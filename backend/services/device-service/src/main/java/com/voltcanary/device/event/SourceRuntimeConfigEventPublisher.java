@@ -4,12 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
-import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -25,13 +24,16 @@ public class SourceRuntimeConfigEventPublisher {
     public static final String BINDING_SCHEMA_TOPIC =
         com.voltcanary.common.events.device.SourceBindingSchemaEvent.TOPIC;
     private static final String VERSION = "v1";
+    private static final String PROCESSING_GENERATION = "processingGeneration";
+    private static final String PROCESSING_DIGEST = "processingDigest";
+    private static final String BINDING_SCHEMA_PIN = "bindingSchemaPin";
     private static final TypeReference<Map<String, Object>> OBJECT_MAP = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
 
     private final DeviceOutboxService outboxService;
     private final boolean publishEnabled;
     private final ObjectMapper objectMapper;
-    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final SourceRuntimeStateRepository state;
     private final com.voltcanary.device.configurable.port.SourceBindingCatalog bindings;
     private final Clock clock;
 
@@ -39,14 +41,14 @@ public class SourceRuntimeConfigEventPublisher {
         DeviceOutboxService outboxService,
         DeviceKafkaProperties kafkaProperties,
         ObjectMapper objectMapper,
-        org.springframework.jdbc.core.JdbcTemplate jdbc,
+        SourceRuntimeStateRepository state,
         com.voltcanary.device.configurable.port.SourceBindingCatalog bindings,
         Clock clock
     ) {
         this.outboxService = outboxService;
         this.publishEnabled = kafkaProperties.isPublishEnabled();
         this.objectMapper = objectMapper;
-        this.jdbc = jdbc;
+        this.state = state;
         this.bindings = bindings;
         this.clock = clock;
     }
@@ -103,7 +105,7 @@ public class SourceRuntimeConfigEventPublisher {
                     schema.pin(),
                     schema.canonicalDefinition(),
                     schema.sourceActive() &&
-                        runtimeStatus == com.voltcanary.common.business.source.SourceStatus.ACTIVE,
+                        runtimeStatus == SourceStatus.ACTIVE,
                     schema.occurredAt(),
                     schema.producer()
                 ).envelope()
@@ -111,50 +113,31 @@ public class SourceRuntimeConfigEventPublisher {
         );
     }
 
-    private com.voltcanary.common.business.source.SourceStatus runtimeStatus(
+    private SourceStatus runtimeStatus(
         UUID accountId,
         DataSource source
     ) {
-        var statuses = jdbc.query(
-            "SELECT a.status AS account_status,d.status AS device_status FROM devices d " +
-                "JOIN accounts a ON a.id=d.account_id WHERE d.id=? AND a.id=?",
-            (row, index) ->
-                source.runtimeStatus(
-                    com.voltcanary.common.events.identity.AccountStatus.valueOf(
-                        row.getString("account_status")
-                    ),
-                    com.voltcanary.common.events.device.DeviceStatus.valueOf(
-                        row.getString("device_status")
-                    )
-                ),
-            source.getDeviceId(),
-            accountId
-        );
-        return statuses.isEmpty()
-            ? com.voltcanary.common.business.source.SourceStatus.DISABLED
-            : statuses.getFirst();
+        return state
+            .ownerStatuses(source.getDeviceId(), accountId)
+            .map(owner -> source.runtimeStatus(owner.account(), owner.device()))
+            .orElse(SourceStatus.DISABLED);
     }
 
     public boolean requiresRuntimeRepair(UUID accountId, DataSource source) {
         if (!publishEnabled) return false;
-        var latest = jdbc.query(
-            "SELECT payload_json FROM device_event_outbox WHERE topic=? AND message_key=? ORDER BY created_at DESC LIMIT 1",
-            (row, index) -> {
-                try {
-                    return objectMapper
-                        .readTree(row.getString("payload_json"))
-                        .path("status")
-                        .asText();
-                } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
-                    throw new IllegalStateException("Invalid stored source runtime publication");
-                }
-            },
-            TOPIC,
-            source.getId().toString()
-        );
-        return (
-            latest.isEmpty() || !runtimeStatus(accountId, source).name().equals(latest.getFirst())
-        );
+        return state
+            .latestPublication(TOPIC, source.getId().toString())
+            .map(this::publishedStatus)
+            .filter(runtimeStatus(accountId, source).name()::equals)
+            .isEmpty();
+    }
+
+    private String publishedStatus(String payload) {
+        try {
+            return objectMapper.readTree(payload).path("status").asText();
+        } catch (JsonProcessingException invalid) {
+            throw new IllegalStateException("Invalid stored source runtime publication");
+        }
     }
 
     private Map<String, String> credentialReferences(DataSource source) {
@@ -170,14 +153,9 @@ public class SourceRuntimeConfigEventPublisher {
     }
 
     public Map<String, Object> processingMapping(DataSource source) {
-        var account = jdbc.queryForList(
-            "SELECT account_id FROM devices WHERE id=?",
-            UUID.class,
-            source.getDeviceId()
-        );
-        var publication = account.isEmpty()
-            ? java.util.Optional.<com.voltcanary.common.events.device.SourceBindingSchemaEvent>empty()
-            : bindings.publication(account.getFirst(), source.getId());
+        var publication = state
+            .accountOf(source.getDeviceId())
+            .flatMap(account -> bindings.publication(account, source.getId()));
         return processingMapping(source, publication);
     }
 
@@ -188,21 +166,18 @@ public class SourceRuntimeConfigEventPublisher {
         var mapping = new java.util.LinkedHashMap<String, Object>(
             objectMap(source.getMappingJson())
         );
-        mapping.remove("processingGeneration");
-        mapping.remove("processingDigest");
-        mapping.remove("bindingSchemaPin");
+        mapping.remove(PROCESSING_GENERATION);
+        mapping.remove(PROCESSING_DIGEST);
+        mapping.remove(BINDING_SCHEMA_PIN);
         publication.ifPresent(schema ->
-            mapping.put("bindingSchemaPin", objectMapper.convertValue(schema.pin(), OBJECT_MAP))
+            mapping.put(BINDING_SCHEMA_PIN, objectMapper.convertValue(schema.pin(), OBJECT_MAP))
         );
-        jdbc.query(
-            "select generation,digest from source_processing_bundles where data_source_id=? order by generation desc limit 1",
-            (row, index) -> {
-                mapping.put("processingGeneration", row.getLong("generation"));
-                mapping.put("processingDigest", row.getString("digest"));
-                return row.getLong("generation");
-            },
-            source.getId()
-        );
+        state
+            .newestBundle(source.getId())
+            .ifPresent(bundle -> {
+                mapping.put(PROCESSING_GENERATION, bundle.generation());
+                mapping.put(PROCESSING_DIGEST, bundle.digest());
+            });
         return Map.copyOf(mapping);
     }
 

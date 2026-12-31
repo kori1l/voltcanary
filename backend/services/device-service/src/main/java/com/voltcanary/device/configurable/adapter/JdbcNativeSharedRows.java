@@ -46,12 +46,40 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
             throw new com.voltcanary.vcl.VclException("DATA_ACCESS_DENIED", "");
         }
         var result = new java.util.ArrayList<SharedTable>();
-        String teamClause = teams.isEmpty()
-            ? ""
-            : " OR (g.subject_kind=? AND g.subject_id IN (" +
-              String.join(",", java.util.Collections.nCopies(teams.size(), "?")) +
-              "))";
-        String sql =
+        String sql = discoverySql(teams.size(), afterGrant != null);
+        try (
+            var connection = source.getConnection();
+            var query = connection.prepareStatement(sql)
+        ) {
+            query.setQueryTimeout(DISCOVERY_QUERY_TIMEOUT_SECONDS);
+            bindDiscovery(query, workspace, actor, teams, afterGrant, limit);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    result.add(sharedTable(rows));
+                }
+            }
+        } catch (java.sql.SQLException error) {
+            throw NativeRowTransactions.failure(error);
+        }
+        if (!member.digest().equals(identity.membership(workspace, actor).digest())) {
+            throw new com.voltcanary.vcl.VclException("ACCESS_SCOPE_CHANGED", "");
+        }
+        UUID next = null;
+        if (result.size() > limit) {
+            result.removeLast();
+            next = result.getLast().grantId();
+        }
+        return new SharedTables(result, next);
+    }
+
+    private static String discoverySql(int teams, boolean continued) {
+        String teamClause =
+            teams == 0
+                ? ""
+                : " OR (g.subject_kind=? AND g.subject_id IN (" +
+                  String.join(",", java.util.Collections.nCopies(teams, "?")) +
+                  "))";
+        return (
             """
             SELECT g.account_id,g.dataset_id,g.id,g.schema_revision,s.document_digest,s.canonical_document
             FROM cfg_native_access_grant g
@@ -70,65 +98,55 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
             """ +
             teamClause +
             ")" +
-            (afterGrant == null ? "" : " AND g.id>?") +
-            " ORDER BY g.id LIMIT ?";
-        try (
-            var connection = source.getConnection();
-            var query = connection.prepareStatement(sql)
+            (continued ? " AND g.id>?" : "") +
+            " ORDER BY g.id LIMIT ?"
+        );
+    }
+
+    private static void bindDiscovery(
+        java.sql.PreparedStatement query,
+        UUID workspace,
+        UUID actor,
+        java.util.List<UUID> teams,
+        UUID afterGrant,
+        int limit
+    ) throws java.sql.SQLException {
+        query.setString(1, NativeDatasetStatus.READY.name());
+        query.setString(2, NativeAccessReviewStatus.SUCCEEDED.name());
+        query.setString(3, AccountStatus.ACTIVE.name());
+        query.setObject(4, workspace);
+        query.setString(5, NativeAccessGrantStatus.ACTIVE.name());
+        query.setObject(6, actor);
+        query.setString(7, AccountStatus.ACTIVE.name());
+        query.setString(8, ResourceSubjectKind.USER.name());
+        query.setObject(9, actor);
+        int parameter = FIRST_OPTIONAL_DISCOVERY_PARAMETER;
+        if (!teams.isEmpty()) query.setString(parameter++, ResourceSubjectKind.TEAM.name());
+        for (UUID team : teams) query.setObject(parameter++, team);
+        if (afterGrant != null) query.setObject(parameter++, afterGrant);
+        query.setInt(parameter, limit + DISCOVERY_LOOKAHEAD_ROWS);
+    }
+
+    private static SharedTable sharedTable(java.sql.ResultSet rows) throws java.sql.SQLException {
+        UUID account = rows.getObject(1, UUID.class);
+        UUID dataset = rows.getObject(2, UUID.class);
+        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compileRevision(
+            rows.getString(6),
+            JdbcNativeDatasetCatalog.emptyMetadata(account)
+        );
+        if (
+            !schema.id().equals(dataset) ||
+            schema.revision() != rows.getLong(4) ||
+            !schema.digest().equals(rows.getString(5))
         ) {
-            query.setQueryTimeout(DISCOVERY_QUERY_TIMEOUT_SECONDS);
-            query.setString(1, NativeDatasetStatus.READY.name());
-            query.setString(2, NativeAccessReviewStatus.SUCCEEDED.name());
-            query.setString(3, AccountStatus.ACTIVE.name());
-            query.setObject(4, workspace);
-            query.setString(5, NativeAccessGrantStatus.ACTIVE.name());
-            query.setObject(6, actor);
-            query.setString(7, AccountStatus.ACTIVE.name());
-            query.setString(8, ResourceSubjectKind.USER.name());
-            query.setObject(9, actor);
-            int parameter = FIRST_OPTIONAL_DISCOVERY_PARAMETER;
-            if (!teams.isEmpty()) query.setString(parameter++, ResourceSubjectKind.TEAM.name());
-            for (UUID team : teams) query.setObject(parameter++, team);
-            if (afterGrant != null) query.setObject(parameter++, afterGrant);
-            query.setInt(parameter, limit + DISCOVERY_LOOKAHEAD_ROWS);
-            try (var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    UUID account = rows.getObject(1, UUID.class);
-                    UUID dataset = rows.getObject(2, UUID.class);
-                    var schema =
-                        com.voltcanary.device.configurable.domain.NativeSchema.compileRevision(
-                            rows.getString(6),
-                            JdbcNativeDatasetCatalog.emptyMetadata(account)
-                        );
-                    if (
-                        !schema.id().equals(dataset) ||
-                        schema.revision() != rows.getLong(4) ||
-                        !schema.digest().equals(rows.getString(5))
-                    ) {
-                        throw new com.voltcanary.vcl.VclException("SCHEMA_INTEGRITY", "");
-                    }
-                    result.add(
-                        new SharedTable(
-                            account,
-                            dataset,
-                            rows.getObject(3, UUID.class),
-                            schema.definition().path("label").asText()
-                        )
-                    );
-                }
-            }
-        } catch (java.sql.SQLException error) {
-            throw NativeRowTransactions.failure(error);
+            throw new com.voltcanary.vcl.VclException("SCHEMA_INTEGRITY", "");
         }
-        if (!member.digest().equals(identity.membership(workspace, actor).digest())) {
-            throw new com.voltcanary.vcl.VclException("ACCESS_SCOPE_CHANGED", "");
-        }
-        UUID next = null;
-        if (result.size() > limit) {
-            result.removeLast();
-            next = result.getLast().grantId();
-        }
-        return new SharedTables(result, next);
+        return new SharedTable(
+            account,
+            dataset,
+            rows.getObject(3, UUID.class),
+            schema.definition().path("label").asText()
+        );
     }
 
     @Override

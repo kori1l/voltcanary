@@ -3,12 +3,15 @@ package com.voltcanary.device.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Location;
 import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.dto.LocationResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.LocationRepository;
 import com.voltcanary.device.repository.RegistryQueries;
@@ -53,8 +56,15 @@ public class LocationService {
         Location saved = locationRepository.save(location);
         auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
             previous, Snapshot.related(saved.getParentId()));
-        auditService.record(user, account.getId(), "LOCATION_CREATED", "LOCATION", saved.getId());
-        eventPublisher.publish("LOCATION", "CREATED", account.getId(), null, saved.getId(), null);
+        auditService.record(user, account.getId(), AuditedAction.LOCATION_CREATED, saved.getId());
+        eventPublisher.publish(
+            RegistryResource.LOCATION,
+            RegistryAction.CREATED,
+            account.getId(),
+            null,
+            saved.getId(),
+            null
+        );
         return toResponse(saved);
     }
 
@@ -95,13 +105,12 @@ public class LocationService {
         auditService.record(
             user,
             saved.getAccountId(),
-            "LOCATION_UPDATED",
-            "LOCATION",
+            AuditedAction.LOCATION_UPDATED,
             saved.getId()
         );
         eventPublisher.publish(
-            "LOCATION",
-            "UPDATED",
+            RegistryResource.LOCATION,
+            RegistryAction.UPDATED,
             saved.getAccountId(),
             null,
             saved.getId(),
@@ -119,13 +128,12 @@ public class LocationService {
         auditService.record(
             user,
             location.getAccountId(),
-            "LOCATION_DELETED",
-            "LOCATION",
+            AuditedAction.LOCATION_DELETED,
             location.getId()
         );
         eventPublisher.publish(
-            "LOCATION",
-            "DELETED",
+            RegistryResource.LOCATION,
+            RegistryAction.DELETED,
             location.getAccountId(),
             null,
             location.getId(),

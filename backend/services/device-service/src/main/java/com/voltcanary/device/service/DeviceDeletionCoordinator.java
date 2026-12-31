@@ -1,89 +1,46 @@
 package com.voltcanary.device.service;
 
-import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.device.client.DeviceCleanupClient;
+import com.voltcanary.device.client.DeviceCleanupClient.Answer;
 import com.voltcanary.device.domain.DeviceDeletionParticipant;
 import com.voltcanary.device.repository.DeviceDeletionRepository;
 import com.voltcanary.device.repository.DeviceDeletionRepository.Unfinished;
-import java.net.http.HttpClient;
-import java.time.Duration;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
+import org.springframework.stereotype.Component;
 
 /** Retriable saga. Each participant is idempotent; no transaction spans a network request. */
+@Component
+@RequiredArgsConstructor
 public class DeviceDeletionCoordinator {
 
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(3);
     private static final int DELETIONS_PER_RUN = 3;
-    private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Service-Token";
+    private static final long INITIAL_DELAY_MS = 30_000;
+    private static final long RUN_INTERVAL_MS = 10_000;
     private static final String PENDING_PREFIX = "Cleanup pending: ";
     private static final String REGISTRY_PENDING = PENDING_PREFIX + "registry";
     private static final String ANALYTICS_BLOCKED =
         "Cleanup blocked: dependent ML datasets or feature snapshots must be removed first";
 
-    private final DeviceDeletionFinalization finalization;
     private final DeviceDeletionRepository deletions;
-    private final String token;
-    private final Map<DeviceDeletionParticipant, RestClient> clients = new EnumMap<>(
-        DeviceDeletionParticipant.class
-    );
+    private final DeviceDeletionFinalization finalization;
+    private final DeviceCleanupClient cleanup;
 
-    public DeviceDeletionCoordinator(
-        DeviceDeletionRepository deletions,
-        DeviceDeletionFinalization finalization,
-        String token,
-        String telemetry,
-        String analytics,
-        String alerts,
-        String simulator,
-        String hsl
-    ) {
-        this.deletions = deletions;
-        this.finalization = finalization;
-        this.token = token;
-        clients.put(DeviceDeletionParticipant.SIMULATOR, client(simulator));
-        clients.put(DeviceDeletionParticipant.HSL, client(hsl));
-        clients.put(DeviceDeletionParticipant.TELEMETRY, client(telemetry));
-        clients.put(DeviceDeletionParticipant.ANALYTICS, client(analytics));
-        clients.put(DeviceDeletionParticipant.ALERTS, client(alerts));
-    }
-
-    private static RestClient client(String url) {
-        var factory = new JdkClientHttpRequestFactory(
-            HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()
-        );
-        factory.setReadTimeout(READ_TIMEOUT);
-        return JacksonRestClients.builder().baseUrl(url).requestFactory(factory).build();
-    }
-
-    @Scheduled(initialDelay = 30000, fixedDelay = 10000)
+    @Scheduled(initialDelay = INITIAL_DELAY_MS, fixedDelay = RUN_INTERVAL_MS)
     public void resume() {
         deletions.oldestUnfinished(DELETIONS_PER_RUN).forEach(this::advance);
     }
 
     private void advance(Unfinished deletion) {
         String lastError = null;
-        for (DeviceDeletionParticipant participant : clients.keySet()) {
+        for (DeviceDeletionParticipant participant : DeviceDeletionParticipant.values()) {
             if (deletion.completed().contains(participant)) {
                 continue;
             }
-            try {
-                if (participant != DeviceDeletionParticipant.HSL || deletion.usesHsl()) {
-                    requestCleanup(participant, deletion.device());
-                }
-                deletion.completed().add(participant);
-                deletions.saveCompletedSteps(deletion.device(), deletion.completed());
-            } catch (RuntimeException unavailable) {
-                lastError = describe(participant, unavailable);
-            }
+            Answer answer = complete(participant, deletion);
+            if (answer != Answer.COMPLETED) lastError = describe(participant, answer);
         }
-        if (deletion.completed().size() < clients.size()) {
+        if (deletion.completed().size() < DeviceDeletionParticipant.values().length) {
             deletions.postpone(deletion.device(), lastError);
             return;
         }
@@ -94,25 +51,24 @@ public class DeviceDeletionCoordinator {
         }
     }
 
-    private void requestCleanup(DeviceDeletionParticipant participant, UUID device) {
-        clients
-            .get(participant)
-            .post()
-            .uri("/internal/device-deletions/{id}", device)
-            .header(INTERNAL_TOKEN_HEADER, token)
-            .retrieve()
-            .toBodilessEntity();
+    /** One participant that fails, also while its step is stored, does not stop the others. */
+    private Answer complete(DeviceDeletionParticipant participant, Unfinished deletion) {
+        try {
+            if (participant != DeviceDeletionParticipant.HSL || deletion.usesHsl()) {
+                Answer answer = cleanup.request(participant, deletion.device());
+                if (answer != Answer.COMPLETED) return answer;
+            }
+            deletion.completed().add(participant);
+            deletions.saveCompletedSteps(deletion.device(), deletion.completed());
+            return Answer.COMPLETED;
+        } catch (RuntimeException failed) {
+            return Answer.UNAVAILABLE;
+        }
     }
 
-    /** Response bodies are not stored: a remote failure can contain private configuration. */
-    private static String describe(
-        DeviceDeletionParticipant participant,
-        RuntimeException unavailable
-    ) {
+    private static String describe(DeviceDeletionParticipant participant, Answer answer) {
         boolean blockedByModels =
-            participant == DeviceDeletionParticipant.ANALYTICS &&
-            unavailable instanceof RestClientResponseException response &&
-            response.getStatusCode().value() == HttpStatus.CONFLICT.value();
+            participant == DeviceDeletionParticipant.ANALYTICS && answer == Answer.CONFLICT;
         return blockedByModels ? ANALYTICS_BLOCKED : PENDING_PREFIX + participant.storedName();
     }
 }

@@ -16,6 +16,10 @@ public class LoginProtectionConfiguration {
         PlatformTransactionManager transactions,
         IdentityAuthProperties properties
     ) {
-        return new JdbcLoginProtectionStore(jdbc, transactions, properties);
+        return new JdbcLoginProtectionStore(
+            jdbc,
+            transactions,
+            properties.getLogin().getTrackedKeyLimit()
+        );
     }
 }

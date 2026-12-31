@@ -12,6 +12,8 @@ import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.EvidenceOwner;
+import com.voltcanary.dashboard.domain.TelemetryProjection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -136,7 +138,7 @@ public interface DashboardEvidenceReads {
         List<QueryTypes.Series> series,
         boolean independentMetersConfirmed,
         UUID workspaceId,
-        Set<String> projections,
+        Set<TelemetryProjection> projections,
         String sourceId,
         java.util.Map<UUID, String> vehicleSources
     ) {
@@ -152,7 +154,7 @@ public interface DashboardEvidenceReads {
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed,
             UUID workspaceId,
-            Set<String> projections,
+            Set<TelemetryProjection> projections,
             String sourceId
         ) {
             this(
@@ -185,7 +187,7 @@ public interface DashboardEvidenceReads {
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed,
             UUID workspaceId,
-            Set<String> projections
+            Set<TelemetryProjection> projections
         ) {
             this(
                 deviceIds,
@@ -229,7 +231,7 @@ public interface DashboardEvidenceReads {
                 series,
                 independentMetersConfirmed,
                 workspaceId,
-                Set.of("latest", "summaries", "quality", "series")
+                Set.of(TelemetryProjection.values())
             );
         }
 
@@ -316,7 +318,7 @@ public interface DashboardEvidenceReads {
         String authorization,
         DashboardActor actor,
         ReadRequest request,
-        String owner
+        EvidenceOwner owner
     ) {
         return null;
     }

@@ -9,7 +9,9 @@ import com.voltcanary.device.configurable.domain.NativeImportLimits;
 import com.voltcanary.device.configurable.domain.NativeImportProgress;
 import com.voltcanary.device.configurable.domain.NativeImportProgressState;
 import com.voltcanary.device.configurable.domain.NativeImportReviewState;
+import com.voltcanary.device.configurable.domain.NativeImportSaved;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclImportMode;
 import com.voltcanary.vcl.VclMutationOperation;
@@ -31,6 +33,9 @@ final class NativeImportChunks {
     private static final String CHUNK_EVENT_ID_PREFIX = "NATIVE_IMPORT_CHUNK/1:";
     private static final VclParser PARSER = new VclParser();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+
+    /** Rows {@code from} to {@code through} of a job, written under one progress revision. */
+    private record Chunk(UUID job, int index, int from, int through, long revision) {}
 
     private NativeImportChunks() {}
 
@@ -115,164 +120,7 @@ final class NativeImportChunks {
         );
         try {
             NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
-                UUID datasetId = JdbcNativeImports.jobDataset(connection, account, actor, job);
-                var saved = JdbcNativeImports.job(connection, account, actor, datasetId, job);
-                NativeImportIntegrity.verify(job, account, actor, saved);
-                var progress = progress(connection, job);
-                require(progress != null, "JOB_UNAVAILABLE");
-                require(expectedRevision <= progress.revision(), "JOB_CONFLICT");
-                if (
-                    expectedRevision < progress.revision() ||
-                    progress.status() != NativeImportProgressState.RUNNING
-                ) return null;
-                require(
-                    saved.status() == NativeImportReviewState.PREPARED,
-                    "REVIEW_STATE_CONFLICT"
-                );
-                require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
-                require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
-                var document = PARSER.parse(saved.canonicalDocument());
-                require(
-                    document.importMode() == VclImportMode.CHUNKED_UPSERT,
-                    "JOB_STATE_CONFLICT"
-                );
-                var current = NativeRowTransactions.head(
-                    connection,
-                    account,
-                    datasetId,
-                    document.spec().at("/target/schemaRevision").longValue()
-                );
-                require(
-                    current.generation().equals(progress.generation()) &&
-                        current.dataVersion() == progress.dataVersion(),
-                    "TARGET_CONFLICT"
-                );
-                var plan = NativeImportPlans.decode(saved.canonicalPlan());
-                var records = new ArrayList<JsonNode>();
-                plan.forEach(row -> {
-                    if (row.has("document")) records.add(row);
-                });
-                int from = progress.committedRows();
-                require(from >= 0 && from <= records.size(), "IMPORT_INTEGRITY");
-                require(progress.chunkSize() == NativeImportLimits.CHUNK_ROWS, "IMPORT_INTEGRITY");
-                var prior = previous(connection, current, job, document.spec(), records, from);
-                var references = NativeImportReferences.recheck(
-                    connection,
-                    current,
-                    plan,
-                    current.dataVersion(),
-                    prior
-                );
-                int through = Math.min(from + progress.chunkSize(), records.size());
-                if (from == through) {
-                    finish(
-                        connection,
-                        current,
-                        job,
-                        records.size(),
-                        progress.revision() + NativeImportLimits.PROGRESS_REVISION_STEP
-                    );
-                    return null;
-                }
-                var effective = new ArrayList<JsonNode>();
-                for (int i = from; i < through; i++) {
-                    var row = records.get(i);
-                    var mutation = PARSER.parse(row.path("document").asText()).json();
-                    ((ObjectNode) mutation.at("/spec/targetPrecondition")).put(
-                        "dataVersion",
-                        current.dataVersion()
-                    );
-                    var typed = PARSER.parse(mutation.toString());
-                    String canonical = NativeMutationValidation.compile(
-                        connection,
-                        current,
-                        scope,
-                        typed,
-                        UUID.fromString(row.path("recordId").asText()),
-                        references
-                    );
-                    var spec = PARSER.parse(canonical).spec();
-                    if (row.has("matchedRowVersion")) ((ObjectNode) spec)
-                        .put("operation", VclMutationOperation.UPDATE.name())
-                        .set("expectedRowVersion", row.path("matchedRowVersion"));
-                    effective.add(spec);
-                }
-                int chunk = from / progress.chunkSize();
-                var receipt = JSON.objectNode()
-                    .put("jobId", job.toString())
-                    .put("chunkIndex", chunk)
-                    .put("fromRow", from)
-                    .put("throughRow", through)
-                    .put("generation", current.generation().toString())
-                    .put(
-                        "dataVersion",
-                        current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP
-                    );
-                var outcomes = receipt.putArray("rows");
-                for (int i = from; i < through; i++) {
-                    var changed = NativeRowDml.mutate(
-                        connection,
-                        current,
-                        effective.get(i - from),
-                        UUID.fromString(records.get(i).path("recordId").asText()),
-                        false
-                    );
-                    outcomes
-                        .addObject()
-                        .put("recordId", changed.recordId().toString())
-                        .put("recordVersion", Long.toString(changed.recordVersion()));
-                }
-                NativeRowDml.advanceHead(connection, current);
-                String bytes = VclCanonical.encode(receipt);
-                JdbcNativeDatasetCatalog.execute(
-                    connection,
-                    "INSERT INTO cfg_import_chunk(job_id,chunk_index,from_row,through_row,payload_digest,result_json) VALUES(?,?,?,?,?,?)",
-                    job,
-                    chunk,
-                    from,
-                    through,
-                    VclCanonical.sha256(bytes),
-                    bytes
-                );
-                UUID event = UUID.nameUUIDFromBytes(
-                    (CHUNK_EVENT_ID_PREFIX + job + ":" + chunk).getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8
-                    )
-                );
-                JdbcNativeDatasetCatalog.execute(
-                    connection,
-                    "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'NATIVE_IMPORT_CHUNK_COMMITTED',?)",
-                    event,
-                    account,
-                    datasetId,
-                    bytes
-                );
-                JdbcNativeDatasetCatalog.execute(
-                    connection,
-                    "UPDATE cfg_import_progress SET next_row=?,expected_data_version=?,revision=revision+?,outcome_code=NULL,worker_retry_after=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND revision=?",
-                    through,
-                    current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
-                    NativeImportLimits.PROGRESS_REVISION_STEP,
-                    job,
-                    expectedRevision
-                );
-                if (through == records.size()) {
-                    var head = new NativeDataset(
-                        account,
-                        current.generation(),
-                        current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
-                        current.recordIdFieldId(),
-                        current.schema(),
-                        current.physicalId()
-                    );
-                    finish(
-                        connection,
-                        head,
-                        job,
-                        records.size(),
-                        expectedRevision + NativeImportLimits.PROGRESS_REVISION_STEP
-                    );
-                }
+                advance(connection, clock, scope, account, actor, job, expectedRevision);
                 return null;
             });
         } catch (VclException failure) {
@@ -289,6 +137,218 @@ final class NativeImportChunks {
             ) throw failure;
             fail(source, account, actor, job, expectedRevision, failure.code());
         }
+    }
+
+    private static void advance(
+        Connection connection,
+        Clock clock,
+        String scope,
+        UUID account,
+        UUID actor,
+        UUID job,
+        long expectedRevision
+    ) throws SQLException {
+        UUID datasetId = NativeImportJobs.jobDataset(connection, account, actor, job);
+        var saved = NativeImportJobs.job(connection, account, actor, datasetId, job);
+        NativeImportIntegrity.verify(job, account, actor, saved);
+        var progress = progress(connection, job);
+        require(progress != null, "JOB_UNAVAILABLE");
+        require(expectedRevision <= progress.revision(), "JOB_CONFLICT");
+        if (
+            expectedRevision < progress.revision() ||
+            progress.status() != NativeImportProgressState.RUNNING
+        ) return;
+        requireApplicable(saved, scope, clock);
+        var document = PARSER.parse(saved.canonicalDocument());
+        require(document.importMode() == VclImportMode.CHUNKED_UPSERT, "JOB_STATE_CONFLICT");
+        var current = expectedHead(connection, account, datasetId, document, progress);
+        var plan = NativeImportPlans.decode(saved.canonicalPlan());
+        var records = new ArrayList<JsonNode>();
+        plan.forEach(row -> {
+            if (row.has("document")) records.add(row);
+        });
+        int from = progress.committedRows();
+        require(from >= 0 && from <= records.size(), "IMPORT_INTEGRITY");
+        require(progress.chunkSize() == NativeImportLimits.CHUNK_ROWS, "IMPORT_INTEGRITY");
+        var prior = previous(connection, current, job, document.spec(), records, from);
+        var references = NativeImportReferences.recheck(
+            connection,
+            current,
+            plan,
+            current.dataVersion(),
+            prior
+        );
+        int through = Math.min(from + progress.chunkSize(), records.size());
+        if (from == through) {
+            finish(
+                connection,
+                current,
+                job,
+                records.size(),
+                progress.revision() + NativeImportLimits.PROGRESS_REVISION_STEP
+            );
+            return;
+        }
+        var effective = mutations(
+            connection,
+            current,
+            scope,
+            records.subList(from, through),
+            references
+        );
+        var chunk = new Chunk(job, from / progress.chunkSize(), from, through, expectedRevision);
+        var receipt = write(connection, current, chunk, records, effective);
+        record(connection, current, chunk, receipt);
+        if (through == records.size()) {
+            var head = new NativeDataset(
+                account,
+                current.generation(),
+                current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
+                current.recordIdFieldId(),
+                current.schema(),
+                current.physicalId()
+            );
+            finish(
+                connection,
+                head,
+                job,
+                records.size(),
+                expectedRevision + NativeImportLimits.PROGRESS_REVISION_STEP
+            );
+        }
+    }
+
+    private static NativeDataset expectedHead(
+        Connection connection,
+        UUID account,
+        UUID datasetId,
+        VclDocument document,
+        NativeImportProgress progress
+    ) throws SQLException {
+        var current = NativeRowTransactions.head(
+            connection,
+            account,
+            datasetId,
+            document.spec().at("/target/schemaRevision").longValue()
+        );
+        require(
+            current.generation().equals(progress.generation()) &&
+                current.dataVersion() == progress.dataVersion(),
+            "TARGET_CONFLICT"
+        );
+        return current;
+    }
+
+    private static void requireApplicable(NativeImportSaved saved, String scope, Clock clock) {
+        require(saved.status() == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
+        require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+        require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
+    }
+
+    /** The reviewed mutations of one chunk, compiled again for the current data version. */
+    private static List<JsonNode> mutations(
+        Connection connection,
+        NativeDataset current,
+        String scope,
+        List<JsonNode> records,
+        NativeImportReferences references
+    ) throws SQLException {
+        var effective = new ArrayList<JsonNode>();
+        for (var row : records) {
+            var mutation = PARSER.parse(row.path("document").asText()).json();
+            ((ObjectNode) mutation.at("/spec/targetPrecondition")).put(
+                "dataVersion",
+                current.dataVersion()
+            );
+            var typed = PARSER.parse(mutation.toString());
+            String canonical = NativeMutationValidation.compile(
+                connection,
+                current,
+                scope,
+                typed,
+                UUID.fromString(row.path("recordId").asText()),
+                references
+            );
+            var spec = PARSER.parse(canonical).spec();
+            if (row.has("matchedRowVersion")) ((ObjectNode) spec)
+                .put("operation", VclMutationOperation.UPDATE.name())
+                .set("expectedRowVersion", row.path("matchedRowVersion"));
+            effective.add(spec);
+        }
+        return effective;
+    }
+
+    private static ObjectNode write(
+        Connection connection,
+        NativeDataset current,
+        Chunk chunk,
+        List<JsonNode> records,
+        List<JsonNode> effective
+    ) throws SQLException {
+        var receipt = JSON.objectNode()
+            .put("jobId", chunk.job().toString())
+            .put("chunkIndex", chunk.index())
+            .put("fromRow", chunk.from())
+            .put("throughRow", chunk.through())
+            .put("generation", current.generation().toString())
+            .put("dataVersion", current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP);
+        var outcomes = receipt.putArray("rows");
+        for (int i = chunk.from(); i < chunk.through(); i++) {
+            var changed = NativeRowDml.mutate(
+                connection,
+                current,
+                effective.get(i - chunk.from()),
+                UUID.fromString(records.get(i).path("recordId").asText()),
+                false
+            );
+            outcomes
+                .addObject()
+                .put("recordId", changed.recordId().toString())
+                .put("recordVersion", Long.toString(changed.recordVersion()));
+        }
+        return receipt;
+    }
+
+    private static void record(
+        Connection connection,
+        NativeDataset current,
+        Chunk chunk,
+        ObjectNode receipt
+    ) throws SQLException {
+        NativeRowDml.advanceHead(connection, current);
+        String bytes = VclCanonical.encode(receipt);
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "INSERT INTO cfg_import_chunk(job_id,chunk_index,from_row,through_row,payload_digest,result_json) VALUES(?,?,?,?,?,?)",
+            chunk.job(),
+            chunk.index(),
+            chunk.from(),
+            chunk.through(),
+            VclCanonical.sha256(bytes),
+            bytes
+        );
+        UUID event = UUID.nameUUIDFromBytes(
+            (CHUNK_EVENT_ID_PREFIX + chunk.job() + ":" + chunk.index()).getBytes(
+                java.nio.charset.StandardCharsets.UTF_8
+            )
+        );
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "INSERT INTO cfg_outbox(id,account_id,aggregate_id,event_type,payload_json) VALUES(?,?,?,'NATIVE_IMPORT_CHUNK_COMMITTED',?)",
+            event,
+            current.accountId(),
+            current.schema().id(),
+            bytes
+        );
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            "UPDATE cfg_import_progress SET next_row=?,expected_data_version=?,revision=revision+?,outcome_code=NULL,worker_retry_after=NULL,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND revision=?",
+            chunk.through(),
+            current.dataVersion() + NativeImportLimits.BATCH_DATA_VERSION_STEP,
+            NativeImportLimits.PROGRESS_REVISION_STEP,
+            chunk.job(),
+            chunk.revision()
+        );
     }
 
     private static Map<UUID, Long> previous(
@@ -429,8 +489,8 @@ final class NativeImportChunks {
         String code
     ) {
         NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
-            UUID dataset = JdbcNativeImports.jobDataset(connection, account, actor, job);
-            JdbcNativeImports.job(connection, account, actor, dataset, job);
+            UUID dataset = NativeImportJobs.jobDataset(connection, account, actor, job);
+            NativeImportJobs.job(connection, account, actor, dataset, job);
             var progress = progress(connection, job);
             if (
                 progress == null ||

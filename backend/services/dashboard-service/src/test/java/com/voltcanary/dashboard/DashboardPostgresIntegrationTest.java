@@ -290,12 +290,16 @@ class DashboardPostgresIntegrationTest {
             }
             return actors.get(authorization);
         });
-        when(
-            ownership.canReadDevice(anyString(), any(UUID.class), any(DashboardActor.class))
-        ).thenAnswer(invocation -> !deniedDevices.contains(invocation.getArgument(1)));
-        when(
-            ownership.canReadLocation(anyString(), any(UUID.class), any(DashboardActor.class))
-        ).thenReturn(true);
+        when(ownership.readableDevices(anyString(), any(), any(DashboardActor.class))).thenAnswer(
+            invocation -> {
+                var readable = new java.util.HashSet<UUID>(invocation.getArgument(1));
+                readable.removeAll(deniedDevices);
+                return readable;
+            }
+        );
+        when(ownership.readableLocations(anyString(), any(), any(DashboardActor.class))).thenAnswer(
+            invocation -> invocation.getArgument(1)
+        );
         when(ownership.resolveReadOnly(any())).thenAnswer(invocation ->
             ownership.resolve(invocation.getArgument(0))
         );

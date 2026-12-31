@@ -1097,7 +1097,7 @@ class NotificationChannelApiTest extends SignedUserTest {
         alertNotificationPort.alertCreated(
             notificationRequest(alert, alertEventId, "ALERT_CREATED")
         );
-        Thread.sleep(250);
+        deliveryWorker.processAvailable();
 
         assertThat(requests.get()).isEqualTo(1);
         assertThat(requestBody.get()).contains("\"eventType\":\"ALERT_CREATED\"");

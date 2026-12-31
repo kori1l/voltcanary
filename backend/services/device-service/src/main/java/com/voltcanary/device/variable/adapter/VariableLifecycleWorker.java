@@ -1,15 +1,15 @@
 package com.voltcanary.device.variable.adapter;
 
-import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.device.variable.adapter.VariableLifecycleQueries.Inherited;
+import com.voltcanary.device.variable.adapter.VariableLifecycleQueries.Pending;
 import com.voltcanary.device.variable.application.VariableDefaults;
 import com.voltcanary.device.variable.application.VariableRollouts;
-import com.voltcanary.device.variable.domain.VariableRolloutStatus;
+import com.voltcanary.device.variable.domain.VariablePolicy;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,72 +20,50 @@ public class VariableLifecycleWorker {
 
     private static final long RECONCILE_INTERVAL_MS = 15_000;
     private static final int SCAN_BATCH_ROWS = 50;
-    private final JdbcTemplate jdbc;
+
+    private final VariableLifecycleQueries queries;
     private final VariableRollouts rollouts;
     private final VariableDefaults defaults;
-    private String defaultCursor = "";
+    private String defaultCursor = VariablePolicy.BEFORE_FIRST_DEVICE_CURSOR;
 
     @Scheduled(fixedDelay = RECONCILE_INTERVAL_MS, initialDelay = RECONCILE_INTERVAL_MS)
     public void runOnce() {
-        jdbc.query(
-            """
-            select r.id,r.variable_id,v.device_type,a.user_id from variable_rollout_targets r
-            join device_variables v on v.id=r.variable_id join accounts a on a.id=v.account_id
-            where r.status=? and a.status=? order by r.updated_at,r.id limit ?
-            """,
-            (row, index) -> {
-                UUID id = row.getObject("id", UUID.class);
-                try {
-                    rollouts.resume(
-                        actor(row.getObject("user_id", UUID.class)),
-                        row.getString("device_type"),
-                        row.getObject("variable_id", UUID.class),
-                        id
-                    );
-                } catch (RuntimeException failure) {
-                    log.warn(
-                        "Variable rollout temporarily unavailable targetId={} cause={}",
-                        id,
-                        failure.getClass().getSimpleName()
-                    );
-                }
-                return id;
-            },
-            VariableRolloutStatus.PENDING.name(),
-            AccountStatus.ACTIVE.name(),
-            SCAN_BATCH_ROWS
-        );
-        var scannedDefaults = jdbc.query(
-            """
-            select v.id,v.device_type,a.user_id from device_variables v
-            join device_variable_default_bindings b on b.variable_id=v.id
-            join accounts a on a.id=v.account_id
-            where v.archived=false and a.status=? and cast(v.id as varchar)>?
-            order by cast(v.id as varchar) limit ?
-            """,
-            (row, index) -> {
-                UUID id = row.getObject("id", UUID.class);
-                defaultCursor = id.toString();
-                try {
-                    defaults.reconcile(
-                        actor(row.getObject("user_id", UUID.class)),
-                        row.getString("device_type"),
-                        id
-                    );
-                } catch (RuntimeException failure) {
-                    log.warn(
-                        "Variable inheritance temporarily unavailable variableId={} cause={}",
-                        id,
-                        failure.getClass().getSimpleName()
-                    );
-                }
-                return id;
-            },
-            AccountStatus.ACTIVE.name(),
-            defaultCursor,
-            SCAN_BATCH_ROWS
-        );
-        if (scannedDefaults.isEmpty()) defaultCursor = "";
+        for (Pending rollout : queries.pendingRollouts(SCAN_BATCH_ROWS)) resume(rollout);
+        var inherited = queries.defaultsAfter(defaultCursor, SCAN_BATCH_ROWS);
+        for (Inherited variable : inherited) {
+            defaultCursor = variable.variable().toString();
+            reconcile(variable);
+        }
+        if (inherited.isEmpty()) defaultCursor = VariablePolicy.BEFORE_FIRST_DEVICE_CURSOR;
+    }
+
+    private void resume(Pending rollout) {
+        try {
+            rollouts.resume(
+                actor(rollout.owner()),
+                rollout.deviceType(),
+                rollout.variable(),
+                rollout.target()
+            );
+        } catch (RuntimeException failure) {
+            log.warn(
+                "Variable rollout temporarily unavailable targetId={} cause={}",
+                rollout.target(),
+                failure.getClass().getSimpleName()
+            );
+        }
+    }
+
+    private void reconcile(Inherited variable) {
+        try {
+            defaults.reconcile(actor(variable.owner()), variable.deviceType(), variable.variable());
+        } catch (RuntimeException failure) {
+            log.warn(
+                "Variable inheritance temporarily unavailable variableId={} cause={}",
+                variable.variable(),
+                failure.getClass().getSimpleName()
+            );
+        }
     }
 
     private AuthenticatedUser actor(UUID id) {

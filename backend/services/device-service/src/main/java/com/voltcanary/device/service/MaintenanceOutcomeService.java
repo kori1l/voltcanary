@@ -1,6 +1,7 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MaintenanceOutcomeService {
 
     private final AccountService accountService;
-    private final DeviceService deviceService;
+    private final OwnedDevices ownedDevices;
     private final MaintenanceOperationRepository operationRepository;
     private final MaintenanceWindowRepository windowRepository;
     private final MaintenanceOutcomeRepository outcomeRepository;
@@ -63,7 +64,7 @@ public class MaintenanceOutcomeService {
     ) {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOperation(account.getId(), operationId);
-        Device device = deviceService.findOwned(user, request.deviceId());
+        Device device = ownedDevices.find(user, request.deviceId());
         MaintenanceWindow window = loadWindow(
             operation,
             device.getId(),
@@ -89,8 +90,7 @@ public class MaintenanceOutcomeService {
         auditService.record(
             user,
             saved.getAccountId(),
-            "MAINTENANCE_OUTCOME_CREATED",
-            "MAINTENANCE_OUTCOME",
+            AuditedAction.MAINTENANCE_OUTCOME_CREATED,
             saved.getId()
         );
         return toResponse(saved);
@@ -105,7 +105,7 @@ public class MaintenanceOutcomeService {
         Account account = accountService.currentAccount(user);
         MaintenanceOutcome outcome = loadOwned(account.getId(), outcomeId);
         MaintenanceOperation operation = loadOperation(account.getId(), outcome.getOperationId());
-        Device device = deviceService.findOwned(user, request.deviceId());
+        Device device = ownedDevices.find(user, request.deviceId());
         MaintenanceWindow window = loadWindow(
             operation,
             device.getId(),
@@ -124,8 +124,7 @@ public class MaintenanceOutcomeService {
         auditService.record(
             user,
             saved.getAccountId(),
-            "MAINTENANCE_OUTCOME_UPDATED",
-            "MAINTENANCE_OUTCOME",
+            AuditedAction.MAINTENANCE_OUTCOME_UPDATED,
             saved.getId()
         );
         return toResponse(saved);

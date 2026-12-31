@@ -26,14 +26,13 @@ public class DeviceAuditService {
     public void record(
         AuthenticatedUser user,
         UUID accountId,
-        String action,
-        String targetType,
+        AuditedAction action,
         UUID targetId
     ) {
         log.info(
             "deviceAudit action={} targetType={} targetId={} userId={} accountId={} correlationId={}",
             action,
-            targetType,
+            action.getTarget(),
             targetId,
             user == null ? null : user.id(),
             accountId,

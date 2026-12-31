@@ -12,6 +12,7 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetEvidenceProjection;
@@ -40,7 +41,7 @@ class WidgetEvidenceProjectionTest {
             override,
             frame,
             scope,
-            Map.of("telemetry", telemetry)
+            Map.of(EvidenceOwner.TELEMETRY, telemetry)
         );
         assertThat(result.at("/freshness/0/state").asText()).isEqualTo("fresh");
         assertThat(result.at("/freshness/0/thresholdSeconds").asLong()).isEqualTo(60);
@@ -111,7 +112,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             snapshot,
-            Map.of("telemetry", telemetry)
+            Map.of(EvidenceOwner.TELEMETRY, telemetry)
         );
         var row = result.path("freshness").get(0);
         assertThat(row.path("state").asText()).isEqualTo(expectedState);
@@ -215,7 +216,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("energy", energy)
+            Map.of(EvidenceOwner.ENERGY, energy)
         );
         assertThat(result.path("energy").path("coverage").asText()).isEqualTo("PARTIAL");
         assertThat(result.path("comparison").path("difference").asDouble()).isEqualTo(0.5);
@@ -244,7 +245,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("analytics", source)
+            Map.of(EvidenceOwner.ANALYTICS, source)
         );
         assertThat(unknown.path("rows").get(0).path("level").asText()).isEqualTo("UNKNOWN");
         assertThat(unknown.path("rows").get(0).path("score").isNull()).isTrue();
@@ -256,7 +257,7 @@ class WidgetEvidenceProjectionTest {
             .put("score", 0.1);
         assertThat(
             projection
-                .project(riskWidget, config, frame, scope, Map.of("analytics", source))
+                .project(riskWidget, config, frame, scope, Map.of(EvidenceOwner.ANALYTICS, source))
                 .path("total")
                 .asInt()
         ).isZero();
@@ -265,7 +266,7 @@ class WidgetEvidenceProjectionTest {
             .put("score", 0.8);
         assertThat(
             projection
-                .project(riskWidget, config, frame, scope, Map.of("analytics", source))
+                .project(riskWidget, config, frame, scope, Map.of(EvidenceOwner.ANALYTICS, source))
                 .path("total")
                 .asInt()
         ).isEqualTo(1);
@@ -293,7 +294,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("telemetry", source)
+            Map.of(EvidenceOwner.TELEMETRY, source)
         );
         assertThat(summary.path("resultType").asText()).isEqualTo("SUMMARY");
         assertThat(summary.path("comparison").path("difference").asDouble()).isZero();
@@ -304,7 +305,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("telemetry", source)
+            Map.of(EvidenceOwner.TELEMETRY, source)
         );
         assertThat(fleet.path("counts").path("manualImport").asInt()).isEqualTo(1);
         assertThat(fleet.path("counts").path("fresh").asInt()).isZero();
@@ -324,7 +325,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("analytics", source)
+            Map.of(EvidenceOwner.ANALYTICS, source)
         );
         assertThat(result.path("rows").get(0).path("confidence").asDouble()).isEqualTo(0.8);
         ((com.fasterxml.jackson.databind.node.ObjectNode) source.path("predictions").get(0)).put(
@@ -336,7 +337,7 @@ class WidgetEvidenceProjectionTest {
             config,
             frame,
             scope,
-            Map.of("analytics", source)
+            Map.of(EvidenceOwner.ANALYTICS, source)
         );
         assertThat(result.path("rows").get(0).path("confidence").isNull()).isTrue();
     }
@@ -352,7 +353,7 @@ class WidgetEvidenceProjectionTest {
                 config,
                 frame,
                 scope,
-                Map.of("telemetry", forged)
+                Map.of(EvidenceOwner.TELEMETRY, forged)
             )
         ).isInstanceOf(DashboardFailure.class);
         source = source();

@@ -3,9 +3,11 @@ package com.voltcanary.device.business;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.service.BusinessResourceAuthorization;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Currency;
@@ -94,7 +96,7 @@ public class EnergyTariffPolicy {
             false
         );
         tariffs.append(saved, actor.id());
-        audit.record(actor, account, "TARIFF_REVISION", "tariff", id);
+        audit.record(actor, account, AuditedAction.TARIFF_REVISION, id);
         return saved;
     }
 
@@ -109,7 +111,7 @@ public class EnergyTariffPolicy {
                 .noneMatch(t -> t.tariffId().equals(id))
         ) throw DeviceFailure.ENERGY_TARIFF_NOT_FOUND.because("Tariff unavailable");
         tariffs.archive(id, actor.id());
-        audit.record(actor, account, "TARIFF_ARCHIVED", "tariff", id);
+        audit.record(actor, account, AuditedAction.TARIFF_ARCHIVED, id);
     }
 
     private ApplicationFailure invalid() {

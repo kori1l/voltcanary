@@ -30,6 +30,7 @@ import com.voltcanary.dashboard.sharing.DashboardAudienceRepository;
 import com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -47,11 +48,8 @@ class DashboardBatchTest {
     private final UUID workspace = UUID.randomUUID();
     private final DashboardActor actor = new DashboardActor(UUID.randomUUID(), UUID.randomUUID());
     private final DashboardEvidenceReads reads = mock(DashboardEvidenceReads.class);
-    private final DefinitionBindings bindings = new DefinitionBindings(
-        mock(DashboardOwnership.class),
-        mapper,
-        reads
-    );
+    private final DashboardOwnership ownership = mock(DashboardOwnership.class);
+    private final DefinitionBindings bindings = new DefinitionBindings(ownership, mapper, reads);
 
     @ParameterizedTest
     @ValueSource(ints = { 1, 24 })
@@ -66,6 +64,37 @@ class DashboardBatchTest {
         );
 
         verify(reads, times(1)).scope(anyString(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 24 })
+    void privateBindingsAreCheckedWithOneRequestForAllDevices(int widgets) {
+        when(ownership.readableDevices(anyString(), any(), any())).thenAnswer(call ->
+            call.getArgument(1)
+        );
+
+        bindings.requireAuthorized(
+            AUTHORIZATION,
+            actor,
+            privateDefinition(Stream.generate(UUID::randomUUID).limit(widgets))
+        );
+
+        verify(ownership, times(1)).readableDevices(anyString(), any(), any());
+        verify(ownership, times(1)).readableLocations(anyString(), any(), any());
+    }
+
+    @Test
+    void oneUnreadableDeviceStillStopsAPrivateDefinition() {
+        UUID readable = UUID.randomUUID();
+        when(ownership.readableDevices(anyString(), any(), any())).thenReturn(Set.of(readable));
+
+        assertThatThrownBy(() ->
+            bindings.requireAuthorized(
+                AUTHORIZATION,
+                actor,
+                privateDefinition(Stream.of(readable, UUID.randomUUID()))
+            )
+        ).isInstanceOf(DashboardFailure.class);
     }
 
     @Test
@@ -116,6 +145,19 @@ class DashboardBatchTest {
         context.putObject("scope").put("workspaceId", workspace.toString());
         var widgets = devices.map(this::widget).toList();
         return new DashboardDefinition(1, "Shared", "", context, List.of(), widgets, null);
+    }
+
+    private DashboardDefinition privateDefinition(Stream<UUID> devices) {
+        var widgets = devices.map(this::widget).toList();
+        return new DashboardDefinition(
+            1,
+            "Private",
+            "",
+            mapper.createObjectNode(),
+            List.of(),
+            widgets,
+            null
+        );
     }
 
     private Widget widget(UUID device) {

@@ -17,7 +17,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
-import com.voltcanary.dashboard.application.DashboardAccess;
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -28,16 +28,20 @@ import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.domain.DashboardStatus;
+import com.voltcanary.dashboard.domain.EvidenceOwner;
+import com.voltcanary.dashboard.domain.TelemetryProjection;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import com.voltcanary.dashboard.query.CompactDashboardEvidence;
 import com.voltcanary.dashboard.query.DashboardEvidenceExecution;
 import com.voltcanary.dashboard.query.DashboardQueryCache;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
+import com.voltcanary.dashboard.query.PanelReads;
 import com.voltcanary.dashboard.query.QueryReadScheduler;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetEvidenceProjection;
 import com.voltcanary.dashboard.query.WidgetManifests;
+import com.voltcanary.dashboard.query.WidgetOwnerChecks;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import com.voltcanary.dashboard.query.WidgetQueryPreparation;
 import com.voltcanary.dashboard.query.WidgetScopeResolver;
@@ -142,13 +146,10 @@ class DashboardWidgetQueriesTest {
                 decoder,
                 new WidgetScopeResolver(reads),
                 new QueryTimeResolver(),
-                scheduler,
-                projection,
-                mapper
+                new WidgetOwnerChecks(scheduler, projection, mapper)
             ),
             new DashboardEvidenceExecution(
-                manifests,
-                scheduler,
+                new PanelReads(manifests, scheduler, projection),
                 projection,
                 mapper,
                 compact,
@@ -365,7 +366,7 @@ class DashboardWidgetQueriesTest {
             series,
             false,
             null,
-            Set.of("series")
+            Set.of(TelemetryProjection.SERIES)
         );
         var other = new DashboardEvidenceReads.ReadRequest(
             List.of(device),
@@ -379,14 +380,14 @@ class DashboardWidgetQueriesTest {
             series,
             false,
             null,
-            Set.of("series")
+            Set.of(TelemetryProjection.SERIES)
         );
         var memo = new java.util.HashMap<
             QueryReadScheduler.Key,
             java.util.concurrent.CompletableFuture<com.fasterxml.jackson.databind.JsonNode>
         >();
-        scheduler.read("telemetry", request, "Bearer a", actor, memo).join();
-        scheduler.read("telemetry", other, "Bearer a", actor, memo).join();
+        scheduler.read(EvidenceOwner.TELEMETRY, request, "Bearer a", actor, memo).join();
+        scheduler.read(EvidenceOwner.TELEMETRY, other, "Bearer a", actor, memo).join();
         verify(reads, times(1)).telemetry(
             anyString(),
             any(),
@@ -462,7 +463,7 @@ class DashboardWidgetQueriesTest {
     @Test
     void businessCacheRevalidatesVersionAndForceRefresh() {
         var version = new java.util.concurrent.atomic.AtomicInteger(1);
-        when(reads.businessVersion(anyString(), any(), any(), anyString())).thenAnswer(call ->
+        when(reads.businessVersion(anyString(), any(), any(), any())).thenAnswer(call ->
             mapper.createObjectNode().put("version", version.get())
         );
         when(reads.cost(anyString(), any(), any())).thenAnswer(call -> {
@@ -484,7 +485,7 @@ class DashboardWidgetQueriesTest {
         ).isEqualTo(2);
         assertThat(queries.query("Bearer test", actor, id, request(true)).cached()).isFalse();
         verify(reads, times(3)).cost(anyString(), any(), any());
-        verify(reads, times(4)).businessVersion(anyString(), any(), any(), anyString());
+        verify(reads, times(4)).businessVersion(anyString(), any(), any(), any());
     }
 
     @Test

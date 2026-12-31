@@ -2,6 +2,7 @@ package com.voltcanary.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
 import com.voltcanary.dashboard.application.DefinitionBindings;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardActor;
@@ -18,11 +20,13 @@ import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
+import com.voltcanary.dashboard.templates.CompositionPanelCompiler;
 import com.voltcanary.dashboard.templates.DashboardCompositionPreparation;
 import com.voltcanary.dashboard.templates.DashboardTemplateAssembler;
 import com.voltcanary.dashboard.templates.PreparationStatus;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -101,19 +105,22 @@ class DashboardCompositionPreparationTest {
             manifests,
             new WidgetQueryDecoder(mapper)
         );
+        var capabilities = mock(DashboardCapabilityResolution.class);
         return new DashboardCompositionPreparation(
             ownership,
             catalogue,
-            manifests,
             checks,
             digests,
             mapper,
-            mock(com.voltcanary.dashboard.application.DashboardCapabilityResolution.class)
+            capabilities,
+            new CompositionPanelCompiler(manifests, capabilities, mapper)
         );
     }
 
     private void vehicle(int sources) {
-        when(ownership.canReadDevice(eq("Bearer owner"), eq(device), eq(actor))).thenReturn(true);
+        when(ownership.readableDevices(eq("Bearer owner"), any(), eq(actor))).thenReturn(
+            Set.of(device)
+        );
         var registered = java.util.stream.IntStream.range(0, sources)
             .mapToObj(index ->
                 new TemplateDeviceCatalogue.Source(
@@ -495,7 +502,9 @@ class DashboardCompositionPreparationTest {
     void sharedChartIncludesASilentDeviceButNotOneWithOtherMetrics() {
         vehicle(1);
         UUID silent = UUID.randomUUID();
-        when(ownership.canReadDevice(eq("Bearer owner"), eq(silent), eq(actor))).thenReturn(true);
+        when(ownership.readableDevices(eq("Bearer owner"), any(), eq(actor))).thenReturn(
+            Set.of(device, silent)
+        );
         when(catalogue.read("Bearer owner", silent)).thenReturn(
             new TemplateDeviceCatalogue.Device(silent, "Second", "VEHICLE", List.of(), List.of())
         );

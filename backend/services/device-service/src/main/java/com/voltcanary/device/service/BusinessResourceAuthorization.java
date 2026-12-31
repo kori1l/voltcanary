@@ -1,4 +1,4 @@
-package com.voltcanary.device.business;
+package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
@@ -6,7 +6,6 @@ import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
-import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.workspace.WorkspaceResourceAccess;
 import java.util.Set;
 import java.util.UUID;

@@ -7,8 +7,6 @@ import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.UUID;
 
 public record DashboardRuleMeasure(UUID epoch, UUID measure) {
-    public static final String TYPE = "rule-window-result";
-
     public static DashboardRuleMeasure parse(JsonNode query) {
         if (query == null || !query.isObject() || query.size() != 2) throw invalid();
         try {

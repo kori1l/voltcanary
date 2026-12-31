@@ -1,4 +1,4 @@
-package com.voltcanary.device.event;
+package com.voltcanary.device.consumer;
 
 import com.voltcanary.common.events.identity.IdentityAccountLifecycleEvent;
 import com.voltcanary.device.service.IdentityAccountLifecycleEventHandler;

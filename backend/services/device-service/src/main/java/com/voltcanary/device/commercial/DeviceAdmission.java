@@ -10,11 +10,9 @@ import com.voltcanary.common.web.Commercial.State;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.device.config.InternalServiceAuth;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +26,8 @@ public class DeviceAdmission {
 
     private final Agreements agreements;
     private final UsageLedger ledger;
-    private final JdbcTemplate jdbc;
+    private final UsageOperationRepository operations;
+    private final DemoDeviceRepository demos;
     private final Clock clock;
     private final CommercialPolicy policy;
     private final InternalServiceAuth auth;
@@ -101,31 +100,8 @@ public class DeviceAdmission {
             !current.until().isAfter(now)
         ) Agreements.conflict();
         if (
-            jdbc.update(
-                """
-                update usage_operation set phase=case when remaining=1 then ? else ? end, remaining=remaining-1
-                where account_id=? and operation_id=? and meter=? and phase=? and remaining>0 and deadline>? and revision_id=?
-                """,
-                Phase.COMMITTED.name(),
-                Phase.RESERVED.name(),
-                batch.account(),
-                batch.operation(),
-                Meter.DEVICE.name(),
-                Phase.RESERVED.name(),
-                Timestamp.from(now),
-                current.revision()
-            ) != 1
+            !operations.consumeDevice(batch.account(), batch.operation(), current.revision(), now)
         ) Agreements.conflict();
-        jdbc.update(
-            """
-            insert into usage_device(device_id,account_id,operation_id,temporary_demo,demo_expires_at)
-            values(?,?,?,?,?)
-            """,
-            device,
-            batch.account(),
-            batch.operation(),
-            batch.demo(),
-            batch.demo() ? Timestamp.from(now.plus(policy.getDemoLifetime())) : null
-        );
+        demos.insert(batch, device, batch.demo() ? now.plus(policy.getDemoLifetime()) : null);
     }
 }

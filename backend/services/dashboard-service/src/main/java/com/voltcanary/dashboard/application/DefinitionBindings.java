@@ -25,6 +25,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DefinitionBindings {
 
+    private static final int MAX_RESOURCES_PER_KIND = 500;
+
     private final DashboardOwnership ownership;
     private final ObjectMapper mapper;
     private final DashboardEvidenceReads reads;
@@ -134,25 +136,24 @@ public class DefinitionBindings {
         Set<String> deviceIds = new HashSet<>();
         Set<String> locationIds = new HashSet<>();
         collect(tree, deviceIds, locationIds);
-        if (deviceIds.size() > 500 || locationIds.size() > 500) {
+        if (deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND) {
             throw new DashboardFailure(
                 DashboardFailureCode.VALIDATION_ERROR,
-                "Definition exceeds 500 resource bindings",
+                "Definition exceeds " + MAX_RESOURCES_PER_KIND + " resource bindings",
                 "binding"
             );
         }
-        Set<String> denied = new HashSet<>();
-        deviceIds.forEach(id -> {
-            if (!ownership.canReadDevice(authorization, UUID.fromString(id), actor)) {
-                denied.add(id);
-            }
-        });
-        locationIds.forEach(id -> {
-            if (!ownership.canReadLocation(authorization, UUID.fromString(id), actor)) {
-                denied.add(id);
-            }
-        });
+        var devices = ownership.readableDevices(authorization, uuids(deviceIds), actor);
+        var locations = ownership.readableLocations(authorization, uuids(locationIds), actor);
+        deviceIds.removeIf(id -> devices.contains(UUID.fromString(id)));
+        locationIds.removeIf(id -> locations.contains(UUID.fromString(id)));
+        Set<String> denied = new HashSet<>(deviceIds);
+        denied.addAll(locationIds);
         return denied;
+    }
+
+    private static Set<UUID> uuids(Set<String> ids) {
+        return ids.stream().map(UUID::fromString).collect(Collectors.toSet());
     }
 
     private void collect(JsonNode node, Set<String> devices, Set<String> locations) {

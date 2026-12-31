@@ -5,7 +5,7 @@ import com.voltcanary.device.dto.MaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
-import com.voltcanary.device.service.MaintenanceWindowService;
+import com.voltcanary.device.service.WorkspaceMaintenance;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class WorkspaceMaintenanceController {
 
-    private final MaintenanceWindowService windows;
+    private final WorkspaceMaintenance windows;
     private final AuthenticatedUserResolver users;
 
     private AuthenticatedUser actor(String token) {
@@ -40,7 +40,7 @@ public class WorkspaceMaintenanceController {
         @PathVariable("device") UUID device,
         @Valid @RequestBody MaintenanceWindowRequest body
     ) {
-        return windows.workspaceCreate(actor(token), workspace, account, device, body);
+        return windows.create(actor(token), workspace, account, device, body);
     }
 
     @PutMapping("/{id}")
@@ -52,7 +52,7 @@ public class WorkspaceMaintenanceController {
         @PathVariable("id") UUID id,
         @Valid @RequestBody MaintenanceWindowRequest body
     ) {
-        return windows.workspaceUpdate(actor(token), workspace, account, device, id, body);
+        return windows.update(actor(token), workspace, account, device, id, body);
     }
 
     @PostMapping("/{id}/cancel")
@@ -64,7 +64,7 @@ public class WorkspaceMaintenanceController {
         @PathVariable("id") UUID id,
         @RequestBody(required = false) CancelMaintenanceWindowRequest body
     ) {
-        return windows.workspaceCancel(actor(token), workspace, account, device, id, body);
+        return windows.cancel(actor(token), workspace, account, device, id, body);
     }
 
     @PostMapping("/{id}/finish")
@@ -75,6 +75,6 @@ public class WorkspaceMaintenanceController {
         @PathVariable("device") UUID device,
         @PathVariable("id") UUID id
     ) {
-        return windows.workspaceFinish(actor(token), workspace, account, device, id);
+        return windows.finish(actor(token), workspace, account, device, id);
     }
 }

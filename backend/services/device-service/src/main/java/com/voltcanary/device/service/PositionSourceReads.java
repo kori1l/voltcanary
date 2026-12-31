@@ -3,15 +3,21 @@ package com.voltcanary.device.service;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.VehiclePositionTargets;
 import com.voltcanary.device.config.InternalServiceAuth;
+import com.voltcanary.device.domain.DataSource;
+import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.domain.DeviceType;
+import com.voltcanary.device.dto.PositionSources;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
@@ -20,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 public class PositionSourceReads {
 
     private static final int MAX_FLEET_TARGETS = 100;
+    private static final int MAX_SOURCE_TARGETS = 100;
     private static final int MAX_SOURCE_ID_CHARACTERS = 255;
 
     private final InternalServiceAuth auth;
@@ -37,9 +44,74 @@ public class PositionSourceReads {
             .findFirst()
             .orElseThrow(() -> missing());
         var type = types.findById(device.getDeviceTypeId()).orElseThrow(() -> missing());
+        return describe(source, type);
+    }
+
+    /** Answers every target like the read of one source; a target that is not found is left out. */
+    public List<PositionSources.Found> sources(String token, PositionSources.Request request) {
+        auth.require(token);
+        requireBounded(request);
+        Set<UUID> ids = request
+            .targets()
+            .stream()
+            .map(PositionSources.Target::deviceId)
+            .collect(Collectors.toSet());
+        List<Device> found = devices.findAllById(ids);
+        Map<UUID, DeviceType> typesById = types
+            .findAllById(found.stream().map(Device::getDeviceTypeId).collect(Collectors.toSet()))
+            .stream()
+            .collect(Collectors.toMap(DeviceType::getId, Function.identity()));
+        Map<UUID, DeviceType> typeOfDevice = new HashMap<>();
+        for (Device device : found) {
+            var type = typesById.get(device.getDeviceTypeId());
+            if (type != null) typeOfDevice.put(device.getId(), type);
+        }
+        Map<PositionSources.Target, DataSource> bound = sources
+            .findByDeviceIdIn(List.copyOf(typeOfDevice.keySet()))
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    source ->
+                        new PositionSources.Target(source.getDeviceId(), source.getSourceId()),
+                    Function.identity(),
+                    (first, second) -> first
+                )
+            );
+        return request
+            .targets()
+            .stream()
+            .distinct()
+            .filter(bound::containsKey)
+            .map(target ->
+                new PositionSources.Found(
+                    target.deviceId(),
+                    describe(bound.get(target), typeOfDevice.get(target.deviceId()))
+                )
+            )
+            .toList();
+    }
+
+    private static void requireBounded(PositionSources.Request request) {
+        if (
+            request.targets() == null ||
+            request.targets().isEmpty() ||
+            request.targets().size() > MAX_SOURCE_TARGETS ||
+            request
+                .targets()
+                .stream()
+                .anyMatch(
+                    target ->
+                        target == null || target.deviceId() == null || target.sourceId() == null
+                )
+        ) throw DeviceFailure.POSITION_SOURCE_TARGETS_INVALID.because(
+            "Ask for 1 to " + MAX_SOURCE_TARGETS + " targets with a device and a source"
+        );
+    }
+
+    private static Map<String, String> describe(DataSource source, DeviceType type) {
         return Map.of(
             "deviceId",
-            deviceId.toString(),
+            source.getDeviceId().toString(),
             "dataSourceId",
             source.getId().toString(),
             "sourceId",

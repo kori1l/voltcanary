@@ -17,11 +17,14 @@ import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
+import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.InternalSourceReads;
+import com.voltcanary.device.service.SourceCredentials;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclJournalCoverage;
@@ -77,6 +80,12 @@ abstract class SourceBindingsContract extends SignedUserTest {
 
     @Autowired
     DataSourceService sources;
+
+    @Autowired
+    SourceCredentials credentials;
+
+    @Autowired
+    InternalSourceReads internalSources;
 
     @Autowired
     AccountService accounts;
@@ -335,7 +344,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
                 .at("/fields/1/type")
                 .textValue()
         );
-        var runtime = mapper.valueToTree(sources.findInternal(f.source()).mapping());
+        var runtime = mapper.valueToTree(internalSources.findInternal(f.source()).mapping());
         assertEquals(2, runtime.at("/bindingSchemaPin/schemaRevision").longValue());
         assertEquals(
             "parse_boolean",
@@ -580,7 +589,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             fixture.source(),
             request(fixture.external(), "switch.open", true)
         );
-        sources.markTokenUsed(fixture.source());
+        credentials.markTokenUsed(fixture.source());
         var second = catalog.describe(fixture.actor().id(), fixture.source(), null);
         assertEquals(first, second);
         assertEquals(1, count(fixture.source()));
@@ -1074,7 +1083,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertEquals(description.definition(), json(publication.canonicalDefinition()));
         assertFalse(publication.canonicalDefinition().contains("private-adapter-host"));
         assertFalse(publication.canonicalDefinition().contains("private-reference"));
-        var internal = sources.findInternal(fixture.source());
+        var internal = internalSources.findInternal(fixture.source());
         var pin = mapper.convertValue(
             internal.mapping().get("bindingSchemaPin"),
             com.voltcanary.common.events.telemetry.SourceBindingSchemaPin.class
@@ -1094,7 +1103,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             outbox,
             new com.voltcanary.device.config.DeviceKafkaProperties(),
             mapper,
-            jdbc,
+            new SourceRuntimeStateRepository(jdbc),
             catalog,
             Clock.systemUTC()
         );

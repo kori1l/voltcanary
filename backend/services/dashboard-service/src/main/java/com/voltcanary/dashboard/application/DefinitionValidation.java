@@ -6,6 +6,7 @@ import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardIdentifiers;
+import com.voltcanary.dashboard.domain.WidgetLimits;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Locale;
@@ -81,70 +82,7 @@ public class DefinitionValidation {
             "Default context must be an object"
         );
         Set<String> ids = new HashSet<>();
-        for (DashboardDefinition.Widget widget : definition.widgets()) {
-            require(
-                widget != null &&
-                    widget.id() != null &&
-                    widget.id().matches("[A-Za-z0-9_-]{1,80}") &&
-                    ids.add(widget.id()),
-                "widgets.id",
-                "Widget IDs must be unique safe identifiers"
-            );
-            require(
-                widget.type() != null &&
-                    widget.type().matches("[a-z][a-z0-9-]{0,79}") &&
-                    widget.typeVersion() > 0,
-                "widgets.type",
-                "Widget type and positive version are required"
-            );
-            require(
-                widget.title() != null && widget.title().length() <= 120,
-                "widgets.title",
-                "Widget title exceeds 120 characters"
-            );
-            for (String flag : java.util.List.of(
-                "showTitle",
-                "showMapDetails",
-                "showMapNotices",
-                "compact"
-            )) {
-                require(
-                    widget.presentation() == null ||
-                        !widget.presentation().hasNonNull(flag) ||
-                        widget.presentation().path(flag).isBoolean(),
-                    "widgets.presentation." + flag,
-                    "Visibility must be a boolean"
-                );
-            }
-            com.voltcanary.dashboard.domain.WidgetCapabilities.validate(
-                widget.type(),
-                widget.presentation(),
-                false
-            );
-            if (
-                widget.presentation() != null && widget.presentation().hasNonNull("visualization")
-            ) {
-                require(
-                    com.voltcanary.dashboard.domain.VisualizationCompatibility.choices(
-                        widget.type()
-                    ).contains(widget.presentation().path("visualization").asText()),
-                    "widgets.presentation.visualization",
-                    "Visualization is incompatible with this evidence shape"
-                );
-            }
-            require(
-                widget.binding() == null ||
-                    widget.binding().isNull() ||
-                    widget.binding().isObject(),
-                "widgets.binding",
-                "Binding must be an object"
-            );
-            require(
-                widget.query() == null || widget.query().isNull() || widget.query().isObject(),
-                "widgets.query",
-                "Query must contain typed intent fields, not executable text"
-            );
-        }
+        for (DashboardDefinition.Widget widget : definition.widgets()) validateWidget(widget, ids);
         JsonNode tree = mapper.valueToTree(definition);
         require(
             tree.toString().getBytes(StandardCharsets.UTF_8).length <= 131072,
@@ -155,6 +93,67 @@ public class DefinitionValidation {
         validateScreens(definition, ids);
         validateLayouts(definition, ids);
         return definition;
+    }
+
+    private void validateWidget(DashboardDefinition.Widget widget, Set<String> ids) {
+        require(
+            widget != null &&
+                widget.id() != null &&
+                widget.id().matches("[A-Za-z0-9_-]{1,80}") &&
+                ids.add(widget.id()),
+            "widgets.id",
+            "Widget IDs must be unique safe identifiers"
+        );
+        require(
+            widget.type() != null &&
+                widget.type().matches("[a-z][a-z0-9-]{0,79}") &&
+                widget.typeVersion() > 0,
+            "widgets.type",
+            "Widget type and positive version are required"
+        );
+        require(
+            widget.title() != null && widget.title().length() <= WidgetLimits.MAX_TITLE_CHARACTERS,
+            "widgets.title",
+            "Widget title exceeds 120 characters"
+        );
+        for (String flag : java.util.List.of(
+            "showTitle",
+            "showMapDetails",
+            "showMapNotices",
+            "compact"
+        )) {
+            require(
+                widget.presentation() == null ||
+                    !widget.presentation().hasNonNull(flag) ||
+                    widget.presentation().path(flag).isBoolean(),
+                "widgets.presentation." + flag,
+                "Visibility must be a boolean"
+            );
+        }
+        com.voltcanary.dashboard.domain.WidgetCapabilities.validate(
+            widget.type(),
+            widget.presentation(),
+            false
+        );
+        if (widget.presentation() != null && widget.presentation().hasNonNull("visualization")) {
+            require(
+                com.voltcanary.dashboard.domain.VisualizationCompatibility.choices(
+                    widget.type()
+                ).contains(widget.presentation().path("visualization").asText()),
+                "widgets.presentation.visualization",
+                "Visualization is incompatible with this evidence shape"
+            );
+        }
+        require(
+            widget.binding() == null || widget.binding().isNull() || widget.binding().isObject(),
+            "widgets.binding",
+            "Binding must be an object"
+        );
+        require(
+            widget.query() == null || widget.query().isNull() || widget.query().isObject(),
+            "widgets.query",
+            "Query must contain typed intent fields, not executable text"
+        );
     }
 
     private void validateScreens(DashboardDefinition definition, Set<String> widgetIds) {

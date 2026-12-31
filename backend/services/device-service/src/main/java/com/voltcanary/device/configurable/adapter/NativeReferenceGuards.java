@@ -9,6 +9,7 @@ import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,6 +17,9 @@ import java.util.UUID;
 final class NativeReferenceGuards {
 
     private record Reference(UUID dataset, long revision, UUID field) {}
+
+    private static final int MAX_CHECKED_RECORDS = 500;
+    private static final int MAX_INCOMING_REFERENCES = 32;
 
     private NativeReferenceGuards() {}
 
@@ -50,10 +54,24 @@ final class NativeReferenceGuards {
         Set<UUID> records,
         boolean replacement
     ) throws SQLException {
-        if (records.size() > 500 || (!replacement && records.size() != 1)) throw new VclException(
+        if (
+            records.size() > MAX_CHECKED_RECORDS || (!replacement && records.size() != 1)
+        ) throw new VclException("REFERENCE_CHECK_LIMIT", "");
+        var incoming = incoming(connection, target);
+        if (incoming.size() > MAX_INCOMING_REFERENCES) throw new VclException(
             "REFERENCE_CHECK_LIMIT",
             ""
         );
+        for (var reference : incoming) {
+            if (replacement && reference.dataset().equals(target.schema().id())) continue;
+            requireUnreferenced(connection, target, reference, records);
+        }
+    }
+
+    private static List<Reference> incoming(
+        Connection connection,
+        NativeDataset target
+    ) throws SQLException {
         var incoming = new ArrayList<Reference>();
         try (
             var query = connection.prepareStatement(
@@ -88,41 +106,46 @@ final class NativeReferenceGuards {
                 }
             }
         }
-        if (incoming.size() > 32) throw new VclException("REFERENCE_CHECK_LIMIT", "");
-        for (var reference : incoming) {
-            if (replacement && reference.dataset().equals(target.schema().id())) continue;
-            var source = JdbcNativeDatasetCatalog.definition(
-                connection,
-                target.accountId(),
-                reference.dataset(),
-                reference.revision(),
-                true
-            ).orElseThrow();
-            if (!source.schema().indexes().contains(reference.field())) throw new VclException(
-                "INDEX_REQUIRED",
-                ""
+        return incoming;
+    }
+
+    private static void requireUnreferenced(
+        Connection connection,
+        NativeDataset target,
+        Reference reference,
+        Set<UUID> records
+    ) throws SQLException {
+        var source = JdbcNativeDatasetCatalog.definition(
+            connection,
+            target.accountId(),
+            reference.dataset(),
+            reference.revision(),
+            true
+        ).orElseThrow();
+        if (!source.schema().indexes().contains(reference.field())) throw new VclException(
+            "INDEX_REQUIRED",
+            ""
+        );
+        NativeCatalogReadiness.verify(connection, new NativeSqlLayout(source));
+        String sql =
+            "SELECT 1 FROM " +
+            NativeSqlLayout.identifier(new NativeSqlLayout(source).table()) +
+            " WHERE " +
+            NativeSqlLayout.identifier(NativeSqlLayout.column(reference.field())) +
+            " IN (" +
+            String.join(",", java.util.Collections.nCopies(records.size(), "?")) +
+            ")" +
+            (reference.dataset().equals(target.schema().id()) ? " AND record_id<>?" : "") +
+            " LIMIT 1";
+        try (var query = connection.prepareStatement(sql)) {
+            int parameter = 1;
+            for (UUID record : records) query.setObject(parameter++, record);
+            if (reference.dataset().equals(target.schema().id())) query.setObject(
+                parameter,
+                records.iterator().next()
             );
-            NativeCatalogReadiness.verify(connection, new NativeSqlLayout(source));
-            String sql =
-                "SELECT 1 FROM " +
-                NativeSqlLayout.identifier(new NativeSqlLayout(source).table()) +
-                " WHERE " +
-                NativeSqlLayout.identifier(NativeSqlLayout.column(reference.field())) +
-                " IN (" +
-                String.join(",", java.util.Collections.nCopies(records.size(), "?")) +
-                ")" +
-                (reference.dataset().equals(target.schema().id()) ? " AND record_id<>?" : "") +
-                " LIMIT 1";
-            try (var query = connection.prepareStatement(sql)) {
-                int parameter = 1;
-                for (UUID record : records) query.setObject(parameter++, record);
-                if (reference.dataset().equals(target.schema().id())) query.setObject(
-                    parameter,
-                    records.iterator().next()
-                );
-                try (var rows = query.executeQuery()) {
-                    if (rows.next()) throw new VclException("ROW_REFERENCED", "");
-                }
+            try (var rows = query.executeQuery()) {
+                if (rows.next()) throw new VclException("ROW_REFERENCED", "");
             }
         }
     }

@@ -9,8 +9,6 @@ import java.util.UUID;
 /** Dashboard profile for one bounded, owner-authorized VCL table page. */
 public final class NativeDashboardRows {
 
-    public static final String TYPE = "configured-records";
-
     private NativeDashboardRows() {}
 
     public static UUID validate(JsonNode document) {

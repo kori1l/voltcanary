@@ -1,6 +1,8 @@
 package com.voltcanary.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,15 +10,20 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.event.DeviceOutboxService;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
+import com.voltcanary.device.repository.SourceRuntimeStateRepository.OwnerStatuses;
+import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -24,30 +31,22 @@ import org.mockito.ArgumentCaptor;
 class SourceRuntimeConfigEventPublisherTest {
 
     private final DeviceOutboxService outboxService = mock(DeviceOutboxService.class);
-    private final org.springframework.jdbc.core.JdbcTemplate jdbc = mock(
-        org.springframework.jdbc.core.JdbcTemplate.class
-    );
+    private final SourceRuntimeStateRepository state = mock(SourceRuntimeStateRepository.class);
     private final SourceRuntimeConfigEventPublisher publisher =
         new SourceRuntimeConfigEventPublisher(
             outboxService,
             new DeviceKafkaProperties(),
             new ObjectMapper(),
-            jdbc,
+            state,
             mock(com.voltcanary.device.configurable.port.SourceBindingCatalog.class),
             Clock.systemUTC()
         );
 
     @org.junit.jupiter.api.BeforeEach
-    @SuppressWarnings("unchecked")
     void activeOwnerContext() {
-        org.mockito.Mockito.when(
-            jdbc.query(
-                org.mockito.ArgumentMatchers.startsWith("SELECT a.status"),
-                org.mockito.ArgumentMatchers.any(org.springframework.jdbc.core.RowMapper.class),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-            )
-        ).thenReturn(java.util.List.of(SourceStatus.ACTIVE));
+        when(state.ownerStatuses(any(), any())).thenReturn(
+            Optional.of(new OwnerStatuses(AccountStatus.ACTIVE, DeviceStatus.ACTIVE))
+        );
     }
 
     @Test

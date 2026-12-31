@@ -29,8 +29,8 @@ public class DeviceRegistryEventPublisher {
     }
 
     public void publish(
-        String resourceType,
-        String action,
+        RegistryResource resource,
+        RegistryAction action,
         UUID accountId,
         UUID deviceId,
         UUID resourceId,
@@ -42,8 +42,8 @@ public class DeviceRegistryEventPublisher {
         DeviceRegistryChangedEvent event = new DeviceRegistryChangedEvent(
             UUID.randomUUID(),
             VERSION,
-            resourceType,
-            action,
+            resource.name(),
+            action.name(),
             accountId,
             deviceId,
             resourceId,
@@ -56,7 +56,7 @@ public class DeviceRegistryEventPublisher {
         log.info(
             "Publishing {} resourceType={} action={} accountId={} deviceId={} resourceId={}",
             TOPIC,
-            resourceType,
+            resource,
             action,
             accountId,
             deviceId,

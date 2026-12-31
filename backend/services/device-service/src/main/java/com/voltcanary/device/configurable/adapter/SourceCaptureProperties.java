@@ -1,4 +1,4 @@
-package com.voltcanary.device.config;
+package com.voltcanary.device.configurable.adapter;
 
 import java.time.Duration;
 import lombok.Getter;

@@ -5,6 +5,7 @@ import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.service.MaintenanceWindowReads;
 import com.voltcanary.device.service.MaintenanceWindowService;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MaintenanceWindowController {
 
     private final MaintenanceWindowService service;
+    private final MaintenanceWindowReads reads;
     private final AuthenticatedUserResolver userResolver;
 
     @GetMapping
@@ -40,15 +42,7 @@ public class MaintenanceWindowController {
         @RequestParam(value = "limit", required = false) Integer limit,
         @RequestParam(value = "offset", required = false) Integer offset
     ) {
-        return service.list(
-            userResolver.resolve(headers),
-            deviceId,
-            from,
-            to,
-            status,
-            limit,
-            offset
-        );
+        return reads.list(userResolver.resolve(headers), deviceId, from, to, status, limit, offset);
     }
 
     @PostMapping
@@ -66,7 +60,7 @@ public class MaintenanceWindowController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("windowId") UUID windowId
     ) {
-        return service.get(userResolver.resolve(headers), deviceId, windowId);
+        return reads.get(userResolver.resolve(headers), deviceId, windowId);
     }
 
     @PatchMapping("/{windowId}")

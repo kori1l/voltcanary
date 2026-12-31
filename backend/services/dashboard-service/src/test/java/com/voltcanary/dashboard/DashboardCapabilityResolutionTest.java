@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution.DataSelection;
+import com.voltcanary.dashboard.application.DeviceDataChoices;
+import com.voltcanary.dashboard.domain.CapabilityDiagnosticCode;
 import com.voltcanary.dashboard.domain.CapabilityHistoryState;
 import com.voltcanary.dashboard.domain.CapabilityObservationState;
 import com.voltcanary.dashboard.domain.CapabilityPeriod;
@@ -30,6 +32,7 @@ import com.voltcanary.dashboard.port.TemplateDeviceCatalogue.Metric;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,12 +110,15 @@ class DashboardCapabilityResolutionTest {
     private final DashboardCapabilityResolution resolver = new DashboardCapabilityResolution(
         ownership,
         evidence,
-        manifests
+        manifests,
+        new DeviceDataChoices(manifests)
     );
 
     @BeforeEach
     void permit() {
-        when(ownership.canReadDevice(eq("auth"), any(), eq(actor))).thenReturn(true);
+        when(ownership.readableDevices(eq("auth"), any(), eq(actor))).thenAnswer(call ->
+            call.getArgument(1)
+        );
     }
 
     private Field field(String key, String type, boolean observed) {
@@ -223,7 +229,7 @@ class DashboardCapabilityResolutionTest {
         );
         var result = resolve(CapabilityPurpose.HISTORY);
         assertThat(result.diagnostics()).anySatisfy(d ->
-            assertThat(d.code()).isEqualTo("AMBIGUOUS_SOURCE")
+            assertThat(d.code()).isEqualTo(CapabilityDiagnosticCode.AMBIGUOUS_SOURCE)
         );
         assertThatThrownBy(() ->
             resolver.requireCompatible(
@@ -424,12 +430,12 @@ class DashboardCapabilityResolutionTest {
 
     @Test
     void deniesBeforeAnyEvidenceReadAndPropagatesDependencies() {
-        when(ownership.canReadDevice("auth", device, actor)).thenReturn(false);
+        when(ownership.readableDevices("auth", Set.of(device), actor)).thenReturn(Set.of());
         assertThatThrownBy(() -> resolve(null))
             .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("unavailable");
         verifyNoInteractions(evidence);
-        when(ownership.canReadDevice("auth", device, actor)).thenReturn(true);
+        when(ownership.readableDevices("auth", Set.of(device), actor)).thenReturn(Set.of(device));
         when(evidence.read("auth", device)).thenThrow(
             new DashboardFailure(DashboardFailureCode.DEPENDENCY_UNAVAILABLE, "offline")
         );

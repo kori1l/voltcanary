@@ -1,6 +1,5 @@
 package com.voltcanary.identity.repository;
 
-import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -33,22 +32,22 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
     public JdbcLoginProtectionStore(
         JdbcTemplate jdbc,
         PlatformTransactionManager manager,
-        IdentityAuthProperties properties
+        int trackedKeyLimit
     ) {
-        this(jdbc, manager, properties, null);
+        this(jdbc, manager, trackedKeyLimit, null);
     }
 
     public JdbcLoginProtectionStore(
         JdbcTemplate jdbc,
         PlatformTransactionManager manager,
-        IdentityAuthProperties properties,
+        int trackedKeyLimit,
         Clock clock
     ) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactions.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
-        this.capacity = properties.getLogin().getTrackedKeyLimit();
+        this.capacity = trackedKeyLimit;
         this.clock = clock;
     }
 

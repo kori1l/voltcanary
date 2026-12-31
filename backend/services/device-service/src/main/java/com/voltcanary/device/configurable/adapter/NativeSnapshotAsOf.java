@@ -173,6 +173,8 @@ final class NativeSnapshotAsOf {
         }
     }
 
+    private record Intervals(List<Interval> known, boolean unknown) {}
+
     static AsOfSplit split(
         Connection connection,
         NativeDataset dataset,
@@ -185,7 +187,20 @@ final class NativeSnapshotAsOf {
         requireTime(start);
         requireTime(end);
         if (!start.isBefore(end)) throw new VclException("ASOF_TIME_INVALID", "");
-        var boundaries = new TreeSet<>(List.of(start, end));
+        var read = intervals(connection, dataset, start, end, keys, rows, manifest);
+        return new AsOfSplit(segments(start, end, read), manifest);
+    }
+
+    /** The stored intervals of the key that overlap the requested time. */
+    private static Intervals intervals(
+        Connection connection,
+        NativeDataset dataset,
+        Instant start,
+        Instant end,
+        Map<UUID, JsonNode> keys,
+        List<NativeRow> rows,
+        NativeQueryPage.ReadManifest manifest
+    ) throws SQLException {
         var intervals = new ArrayList<Interval>();
         boolean unknown = false;
         try (
@@ -221,30 +236,39 @@ final class NativeSnapshotAsOf {
                         continue;
                     }
                     var until = matches.getObject(3, OffsetDateTime.class);
-                    var interval = new Interval(
-                        from.toInstant(),
-                        until == null ? null : until.toInstant(),
-                        rows.get(ordinal)
-                    );
-                    intervals.add(interval);
-                    if (interval.start().isAfter(start)) boundaries.add(interval.start());
-                    if (interval.end() != null && interval.end().isBefore(end)) boundaries.add(
-                        interval.end()
+                    intervals.add(
+                        new Interval(
+                            from.toInstant(),
+                            until == null ? null : until.toInstant(),
+                            rows.get(ordinal)
+                        )
                     );
                 }
             }
+        }
+        return new Intervals(intervals, unknown);
+    }
+
+    private static List<AsOfSegment> segments(Instant start, Instant end, Intervals read) {
+        var boundaries = new TreeSet<>(List.of(start, end));
+        for (var interval : read.known()) {
+            if (interval.start().isAfter(start)) boundaries.add(interval.start());
+            if (interval.end() != null && interval.end().isBefore(end)) boundaries.add(
+                interval.end()
+            );
         }
         var segments = new ArrayList<AsOfSegment>();
         int remainingRowBytes = MAX_SPLIT_ROW_BYTES;
         Instant previous = boundaries.pollFirst();
         for (Instant boundary : boundaries) {
             Instant at = previous;
-            var matching = intervals
+            var matching = read
+                .known()
                 .stream()
                 .filter(interval -> interval.contains(at))
                 .limit(EXACT_ONE_PROBE_ROWS)
                 .toList();
-            VclAsOfReason reason = unusable(unknown, matching.size());
+            VclAsOfReason reason = unusable(read.unknown(), matching.size());
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
                 remainingRowBytes -= VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
@@ -263,7 +287,7 @@ final class NativeSnapshotAsOf {
             );
             previous = boundary;
         }
-        return new AsOfSplit(segments, manifest);
+        return segments;
     }
 
     private static void requireTime(Instant instant) {

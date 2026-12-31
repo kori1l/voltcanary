@@ -16,6 +16,7 @@ import com.voltcanary.vcl.VclSourceMappingReview;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -79,42 +80,8 @@ public class SourceMappingConfirmations {
         );
         String key = fieldKey(base.definition(), fieldId);
         var source = receipts.source(id);
-        ObjectNode mapping;
-        try {
-            mapping = (ObjectNode) mapper.readTree(source.mappingJson());
-        } catch (java.io.IOException | ClassCastException failure) {
-            throw new VclException("BINDING_CONFIGURATION_INVALID", "");
-        }
-        boolean changed = false;
-        var previous = history.conversion(base, fieldId);
-        for (var field : mapping.at("/telemetryPolicy/fields")) {
-            if (!key.equals(field.path("key").textValue())) continue;
-            String type = field.path("type").textValue();
-            if (previous.isPresent()) {
-                if (
-                    !TelemetryFieldType.BOOLEAN.wireValue().equals(type) ||
-                    !previous
-                        .get()
-                        .equals(
-                            mapping.path(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS).path(key)
-                        )
-                ) {
-                    throw new VclException("MAPPING_RECEIPT_INTEGRITY", "");
-                }
-                if (previous.get().equals(conversion)) throw new VclException(
-                    "MAPPING_UNCHANGED",
-                    ""
-                );
-            } else if (!TelemetryFieldType.STRING.wireValue().equals(type)) {
-                throw new VclException("CONVERSION_TYPE_MISMATCH", "");
-            }
-            ((ObjectNode) field).put("type", TelemetryFieldType.BOOLEAN.wireValue());
-            changed = true;
-        }
-        if (!changed) throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
-        mapping
-            .withObjectProperty(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS)
-            .set(key, conversion.deepCopy());
+        var mapping = mapping(source);
+        applyConversion(mapping, key, history.conversion(base, fieldId), conversion);
         retention.check(
             id,
             mapper.convertValue(
@@ -143,15 +110,53 @@ public class SourceMappingConfirmations {
             applied.definitionDigest()
         );
         receipts.append(base, result, VclCanonical.encode(conversion));
-        return new SourceMappingReceipt(
-            id,
-            applied.deviceId(),
-            fieldId,
-            digest,
-            applied.schemaRevision(),
-            applied.snapshotId(),
-            applied.definitionDigest()
-        );
+        return result;
+    }
+
+    private ObjectNode mapping(SourceMappingReceipts.Source source) {
+        try {
+            return (ObjectNode) mapper.readTree(source.mappingJson());
+        } catch (java.io.IOException | ClassCastException failure) {
+            throw new VclException("BINDING_CONFIGURATION_INVALID", "");
+        }
+    }
+
+    /** Turns the stored field into a boolean one; a field reviewed before must match its receipt. */
+    private static void applyConversion(
+        ObjectNode mapping,
+        String key,
+        Optional<JsonNode> previous,
+        JsonNode conversion
+    ) {
+        boolean changed = false;
+        for (var field : mapping.at("/telemetryPolicy/fields")) {
+            if (!key.equals(field.path("key").textValue())) continue;
+            String type = field.path("type").textValue();
+            if (previous.isPresent()) {
+                if (
+                    !TelemetryFieldType.BOOLEAN.wireValue().equals(type) ||
+                    !previous
+                        .get()
+                        .equals(
+                            mapping.path(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS).path(key)
+                        )
+                ) {
+                    throw new VclException("MAPPING_RECEIPT_INTEGRITY", "");
+                }
+                if (previous.get().equals(conversion)) throw new VclException(
+                    "MAPPING_UNCHANGED",
+                    ""
+                );
+            } else if (!TelemetryFieldType.STRING.wireValue().equals(type)) {
+                throw new VclException("CONVERSION_TYPE_MISMATCH", "");
+            }
+            ((ObjectNode) field).put("type", TelemetryFieldType.BOOLEAN.wireValue());
+            changed = true;
+        }
+        if (!changed) throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
+        mapping
+            .withObjectProperty(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS)
+            .set(key, conversion.deepCopy());
     }
 
     private static String fieldKey(JsonNode definition, UUID id) {

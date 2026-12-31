@@ -2,7 +2,6 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
-import com.voltcanary.device.config.SourceCaptureProperties;
 import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.SourceCaptureJournal;
 import com.voltcanary.vcl.VclException;

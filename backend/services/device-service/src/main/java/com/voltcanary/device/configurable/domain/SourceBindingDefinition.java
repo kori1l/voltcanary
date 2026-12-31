@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
@@ -66,25 +67,7 @@ public final class SourceBindingDefinition {
             .put("schemaRevision", revision)
             .put("profile", VclSourceBindingProfile.VERSION)
             .put("configurationDigest", configurationDigest);
-        var mappingConfig = object(source.getMappingJson());
-        if (VclSourceBindingProfile.sampleHoldUs(mappingConfig).isPresent()) {
-            definition.set(
-                VclSourceBindingProfile.SAMPLE_HOLD,
-                mappingConfig.path(VclSourceBindingProfile.SAMPLE_HOLD)
-            );
-        }
-        if (VclSourceBindingProfile.intervalReport(mappingConfig).isPresent()) {
-            definition.set(
-                VclSourceBindingProfile.INTERVAL_REPORT,
-                mappingConfig.path(VclSourceBindingProfile.INTERVAL_REPORT)
-            );
-        }
-        if (VclSourceBindingProfile.occurrenceRouting(mappingConfig).isPresent()) {
-            definition.set(
-                VclSourceBindingProfile.OCCURRENCE_ROUTING,
-                mappingConfig.path(VclSourceBindingProfile.OCCURRENCE_ROUTING)
-            );
-        }
+        copySettings(object(source.getMappingJson()), definition);
         var fields = definition.putArray("fields");
         var mappings = definition.putArray("fieldMappings");
         var unsupported = definition.putArray("unsupportedFields");
@@ -92,14 +75,7 @@ public final class SourceBindingDefinition {
             UUID id = ids.get(field.key());
             if (id == null) throw new VclException("BINDING_FIELD_IDENTITY_UNAVAILABLE", "");
             VclSourceFieldType type = VclSourceFieldType.project(field.type());
-            boolean unitSupported = true;
-            if (type == VclSourceFieldType.DECIMAL) {
-                try {
-                    VclUnits.standard().require(field.unit(), "");
-                } catch (VclException failure) {
-                    unitSupported = false;
-                }
-            }
+            boolean unitSupported = unitSupported(type, field.unit());
             var mapping = mappings
                 .addObject()
                 .put("fieldId", id.toString())
@@ -123,25 +99,64 @@ public final class SourceBindingDefinition {
                 continue;
             }
             mapping.put("vclReady", true);
-            var typed = fields
-                .addObject()
-                .put("id", id.toString())
-                .put("label", field.label())
-                .put("type", type.name())
-                .put("nullable", true);
-            if (type == VclSourceFieldType.TEXT) typed.put(
-                "maxLength",
-                TelemetryFieldConstraints.MAX_TEXT_LENGTH
-            );
-            if (type == VclSourceFieldType.DECIMAL) typed.put("unit", field.unit());
-            if (type == VclSourceFieldType.REF) typed.set(
-                "target",
-                VclReferenceTarget.SPATIAL_FEATURE.json()
-            );
+            describe(fields.addObject(), id, type, field);
         }
         VclSourceBindingProfile.intervalFields(definition);
         VclSourceBindingProfile.occurrenceFields(definition);
         return definition;
+    }
+
+    private static void copySettings(JsonNode mappingConfig, ObjectNode definition) {
+        if (VclSourceBindingProfile.sampleHoldUs(mappingConfig).isPresent()) {
+            definition.set(
+                VclSourceBindingProfile.SAMPLE_HOLD,
+                mappingConfig.path(VclSourceBindingProfile.SAMPLE_HOLD)
+            );
+        }
+        if (VclSourceBindingProfile.intervalReport(mappingConfig).isPresent()) {
+            definition.set(
+                VclSourceBindingProfile.INTERVAL_REPORT,
+                mappingConfig.path(VclSourceBindingProfile.INTERVAL_REPORT)
+            );
+        }
+        if (VclSourceBindingProfile.occurrenceRouting(mappingConfig).isPresent()) {
+            definition.set(
+                VclSourceBindingProfile.OCCURRENCE_ROUTING,
+                mappingConfig.path(VclSourceBindingProfile.OCCURRENCE_ROUTING)
+            );
+        }
+    }
+
+    private static boolean unitSupported(VclSourceFieldType type, String unit) {
+        if (type != VclSourceFieldType.DECIMAL) return true;
+        try {
+            VclUnits.standard().require(unit, "");
+            return true;
+        } catch (VclException failure) {
+            return false;
+        }
+    }
+
+    private static void describe(
+        ObjectNode typed,
+        UUID id,
+        VclSourceFieldType type,
+        TelemetryFieldPolicy.Field field
+    ) {
+        typed
+            .put("id", id.toString())
+            .put("label", field.label())
+            .put("type", type.name())
+            .put("nullable", true);
+        if (type == VclSourceFieldType.TEXT) typed.put(
+            "maxLength",
+            TelemetryFieldConstraints.MAX_TEXT_LENGTH
+        );
+        if (type == VclSourceFieldType.DECIMAL) typed.put("unit", field.unit());
+        if (type == VclSourceFieldType.REF) typed.set(
+            "target",
+            VclReferenceTarget.SPATIAL_FEATURE.json()
+        );
     }
 
     public static JsonNode capabilities() {

@@ -1,4 +1,4 @@
-package com.voltcanary.device.config;
+package com.voltcanary.device.configurable.adapter;
 
 import java.net.URI;
 import java.time.Duration;

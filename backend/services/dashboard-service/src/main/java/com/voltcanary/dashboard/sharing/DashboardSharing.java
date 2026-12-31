@@ -14,6 +14,7 @@ import com.voltcanary.dashboard.domain.DashboardRecipientKind;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardSharingAuditAction;
 import com.voltcanary.dashboard.domain.DashboardSharingPolicy;
+import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience;
 import java.util.List;
@@ -221,7 +222,7 @@ public class DashboardSharing {
                 .put("userId", recipient.toString())
                 .putArray("widgets");
             for (var widget : definition.widgets()) {
-                ResourceAction action = action(widget.type());
+                ResourceAction action = action(widget.kind());
                 boolean usable;
                 try {
                     var allowed = authority
@@ -334,79 +335,27 @@ public class DashboardSharing {
             if (denied.code() != DashboardFailureCode.NO_ACCESS) throw denied;
             current = Set.of();
         }
-        final Set<UUID> allowed = current;
+        boolean owner =
+            actor.userId().equals(dashboard.ownerUserId()) &&
+            actor.accountId().equals(dashboard.accountId());
         ObjectNode tree = mapper.valueToTree(context(id, definition));
-        for (var node : tree.path("widgets")) {
-            ObjectNode widget = (ObjectNode) node;
-            ObjectNode binding = (ObjectNode) widget.path("binding");
-            var originalIds = binding.path("deviceIds").deepCopy();
-            var ids = binding.putArray("deviceIds");
-            originalIds.forEach(device -> {
-                if (allowed.contains(UUID.fromString(device.asText()))) ids.add(device.asText());
-            });
-            // A viewer receives no hidden binding IDs, resource labels or private navigation paths.
-            binding.remove("locationIds");
-            if (
-                !actor.userId().equals(dashboard.ownerUserId()) ||
-                !actor.accountId().equals(dashboard.accountId())
-            ) {
-                widget.put("title", widget.path("type").asText());
-                widget.set("navigation", mapper.createObjectNode());
-                widget.set("payload", mapper.createObjectNode());
-                if (
-                    com.voltcanary.dashboard.query.WidgetManifests.configuredEvidence(
-                        widget.path("type").asText()
-                    )
-                ) {
-                    widget.set("query", mapper.createObjectNode());
-                }
-            }
-            var query = widget.path("query").isObject()
-                ? (ObjectNode) widget.path("query")
-                : widget.putObject("query");
-            if (
-                com.voltcanary.dashboard.query.PositionWidgets.contains(
-                    widget.path("type").asText()
-                ) &&
-                ids.isEmpty()
-            ) query.remove("sourceId");
-            if (query.path("vehicleSources").isObject()) {
-                ObjectNode original = (ObjectNode) query.path("vehicleSources").deepCopy();
-                ObjectNode visible = query.putObject("vehicleSources");
-                original.fields().forEachRemaining(entry -> {
-                    if (allowed.contains(UUID.fromString(entry.getKey()))) visible.set(
-                        entry.getKey(),
-                        entry.getValue()
-                    );
-                });
-            }
-            if (query.path("series").isArray()) {
-                var original = query.path("series").deepCopy();
-                var series = query.putArray("series");
-                original.forEach(s -> {
-                    if (allowed.contains(UUID.fromString(s.path("deviceId").asText()))) series.add(
-                        s
-                    );
-                });
-            }
-        }
+        new ViewerDefinition(mapper, current, owner).reduce(tree);
         ((ObjectNode) tree.path("defaultContext"))
             .putObject("scope")
             .put("mode", DashboardScopeMode.ALL.name())
             .put("workspaceId", collaboration.workspaceId().toString())
             .put("accountId", dashboard.accountId().toString());
-        tree.set("sections", mapper.createArrayNode());
         return mapper.convertValue(tree, DashboardDefinition.class);
     }
 
-    private ResourceAction action(String type) {
+    private ResourceAction action(WidgetType type) {
         return switch (type) {
-            case "risk-list" -> ResourceAction.ANALYTICS_READ;
-            case "prediction-evidence" -> ResourceAction.ML_READ;
-            case "incident-list" -> ResourceAction.INCIDENT_READ;
-            case "maintenance-agenda" -> ResourceAction.MAINTENANCE_READ;
-            case "estimated-cost" -> ResourceAction.TARIFF_READ;
-            case "uptime-or-cycle" -> ResourceAction.OPERATIONAL_READ;
+            case RISK_LIST -> ResourceAction.ANALYTICS_READ;
+            case PREDICTION_EVIDENCE -> ResourceAction.ML_READ;
+            case INCIDENT_LIST -> ResourceAction.INCIDENT_READ;
+            case MAINTENANCE_AGENDA -> ResourceAction.MAINTENANCE_READ;
+            case ESTIMATED_COST -> ResourceAction.TARIFF_READ;
+            case UPTIME_OR_CYCLE -> ResourceAction.OPERATIONAL_READ;
             default -> ResourceAction.TELEMETRY_READ;
         };
     }

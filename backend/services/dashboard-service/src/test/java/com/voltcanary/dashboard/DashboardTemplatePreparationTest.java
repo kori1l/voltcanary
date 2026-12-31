@@ -13,12 +13,15 @@ import com.voltcanary.dashboard.query.*;
 import com.voltcanary.dashboard.templates.*;
 import com.voltcanary.dashboard.templates.PreparationStatus;
 import java.util.*;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class DashboardTemplatePreparationTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final DashboardOwnership ownership = mock(DashboardOwnership.class);
+    private final Set<UUID> readable = new HashSet<>();
     private final TemplateDeviceCatalogue catalogue = mock(TemplateDeviceCatalogue.class);
     private final DashboardActor actor = new DashboardActor(UUID.randomUUID(), UUID.randomUUID());
     private final WidgetManifests manifests = new WidgetManifests();
@@ -52,8 +55,9 @@ class DashboardTemplatePreparationTest {
             ),
             List.of(new TemplateDeviceCatalogue.Source(UUID.randomUUID(), "ordinary-source"))
         );
-        when(ownership.canReadDevice(eq("Bearer current"), eq(device.id()), eq(actor))).thenReturn(
-            true
+        readable.add(device.id());
+        when(ownership.readableDevices(eq("Bearer current"), any(), eq(actor))).thenReturn(
+            readable
         );
         when(catalogue.read("Bearer current", device.id())).thenReturn(device);
         return device;

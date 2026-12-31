@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeRow;
@@ -17,6 +18,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Complete bounded source scan, conversion and sealed target rows before any shadow DDL. */
@@ -34,6 +36,61 @@ final class NativeSchemaMigrationPlans {
 
     record Validation(ArrayNode plan, ArrayNode errors, int totalRows, int validRows) {}
 
+    /** Writes the migrated rows as checked inserts into the next schema. */
+    private record Documents(
+        Connection connection,
+        NativeDataset previous,
+        NativeDataset next,
+        String scope,
+        UUID review,
+        NativeImportReferences references
+    ) {
+        String insert(UUID record, int ordinal, Map<UUID, JsonNode> values) throws SQLException {
+            var root = JSON.objectNode().put("language", "VCL/1").put("kind", "MUTATION");
+            var spec = root
+                .putObject("spec")
+                .put("mutationId", UUID.randomUUID().toString())
+                .put("reviewId", review.toString())
+                .put("operation", VclMutationOperation.INSERT.name())
+                .put("idempotencyKey", review + ":migration:" + (ordinal + 1))
+                .putNull("expectedRowVersion");
+            spec.putObject("target")
+                .put("datasetId", next.schema().id().toString())
+                .put("schemaRevision", next.schema().revision());
+            spec.putObject("targetPrecondition")
+                .put("mode", VclStorageMode.NATIVE.name())
+                .put("generation", next.generation().toString())
+                .put("dataVersion", next.dataVersion());
+            var key = spec.putArray("key");
+            var fields = spec.putArray("values");
+            for (var field : next.schema().fields()) {
+                UUID id = UUID.fromString(field.path("id").asText());
+                var pair = (next.schema().keys().contains(id) ? key : fields)
+                    .addObject()
+                    .put("fieldId", id.toString());
+                pair.set("literal", values.get(id));
+            }
+            // Validate references against the still-active source identities. The physical shadow
+            // does not exist yet and cannot be used as an authority to invent rows.
+            var validationTarget = new NativeDataset(
+                previous.accountId(),
+                next.generation(),
+                next.dataVersion(),
+                previous.recordIdFieldId(),
+                next.schema(),
+                previous.physicalId()
+            );
+            return NativeMutationValidation.compile(
+                connection,
+                validationTarget,
+                scope,
+                NativeMutationValidation.PARSER.parse(root.toString()),
+                record,
+                references
+            );
+        }
+    }
+
     private NativeSchemaMigrationPlans() {}
 
     static Validation prepare(
@@ -50,26 +107,13 @@ final class NativeSchemaMigrationPlans {
         var conversionSpec = JSON.objectNode();
         conversionSpec.set("columns", columns);
         var owners = NativeImportReferences.owners(connection, previous, conversionSpec);
-        var raw = new ArrayList<JsonNode>();
-        if (!reset) for (var item : source) {
-            var row = JSON.objectNode();
-            item.row()
-                .values()
-                .forEach((id, literal) -> row.set(id.toString(), literal.path("value")));
-            raw.add(row);
-        }
+        List<JsonNode> raw = reset ? List.of() : values(source);
         var references = NativeImportReferences.prepare(connection, owners, raw, columns);
         var plan = JSON.arrayNode();
-        var header = plan
-            .addObject()
-            .put("profile", NativeSchemaMigrationLimits.PLAN_PROFILE)
-            .put("sourceSchemaDigest", previous.schema().digest())
-            .put("sourceGeneration", previous.generation().toString())
-            .put("sourceDataVersion", previous.dataVersion())
-            .put("targetSchemaDigest", next.schema().digest())
-            .put("sourceRows", source.size())
-            .put("reset", reset);
+        var header = header(previous, next, source.size(), reset);
         header.set("references", references.manifest());
+        plan.add(header);
+        var documents = new Documents(connection, previous, next, scope, review, references);
         var errors = JSON.arrayNode();
         var keys = new HashSet<String>();
         int valid = 0;
@@ -87,55 +131,13 @@ final class NativeSchemaMigrationPlans {
                     keys.add(NativeRowCodec.keyTuple(next.schema(), values)),
                     "DUPLICATE_KEY"
                 );
-                var root = JSON.objectNode().put("language", "VCL/1").put("kind", "MUTATION");
-                var spec = root
-                    .putObject("spec")
-                    .put("mutationId", UUID.randomUUID().toString())
-                    .put("reviewId", review.toString())
-                    .put("operation", VclMutationOperation.INSERT.name())
-                    .put("idempotencyKey", review + ":migration:" + (ordinal + 1))
-                    .putNull("expectedRowVersion");
-                spec.putObject("target")
-                    .put("datasetId", next.schema().id().toString())
-                    .put("schemaRevision", next.schema().revision());
-                spec.putObject("targetPrecondition")
-                    .put("mode", VclStorageMode.NATIVE.name())
-                    .put("generation", next.generation().toString())
-                    .put("dataVersion", next.dataVersion());
-                var key = spec.putArray("key");
-                var fields = spec.putArray("values");
-                for (var field : next.schema().fields()) {
-                    UUID id = UUID.fromString(field.path("id").asText());
-                    var pair = (next.schema().keys().contains(id) ? key : fields)
-                        .addObject()
-                        .put("fieldId", id.toString());
-                    pair.set("literal", values.get(id));
-                }
-                // Validate references against the still-active source identities. The physical shadow
-                // does not exist yet and cannot be used as an authority to invent rows.
-                var validationTarget = new NativeDataset(
-                    previous.accountId(),
-                    next.generation(),
-                    next.dataVersion(),
-                    previous.recordIdFieldId(),
-                    next.schema(),
-                    previous.physicalId()
-                );
-                String canonical = NativeMutationValidation.compile(
-                    connection,
-                    validationTarget,
-                    scope,
-                    NativeMutationValidation.PARSER.parse(root.toString()),
-                    item.row().recordId(),
-                    references
-                );
                 var row = JSON.objectNode()
                     .put("recordId", item.row().recordId().toString())
                     .put("sourceVersion", item.row().recordVersion())
                     .put("matchedRowVersion", item.row().recordVersion())
                     .put("recordVersion", Long.toString(version + 1))
                     .put("createdAt", item.createdAt())
-                    .put("document", canonical);
+                    .put("document", documents.insert(item.row().recordId(), ordinal, values));
                 bytes +=
                     VclCanonical.encode(row).getBytes(StandardCharsets.UTF_8).length +
                     JSON_ENTRY_SEPARATOR_BYTES;
@@ -154,26 +156,64 @@ final class NativeSchemaMigrationPlans {
             }
         }
         if (reset) {
-            for (
-                int start = 0;
-                start < source.size();
-                start += NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS
-            ) {
-                var removed = new HashSet<UUID>();
-                source
-                    .subList(
-                        start,
-                        Math.min(
-                            start + NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS,
-                            source.size()
-                        )
-                    )
-                    .forEach(row -> removed.add(row.row().recordId()));
-                NativeReferenceGuards.replacing(connection, previous, removed);
-            }
+            requireRemovable(connection, previous, source);
             valid = source.size();
         }
         return new Validation(plan, errors, source.size(), valid);
+    }
+
+    /** The stored values as a source file would contain them, by field id. */
+    private static List<JsonNode> values(List<Source> source) {
+        var raw = new ArrayList<JsonNode>();
+        for (var item : source) {
+            var row = JSON.objectNode();
+            item.row()
+                .values()
+                .forEach((id, literal) -> row.set(id.toString(), literal.path("value")));
+            raw.add(row);
+        }
+        return raw;
+    }
+
+    private static ObjectNode header(
+        NativeDataset previous,
+        NativeDataset next,
+        int sourceRows,
+        boolean reset
+    ) {
+        return JSON.objectNode()
+            .put("profile", NativeSchemaMigrationLimits.PLAN_PROFILE)
+            .put("sourceSchemaDigest", previous.schema().digest())
+            .put("sourceGeneration", previous.generation().toString())
+            .put("sourceDataVersion", previous.dataVersion())
+            .put("targetSchemaDigest", next.schema().digest())
+            .put("sourceRows", sourceRows)
+            .put("reset", reset);
+    }
+
+    /** Rows that a reset removes must not be referenced by other rows. */
+    private static void requireRemovable(
+        Connection connection,
+        NativeDataset previous,
+        List<Source> source
+    ) throws SQLException {
+        for (
+            int start = 0;
+            start < source.size();
+            start += NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS
+        ) {
+            var removed = new HashSet<UUID>();
+            source
+                .subList(
+                    start,
+                    Math.min(
+                        start + NativeSchemaMigrationLimits.REFERENCE_BATCH_ROWS,
+                        source.size()
+                    )
+                )
+                .forEach(row -> removed.add(row.row().recordId()));
+            NativeReferenceGuards.replacing(connection, previous, removed);
+        }
     }
 
     private static List<Source> read(

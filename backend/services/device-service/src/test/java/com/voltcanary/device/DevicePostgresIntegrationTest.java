@@ -18,6 +18,8 @@ import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.device.service.DeviceStatusTransitions;
+import com.voltcanary.device.service.InternalSourceReads;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
 import com.voltcanary.device.workspace.ResourceScopeKind;
@@ -87,7 +89,13 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
     private com.voltcanary.device.service.DataSourceService sources;
 
     @Autowired
+    private com.voltcanary.device.service.InternalSourceReads internalSources;
+
+    @Autowired
     private com.voltcanary.device.service.DeviceService devices;
+
+    @Autowired
+    private com.voltcanary.device.service.DeviceStatusTransitions transitions;
 
     @Autowired
     private org.springframework.transaction.PlatformTransactionManager transactions;
@@ -261,7 +269,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         );
         version = assertRuntime(source.id(), "ACTIVE", version);
 
-        devices.disable(user, device);
+        transitions.disable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
         accounts.syncUser(
             user.id(),
@@ -274,13 +282,13 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
             com.voltcanary.common.events.identity.AccountStatus.ACTIVE
         );
         version = assertRuntime(source.id(), "DISABLED", version);
-        devices.enable(user, device);
+        transitions.enable(user, device);
         version = assertRuntime(source.id(), "ACTIVE", version);
 
         sources.disable(user, device, source.id());
         version = assertRuntime(source.id(), "DISABLED", version);
-        devices.disable(user, device);
-        devices.enable(user, device);
+        transitions.disable(user, device);
+        transitions.enable(user, device);
         version = assertRuntime(source.id(), "DISABLED", version);
 
         accounts.syncUser(
@@ -342,8 +350,8 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         assertThat(runtimeCount(source.id())).isEqualTo(count);
         jdbc.update("UPDATE devices SET status='ACTIVE' WHERE id=?", device);
         // Restore the independently active source publication, then emulate an old account disable.
-        devices.disable(user, device);
-        devices.enable(user, device);
+        transitions.disable(user, device);
+        transitions.enable(user, device);
         revision = assertRuntime(source.id(), "ACTIVE", revision);
         jdbc.update("UPDATE accounts SET status='DISABLED' WHERE user_id=?", user.id());
         runtimeReconciliation.reconcile();
@@ -368,7 +376,7 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         assertThat(event.path("status").asText()).isEqualTo(status);
         long revision = event.path("configVersion").asLong();
         assertThat(revision).isGreaterThan(previousVersion);
-        var recovered = sources.findInternal(source);
+        var recovered = internalSources.findInternal(source);
         assertThat(recovered.status()).isEqualTo(SourceStatus.valueOf(status));
         assertThat(recovered.configVersion()).isEqualTo(revision);
         var schema = jdbc.queryForObject(

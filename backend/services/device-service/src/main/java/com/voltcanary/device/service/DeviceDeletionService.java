@@ -2,14 +2,10 @@ package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.device.domain.DeviceDeletionReceipt;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceResponse;
-import com.voltcanary.device.event.DeviceRegistryEventPublisher;
-import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.repository.AccountRowRepository;
-import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceDeletionRepository;
 import com.voltcanary.device.repository.DeviceDeletionRepository.NewDeletion;
 import com.voltcanary.device.repository.DeviceRepository;
@@ -30,13 +26,11 @@ public class DeviceDeletionService {
 
     private final DeviceDeletionRepository deletions;
     private final AccountRowRepository accountRows;
-    private final DeviceService devices;
+    private final DeviceStatusTransitions transitions;
     private final DeviceRepository registry;
-    private final DataSourceRepository sources;
+    private final RetiredDeviceSources sources;
     private final AccountService accounts;
-    private final DeviceRegistryEventPublisher events;
     private final ObjectMapper mapper;
-    private final SourceRuntimeConfigEventPublisher runtimeEvents;
     private final Clock clock;
 
     @Transactional
@@ -69,14 +63,7 @@ public class DeviceDeletionService {
         if (
             device == null ||
             !deletions.temporaryDemo(id, account) ||
-            sources
-                .lockForRuntimeByDeviceIds(List.of(id))
-                .stream()
-                .anyMatch(
-                    source ->
-                        source.getSourceType() !=
-                        com.voltcanary.common.events.device.DataSourceType.SIMULATOR
-                )
+            !sources.lockSimulatorsOnly(id)
         ) return false;
         retire(
             device,
@@ -98,33 +85,8 @@ public class DeviceDeletionService {
         UUID account = device.getAccountId();
         UUID id = device.getId();
         Instant now = clock.instant();
-        var bindings = sources.lockForRuntimeByDeviceIds(List.of(id));
-        List<String> sourceIds = bindings
-            .stream()
-            .map(source -> source.getSourceId())
-            .toList();
-        for (var source : bindings) {
-            source.setEnabled(false);
-            source.setStatus(SourceStatus.REVOKED);
-            source.setTokenRevokedAt(now);
-            source.setIngestionTokenHash(null);
-            source.setTokenPrefix(null);
-            source.setCredentialsRef(null);
-            source.setConnectionRef(null);
-            source.setCredentialReferencesJson("{}");
-            source.advanceRuntimeVersion(now);
-            sources.save(source);
-            runtimeEvents.publish(account, source);
-            events.publish(
-                "DATA_SOURCE",
-                "DEVICE_DELETED_REVOKED",
-                account,
-                id,
-                source.getId(),
-                "REVOKED"
-            );
-        }
-        DeviceResponse snapshot = devices.transitionLocked(
+        List<String> sourceIds = sources.revokeAll(account, id, now);
+        DeviceResponse snapshot = transitions.transitionLocked(
             user,
             device,
             com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED

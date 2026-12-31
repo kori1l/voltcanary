@@ -2,7 +2,9 @@ package com.voltcanary.device.controller;
 
 import com.voltcanary.common.web.VehiclePositionTargets;
 import com.voltcanary.device.config.InternalServiceAuth;
+import com.voltcanary.device.dto.PositionSources;
 import com.voltcanary.device.service.PositionSourceReads;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +31,14 @@ public class InternalPositionSourceController {
         @RequestParam("sourceId") String sourceId
     ) {
         return useCase.source(token, deviceId, sourceId);
+    }
+
+    @PostMapping("/internal/devices/position-sources")
+    public List<PositionSources.Found> sources(
+        @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String token,
+        @RequestBody PositionSources.Request request
+    ) {
+        return useCase.sources(token, request);
     }
 
     @PostMapping("/internal/vehicles/position-sources")

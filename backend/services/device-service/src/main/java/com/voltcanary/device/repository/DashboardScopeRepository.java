@@ -33,6 +33,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardScopeRepository {
 
+    private static final String SCOPED_DEVICES =
+            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+
+    /** The WHERE clause of one scope and its parameters, in the order of the placeholders. */
+    private record Filter(String where, Object[] parameters) {}
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final EnergyMeterRepository meters;
@@ -56,6 +62,31 @@ public class DashboardScopeRepository {
         Set<UUID> locations = request.includeSubtree()
             ? subtree(accountId, request.locationIds())
             : request.locationIds();
+        var filter = filter(accountId, request, locations, permitted);
+        long count = requireBounded(filter);
+        List<ScopedDevice> devices = devices(filter);
+        Set<UUID> relevantLocations =
+            permitted == null ? new HashSet<>(request.locationIds()) : new HashSet<>();
+        devices
+            .stream()
+            .map(ScopedDevice::locationId)
+            .filter(java.util.Objects::nonNull)
+            .forEach(relevantLocations::add);
+        return new DashboardScope(
+            count,
+            denied,
+            withOperatingData(accountId, devices),
+            locationMetadata(accountId, relevantLocations),
+            clock.instant()
+        );
+    }
+
+    private Filter filter(
+        UUID accountId,
+        DashboardScopeSelection request,
+        Set<UUID> locations,
+        Set<UUID> permitted
+    ) {
         List<Object> parameters = new ArrayList<>(List.of(accountId));
         String where = " WHERE d.account_id=?";
         if (permitted != null) {
@@ -88,12 +119,14 @@ public class DashboardScopeRepository {
                 "]::text[])";
             parameters.addAll(request.locationTags());
         }
-        String joined =
-            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+        return new Filter(where, parameters.toArray());
+    }
+
+    private long requireBounded(Filter filter) {
         long count = jdbc.queryForObject(
-            "SELECT count(*)" + joined + where,
+            "SELECT count(*)" + SCOPED_DEVICES + filter.where(),
             Long.class,
-            parameters.toArray()
+            filter.parameters()
         );
         if (
             count >
@@ -105,10 +138,14 @@ public class DashboardScopeRepository {
                     " devices; choose a narrower binding"
             );
         }
-        List<ScopedDevice> devices = jdbc.query(
+        return count;
+    }
+
+    private List<ScopedDevice> devices(Filter filter) {
+        return jdbc.query(
             "SELECT d.id,d.name,t.code,d.location_id,d.status,d.updated_at" +
-                joined +
-                where +
+                SCOPED_DEVICES +
+                filter.where() +
                 " ORDER BY d.created_at,d.id",
             (row, index) ->
                 new ScopedDevice(
@@ -121,12 +158,15 @@ public class DashboardScopeRepository {
                     row.getTimestamp("updated_at").toInstant(),
                     List.of()
                 ),
-            parameters.toArray()
+            filter.parameters()
         );
+    }
+
+    private List<ScopedDevice> withOperatingData(UUID accountId, List<ScopedDevice> devices) {
         List<UUID> deviceIds = devices.stream().map(ScopedDevice::id).toList();
         Map<UUID, Cadence> cadences = cadences(deviceIds);
         var energyMeters = meters.definitions(accountId, deviceIds);
-        List<ScopedDevice> enriched = devices
+        return devices
             .stream()
             .map(device ->
                 new ScopedDevice(
@@ -141,20 +181,6 @@ public class DashboardScopeRepository {
                 )
             )
             .toList();
-        Set<UUID> relevantLocations =
-            permitted == null ? new HashSet<>(request.locationIds()) : new HashSet<>();
-        devices
-            .stream()
-            .map(ScopedDevice::locationId)
-            .filter(java.util.Objects::nonNull)
-            .forEach(relevantLocations::add);
-        return new DashboardScope(
-            count,
-            denied,
-            enriched,
-            locationMetadata(accountId, relevantLocations),
-            clock.instant()
-        );
     }
 
     private long deniedBindings(UUID accountId, Set<UUID> ids, String table) {

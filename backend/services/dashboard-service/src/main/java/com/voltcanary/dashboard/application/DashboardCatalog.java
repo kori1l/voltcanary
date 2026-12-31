@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;

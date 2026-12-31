@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
+import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclReferenceTarget;
 import com.voltcanary.vcl.VclType;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -200,15 +202,7 @@ final class NativeStageRows {
             );
         });
         int count = 0;
-        int limit =
-            plan.size() > 0 &&
-            plan
-                .get(NativeSchemaMigrationLimits.PLAN_HEADER_INDEX)
-                .path("profile")
-                .asText()
-                .equals(NativeSchemaMigrationLimits.PLAN_PROFILE)
-                ? NativeSchemaMigrationLimits.MAX_ROWS
-                : NativeImportLimits.MAX_REPLACEMENT_ROWS;
+        int limit = rowLimit(plan);
         var layout = new NativeSqlLayout(stage);
         try (
             var query = connection.prepareStatement(
@@ -237,39 +231,58 @@ final class NativeStageRows {
                     "STAGE_INTEGRITY"
                 );
                 if (history) require(!rows.getBoolean("deleted"), "STAGE_INTEGRITY");
-                if (!history && row.has("createdAt")) require(
-                    rows
-                        .getObject("created_at", java.time.OffsetDateTime.class)
-                        .toInstant()
-                        .equals(java.time.Instant.parse(row.path("createdAt").asText())),
-                    "STAGE_INTEGRITY"
-                );
                 var wanted = values(stage, row);
-                if (!history) {
-                    String key = stage.schema().keys().isEmpty()
-                        ? null
-                        : VclCanonical.sha256(NativeRowCodec.keyTuple(stage.schema(), wanted));
-                    require(
-                        java.util.Objects.equals(key, rows.getString("external_key")),
-                        "STAGE_INTEGRITY"
-                    );
-                }
-                for (var entry : wanted.entrySet()) {
-                    // SQL can preserve decimal scale; canonical typed values must remain equivalent.
-                    JsonNode canonical = NativeMutationValidation.PARSER.literal(
-                        entry.getValue().toString()
-                    );
-                    JsonNode found = NativeMutationValidation.PARSER.literal(
-                        actual.values().get(entry.getKey()).toString()
-                    );
-                    require(
-                        VclCanonical.encode(canonical).equals(VclCanonical.encode(found)),
-                        "STAGE_INTEGRITY"
-                    );
-                }
+                if (!history) requireIdentity(rows, stage, row, wanted);
+                requireValues(wanted, actual);
             }
         }
         require(expected.isEmpty(), "STAGE_INTEGRITY");
+    }
+
+    private static int rowLimit(JsonNode plan) {
+        return plan.size() > 0 &&
+            plan
+                .get(NativeSchemaMigrationLimits.PLAN_HEADER_INDEX)
+                .path("profile")
+                .asText()
+                .equals(NativeSchemaMigrationLimits.PLAN_PROFILE)
+            ? NativeSchemaMigrationLimits.MAX_ROWS
+            : NativeImportLimits.MAX_REPLACEMENT_ROWS;
+    }
+
+    private static void requireIdentity(
+        ResultSet rows,
+        NativeDataset stage,
+        JsonNode row,
+        Map<UUID, JsonNode> wanted
+    ) throws SQLException {
+        if (row.has("createdAt")) require(
+            rows
+                .getObject("created_at", java.time.OffsetDateTime.class)
+                .toInstant()
+                .equals(java.time.Instant.parse(row.path("createdAt").asText())),
+            "STAGE_INTEGRITY"
+        );
+        String key = stage.schema().keys().isEmpty()
+            ? null
+            : VclCanonical.sha256(NativeRowCodec.keyTuple(stage.schema(), wanted));
+        require(java.util.Objects.equals(key, rows.getString("external_key")), "STAGE_INTEGRITY");
+    }
+
+    private static void requireValues(Map<UUID, JsonNode> wanted, NativeRow actual) {
+        for (var entry : wanted.entrySet()) {
+            // SQL can preserve decimal scale; canonical typed values must remain equivalent.
+            JsonNode canonical = NativeMutationValidation.PARSER.literal(
+                entry.getValue().toString()
+            );
+            JsonNode found = NativeMutationValidation.PARSER.literal(
+                actual.values().get(entry.getKey()).toString()
+            );
+            require(
+                VclCanonical.encode(canonical).equals(VclCanonical.encode(found)),
+                "STAGE_INTEGRITY"
+            );
+        }
     }
 
     static void checkReferences(

@@ -63,18 +63,7 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             connection.setAutoCommit(false);
             try {
                 timeouts(connection);
-                try (
-                    var lock = connection.prepareStatement(
-                        "SELECT id FROM accounts WHERE id=? AND user_id=? AND status=? FOR UPDATE"
-                    )
-                ) {
-                    lock.setString(3, AccountStatus.ACTIVE.name());
-                    lock.setObject(1, account);
-                    lock.setObject(2, actor);
-                    try (var rows = lock.executeQuery()) {
-                        if (!rows.next()) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
-                    }
-                }
+                lockOwner(connection, account, actor);
                 var existing = definition(
                     connection,
                     account,
@@ -91,82 +80,10 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     connection.commit();
                     return;
                 }
-                try (
-                    var count = connection.prepareStatement(
-                        "SELECT COUNT(*) FROM cfg_dataset WHERE account_id=?"
-                    )
-                ) {
-                    count.setObject(1, account);
-                    try (var rows = count.executeQuery()) {
-                        rows.next();
-                        if (
-                            rows.getLong(1) >= NativeCatalogLimits.MAX_ACCOUNT_DATASETS
-                        ) throw new VclException("DATASET_QUOTA", "");
-                    }
-                }
-                for (var field : schema.fields()) {
-                    if (
-                        schema
-                                .type(UUID.fromString(field.path("id").asText()))
-                                .referenceTarget() instanceof
-                            VclReferenceTarget.Dataset reference
-                    ) {
-                        UUID target = reference.datasetId();
-                        if (
-                            !target.equals(schema.id()) && !ownedReady(connection, account, target)
-                        ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
-                    }
-                }
-                execute(
-                    connection,
-                    "INSERT INTO cfg_dataset(id,account_id,created_by,schema_revision,generation,data_version,record_id_field_id,physical_id,status) VALUES(?,?,?,?,?,?,?,?,?)",
-                    schema.id(),
-                    account,
-                    actor,
-                    NativeCatalogLimits.INITIAL_SCHEMA_REVISION,
-                    generation,
-                    NativeCatalogLimits.INITIAL_DATA_VERSION,
-                    recordIdFieldId,
-                    schema.id(),
-                    NativeDatasetStatus.PROVISIONING.name()
-                );
-                execute(
-                    connection,
-                    "INSERT INTO cfg_native_generation(dataset_id,generation,physical_id,account_id,schema_revision,status) VALUES(?,?,?,?,?,?)",
-                    schema.id(),
-                    generation,
-                    schema.id(),
-                    account,
-                    schema.revision(),
-                    NativeGenerationStatus.PROVISIONING.name()
-                );
-                execute(
-                    connection,
-                    "INSERT INTO cfg_schema_revision(dataset_id,revision,document_digest,canonical_document) VALUES(?,?,?,?)",
-                    schema.id(),
-                    schema.revision(),
-                    schema.digest(),
-                    schema.canonical()
-                );
-                for (var field : schema.fields())
-                    execute(
-                        connection,
-                        "INSERT INTO cfg_field(dataset_id,schema_revision,field_id,definition_json) VALUES(?,?,?,?)",
-                        schema.id(),
-                        schema.revision(),
-                        UUID.fromString(field.path("id").asText()),
-                        VclCanonical.encode(field)
-                    );
-                for (var index : layout.indexes())
-                    execute(
-                        connection,
-                        "INSERT INTO cfg_index_manifest(dataset_id,schema_revision,field_id,physical_name,status) VALUES(?,?,?,?,?)",
-                        schema.id(),
-                        schema.revision(),
-                        index.fieldId(),
-                        index.name(),
-                        NativeIndexStatus.PLANNED.name()
-                    );
+                requireCapacity(connection, account);
+                requireReferenceTargets(connection, account, schema);
+                insertHead(connection, account, actor, generation, recordIdFieldId, schema);
+                insertSchema(connection, schema, layout);
                 connection.commit();
             } catch (SQLException | RuntimeException failure) {
                 connection.rollback();
@@ -175,6 +92,126 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
         } catch (SQLException failure) {
             throw storage(failure);
         }
+    }
+
+    private static void lockOwner(
+        Connection connection,
+        UUID account,
+        UUID actor
+    ) throws SQLException {
+        try (
+            var lock = connection.prepareStatement(
+                "SELECT id FROM accounts WHERE id=? AND user_id=? AND status=? FOR UPDATE"
+            )
+        ) {
+            lock.setString(3, AccountStatus.ACTIVE.name());
+            lock.setObject(1, account);
+            lock.setObject(2, actor);
+            try (var rows = lock.executeQuery()) {
+                if (!rows.next()) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+            }
+        }
+    }
+
+    private static void requireCapacity(Connection connection, UUID account) throws SQLException {
+        try (
+            var count = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_dataset WHERE account_id=?"
+            )
+        ) {
+            count.setObject(1, account);
+            try (var rows = count.executeQuery()) {
+                rows.next();
+                if (
+                    rows.getLong(1) >= NativeCatalogLimits.MAX_ACCOUNT_DATASETS
+                ) throw new VclException("DATASET_QUOTA", "");
+            }
+        }
+    }
+
+    private static void requireReferenceTargets(
+        Connection connection,
+        UUID account,
+        NativeSchema schema
+    ) throws SQLException {
+        for (var field : schema.fields()) {
+            if (
+                schema.type(UUID.fromString(field.path("id").asText())).referenceTarget() instanceof
+                    VclReferenceTarget.Dataset reference
+            ) {
+                UUID target = reference.datasetId();
+                if (
+                    !target.equals(schema.id()) && !ownedReady(connection, account, target)
+                ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+            }
+        }
+    }
+
+    private static void insertHead(
+        Connection connection,
+        UUID account,
+        UUID actor,
+        UUID generation,
+        UUID recordIdFieldId,
+        NativeSchema schema
+    ) throws SQLException {
+        execute(
+            connection,
+            "INSERT INTO cfg_dataset(id,account_id,created_by,schema_revision,generation,data_version,record_id_field_id,physical_id,status) VALUES(?,?,?,?,?,?,?,?,?)",
+            schema.id(),
+            account,
+            actor,
+            NativeCatalogLimits.INITIAL_SCHEMA_REVISION,
+            generation,
+            NativeCatalogLimits.INITIAL_DATA_VERSION,
+            recordIdFieldId,
+            schema.id(),
+            NativeDatasetStatus.PROVISIONING.name()
+        );
+        execute(
+            connection,
+            "INSERT INTO cfg_native_generation(dataset_id,generation,physical_id,account_id,schema_revision,status) VALUES(?,?,?,?,?,?)",
+            schema.id(),
+            generation,
+            schema.id(),
+            account,
+            schema.revision(),
+            NativeGenerationStatus.PROVISIONING.name()
+        );
+    }
+
+    private static void insertSchema(
+        Connection connection,
+        NativeSchema schema,
+        NativeSqlLayout layout
+    ) throws SQLException {
+        execute(
+            connection,
+            "INSERT INTO cfg_schema_revision(dataset_id,revision,document_digest,canonical_document) VALUES(?,?,?,?)",
+            schema.id(),
+            schema.revision(),
+            schema.digest(),
+            schema.canonical()
+        );
+        for (var field : schema.fields())
+            execute(
+                connection,
+                "INSERT INTO cfg_field(dataset_id,schema_revision,field_id,definition_json) VALUES(?,?,?,?)",
+                schema.id(),
+                schema.revision(),
+                UUID.fromString(field.path("id").asText()),
+                VclCanonical.encode(field)
+            );
+        for (var index : layout.indexes())
+            execute(
+                connection,
+                "INSERT INTO cfg_index_manifest(dataset_id,schema_revision,field_id,physical_name,status) VALUES(?,?,?,?,?)",
+                schema.id(),
+                schema.revision(),
+                index.fieldId(),
+                index.name(),
+                NativeIndexStatus.PLANNED.name()
+            );
     }
 
     @Override

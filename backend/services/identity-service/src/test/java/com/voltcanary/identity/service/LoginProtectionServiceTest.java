@@ -42,7 +42,7 @@ class LoginProtectionServiceTest {
             new JdbcLoginProtectionStore(
                 new JdbcTemplate(dataSource),
                 new DataSourceTransactionManager(dataSource),
-                properties,
+                properties.getLogin().getTrackedKeyLimit(),
                 clock
             )
         );
@@ -59,7 +59,7 @@ class LoginProtectionServiceTest {
             new JdbcLoginProtectionStore(
                 new JdbcTemplate(sharedDataSource),
                 new DataSourceTransactionManager(sharedDataSource),
-                properties,
+                properties.getLogin().getTrackedKeyLimit(),
                 clock
             )
         );

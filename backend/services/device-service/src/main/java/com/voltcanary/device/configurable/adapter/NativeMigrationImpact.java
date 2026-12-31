@@ -1,7 +1,9 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeSchema;
@@ -22,6 +24,7 @@ final class NativeMigrationImpact {
 
     private static final int MAX_SCANNED_REFERENCE_FIELDS = 6400;
     private static final int MAX_INCOMING_REFERENCES = 32;
+    private static final int MAX_ACTIVE_GRANTS = 1000;
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -43,6 +46,60 @@ final class NativeMigrationImpact {
             .put("generation", previous.generation().toString())
             .put("dataVersion", previous.dataVersion());
         impact.set("owners", owners.deepCopy());
+        addSchemaChange(impact, previous, next);
+        var incoming = impact.putArray("incomingReferences");
+        addIncoming(connection, previous, incoming);
+        impact.put(
+            "retainedSnapshots",
+            count(
+                connection,
+                "SELECT COUNT(*) FROM cfg_native_query_snapshot WHERE account_id=? AND dataset_id=? AND expires_at>?",
+                previous,
+                now
+            )
+        );
+        if (next == null) {
+            impact.put(
+                "activeHistoryLeases",
+                count(
+                    connection,
+                    "SELECT COUNT(*) FROM cfg_native_history_lease WHERE account_id=? AND dataset_id=? AND expires_at>? AND released_at IS NULL",
+                    previous,
+                    now
+                )
+            );
+        }
+        impact.put(
+            "preparedImports",
+            count(
+                connection,
+                "SELECT COUNT(*) FROM cfg_import_job WHERE account_id=? AND dataset_id=? AND expires_at>? AND status='PREPARED'",
+                previous,
+                now
+            )
+        );
+        long running = runningImports(connection, previous);
+        impact.put("runningImports", running);
+        var shared = impact.putArray("activeNativeGrants");
+        addGrants(connection, previous, shared);
+        impact.put(
+            "blocked",
+            blockedByOwner(owners) ||
+                running > 0 ||
+                !shared.isEmpty() ||
+                (next == null &&
+                    (!incoming.isEmpty() ||
+                        impact.path("retainedSnapshots").asLong() > 0 ||
+                        impact.path("activeHistoryLeases").asLong() > 0))
+        );
+        return impact;
+    }
+
+    private static void addSchemaChange(
+        ObjectNode impact,
+        NativeDataset previous,
+        NativeSchema next
+    ) {
         var removed = impact.putArray("removedFieldIds");
         var added = impact.putArray("addedFieldIds");
         var changed = impact.putArray("changedFieldIds");
@@ -72,7 +129,13 @@ final class NativeMigrationImpact {
             impact.put("historyChanged", previous.schema().history() != next.history());
             impact.put("indexesChanged", !previous.schema().indexes().equals(next.indexes()));
         }
-        var incoming = impact.putArray("incomingReferences");
+    }
+
+    private static void addIncoming(
+        Connection connection,
+        NativeDataset previous,
+        ArrayNode incoming
+    ) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 """
@@ -103,36 +166,12 @@ final class NativeMigrationImpact {
                 }
             }
         }
-        impact.put(
-            "retainedSnapshots",
-            count(
-                connection,
-                "SELECT COUNT(*) FROM cfg_native_query_snapshot WHERE account_id=? AND dataset_id=? AND expires_at>?",
-                previous,
-                now
-            )
-        );
-        if (next == null) {
-            impact.put(
-                "activeHistoryLeases",
-                count(
-                    connection,
-                    "SELECT COUNT(*) FROM cfg_native_history_lease WHERE account_id=? AND dataset_id=? AND expires_at>? AND released_at IS NULL",
-                    previous,
-                    now
-                )
-            );
-        }
-        impact.put(
-            "preparedImports",
-            count(
-                connection,
-                "SELECT COUNT(*) FROM cfg_import_job WHERE account_id=? AND dataset_id=? AND expires_at>? AND status='PREPARED'",
-                previous,
-                now
-            )
-        );
-        long running;
+    }
+
+    private static long runningImports(
+        Connection connection,
+        NativeDataset previous
+    ) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 """
@@ -145,11 +184,16 @@ final class NativeMigrationImpact {
             query.setObject(2, previous.schema().id());
             try (var rows = query.executeQuery()) {
                 rows.next();
-                running = rows.getLong(1);
+                return rows.getLong(1);
             }
         }
-        impact.put("runningImports", running);
-        var shared = impact.putArray("activeNativeGrants");
+    }
+
+    private static void addGrants(
+        Connection connection,
+        NativeDataset previous,
+        ArrayNode shared
+    ) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 "SELECT id,workspace_id,revision,policy_digest FROM cfg_native_access_grant WHERE account_id=? AND dataset_id=? AND status='ACTIVE' ORDER BY id LIMIT 1001"
@@ -159,7 +203,7 @@ final class NativeMigrationImpact {
             query.setObject(2, previous.schema().id());
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    require(shared.size() < 1000, "NATIVE_GRANT_QUOTA");
+                    require(shared.size() < MAX_ACTIVE_GRANTS, "NATIVE_GRANT_QUOTA");
                     shared
                         .addObject()
                         .put("grantId", rows.getObject(1, UUID.class).toString())
@@ -169,21 +213,14 @@ final class NativeMigrationImpact {
                 }
             }
         }
+    }
+
+    private static boolean blockedByOwner(JsonNode owners) {
         boolean external = false;
         for (var owner : owners)
             for (var dependency : owner.path("dependencies"))
                 external |= dependency.path("blocking").booleanValue();
-        impact.put(
-            "blocked",
-            external ||
-                running > 0 ||
-                !shared.isEmpty() ||
-                (next == null &&
-                    (!incoming.isEmpty() ||
-                        impact.path("retainedSnapshots").asLong() > 0 ||
-                        impact.path("activeHistoryLeases").asLong() > 0))
-        );
-        return impact;
+        return external;
     }
 
     private static long count(

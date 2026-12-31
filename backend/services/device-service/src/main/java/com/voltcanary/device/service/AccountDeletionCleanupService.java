@@ -5,6 +5,8 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import java.time.Instant;
@@ -59,8 +61,8 @@ public class AccountDeletionCleanupService {
         }
         dataSource.advanceRuntimeVersion(cleanupTime);
         eventPublisher.publish(
-            "DATA_SOURCE",
-            "ACCOUNT_DELETED_REVOKED",
+            RegistryResource.DATA_SOURCE,
+            RegistryAction.ACCOUNT_DELETED_REVOKED,
             accountId,
             dataSource.getDeviceId(),
             dataSource.getId(),
@@ -76,8 +78,8 @@ public class AccountDeletionCleanupService {
         device.setStatus(DeviceStatus.DECOMMISSIONED);
         device.setUpdatedAt(cleanupTime);
         eventPublisher.publish(
-            "DEVICE",
-            "ACCOUNT_DELETED_DECOMMISSIONED",
+            RegistryResource.DEVICE,
+            RegistryAction.ACCOUNT_DELETED_DECOMMISSIONED,
             device.getAccountId(),
             device.getId(),
             device.getId(),

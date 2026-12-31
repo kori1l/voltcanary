@@ -2,6 +2,7 @@ package com.voltcanary.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.dashboard.contract.ComparisonReason;
 import com.voltcanary.dashboard.contract.QueryTypes.Compare;
 import com.voltcanary.dashboard.contract.QueryTypes.CompareMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Comparison;
@@ -67,11 +68,11 @@ class QueryTimeResolverTest {
     void zeroBaselineAndUnavailableEvidenceNeverBecomePercentages() {
         assertThat(Comparison.of(0.0, 0.0).percent()).isNull();
         assertThat(Comparison.of(5.0, 0.0).difference()).isEqualTo(5.0);
-        assertThat(Comparison.of(5.0, 0.0).reason()).isEqualTo("zero_baseline");
+        assertThat(Comparison.of(5.0, 0.0).reason()).isEqualTo(ComparisonReason.ZERO_BASELINE);
         assertThat(Comparison.of(null, 5.0).difference()).isNull();
         assertThat(Comparison.of(10.0, 5.0).percent()).isEqualTo(100.0);
         assertThat(Comparison.of(Double.MAX_VALUE, -Double.MAX_VALUE).reason()).isEqualTo(
-            "numeric_overflow"
+            ComparisonReason.NUMERIC_OVERFLOW
         );
     }
 }

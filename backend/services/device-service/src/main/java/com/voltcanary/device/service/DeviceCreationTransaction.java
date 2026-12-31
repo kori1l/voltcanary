@@ -36,6 +36,7 @@ public class DeviceCreationTransaction {
     private final AccountRowRepository accountRows;
     private final DeviceRepository registry;
     private final DeviceService devices;
+    private final DeviceReads reads;
     private final AccountService accounts;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -81,7 +82,7 @@ public class DeviceCreationTransaction {
         if (!receipt.payloadDigest().equals(digest(request))) {
             throw DeviceFailure.IDEMPOTENCY_KEY_REUSED.because("Idempotency key payload conflict");
         }
-        DeviceResponse existing = devices.get(actor, receipt.deviceId());
+        DeviceResponse existing = reads.get(actor, receipt.deviceId());
         if (existing.status() == DeviceStatus.DECOMMISSIONED) {
             throw DeviceFailure.CREATED_DEVICE_DECOMMISSIONED.because(
                 "Created device was decommissioned; it will not be recreated"

@@ -28,7 +28,9 @@ import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
-import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.OwnedDevices;
+import com.voltcanary.device.service.SourceChanges;
+import com.voltcanary.device.service.SourceConnections;
 import com.voltcanary.device.telemetry.SourceRuntimeMappings;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import java.time.Clock;
@@ -40,12 +42,16 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class ConnectorActivationTest {
-    private final DeviceService devices = mock(DeviceService.class);
+    private final OwnedDevices devices = mock(OwnedDevices.class);
     private final DataSourceRepository sources = mock(DataSourceRepository.class);
-    private final DataSourceService service = new DataSourceService(devices, mock(AccountRepository.class),
-        mock(DeviceRepository.class), sources, mock(DeviceRegistryEventPublisher.class),
-        mock(SourceRuntimeConfigEventPublisher.class), mock(DeviceAuditService.class),
-        new SourceRuntimeMappings(new ObjectMapper(), mock(VariableRetentionGuard.class)), Clock.systemUTC());
+    private final SourceRuntimeMappings mappings = new SourceRuntimeMappings(new ObjectMapper(),
+        mock(VariableRetentionGuard.class));
+    private final DataSourceService service = new DataSourceService(devices,
+        mock(DeviceRepository.class), sources,
+        new SourceConnections(mock(AccountRepository.class), sources, mappings),
+        new SourceChanges(mock(DeviceAuditService.class), mock(DeviceRegistryEventPublisher.class),
+            mock(SourceRuntimeConfigEventPublisher.class)),
+        mappings, Clock.systemUTC());
     private final AuthenticatedUser owner = new AuthenticatedUser(UUID.randomUUID(), "owner@example.invalid",
         DeviceActorRole.USER);
     private final Device device = new Device();
@@ -55,7 +61,7 @@ class ConnectorActivationTest {
         device.setId(UUID.randomUUID());
         device.setAccountId(UUID.randomUUID());
         device.setStatus(DeviceStatus.ACTIVE);
-        when(devices.lockSourceOwner(owner, device.getId())).thenReturn(device);
+        when(devices.lock(owner, device.getId())).thenReturn(device);
         when(sources.save(any(DataSource.class))).thenAnswer(call -> {
             DataSource source = call.getArgument(0);
             saved.set(source);

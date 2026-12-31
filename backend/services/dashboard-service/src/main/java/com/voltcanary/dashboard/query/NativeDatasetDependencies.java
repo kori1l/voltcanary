@@ -95,7 +95,10 @@ public class NativeDatasetDependencies {
                             .put("id", rows.getObject(1, UUID.class).toString())
                             .put(
                                 "kind",
-                                rows.getBoolean(2) ? "PUBLISHED_DASHBOARD" : "DASHBOARD_DRAFT"
+                                (rows.getBoolean(2)
+                                    ? DashboardDependencyKind.PUBLISHED_DASHBOARD
+                                    : DashboardDependencyKind.DASHBOARD_DRAFT
+                                ).name()
                             )
                             .put("revision", rows.getString(3));
                         dependency

@@ -54,7 +54,7 @@ public final class DashboardDataChoices {
     }
 
     public record Diagnostic(
-        String code,
+        CapabilityDiagnosticCode code,
         UUID deviceId,
         String key,
         List<String> choiceIds,

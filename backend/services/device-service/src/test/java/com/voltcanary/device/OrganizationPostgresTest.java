@@ -18,6 +18,7 @@ import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceReads;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.service.LocationService;
 import com.voltcanary.device.workspace.OrganizationPermissions;
@@ -120,6 +121,7 @@ class OrganizationPostgresTest {
     @Autowired OrganizationPermissions permissions;
     @Autowired WorkspaceResourceAccess access;
     @Autowired DeviceService devices;
+    @Autowired DeviceReads deviceReads;
     @Autowired DataSourceService sources;
     @Autowired LocationService locations;
     @Autowired OrganizationUnits units;
@@ -216,7 +218,7 @@ class OrganizationPostgresTest {
         lifecycle.syncUser(actor, email, AccountStatus.ACTIVE);
         var editor = new AuthenticatedUser(actor, email, DeviceActorRole.USER, north, OrganizationCapability.EQUIPMENT);
         var installer = new AuthenticatedUser(actor, email, DeviceActorRole.USER, north, OrganizationCapability.SOURCES);
-        assertThatThrownBy(() -> devices.list(editor)).isInstanceOf(ApplicationFailure.class);
+        assertThatThrownBy(() -> deviceReads.list(editor)).isInstanceOf(ApplicationFailure.class);
         permissions.replace(actor, north, actor, Set.of(OrganizationCapability.EQUIPMENT), true);
         UUID oldRoom = locations.create(editor,
             new LocationRequest(null, "A", null, null, null, null, null, List.of())).id();
@@ -231,7 +233,7 @@ class OrganizationPostgresTest {
         permissions.replace(actor, north, actor,
             Set.of(OrganizationCapability.EQUIPMENT, OrganizationCapability.SOURCES), true);
         UUID source = sources.create(installer, device, request).id();
-        assertThat(devices.list(new AuthenticatedUser(actor, email, DeviceActorRole.USER))).isEmpty();
+        assertThat(deviceReads.list(new AuthenticatedUser(actor, email, DeviceActorRole.USER))).isEmpty();
         UUID technician = UUID.randomUUID();
         UUID team = UUID.randomUUID();
         lifecycle.syncUser(technician, "tech@example.invalid", AccountStatus.ACTIVE);
@@ -251,9 +253,9 @@ class OrganizationPostgresTest {
         assertThat(access.resolve(north, account, technician, ResourceAction.TELEMETRY_READ).deviceIds())
             .containsExactly(device);
         assertThat(sources.get(installer, device, source).deviceId()).isEqualTo(device);
-        assertThat(devices.get(editor, device).locationId()).isEqualTo(newRoom);
+        assertThat(deviceReads.get(editor, device).locationId()).isEqualTo(newRoom);
         permissions.replace(actor, north, actor, Set.of(), true);
-        assertThatThrownBy(() -> devices.get(editor, device)).isInstanceOf(ApplicationFailure.class);
+        assertThatThrownBy(() -> deviceReads.get(editor, device)).isInstanceOf(ApplicationFailure.class);
     }
 
     private Unit create(UUID workspace, String name, UUID parent) {

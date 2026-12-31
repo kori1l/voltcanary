@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeImportInput;
 import com.voltcanary.device.configurable.domain.NativeImportLimits;
@@ -15,6 +16,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.UUID;
 
 /** Seals exact row IDs, versions and typed mutations before confirmation. */
@@ -43,6 +45,19 @@ final class NativeImportPlans {
             return complete && total == valid;
         }
     }
+
+    /** What all rows of one validation share. */
+    private record Batch(
+        Connection connection,
+        NativeDataset dataset,
+        String scope,
+        UUID job,
+        VclDocument document,
+        NativeImportReferences references
+    ) {}
+
+    /** Identity of an imported row; version and creation time only when the row already exists. */
+    private record Matched(UUID record, String version, String createdAt) {}
 
     private static final String INCOMPLETE_PROFILE = "native-import-incomplete-1";
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -92,6 +107,7 @@ final class NativeImportPlans {
             input,
             spec.path("columns")
         );
+        var batch = new Batch(connection, dataset, scope, job, document, references);
         var rows = JSON.arrayNode();
         var errors = JSON.arrayNode();
         var sourceFields = new HashSet<String>();
@@ -104,105 +120,11 @@ final class NativeImportPlans {
         for (var row : input) {
             ordinal++;
             try {
-                var actual = new HashSet<String>();
-                row.fieldNames().forEachRemaining(actual::add);
-                require(actual.equals(sourceFields), "FORMAT_INVALID");
-                var values = new LinkedHashMap<UUID, JsonNode>();
-                for (var column : spec.path("columns"))
-                    values.put(
-                        UUID.fromString(column.path("targetFieldId").asText()),
-                        NativeImportInput.convert(row, column, references)
-                    );
+                var values = values(row, spec, sourceFields, references);
                 String tuple = NativeRowCodec.keyTuple(dataset.schema(), values);
                 require(unique.add(tuple), "DUPLICATE_KEY");
-                UUID record = UUID.randomUUID();
-                String version = null;
-                String createdAt = null;
-                try (
-                    var query = connection.prepareStatement(
-                        "SELECT * FROM " +
-                            NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
-                            " WHERE external_key=?"
-                    )
-                ) {
-                    query.setString(1, VclCanonical.sha256(tuple));
-                    try (var found = query.executeQuery()) {
-                        if (found.next()) {
-                            var previous = NativeRowCodec.read(
-                                found,
-                                dataset,
-                                dataset.schema().keys()
-                            );
-                            require(
-                                tuple.equals(
-                                    NativeRowCodec.keyTuple(dataset.schema(), previous.values())
-                                ),
-                                "KEY_IDENTITY_COLLISION"
-                            );
-                            require(
-                                document.importMode() != VclImportMode.ATOMIC_INSERT,
-                                "DUPLICATE_KEY"
-                            );
-                            record = previous.recordId();
-                            version = previous.recordVersion();
-                            createdAt = found
-                                .getObject("created_at", java.time.OffsetDateTime.class)
-                                .toInstant()
-                                .toString();
-                        }
-                    }
-                }
-                var root = JSON.objectNode().put("language", "VCL/1").put("kind", "MUTATION");
-                var mutation = root
-                    .putObject("spec")
-                    .put("mutationId", UUID.randomUUID().toString())
-                    .put("reviewId", job.toString())
-                    .put(
-                        "operation",
-                        (version == null
-                            ? VclMutationOperation.INSERT
-                            : VclMutationOperation.UPDATE
-                        ).name()
-                    )
-                    .put("idempotencyKey", job + ":" + ordinal);
-                if (version == null) mutation.putNull("expectedRowVersion");
-                else mutation.put("expectedRowVersion", version);
-                mutation.set("target", spec.path("target"));
-                mutation.set("targetPrecondition", spec.path("targetPrecondition"));
-                var keys = mutation.putArray("key");
-                var fields = mutation.putArray("values");
-                for (UUID key : dataset.schema().keys())
-                    keys.addObject().put("fieldId", key.toString()).set("literal", values.get(key));
-                values.forEach((id, value) -> {
-                    if (!dataset.schema().keys().contains(id)) fields
-                        .addObject()
-                        .put("fieldId", id.toString())
-                        .set("literal", value);
-                });
-                // The public UPDATE grammar requires a value. Key-only imports still have
-                // a real matched row/version; validate its typed keys as INSERT and seal
-                // the owner-resolved version separately for the internal batch transition.
-                boolean keyOnlyMatch = version != null && fields.isEmpty();
-                if (keyOnlyMatch) mutation
-                    .put("operation", VclMutationOperation.INSERT.name())
-                    .putNull("expectedRowVersion");
-                String canonical = NativeMutationValidation.compile(
-                    connection,
-                    dataset,
-                    scope,
-                    NativeMutationValidation.PARSER.parse(root.toString()),
-                    record,
-                    references
-                );
-                var planned = JSON.objectNode()
-                    .put("recordId", record.toString())
-                    .put("document", canonical);
-                if (keyOnlyMatch) planned.put("matchedRowVersion", version);
-                if (createdAt != null) planned.put("createdAt", createdAt);
-                if (document.importMode() == VclImportMode.STAGED_REPLACE) NativeStageRows.version(
-                    planned
-                );
-                rows.add(planned);
+                var matched = match(batch, values, tuple);
+                rows.add(plan(batch, ordinal, values, matched));
                 valid++;
             } catch (VclException failure) {
                 if (errors.size() < NativeImportLimits.MAX_DISPLAYED_ERRORS) errors
@@ -232,6 +154,127 @@ final class NativeImportPlans {
             ((com.fasterxml.jackson.databind.node.ObjectNode) rows.get(0)).set("references", pins);
         }
         return new Validation(rows, errors, input.size(), valid, true);
+    }
+
+    private static LinkedHashMap<UUID, JsonNode> values(
+        JsonNode row,
+        JsonNode spec,
+        Set<String> sourceFields,
+        NativeImportReferences references
+    ) {
+        var actual = new HashSet<String>();
+        row.fieldNames().forEachRemaining(actual::add);
+        require(actual.equals(sourceFields), "FORMAT_INVALID");
+        var values = new LinkedHashMap<UUID, JsonNode>();
+        for (var column : spec.path("columns"))
+            values.put(
+                UUID.fromString(column.path("targetFieldId").asText()),
+                NativeImportInput.convert(row, column, references)
+            );
+        return values;
+    }
+
+    /** The stored row with the same key, or a new identity. */
+    private static Matched match(
+        Batch batch,
+        LinkedHashMap<UUID, JsonNode> values,
+        String tuple
+    ) throws SQLException {
+        var dataset = batch.dataset();
+        try (
+            var query = batch
+                .connection()
+                .prepareStatement(
+                    "SELECT * FROM " +
+                        NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
+                        " WHERE external_key=?"
+                )
+        ) {
+            query.setString(1, VclCanonical.sha256(tuple));
+            try (var found = query.executeQuery()) {
+                if (found.next()) {
+                    var previous = NativeRowCodec.read(found, dataset, dataset.schema().keys());
+                    require(
+                        tuple.equals(NativeRowCodec.keyTuple(dataset.schema(), previous.values())),
+                        "KEY_IDENTITY_COLLISION"
+                    );
+                    require(
+                        batch.document().importMode() != VclImportMode.ATOMIC_INSERT,
+                        "DUPLICATE_KEY"
+                    );
+                    return new Matched(
+                        previous.recordId(),
+                        previous.recordVersion(),
+                        found
+                            .getObject("created_at", java.time.OffsetDateTime.class)
+                            .toInstant()
+                            .toString()
+                    );
+                }
+            }
+        }
+        return new Matched(UUID.randomUUID(), null, null);
+    }
+
+    private static ObjectNode plan(
+        Batch batch,
+        int ordinal,
+        LinkedHashMap<UUID, JsonNode> values,
+        Matched matched
+    ) throws SQLException {
+        var dataset = batch.dataset();
+        var spec = batch.document().spec();
+        var root = JSON.objectNode().put("language", "VCL/1").put("kind", "MUTATION");
+        var mutation = root
+            .putObject("spec")
+            .put("mutationId", UUID.randomUUID().toString())
+            .put("reviewId", batch.job().toString())
+            .put(
+                "operation",
+                (matched.version() == null
+                    ? VclMutationOperation.INSERT
+                    : VclMutationOperation.UPDATE
+                ).name()
+            )
+            .put("idempotencyKey", batch.job() + ":" + ordinal);
+        if (matched.version() == null) mutation.putNull("expectedRowVersion");
+        else mutation.put("expectedRowVersion", matched.version());
+        mutation.set("target", spec.path("target"));
+        mutation.set("targetPrecondition", spec.path("targetPrecondition"));
+        var keys = mutation.putArray("key");
+        var fields = mutation.putArray("values");
+        for (UUID key : dataset.schema().keys())
+            keys.addObject().put("fieldId", key.toString()).set("literal", values.get(key));
+        values.forEach((id, value) -> {
+            if (!dataset.schema().keys().contains(id)) fields
+                .addObject()
+                .put("fieldId", id.toString())
+                .set("literal", value);
+        });
+        // The public UPDATE grammar requires a value. Key-only imports still have
+        // a real matched row/version; validate its typed keys as INSERT and seal
+        // the owner-resolved version separately for the internal batch transition.
+        boolean keyOnlyMatch = matched.version() != null && fields.isEmpty();
+        if (keyOnlyMatch) mutation
+            .put("operation", VclMutationOperation.INSERT.name())
+            .putNull("expectedRowVersion");
+        String canonical = NativeMutationValidation.compile(
+            batch.connection(),
+            dataset,
+            batch.scope(),
+            NativeMutationValidation.PARSER.parse(root.toString()),
+            matched.record(),
+            batch.references()
+        );
+        var planned = JSON.objectNode()
+            .put("recordId", matched.record().toString())
+            .put("document", canonical);
+        if (keyOnlyMatch) planned.put("matchedRowVersion", matched.version());
+        if (matched.createdAt() != null) planned.put("createdAt", matched.createdAt());
+        if (batch.document().importMode() == VclImportMode.STAGED_REPLACE) NativeStageRows.version(
+            planned
+        );
+        return planned;
     }
 
     static boolean incomplete(JsonNode plan) {

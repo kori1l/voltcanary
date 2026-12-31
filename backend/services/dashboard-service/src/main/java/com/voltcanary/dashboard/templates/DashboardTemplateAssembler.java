@@ -4,32 +4,39 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.dashboard.domain.CapabilityPeriod;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.WidgetLimits;
+import com.voltcanary.dashboard.domain.WidgetSettingKey;
+import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 @org.springframework.stereotype.Component
 @RequiredArgsConstructor
 public class DashboardTemplateAssembler {
 
+    private static final int DEFINITION_VERSION = 1;
+    private static final int WIDGET_TYPE_VERSION = 1;
+    private static final String WIDGET_ID_PREFIX = "template-";
+
     private final ObjectMapper mapper;
 
     public DashboardDefinition assemble(
         DashboardTaskTemplates.Template template,
         String name,
-        String period,
+        CapabilityPeriod period,
         List<TemplateDeviceCatalogue.Device> devices,
         Set<String> metricKeys
     ) {
@@ -39,124 +46,114 @@ public class DashboardTemplateAssembler {
     public DashboardDefinition assemble(
         DashboardTaskTemplates.Template template,
         String name,
-        String period,
+        CapabilityPeriod period,
         List<TemplateDeviceCatalogue.Device> devices,
         Set<String> metricKeys,
         List<DashboardTemplateLayout.Panel> panelLayout
     ) {
-        var placement = new DashboardTemplateLayout();
-        var selected = placement.select(template, panelLayout);
-        ObjectNode scope = mapper.createObjectNode().put("mode", DashboardScopeMode.FIXED.name());
-        scope.set(
-            "deviceIds",
-            mapper.valueToTree(devices.stream().map(TemplateDeviceCatalogue.Device::id).toList())
-        );
-        ObjectNode time = mapper
-            .createObjectNode()
-            .put("mode", "RELATIVE")
-            .put("preset", period)
-            .put("timezone", "UTC");
-        ObjectNode context = mapper.createObjectNode().set("scope", scope);
-        context.set("time", time);
+        var parts = new DefinitionParts(mapper);
+        List<UUID> ids = devices.stream().map(TemplateDeviceCatalogue.Device::id).toList();
         List<Widget> widgets = new ArrayList<>();
         List<DashboardTemplateLayout.Panel> sizes = new ArrayList<>();
-        for (var panel : selected) {
-            if (
-                panel.metric() != null &&
-                !metricKeys.isEmpty() &&
-                !metricKeys.contains(panel.metric())
-            ) continue;
-            var measured =
-                template.id().equals("my-devices") && panel.type().equals("latest-value")
-                    ? devices
-                    : List.of(devices.getFirst());
-            for (var device : measured) {
-                ObjectNode binding =
-                    panel.slot() != null && panel.slot().equals("primary")
-                        ? mapper.createObjectNode().put("mode", DashboardScopeMode.FIXED.name())
-                        : scope.deepCopy();
-                if (panel.slot() != null && panel.slot().equals("primary")) binding.set(
-                    "deviceIds",
-                    mapper.valueToTree(List.of(device.id()))
-                );
-                ObjectNode query = mapper.valueToTree(panel.query());
-                if (panel.metric() != null) {
-                    query.put("metric", panel.metric());
-                    query.put("unit", panel.unit());
-                }
-                if (panel.type().equals("time-series")) {
-                    query.set("time", time.deepCopy());
-                    query.set(
-                        "series",
-                        mapper.valueToTree(
-                            List.of(Map.of("deviceId", device.id(), "metric", panel.metric()))
-                        )
-                    );
-                }
-                String title =
-                    panel.title() + (panel.metric() != null ? " · " + device.name() : "");
-                widgets.add(
-                    new Widget(
-                        "template-" + widgets.size(),
-                        panel.type(),
-                        1,
-                        title.substring(0, Math.min(120, title.length())),
-                        binding,
-                        query,
-                        mapper.createObjectNode().put("showTitle", true),
-                        mapper.createObjectNode().put("href", panel.drillDown()),
-                        mapper.createObjectNode()
-                    )
-                );
-                sizes.add(
-                    panelLayout == null
-                        ? null
-                        : panelLayout
-                              .stream()
-                              .filter(item -> item.key().equals(panel.key()))
-                              .findFirst()
-                              .orElseThrow()
-                );
+        for (var panel : new DashboardTemplateLayout().select(template, panelLayout)) {
+            if (!selected(panel, metricKeys)) continue;
+            var size = size(panel, panelLayout);
+            for (var device : measured(template, panel, devices)) {
+                String id = WIDGET_ID_PREFIX + widgets.size();
+                widgets.add(widget(id, panel, device, parts.scope(ids), parts.time(period)));
+                sizes.add(new DashboardTemplateLayout.Panel(id, size.width(), size.height()));
             }
         }
-        if (widgets.size() > 12) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Template expands beyond 12 widgets; select fewer devices"
-        );
-        if (widgets.isEmpty()) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Select at least one compatible panel"
-        );
-        Map<String, Object> layout = new LinkedHashMap<>();
-        for (LayoutBreakpoint breakpoint : LayoutBreakpoint.values()) {
-            int width = breakpoint.columns();
-            List<Map<String, Object>> items = new ArrayList<>();
-            int x = 0;
-            int y = 0;
-            int rowHeight = 0;
-            for (int i = 0; i < widgets.size(); i++) {
-                var size = sizes.get(i);
-                int w = placement.width(size, width);
-                int h = size == null || size.height() == null ? 4 : size.height();
-                if (x + w > width) {
-                    y += rowHeight;
-                    x = 0;
-                    rowHeight = 0;
-                }
-                items.add(Map.of("widgetId", widgets.get(i).id(), "x", x, "y", y, "w", w, "h", h));
-                x += w;
-                rowHeight = Math.max(rowHeight, h);
-            }
-            layout.put(breakpoint.key(), items);
-        }
+        requireWidgetCount(widgets.size());
         return new DashboardDefinition(
-            1,
+            DEFINITION_VERSION,
             name.trim(),
             template.task(),
-            context,
+            parts.context(ids, period),
             List.of(),
             List.copyOf(widgets),
-            mapper.valueToTree(layout)
+            parts.layouts(sizes)
+        );
+    }
+
+    /** A panel without a metric, or without a restriction of the metrics, is always selected. */
+    static boolean selected(DashboardTaskTemplates.Panel panel, Set<String> metricKeys) {
+        return (
+            panel.metric() == null || metricKeys.isEmpty() || metricKeys.contains(panel.metric())
+        );
+    }
+
+    /** The overview of all devices repeats its value card; every other panel shows one device. */
+    static List<TemplateDeviceCatalogue.Device> measured(
+        DashboardTaskTemplates.Template template,
+        DashboardTaskTemplates.Panel panel,
+        List<TemplateDeviceCatalogue.Device> devices
+    ) {
+        return TaskTemplateId.MY_DEVICES.is(template) &&
+            WidgetType.of(panel.type()) == WidgetType.LATEST_VALUE
+            ? devices
+            : List.of(devices.getFirst());
+    }
+
+    private static DashboardTemplateLayout.Panel size(
+        DashboardTaskTemplates.Panel panel,
+        List<DashboardTemplateLayout.Panel> panelLayout
+    ) {
+        if (panelLayout == null) return new DashboardTemplateLayout.Panel(panel.key(), null, null);
+        return panelLayout
+            .stream()
+            .filter(item -> item.key().equals(panel.key()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private Widget widget(
+        String id,
+        DashboardTaskTemplates.Panel panel,
+        TemplateDeviceCatalogue.Device device,
+        ObjectNode allDevices,
+        ObjectNode time
+    ) {
+        ObjectNode query = mapper.valueToTree(panel.query());
+        if (panel.metric() != null) {
+            query.put("metric", panel.metric());
+            query.put("unit", panel.unit());
+        }
+        if (WidgetType.of(panel.type()) == WidgetType.TIME_SERIES) {
+            query.set("time", time);
+            query.set(
+                "series",
+                mapper.valueToTree(
+                    List.of(Map.of("deviceId", device.id(), "metric", panel.metric()))
+                )
+            );
+        }
+        String title = panel.title() + (panel.metric() != null ? " · " + device.name() : "");
+        return new Widget(
+            id,
+            panel.type(),
+            WIDGET_TYPE_VERSION,
+            title.substring(0, Math.min(WidgetLimits.MAX_TITLE_CHARACTERS, title.length())),
+            TemplateSlot.PRIMARY.is(panel.slot())
+                ? new DefinitionParts(mapper).scope(List.of(device.id()))
+                : allDevices,
+            query,
+            mapper.createObjectNode().put(WidgetSettingKey.SHOW_TITLE.wireValue(), true),
+            mapper.createObjectNode().put("href", panel.drillDown()),
+            mapper.createObjectNode()
+        );
+    }
+
+    private static void requireWidgetCount(int widgets) {
+        if (widgets > DashboardTemplateLayout.MAX_PANELS) throw new DashboardFailure(
+            DashboardFailureCode.LIMIT_EXCEEDED,
+            "Template expands beyond " +
+                DashboardTemplateLayout.MAX_PANELS +
+                " widgets; select fewer devices"
+        );
+        if (widgets == 0) throw new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            "Select at least one compatible panel"
         );
     }
 

@@ -1,21 +1,17 @@
-package com.voltcanary.device.telemetry;
+package com.voltcanary.device.template;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.DataSourceService;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +23,6 @@ public class TelemetryTemplates {
     private static final int MAX_TEMPLATES = 50;
     private static final int MAX_DEVICE_TYPE_CODE_LENGTH = 64;
     private static final int INITIAL_TEMPLATE_VERSION = 1;
-    private static final int TEMPLATE_VERSION_INCREMENT = 1;
-    private static final int SINGLE_UPDATED_TEMPLATE = 1;
     private static final String TEMPLATE_REFERENCE_KEY = "telemetryTemplateId";
     private static final java.util.regex.Pattern DEVICE_TYPE_CODE = java.util.regex.Pattern.compile(
         "[A-Z_]{1," + MAX_DEVICE_TYPE_CODE_LENGTH + "}"
@@ -55,24 +49,13 @@ public class TelemetryTemplates {
 
     public record Assignment(UUID templateId, List<Target> targets, String deviceType) {}
 
-    private final JdbcTemplate jdbc;
+    private final TelemetryTemplateRepository templates;
     private final ObjectMapper mapper;
     private final DataSourceService sources;
     private final Clock clock;
 
     public List<Template> list(AuthenticatedUser user) {
-        return jdbc.query(
-            "select * from telemetry_field_templates where owner_id=? order by name,id",
-            (row, index) ->
-                new Template(
-                    row.getObject("id", UUID.class),
-                    row.getString("name"),
-                    row.getString("device_type"),
-                    row.getInt("version"),
-                    decode(row.getString("policy_json"))
-                ),
-            user.id()
-        );
+        return templates.findByOwner(user.id());
     }
 
     public Template owned(AuthenticatedUser user, UUID id) {
@@ -97,46 +80,9 @@ public class TelemetryTemplates {
         ) {
             throw DeviceFailure.TELEMETRY_TEMPLATE_INVALID.because("Invalid template");
         }
-        String json = encode(edit.policy());
-        if (id == null) {
-            if (
-                list(user).size() >= MAX_TEMPLATES
-            ) throw DeviceFailure.TELEMETRY_TEMPLATE_LIMIT_REACHED.because(
-                "At most fifty templates"
-            );
-            id = UUID.randomUUID();
-            jdbc.update(
-                "insert into telemetry_field_templates(id,owner_id,name,device_type,version,policy_json,updated_at) values(?,?,?,?,?,?,?)",
-                id,
-                user.id(),
-                edit.name().trim(),
-                edit.deviceType(),
-                INITIAL_TEMPLATE_VERSION,
-                json,
-                Timestamp.from(clock.instant())
-            );
-        } else {
-            Template old = owned(user, id);
-            if (
-                edit.version() == null || edit.version() != old.version()
-            ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
-            int changed = jdbc.update(
-                "update telemetry_field_templates set name=?,device_type=?,version=version+?,policy_json=?,updated_at=? where id=? and owner_id=? and version=?",
-                edit.name().trim(),
-                edit.deviceType(),
-                TEMPLATE_VERSION_INCREMENT,
-                json,
-                Timestamp.from(clock.instant()),
-                id,
-                user.id(),
-                old.version()
-            );
-            if (
-                changed != SINGLE_UPDATED_TEMPLATE
-            ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
-        }
+        id = id == null ? insert(user, edit) : update(user, id, edit);
         Template saved = owned(user, id);
-        List<Target> assigned = ownedTargets(user, null, id);
+        List<Target> assigned = templates.findTargets(user.id(), null, id, TARGET_SCAN_ROWS);
         if (
             assigned.size() > MAX_ASSIGNMENT_TARGETS
         ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
@@ -152,6 +98,29 @@ public class TelemetryTemplates {
         return saved;
     }
 
+    private UUID insert(AuthenticatedUser user, Edit edit) {
+        if (
+            list(user).size() >= MAX_TEMPLATES
+        ) throw DeviceFailure.TELEMETRY_TEMPLATE_LIMIT_REACHED.because("At most fifty templates");
+        UUID id = UUID.randomUUID();
+        templates.insert(user.id(), edited(id, edit, INITIAL_TEMPLATE_VERSION), clock.instant());
+        return id;
+    }
+
+    private UUID update(AuthenticatedUser user, UUID id, Edit edit) {
+        Template old = owned(user, id);
+        if (
+            edit.version() == null ||
+            edit.version() != old.version() ||
+            !templates.update(user.id(), edited(id, edit, old.version()), clock.instant())
+        ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
+        return id;
+    }
+
+    private static Template edited(UUID id, Edit edit, int version) {
+        return new Template(id, edit.name().trim(), edit.deviceType(), version, edit.policy());
+    }
+
     @Transactional
     public int assign(AuthenticatedUser user, Assignment request) {
         Template template = request.templateId() == null ? null : owned(user, request.templateId());
@@ -162,7 +131,7 @@ public class TelemetryTemplates {
         List<Target> targets =
             request.deviceType() == null
                 ? request.targets()
-                : ownedTargets(user, request.deviceType());
+                : templates.findTargets(user.id(), request.deviceType(), null, TARGET_SCAN_ROWS);
         if (
             targets == null || targets.isEmpty() || targets.size() > MAX_ASSIGNMENT_TARGETS
         ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
@@ -201,50 +170,5 @@ public class TelemetryTemplates {
                 source.homeRegion()
             )
         );
-    }
-
-    private List<Target> ownedTargets(AuthenticatedUser user, String deviceType) {
-        return ownedTargets(user, deviceType, null);
-    }
-
-    private List<Target> ownedTargets(AuthenticatedUser user, String deviceType, UUID templateId) {
-        String reference = templateId == null ? "" : templateId.toString();
-        return jdbc.query(
-            """
-            select d.id as device_id,s.id as source_id from data_sources s
-            join devices d on d.id=s.device_id join accounts a on a.id=d.account_id
-            join device_types t on t.id=d.device_type_id
-            where a.user_id=? and a.status=? and (?='' or t.code=?) and (?='' or s.mapping_json like ?)
-            order by d.id,s.id limit ?
-            """,
-            (row, index) ->
-                new Target(
-                    row.getObject("device_id", UUID.class),
-                    row.getObject("source_id", UUID.class)
-                ),
-            user.id(),
-            AccountStatus.ACTIVE.name(),
-            deviceType == null ? "" : deviceType,
-            deviceType == null ? "" : deviceType,
-            reference,
-            "%" + reference + "%",
-            TARGET_SCAN_ROWS
-        );
-    }
-
-    private String encode(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException failure) {
-            throw new IllegalArgumentException("Invalid policy", failure);
-        }
-    }
-
-    private TelemetryFieldPolicy decode(String json) {
-        try {
-            return mapper.readValue(json, TelemetryFieldPolicy.class);
-        } catch (JsonProcessingException failure) {
-            throw new IllegalStateException("Invalid stored policy", failure);
-        }
     }
 }

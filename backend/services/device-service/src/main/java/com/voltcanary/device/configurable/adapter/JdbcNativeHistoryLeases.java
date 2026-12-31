@@ -19,6 +19,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
 
+    private static final int MIN_DURATION_SECONDS = 60;
+    private static final int MAX_DURATION_SECONDS = 86_400;
+    private static final int MAX_IDEMPOTENCY_KEY_CHARACTERS = 160;
+    private static final int MAX_ACTIVE_LEASES = 100;
+
+    /** What a repeated request must ask for again to receive the same lease. */
+    private record Request(
+        UUID actor,
+        UUID dataset,
+        UUID generation,
+        long through,
+        int durationSeconds
+    ) {}
+
     private final DataSource source;
     private final Clock clock;
 
@@ -32,44 +46,12 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
         int durationSeconds,
         String key
     ) {
-        require(
-            through > 0 &&
-                through <= JsonIntegerRange.MAX_SAFE_INTEGER &&
-                durationSeconds >= 60 &&
-                durationSeconds <= 86400,
-            "HISTORY_REQUEST_INVALID"
-        );
-        require(
-            key != null &&
-                !key.isBlank() &&
-                key.codePointCount(0, key.length()) <= 160 &&
-                key.indexOf('\0') < 0,
-            "IDEMPOTENCY_KEY_INVALID"
-        );
+        requireRequest(through, durationSeconds, key);
+        var request = new Request(actor, dataset, generation, through, durationSeconds);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT * FROM cfg_native_history_lease WHERE account_id=? AND idempotency_key=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, key);
-                try (var row = query.executeQuery()) {
-                    if (row.next()) {
-                        var lease = view(row, now);
-                        require(
-                            actor.equals(row.getObject("actor_id", UUID.class)) &&
-                                dataset.equals(lease.datasetId()) &&
-                                generation.equals(lease.generation()) &&
-                                through == lease.throughDataVersion() &&
-                                durationSeconds == row.getInt("duration_seconds"),
-                            "IDEMPOTENCY_KEY_REUSED"
-                        );
-                        return lease;
-                    }
-                }
-            }
+            var existing = existing(connection, account, key, request, now);
+            if (existing != null) return existing;
             var retained = NativeHistoricalDatasets.load(connection, account, dataset, generation);
             var coverage = NativeHistoryEvidence.verify(connection, retained, through);
             NativeHistoryState.verify(
@@ -77,18 +59,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
                 retained,
                 NativeHistoryState.sql(retained, null, coverage.first(), through)
             );
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_native_history_lease WHERE account_id=? AND expires_at>? AND released_at IS NULL"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setObject(2, now.atOffset(ZoneOffset.UTC));
-                try (var row = query.executeQuery()) {
-                    row.next();
-                    require(row.getLong(1) < 100, "HISTORY_LEASE_QUOTA");
-                }
-            }
+            requireCapacity(connection, account, now);
             UUID id = UUID.randomUUID();
             Instant expiry = clock
                 .instant()
@@ -119,6 +90,74 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
                 NativeHistoryLeaseStatus.ACTIVE
             );
         });
+    }
+
+    private static void requireRequest(long through, int durationSeconds, String key) {
+        require(
+            through > 0 &&
+                through <= JsonIntegerRange.MAX_SAFE_INTEGER &&
+                durationSeconds >= MIN_DURATION_SECONDS &&
+                durationSeconds <= MAX_DURATION_SECONDS,
+            "HISTORY_REQUEST_INVALID"
+        );
+        require(
+            key != null &&
+                !key.isBlank() &&
+                key.codePointCount(0, key.length()) <= MAX_IDEMPOTENCY_KEY_CHARACTERS &&
+                key.indexOf('\0') < 0,
+            "IDEMPOTENCY_KEY_INVALID"
+        );
+    }
+
+    private static Lease existing(
+        Connection connection,
+        UUID account,
+        String key,
+        Request request,
+        Instant now
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT * FROM cfg_native_history_lease WHERE account_id=? AND idempotency_key=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, key);
+            try (var row = query.executeQuery()) {
+                if (row.next()) {
+                    var lease = view(row, now);
+                    require(
+                        request.actor().equals(row.getObject("actor_id", UUID.class)) &&
+                            request.dataset().equals(lease.datasetId()) &&
+                            request.generation().equals(lease.generation()) &&
+                            request.through() == lease.throughDataVersion() &&
+                            request.durationSeconds() == row.getInt("duration_seconds"),
+                        "IDEMPOTENCY_KEY_REUSED"
+                    );
+                    return lease;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void requireCapacity(
+        Connection connection,
+        UUID account,
+        Instant now
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_native_history_lease WHERE account_id=? AND expires_at>? AND released_at IS NULL"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setObject(2, now.atOffset(ZoneOffset.UTC));
+            try (var row = query.executeQuery()) {
+                row.next();
+                require(row.getLong(1) < MAX_ACTIVE_LEASES, "HISTORY_LEASE_QUOTA");
+            }
+        }
     }
 
     @Override

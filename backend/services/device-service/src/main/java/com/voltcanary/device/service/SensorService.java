@@ -3,12 +3,15 @@ package com.voltcanary.device.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.Sensor;
 import com.voltcanary.device.dto.SensorRequest;
 import com.voltcanary.device.dto.SensorResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.repository.SensorRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -28,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class SensorService {
 
-    private final DeviceService deviceService;
+    private final OwnedDevices ownedDevices;
     private final SensorRepository sensorRepository;
     private final ObjectMapper objectMapper;
     private final DeviceRegistryEventPublisher eventPublisher;
@@ -37,7 +40,7 @@ public class SensorService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<SensorResponse> list(AuthenticatedUser user, UUID deviceId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         return sensorRepository
             .findByDeviceId(device.getId())
             .stream()
@@ -47,13 +50,13 @@ public class SensorService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SensorResponse get(AuthenticatedUser user, UUID deviceId, UUID sensorId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         return toResponse(findOwnedSensor(device, sensorId));
     }
 
     @Transactional
     public SensorResponse create(AuthenticatedUser user, UUID deviceId, SensorRequest request) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Instant now = clock.instant();
         Sensor sensor = new Sensor();
         sensor.setId(UUID.randomUUID());
@@ -62,10 +65,15 @@ public class SensorService {
         sensor.setCreatedAt(now);
         sensor.setUpdatedAt(now);
         Sensor saved = sensorRepository.save(sensor);
-        auditService.record(user, device.getAccountId(), "SENSOR_CREATED", "SENSOR", saved.getId());
+        auditService.record(
+            user,
+            device.getAccountId(),
+            AuditedAction.SENSOR_CREATED,
+            saved.getId()
+        );
         eventPublisher.publish(
-            "SENSOR",
-            "CREATED",
+            RegistryResource.SENSOR,
+            RegistryAction.CREATED,
             device.getAccountId(),
             device.getId(),
             saved.getId(),
@@ -81,15 +89,20 @@ public class SensorService {
         UUID sensorId,
         SensorRequest request
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Sensor sensor = findOwnedSensor(device, sensorId);
         apply(sensor, request);
         sensor.setUpdatedAt(clock.instant());
         Sensor saved = sensorRepository.save(sensor);
-        auditService.record(user, device.getAccountId(), "SENSOR_UPDATED", "SENSOR", saved.getId());
+        auditService.record(
+            user,
+            device.getAccountId(),
+            AuditedAction.SENSOR_UPDATED,
+            saved.getId()
+        );
         eventPublisher.publish(
-            "SENSOR",
-            "UPDATED",
+            RegistryResource.SENSOR,
+            RegistryAction.UPDATED,
             device.getAccountId(),
             device.getId(),
             saved.getId(),
@@ -100,19 +113,18 @@ public class SensorService {
 
     @Transactional
     public void delete(AuthenticatedUser user, UUID deviceId, UUID sensorId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Sensor sensor = findOwnedSensor(device, sensorId);
         sensorRepository.delete(sensor);
         auditService.record(
             user,
             device.getAccountId(),
-            "SENSOR_DELETED",
-            "SENSOR",
+            AuditedAction.SENSOR_DELETED,
             sensor.getId()
         );
         eventPublisher.publish(
-            "SENSOR",
-            "DELETED",
+            RegistryResource.SENSOR,
+            RegistryAction.DELETED,
             device.getAccountId(),
             device.getId(),
             sensor.getId(),

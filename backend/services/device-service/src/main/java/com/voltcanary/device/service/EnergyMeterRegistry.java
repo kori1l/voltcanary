@@ -3,6 +3,7 @@ package com.voltcanary.device.service;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.DeviceFailure;
@@ -92,7 +93,7 @@ public class EnergyMeterRegistry {
             request.counterEvents() == null ? List.of() : request.counterEvents()
         );
         meters.append(account.getId(), deviceId, saved);
-        audit.record(actor, account.getId(), "ENERGY_METER_REVISION", "device", deviceId);
+        audit.record(actor, account.getId(), AuditedAction.ENERGY_METER_REVISION, deviceId);
         return saved;
     }
 

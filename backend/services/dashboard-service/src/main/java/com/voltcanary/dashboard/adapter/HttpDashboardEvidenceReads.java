@@ -2,30 +2,33 @@ package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.ResourceAuthorizationPolicy;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
-import com.voltcanary.dashboard.domain.DashboardCoverage;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
 public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
+    private static final String SCOPE_PATH = "/internal/dashboard/scope";
+    private static final String TARIFFS_PATH = "/internal/dashboard/tariffs";
+    private static final String OPERATIONS_PATH = "/internal/dashboard/operations";
+    private static final int MAX_ENERGY_INTERVALS = 64;
+
     private final DashboardReadProperties properties;
     private final ObjectMapper mapper;
-    private final HttpClient client;
+    private final OwnerReadClient owners;
     private final DashboardBusinessReads business;
 
     public HttpDashboardEvidenceReads(
@@ -36,14 +39,15 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         this.properties = properties;
         this.mapper = mapper;
         this.business = business;
-        this.client = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
+        this.owners = new OwnerReadClient(properties, mapper);
     }
 
     @Override
-    public DashboardActor activeActor(String authorization, java.util.UUID userId) {
-        JsonNode response = read(
+    public DashboardActor activeActor(String authorization, UUID userId) {
+        JsonNode response = owners.read(
             properties.deviceBaseUrl(),
-            "/internal/dashboard/scope",
+            SCOPE_PATH,
+            OwnerRefusal.EVIDENCE,
             authorization,
             mapper.createObjectNode().put("mode", DashboardScopeMode.UNBOUND.name())
         );
@@ -57,10 +61,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             "Invalid active actor scope response"
         );
         try {
-            return new DashboardActor(
-                userId,
-                java.util.UUID.fromString(response.path("accountId").asText())
-            );
+            return new DashboardActor(userId, UUID.fromString(response.path("accountId").asText()));
         } catch (IllegalArgumentException invalid) {
             throw failed(
                 DashboardFailureCode.INVALID_READ_RESPONSE,
@@ -81,11 +82,12 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         Scope scope,
         ResourceAction action
     ) {
-        var body = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(scope);
+        var body = (ObjectNode) mapper.valueToTree(scope);
         if (scope.workspaceId() != null) body.put("action", action.wireValue());
-        JsonNode response = read(
+        JsonNode response = owners.read(
             properties.deviceBaseUrl(),
-            "/internal/dashboard/scope",
+            SCOPE_PATH,
+            OwnerRefusal.EVIDENCE,
             authorization,
             body
         );
@@ -129,7 +131,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             .put("deviceId", request.deviceIds().getFirst().toString())
             .put("sourceId", request.sourceId());
         if (request.vehicleSources() != null) {
-            body.remove(java.util.List.of("deviceId", "sourceId"));
+            body.remove(List.of("deviceId", "sourceId"));
             var allowedSources = new java.util.TreeMap<UUID, String>();
             request
                 .deviceIds()
@@ -137,9 +139,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             body.set("vehicleSources", mapper.valueToTree(allowedSources));
         }
         body.set("scope", requestBody(actor, request));
-        var evidence = read(
+        var evidence = owners.read(
             properties.telemetryBaseUrl(),
             "/internal/dashboard/positions",
+            OwnerRefusal.EVIDENCE,
             authorization,
             body
         );
@@ -150,9 +153,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode telemetry(String authorization, DashboardActor actor, ReadRequest request) {
-        return read(
+        return owners.read(
             properties.telemetryBaseUrl(),
             "/internal/dashboard/telemetry",
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -160,9 +164,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode energy(String authorization, DashboardActor actor, ReadRequest request) {
-        return read(
+        return owners.read(
             properties.telemetryBaseUrl(),
             "/internal/dashboard/energy",
+            OwnerRefusal.METERS,
             authorization,
             energyBody(actor, request)
         );
@@ -174,9 +179,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         DashboardActor actor,
         ReadRequest request
     ) {
-        return read(
+        return owners.read(
             properties.telemetryBaseUrl(),
             "/internal/dashboard/energy-validation",
+            OwnerRefusal.METERS,
             authorization,
             energyBody(actor, request)
         );
@@ -186,16 +192,17 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         var body = mapper
             .createObjectNode()
             .put("independentMetersConfirmed", request.independentMetersConfirmed());
-        var scope = (com.fasterxml.jackson.databind.node.ObjectNode) requestBody(actor, request);
+        var scope = (ObjectNode) requestBody(actor, request);
         scope.remove("independentMetersConfirmed");
         return body.set("scope", scope);
     }
 
     @Override
     public JsonNode analytics(String authorization, DashboardActor actor, ReadRequest request) {
-        return read(
+        return owners.read(
             properties.analyticsBaseUrl(),
             "/internal/dashboard/analytics",
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -203,9 +210,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode incidents(String authorization, DashboardActor actor, ReadRequest request) {
-        return read(
+        return owners.read(
             properties.alertBaseUrl(),
             "/internal/dashboard/incidents",
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -213,9 +221,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode maintenance(String authorization, DashboardActor actor, ReadRequest request) {
-        return read(
+        return owners.read(
             properties.deviceBaseUrl(),
             "/internal/dashboard/maintenance",
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -223,21 +232,17 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     private JsonNode requestBody(DashboardActor actor, ReadRequest request) {
         var body = mapper.valueToTree(request);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) body).remove(
-            java.util.List.of("sourceId", "vehicleSources")
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) body).put(
-            "userId",
-            actor.userId().toString()
-        );
+        ((ObjectNode) body).remove(List.of("sourceId", "vehicleSources"));
+        ((ObjectNode) body).put("userId", actor.userId().toString());
         return body;
     }
 
     @Override
     public JsonNode cost(String authorization, DashboardActor actor, ReadRequest request) {
-        JsonNode tariffs = read(
+        JsonNode tariffs = owners.read(
             properties.deviceBaseUrl(),
-            "/internal/dashboard/tariffs",
+            TARIFFS_PATH,
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -253,46 +258,45 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         String authorization,
         DashboardActor actor,
         ReadRequest request,
-        String owner
+        EvidenceOwner owner
     ) {
-        String path = "cost".equals(owner)
-            ? "/internal/dashboard/tariffs"
-            : "/internal/dashboard/operations";
-        String field = "cost".equals(owner) ? "tariffs" : "operations";
-        var source = read(
+        boolean cost = owner == EvidenceOwner.COST;
+        String path = cost ? TARIFFS_PATH : OPERATIONS_PATH;
+        String field = cost ? "tariffs" : "operations";
+        var source = owners.read(
             properties.deviceBaseUrl(),
             path,
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
         qualifiedBusinessSource(request, source);
         var fingerprint = mapper.createObjectNode().set("current", source.path(field));
-        if ("operations".equals(owner) && request.time().compareFrom() != null) {
+        if (owner == EvidenceOwner.OPERATIONS && request.time().compareFrom() != null) {
             var previous = business.interval(
                 request,
                 request.time().compareFrom(),
                 request.time().compareTo()
             );
-            var baseline = read(
+            var baseline = owners.read(
                 properties.deviceBaseUrl(),
                 path,
+                OwnerRefusal.EVIDENCE,
                 authorization,
                 requestBody(actor, previous)
             );
             qualifiedBusinessSource(previous, baseline);
-            ((com.fasterxml.jackson.databind.node.ObjectNode) fingerprint).set(
-                "baseline",
-                baseline.path(field)
-            );
+            ((ObjectNode) fingerprint).set("baseline", baseline.path(field));
         }
         return fingerprint;
     }
 
     @Override
     public JsonNode operations(String authorization, DashboardActor actor, ReadRequest request) {
-        JsonNode facts = read(
+        JsonNode facts = owners.read(
             properties.deviceBaseUrl(),
-            "/internal/dashboard/operations",
+            OPERATIONS_PATH,
+            OwnerRefusal.EVIDENCE,
             authorization,
             requestBody(actor, request)
         );
@@ -307,9 +311,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 request.time().compareFrom(),
                 request.time().compareTo()
             );
-            var previousFacts = read(
+            var previousFacts = owners.read(
                 properties.deviceBaseUrl(),
-                "/internal/dashboard/operations",
+                OPERATIONS_PATH,
+                OwnerRefusal.EVIDENCE,
                 authorization,
                 requestBody(actor, previousRequest)
             );
@@ -318,47 +323,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 energy -> business.operations(previousRequest, previousFacts, energy),
                 intervals -> energyBatch(authorization, actor, previousRequest, intervals)
             );
-            result.set("baseline", baseline.path("operations"));
-            for (var current : result.path("operations"))
-                for (var previous : baseline.path("operations"))
-                    if (current.path("deviceId").equals(previous.path("deviceId"))) {
-                        boolean comparable =
-                            DashboardCoverage.COMPLETE.matches(
-                                current.path("uptime").path("coverage")
-                            ) &&
-                            DashboardCoverage.COMPLETE.matches(
-                                previous.path("uptime").path("coverage")
-                            ) &&
-                            current
-                                .path("uptime")
-                                .path("observedSeconds")
-                                .equals(previous.path("uptime").path("observedSeconds"));
-                        ((com.fasterxml.jackson.databind.node.ObjectNode) current).set(
-                            "uptimeComparison",
-                            mapper.valueToTree(
-                                com.voltcanary.dashboard.contract.QueryTypes.Comparison.of(
-                                    comparable
-                                        ? current.path("uptime").path("uptimeRatio").asDouble()
-                                        : null,
-                                    comparable
-                                        ? previous.path("uptime").path("uptimeRatio").asDouble()
-                                        : null
-                                )
-                            )
-                        );
-                        boolean cycles =
-                            DashboardCoverage.COMPLETE.matches(current.path("cycleCoverage")) &&
-                            DashboardCoverage.COMPLETE.matches(previous.path("cycleCoverage"));
-                        ((com.fasterxml.jackson.databind.node.ObjectNode) current).set(
-                            "cycleComparison",
-                            mapper.valueToTree(
-                                com.voltcanary.dashboard.contract.QueryTypes.Comparison.of(
-                                    cycles ? current.path("energyPerCycleKWh").asDouble() : null,
-                                    cycles ? previous.path("energyPerCycleKWh").asDouble() : null
-                                )
-                            )
-                        );
-                    }
+            business.compareOperations(result, baseline);
         }
         return result;
     }
@@ -366,9 +331,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
     @Override
     public JsonNode nativeRows(String authorization, JsonNode document) {
         var dataset = com.voltcanary.dashboard.query.NativeDashboardRows.validate(document);
-        return read(
+        return owners.read(
             properties.deviceBaseUrl(),
             "/data/datasets/" + dataset + "/query",
+            OwnerRefusal.TABLE,
             authorization,
             mapper.createObjectNode().set("document", document)
         );
@@ -382,116 +348,28 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             .put("account", actor.accountId().toString())
             .put("epoch", query.epoch().toString())
             .put("measure", query.measure().toString());
-        return read(
+        return owners.read(
             properties.analyticsBaseUrl(),
             "/analytics/configurable/rule-cutovers/historical-measure",
+            OwnerRefusal.RULE_MEASURE,
             authorization,
             body,
             actor.userId()
         );
     }
 
-    private JsonNode read(URI base, String path, String authorization, JsonNode body) {
-        return read(base, path, authorization, body, null);
-    }
-
-    private JsonNode read(URI base, String path, String authorization, JsonNode body, UUID actor) {
-        var builder = HttpRequest.newBuilder(base.resolve(path))
-            .timeout(properties.timeout())
-            .header("Authorization", authorization)
-            .header("X-Internal-Service-Token", properties.internalServiceToken())
-            .header("Content-Type", "application/json");
-        if (actor != null) builder.header("X-User-Id", actor.toString());
-        HttpRequest request = builder
-            .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-            .build();
-        try {
-            HttpResponse<String> response = client.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-            );
-            if (response.statusCode() == 401 || response.statusCode() == 403) {
-                throw failed(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Current resource access is unavailable"
-                );
-            }
-            if (path.startsWith("/data/datasets/") && response.statusCode() == 404) {
-                throw failed(
-                    DashboardFailureCode.NO_ACCESS,
-                    "The selected resource is unavailable"
-                );
-            }
-            if (
-                path.endsWith("/historical-measure") &&
-                (response.statusCode() == 404 || response.statusCode() == 410)
-            ) {
-                throw failed(
-                    DashboardFailureCode.MEASURE_UNAVAILABLE,
-                    "The saved rule measure is unavailable"
-                );
-            }
-            if (
-                path.startsWith("/data/datasets/") &&
-                (response.statusCode() == 400 || response.statusCode() == 409)
-            ) {
-                throw failed(
-                    DashboardFailureCode.VALIDATION_ERROR,
-                    "Review the table schema and selected fields"
-                );
-            }
-            if (response.statusCode() == 422) {
-                if (path.startsWith("/internal/dashboard/energy")) throw failed(
-                    DashboardFailureCode.VALIDATION_ERROR,
-                    "Review distinct physical meters and their independence; use a supported non-overlapping scope and period"
-                );
-                throw failed(
-                    DashboardFailureCode.LIMIT_EXCEEDED,
-                    "Typed owner read requires a narrower supported scope"
-                );
-            }
-            if (response.statusCode() != 200) {
-                throw failed(
-                    DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
-                    "Evidence owner is unavailable"
-                );
-            }
-            JsonNode result = mapper.readTree(response.body());
-            if (result == null || !result.isObject()) {
-                throw failed(
-                    DashboardFailureCode.INVALID_READ_RESPONSE,
-                    "Invalid evidence owner response"
-                );
-            }
-            return result;
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw failed(
-                DashboardFailureCode.READ_TIMEOUT,
-                "Evidence read was interrupted or exceeded its budget"
-            );
-        } catch (IOException exception) {
-            throw failed(
-                DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
-                "Evidence owner is unavailable"
-            );
-        }
-    }
-
-    private java.util.List<JsonNode> energyBatch(
+    private List<JsonNode> energyBatch(
         String authorization,
         DashboardActor actor,
         ReadRequest scope,
-        java.util.List<ReadRequest> intervals
+        List<ReadRequest> intervals
     ) {
-        if (intervals.size() > 64) throw failed(
+        if (intervals.size() > MAX_ENERGY_INTERVALS) throw failed(
             DashboardFailureCode.LIMIT_EXCEEDED,
-            "At most64 energy intervals are supported"
+            "At most " + MAX_ENERGY_INTERVALS + " energy intervals are supported"
         );
         var body = mapper.createObjectNode().set("scope", requestBody(actor, scope));
-        var requests = ((com.fasterxml.jackson.databind.node.ObjectNode) body).putArray(
-            "intervals"
-        );
+        var requests = ((ObjectNode) body).putArray("intervals");
         for (int i = 0; i < intervals.size(); i++) {
             var interval = intervals.get(i);
             var item = requests
@@ -502,9 +380,10 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
                 .put("independentMetersConfirmed", interval.independentMetersConfirmed());
             item.set("deviceIds", mapper.valueToTree(interval.deviceIds()));
         }
-        var response = read(
+        var response = owners.read(
             properties.telemetryBaseUrl(),
             "/internal/dashboard/energy-batch",
+            OwnerRefusal.METERS,
             authorization,
             body
         );
@@ -515,7 +394,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             DashboardFailureCode.INVALID_READ_RESPONSE,
             "Energy batch watermark or interval count differs"
         );
-        var results = new java.util.ArrayList<JsonNode>();
+        var results = new ArrayList<JsonNode>();
         for (int i = 0; i < intervals.size(); i++) results.add(
             response.path("intervals").path(Integer.toString(i))
         );

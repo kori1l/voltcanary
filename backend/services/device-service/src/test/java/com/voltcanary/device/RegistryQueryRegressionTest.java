@@ -13,7 +13,7 @@ import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
-import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.DeviceReads;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,7 +48,7 @@ class RegistryQueryRegressionTest {
     private MaintenanceWindowRepository windows;
 
     @Autowired
-    private DeviceService service;
+    private DeviceReads service;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;

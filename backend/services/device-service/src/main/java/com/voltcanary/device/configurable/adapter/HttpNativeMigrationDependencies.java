@@ -3,7 +3,6 @@ package com.voltcanary.device.configurable.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.web.JacksonRestClients;
-import com.voltcanary.device.config.NativeDependencyProperties;
 import com.voltcanary.device.configurable.port.NativeMigrationDependencies;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;

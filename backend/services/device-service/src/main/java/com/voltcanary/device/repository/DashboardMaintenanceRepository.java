@@ -59,6 +59,19 @@ public class DashboardMaintenanceRepository {
             Long.class,
             args.toArray()
         );
+        addPage(request, where, args, rows);
+        if (!rows.isEmpty()) {
+            addDevices(request, allowed, rows);
+        }
+        return result.put("total", count).put("hasNext", request.offset() + rows.size() < count);
+    }
+
+    private void addPage(
+        DashboardOwnerReadRequest request,
+        String where,
+        List<Object> args,
+        ArrayNode rows
+    ) {
         List<Object> pageArgs = new ArrayList<>(
             List.of(Timestamp.from(request.time().asOf()), Timestamp.from(request.time().asOf()))
         );
@@ -88,32 +101,32 @@ public class DashboardMaintenanceRepository {
             },
             pageArgs.toArray()
         );
-        if (!rows.isEmpty()) {
-            var operations = new java.util.LinkedHashMap<UUID, ArrayNode>();
-            rows.forEach(row ->
-                operations.put(
-                    UUID.fromString(row.path("id").asText()),
-                    (ArrayNode) row.path("deviceIds")
-                )
-            );
-            List<Object> deviceArgs = new ArrayList<>(List.of(request.accountId()));
-            deviceArgs.addAll(operations.keySet());
-            deviceArgs.addAll(allowed);
-            jdbc.query(
-                "SELECT DISTINCT operation_id,device_id FROM maintenance_windows WHERE account_id=? AND operation_id IN (" +
-                    placeholders(operations.size()) +
-                    ") AND device_id IN (" +
-                    placeholders(allowed.size()) +
-                    ") ORDER BY operation_id,device_id",
-                device -> {
-                    operations
-                        .get(UUID.fromString(device.getString("operation_id")))
-                        .add(device.getString("device_id"));
-                },
-                deviceArgs.toArray()
-            );
-        }
-        return result.put("total", count).put("hasNext", request.offset() + rows.size() < count);
+    }
+
+    private void addDevices(DashboardOwnerReadRequest request, List<UUID> allowed, ArrayNode rows) {
+        var operations = new java.util.LinkedHashMap<UUID, ArrayNode>();
+        rows.forEach(row ->
+            operations.put(
+                UUID.fromString(row.path("id").asText()),
+                (ArrayNode) row.path("deviceIds")
+            )
+        );
+        List<Object> deviceArgs = new ArrayList<>(List.of(request.accountId()));
+        deviceArgs.addAll(operations.keySet());
+        deviceArgs.addAll(allowed);
+        jdbc.query(
+            "SELECT DISTINCT operation_id,device_id FROM maintenance_windows WHERE account_id=? AND operation_id IN (" +
+                placeholders(operations.size()) +
+                ") AND device_id IN (" +
+                placeholders(allowed.size()) +
+                ") ORDER BY operation_id,device_id",
+            device -> {
+                operations
+                    .get(UUID.fromString(device.getString("operation_id")))
+                    .add(device.getString("device_id"));
+            },
+            deviceArgs.toArray()
+        );
     }
 
     private String placeholders(int count) {

@@ -7,7 +7,9 @@ import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.SourceTokenResponse;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.service.DataSourceCsv;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.SourceCredentials;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class DataSourceController {
 
     private final DataSourceService dataSourceService;
+    private final DataSourceCsv csvExchange;
+    private final SourceCredentials credentials;
     private final AuthenticatedUserResolver userResolver;
 
     @GetMapping
@@ -70,7 +74,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @RequestBody String csv
     ) {
-        return dataSourceService.importCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, csv);
+        return csvExchange.importCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, csv);
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
@@ -78,7 +82,7 @@ public class DataSourceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId
     ) {
-        return dataSourceService.exportCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
+        return csvExchange.exportCsv(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId);
     }
 
     @PostMapping("/{dataSourceId}/token")
@@ -87,7 +91,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        return dataSourceService.rotateToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        return credentials.rotateToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 
     @PostMapping("/{dataSourceId}/token/revoke")
@@ -96,7 +100,7 @@ public class DataSourceController {
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
-        dataSourceService.revokeToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
+        credentials.revokeToken(userResolver.resolve(headers, OrganizationCapability.SOURCES), deviceId, dataSourceId);
     }
 
     @PatchMapping("/{dataSourceId}")

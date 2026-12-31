@@ -1,4 +1,4 @@
-package com.voltcanary.dashboard.application;
+package com.voltcanary.dashboard.access;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
