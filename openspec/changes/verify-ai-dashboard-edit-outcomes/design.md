@@ -83,8 +83,8 @@ directly and return ALREADY_SATISFIED with a clear explanation. An empty operati
 list, repeated old definition or a change unrelated to the requested goal is not
 proof of satisfaction. Retained failed work prevents an unverified no-op result.
 
-Use an additive `refinementOutcome` sidecar in PlanResponse (type, verified changes,
-baseReviewId, failed/pending goal IDs) tied to the persisted turn. On an already-
+Use an additive `refinementOutcome` sidecar of the orchestration step (type, verified changes,
+baseReviewId, failed/pending goal IDs) tied to the persisted turn by `requestId`. On an already-
 satisfied request return the existing authorized review with its original ID,
 version, explanation and digest plus that turn outcome; do not rewrite immutable
 plan text or create a duplicate executable review. Frontend displays the sidecar
