@@ -138,7 +138,8 @@ class DeviceTaskContextTest {
         var routing = new DashboardPlanningContext(
             new com.voltcanary.aiagent.config.AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         assertThat(
             routing.requested(

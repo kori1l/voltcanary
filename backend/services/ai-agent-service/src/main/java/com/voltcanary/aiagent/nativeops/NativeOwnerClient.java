@@ -299,7 +299,7 @@ public class NativeOwnerClient {
                 receipt
             );
         } catch (RuntimeException unavailable) {
-            throw new Uncertain("NATIVE_MAPPING_OUTCOME_UNVERIFIED");
+            throw new Uncertain("NATIVE_MAPPING_OUTCOME_UNVERIFIED", unavailable);
         }
     }
 
@@ -335,7 +335,7 @@ public class NativeOwnerClient {
                 receipt
             );
         } catch (RuntimeException unavailable) {
-            throw new Uncertain("NATIVE_MAPPING_OUTCOME_UNVERIFIED");
+            throw new Uncertain("NATIVE_MAPPING_OUTCOME_UNVERIFIED", unavailable);
         }
     }
 
@@ -470,7 +470,7 @@ public class NativeOwnerClient {
         try {
             return parser.readJson(bytes);
         } catch (IllegalArgumentException invalid) {
-            throw new Uncertain("NATIVE_OWNER_RESPONSE_INVALID");
+            throw new Uncertain("NATIVE_OWNER_RESPONSE_INVALID", invalid);
         }
     }
 
@@ -478,7 +478,7 @@ public class NativeOwnerClient {
         try {
             return decodeReview(value);
         } catch (IllegalArgumentException invalid) {
-            throw new Uncertain("NATIVE_REVIEW_INVALID");
+            throw new Uncertain("NATIVE_REVIEW_INVALID", invalid);
         }
     }
 
@@ -542,7 +542,7 @@ public class NativeOwnerClient {
                 uuid(value.path("receiptId"))
             );
         } catch (IllegalArgumentException invalid) {
-            throw new Uncertain("NATIVE_REVIEW_INVALID");
+            throw new Uncertain("NATIVE_REVIEW_INVALID", invalid);
         }
     }
 
@@ -594,6 +594,10 @@ public class NativeOwnerClient {
 
         public Uncertain(String code) {
             super(code);
+        }
+
+        public Uncertain(String code, Throwable cause) {
+            super(code, cause);
         }
     }
 

@@ -24,7 +24,9 @@ import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -54,11 +56,7 @@ class PlanningSessionLifetimeTest {
         );
         var model = new com.voltcanary.aiagent.domain.AiModelConfig();
         model.setId(UUID.randomUUID());
-        var selected = new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(
-            null,
-            model,
-            "unused"
-        );
+        var selected = new com.voltcanary.aiagent.llm.AiResolvedModel(null, model, "unused");
         when(models.resolve(user, null, null)).thenReturn(Optional.of(selected));
         when(runtime.engine(any(), eq(selected))).thenReturn(
             new PrimaryRuntime.Engine(turns, null, skills, "policy", "1")
@@ -79,7 +77,8 @@ class PlanningSessionLifetimeTest {
                     authority,
                     mapper,
                     properties,
-                    null
+                    null,
+                    Clock.systemUTC()
                 )
             )
         );
@@ -188,7 +187,8 @@ class PlanningSessionLifetimeTest {
                 authority,
                 new ObjectMapper(),
                 properties,
-                null
+                null,
+                Clock.systemUTC()
             )
         );
         UUID conversation = UUID.randomUUID(),
@@ -206,7 +206,7 @@ class PlanningSessionLifetimeTest {
         );
         when(plans.read(owner, plan)).thenReturn(state);
         when(plans.request(eq(owner), eq(plan), any())).thenThrow(
-            new IntentPlans.Rejected(404, "missing")
+            new IntentPlans.Rejected(FailureKind.NOT_FOUND, "missing")
         );
         var saved = mock(PlanResponse.class);
         when(saved.planId()).thenReturn(review);
@@ -271,7 +271,8 @@ class PlanningSessionLifetimeTest {
                 authority,
                 new ObjectMapper(),
                 properties,
-                null
+                null,
+                Clock.systemUTC()
             )
         );
         var request = new ConversationContracts.Submit(
@@ -289,7 +290,7 @@ class PlanningSessionLifetimeTest {
         var failure = assertThrows(IntentPlans.Rejected.class, () ->
             assistant.submit(user, UUID.randomUUID(), request, "Bearer fixture")
         );
-        assertEquals(401, failure.status());
+        assertEquals(FailureKind.UNAUTHENTICATED, failure.kind());
         assertEquals("ASSISTANT_SESSION_REFRESH_REQUIRED", failure.getMessage());
         verifyNoInteractions(models, runtime);
     }

@@ -280,18 +280,7 @@ public final class RoutedModelCalls {
             AssistantProtocol.VERSION,
             planner ? "dialogue-v1" : request.at("/context/projectionVersion").asText(),
             route,
-            selection.phase() == ModelCallPhase.VERIFY
-                ? ModelAttemptPurpose.OUTCOME_ASSESSMENT
-                : correction != null
-                  ? ModelAttemptPurpose.FORMAT_CORRECTION
-                  : selection.phase() == ModelCallPhase.REPAIR
-                    ? "OUTCOME".equals(request.at("/repair/category").asText())
-                        ? ModelAttemptPurpose.OUTCOME_RECOVERY
-                        : ModelAttemptPurpose.DOMAIN_RECOVERY
-                    : !request.at("/context/contextRequests").isEmpty() &&
-                        request.at("/context/contextRequests").isArray()
-                      ? ModelAttemptPurpose.CONTEXT_ACQUISITION
-                      : ModelAttemptPurpose.PRIMARY
+            purpose(selection.phase(), correction, request)
         );
         return calls.call(
             turn,
@@ -435,5 +424,23 @@ public final class RoutedModelCalls {
             adapter,
             response -> contracts.response(task, response, requirements, authorizedEvidence)
         );
+    }
+
+    private static ModelAttemptPurpose purpose(
+        ModelCallPhase phase,
+        ModelProposalRejected correction,
+        JsonNode request
+    ) {
+        if (phase == ModelCallPhase.VERIFY) return ModelAttemptPurpose.OUTCOME_ASSESSMENT;
+        if (correction != null) return ModelAttemptPurpose.FORMAT_CORRECTION;
+        if (phase == ModelCallPhase.REPAIR) {
+            return "OUTCOME".equals(request.at("/repair/category").asText())
+                ? ModelAttemptPurpose.OUTCOME_RECOVERY
+                : ModelAttemptPurpose.DOMAIN_RECOVERY;
+        }
+        var contextRequests = request.at("/context/contextRequests");
+        return contextRequests.isArray() && !contextRequests.isEmpty()
+            ? ModelAttemptPurpose.CONTEXT_ACQUISITION
+            : ModelAttemptPurpose.PRIMARY;
     }
 }

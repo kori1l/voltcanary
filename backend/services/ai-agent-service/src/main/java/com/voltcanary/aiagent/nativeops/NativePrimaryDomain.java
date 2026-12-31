@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;

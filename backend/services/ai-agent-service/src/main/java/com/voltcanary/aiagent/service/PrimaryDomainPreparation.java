@@ -19,6 +19,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.port.WorkflowContextStore;
@@ -623,7 +624,7 @@ public final class PrimaryDomainPreparation
         AssistantProtocol.Manifest skill,
         AssistantProtocol.Command command,
         Session session,
-        com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected
+        com.voltcanary.aiagent.llm.AiResolvedModel selected
     ) {
         return prepare(input, skill, command, session, selected, (candidate, context) -> {});
     }
@@ -633,7 +634,7 @@ public final class PrimaryDomainPreparation
         AssistantProtocol.Manifest skill,
         AssistantProtocol.Command command,
         Session session,
-        com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
+        com.voltcanary.aiagent.llm.AiResolvedModel selected,
         java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
     ) {
         try {
@@ -643,7 +644,7 @@ public final class PrimaryDomainPreparation
                 new AssistantProtocol.Diagnostic(
                     rejected.category(),
                     rejected.code(),
-                    com.voltcanary.aiagent.conversation.ConversationRedaction.text(
+                    com.voltcanary.aiagent.domain.ConversationRedaction.text(
                         rejected.getMessage()
                     ),
                     List.of(),
@@ -658,7 +659,7 @@ public final class PrimaryDomainPreparation
         AssistantProtocol.Manifest skill,
         AssistantProtocol.Command command,
         Session session,
-        com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
+        com.voltcanary.aiagent.llm.AiResolvedModel selected,
         java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
     ) {
         return commands.prepare(

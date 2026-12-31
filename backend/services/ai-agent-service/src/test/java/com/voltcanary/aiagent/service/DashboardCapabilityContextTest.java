@@ -7,6 +7,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,7 +18,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 
 class DashboardCapabilityContextTest {
 
@@ -30,7 +31,7 @@ class DashboardCapabilityContextTest {
                 family +
                 "}]}"
         );
-        var failure = assertThrows(ResponseStatusException.class, () ->
+        var failure = assertThrows(ApplicationFailure.class, () ->
             fixture.loader.enrich(
                 fixture.context,
                 fixture.refs,
@@ -40,10 +41,7 @@ class DashboardCapabilityContextTest {
                 "Bearer test"
             )
         );
-        assertEquals(
-            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
-            failure.getStatusCode()
-        );
+        assertEquals(FailureKind.UNAVAILABLE, failure.kind());
         fixture.server.verify();
     }
 
@@ -101,7 +99,7 @@ class DashboardCapabilityContextTest {
     void sourceOwnedByAnotherDeviceIsRejectedEvenWithNoFields() {
         var fixture = new Fixture();
         UUID otherDevice = UUID.randomUUID();
-        var rejected = assertThrows(ResponseStatusException.class, () ->
+        var rejected = assertThrows(ApplicationFailure.class, () ->
             fixture.loader.enrich(
                 fixture.context,
                 fixture.refs,
@@ -112,7 +110,7 @@ class DashboardCapabilityContextTest {
             )
         );
 
-        assertEquals(404, rejected.getStatusCode().value());
+        assertEquals(FailureKind.NOT_FOUND, rejected.kind());
         fixture.server.verify();
     }
 

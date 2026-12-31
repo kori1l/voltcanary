@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.conversation;
+package com.voltcanary.aiagent.domain;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;

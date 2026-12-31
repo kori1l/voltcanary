@@ -4,16 +4,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
-import com.voltcanary.aiagent.conversation.ConversationRedaction;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationResourceStatus;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -25,8 +25,10 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.trace.AssistantBoundary;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.JsonIntegerRange;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -82,7 +84,8 @@ public class PrimaryAssistant {
         AuthorizedPlanningContext authority,
         ObjectMapper mapper,
         PrimaryAssistantProperties properties,
-        LegacyAssistantContinuation legacy
+        LegacyAssistantContinuation legacy,
+        Clock clock
     ) {}
 
     private final Ports ports;
@@ -93,7 +96,7 @@ public class PrimaryAssistant {
 
     private void requireEnabled() {
         if (!enabled()) throw new IntentPlans.Rejected(
-            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE.value(),
+            FailureKind.UNAVAILABLE,
             "ASSISTANT_GENERATION_DISABLED"
         );
     }
@@ -149,7 +152,7 @@ public class PrimaryAssistant {
                 state = ports.plans().read(session.owner(), parent);
             } catch (IntentPlans.Rejected missing) {
                 if (
-                    missing.status() != org.springframework.http.HttpStatus.NOT_FOUND.value()
+                    missing.kind() != FailureKind.NOT_FOUND
                 ) throw missing;
                 var review = ports.reviews().getPlan(user, parent, authorization);
                 requireEnabled();
@@ -226,7 +229,7 @@ public class PrimaryAssistant {
             );
         } catch (IntentPlans.Rejected missing) {
             if (
-                missing.status() != org.springframework.http.HttpStatus.NOT_FOUND.value()
+                missing.kind() != FailureKind.NOT_FOUND
             ) throw missing;
             return java.util.Optional.empty();
         }
@@ -268,9 +271,9 @@ public class PrimaryAssistant {
         if (request.automatic()) throw IntentPlans.conflict("V2_REQUIRES_EXPLICIT_USER_INPUT");
         var old = ports.journal().turn(session.owner(), conversation, request.requestId());
         if (
-            old.isEmpty() && !user.expiresAfter(java.time.Instant.now().plus(MIN_SESSION_REMAINING))
+            old.isEmpty() && !user.expiresAfter(ports.clock().instant().plus(MIN_SESSION_REMAINING))
         ) throw new IntentPlans.Rejected(
-            org.springframework.http.HttpStatus.UNAUTHORIZED.value(),
+            FailureKind.UNAUTHENTICATED,
             "ASSISTANT_SESSION_REFRESH_REQUIRED"
         );
         var selectedReview = request.parentPlanId();
@@ -369,15 +372,21 @@ public class PrimaryAssistant {
                 AssistantProtocol.TurnSubmitSelectionItem::ref
             )
         );
+        // A repeated request is compared with the revision and question that it answered first.
+        long expectedRevision = state == null ? 0L : state.revision();
+        String answeredQuestion =
+            state == null || state.pendingQuestion() == null
+                ? null
+                : state.pendingQuestion().questionId();
+        if (old.isPresent()) {
+            expectedRevision = old.get().request().expectedRevision();
+            answeredQuestion = old.get().request().replyToQuestionId();
+        }
         var canonical = new AssistantProtocol.TurnSubmit(
             AssistantProtocol.VERSION,
             "turn.submit",
             request.requestId().toString(),
-            old.isPresent()
-                ? old.get().request().expectedRevision()
-                : state == null
-                  ? 0L
-                  : state.revision(),
+            expectedRevision,
             request.text(),
             selectedReview == null ? null : selectedReview.toString(),
             selection,
@@ -386,11 +395,7 @@ public class PrimaryAssistant {
                 engine.policyId(),
                 selected.modelConfig().getId().toString()
             ),
-            old.isPresent()
-                ? old.get().request().replyToQuestionId()
-                : state == null || state.pendingQuestion() == null
-                  ? null
-                  : state.pendingQuestion().questionId(),
+            answeredQuestion,
             request.continueStepId()
         );
         if (
@@ -436,7 +441,7 @@ public class PrimaryAssistant {
             .current(session.owner(), conversation)
             .orElseThrow(() ->
                 new IntentPlans.Rejected(
-                    org.springframework.http.HttpStatus.NOT_FOUND.value(),
+                    FailureKind.NOT_FOUND,
                     "ORCHESTRATION_UNAVAILABLE"
                 )
             );
@@ -508,15 +513,16 @@ public class PrimaryAssistant {
         wire.set("steps", ports.mapper().valueToTree(state.steps()));
         wire.set("pendingQuestion", ports.mapper().valueToTree(state.pendingQuestion()));
         wire.set("focus", ports.mapper().valueToTree(state.focus()));
+        var status =
+            state.status() == PlanStatus.FAILED
+                ? ConversationRequestStatus.FAILED
+                : ConversationRequestStatus.COMPLETED;
+        if (interruptedOrPending) status = requestStatus;
         return new ConversationContracts.Detail(
             ports.conversations().get(session.owner(), conversation),
             response,
             ConversationResourceStatus.AVAILABLE,
-            interruptedOrPending
-                ? requestStatus
-                : state.status() == PlanStatus.FAILED
-                  ? ConversationRequestStatus.FAILED
-                  : ConversationRequestStatus.COMPLETED,
+            status,
             wire,
             !offeringExistingDevice && accepted != null &&
                 (response == null || !response.planId().equals(accepted.planId()))
@@ -527,11 +533,11 @@ public class PrimaryAssistant {
 
     private PlanResponse question(IntentPlans.State state) {
         String text =
-            state.status() == PlanStatus.FAILED
-                ? AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text()
-                : state.pendingQuestion() == null
-                  ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
-                  : state.pendingQuestion().question().text();
+            state.pendingQuestion() == null
+                ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
+                : state.pendingQuestion().question().text();
+        if (state.status() == PlanStatus.FAILED) text =
+            AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text();
         var question =
             state.pendingQuestion() == null || state.status() == PlanStatus.FAILED
                 ? null
@@ -621,7 +627,7 @@ public class PrimaryAssistant {
                 .asLong();
         } catch (IntentPlans.Rejected missing) {
             if (
-                missing.status() != org.springframework.http.HttpStatus.NOT_FOUND.value()
+                missing.kind() != FailureKind.NOT_FOUND
             ) throw missing;
         } catch (java.io.IOException invalid) {
             throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");

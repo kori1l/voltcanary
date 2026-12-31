@@ -7,7 +7,7 @@ import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.springai.DashboardProposalTools;
 import com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.domain.AiModelConfig;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.service.DashboardSkillContract;

@@ -8,7 +8,9 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.LegacyAssistantContinuation;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,7 +48,8 @@ class LegacyAssistantContinuationTest {
             f.jdbc,
             f.transactions,
             new ConversationProperties(),
-            f.mapper
+            f.mapper,
+            Clock.systemUTC()
         );
         var migration = new LegacyAssistantContinuation(
             f.reviews,
@@ -73,7 +76,7 @@ class LegacyAssistantContinuationTest {
             messages.getLast().text()
         );
         assertEquals(plan.id(), messages.getLast().planId());
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             migration.prepare(
                 new AuthorizedPlanningContext.Scope(UUID.randomUUID(), UUID.randomUUID()),
                 plan.id()

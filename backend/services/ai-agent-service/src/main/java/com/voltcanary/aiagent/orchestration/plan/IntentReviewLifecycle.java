@@ -130,11 +130,8 @@ public final class IntentReviewLifecycle {
                             ActionExecutionStatus.RUNNING
                         ).contains(receipt.actions().get(id).status())
                 );
-        StepStatus status = complete
-            ? StepStatus.SUCCEEDED
-            : uncertain
-              ? StepStatus.UNKNOWN
-              : StepStatus.FAILED;
+        StepStatus status = uncertain ? StepStatus.UNKNOWN : StepStatus.FAILED;
+        if (complete) status = StepStatus.SUCCEEDED;
         var facts = new ArrayList<>(state.facts());
         String source = state
             .goals()
@@ -182,18 +179,14 @@ public final class IntentReviewLifecycle {
                 item -> !Set.of(StepStatus.SUPERSEDED, StepStatus.CANCELLED).contains(item.status())
             )
             .allMatch(item -> item.status() == StepStatus.SUCCEEDED);
-        PlanStatus planStatus =
-            state.status() == PlanStatus.CANCELLED
-                ? PlanStatus.CANCELLED
-                : allSucceeded
-                  ? PlanStatus.SUCCEEDED
-                  : refreshed
-                          .stream()
-                          .anyMatch(item ->
-                              Set.of(StepStatus.FAILED, StepStatus.UNKNOWN).contains(item.status())
-                          )
-                    ? PlanStatus.FAILED
-                    : PlanStatus.ACTIVE;
+        boolean stopped = refreshed
+            .stream()
+            .anyMatch(item ->
+                Set.of(StepStatus.FAILED, StepStatus.UNKNOWN).contains(item.status())
+            );
+        PlanStatus planStatus = stopped ? PlanStatus.FAILED : PlanStatus.ACTIVE;
+        if (state.status() == PlanStatus.CANCELLED) planStatus = PlanStatus.CANCELLED;
+        else if (allSucceeded) planStatus = PlanStatus.SUCCEEDED;
         var goals = next
             .goals()
             .stream()

@@ -44,7 +44,13 @@ class ExplicitDashboardLookupTest {
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final AiAgentProperties properties = new AiAgentProperties();
     private final AuthorizedPlanningContext context =
-        new AuthorizedPlanningContext(properties, builder, new PlanningInputGuard(), List.of());
+        new AuthorizedPlanningContext(
+            properties,
+            builder,
+            new PlanningInputGuard(),
+            List.of(),
+            new ObjectMapper()
+        );
 
     @Test
     void exactMissingDashboardBecomesNonBindablePlannerEvidence() {

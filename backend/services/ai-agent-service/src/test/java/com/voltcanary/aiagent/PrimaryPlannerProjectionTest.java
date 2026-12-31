@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;

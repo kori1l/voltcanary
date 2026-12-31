@@ -1,13 +1,16 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,10 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class DashboardPlanningContext {
@@ -40,13 +41,16 @@ public class DashboardPlanningContext {
     private final RestClient devices;
     private final RestClient dashboards;
     private final PlanningInputGuard guard;
+    private final ObjectMapper mapper;
     private final AiAgentProperties properties;
 
     public DashboardPlanningContext(
         AiAgentProperties properties,
         RestClient.Builder builder,
-        PlanningInputGuard guard
+        PlanningInputGuard guard,
+        ObjectMapper mapper
     ) {
+        this.mapper = mapper;
         this.properties = properties;
         devices = builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build();
         dashboards = builder
@@ -67,7 +71,7 @@ public class DashboardPlanningContext {
         );
     }
 
-    private static Map<String, Object> capabilityHint(JsonNode descriptor) {
+    private Map<String, Object> capabilityHint(JsonNode descriptor) {
         var result = new LinkedHashMap<String, Object>();
         result.put("version", descriptor.path("version").asInt());
         result.put("dataKind", descriptor.path("dataKind").asText());
@@ -129,7 +133,6 @@ public class DashboardPlanningContext {
         }
         result.put("settings", settings);
         // Keep descriptive and typed owner contracts alongside the compact legacy hint.
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         result.put(
             "settingContracts",
             mapper.convertValue(modelSettingContracts(descriptor.path("settings")), List.class)
@@ -216,7 +219,6 @@ public class DashboardPlanningContext {
                 "typeVersion",
                 widget.path("typeVersion").asInt(INITIAL_WIDGET_TYPE_VERSION)
             );
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             for (String field : List.of(
                 "units",
                 "timeBasis",
@@ -257,7 +259,7 @@ public class DashboardPlanningContext {
                         widget.path("type").asText(),
                         Map.of(
                             "settings",
-                            new com.fasterxml.jackson.databind.ObjectMapper().convertValue(
+                            mapper.convertValue(
                                 widget.path("capabilities").path("settings"),
                                 List.class
                             )
@@ -606,7 +608,7 @@ public class DashboardPlanningContext {
         return PlanningContextRead.read(client, path, authorization, false);
     }
 
-    private ResponseStatusException invalid(String reason) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
+    private ApplicationFailure invalid(String reason) {
+        return AiAgentFailure.DASHBOARD_SELECTION_INVALID.because(reason);
     }
 }

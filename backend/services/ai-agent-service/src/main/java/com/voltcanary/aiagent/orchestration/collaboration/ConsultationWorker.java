@@ -12,6 +12,8 @@ import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.common.business.failure.FailureKind;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +83,7 @@ public final class ConsultationWorker {
     private final AgentGraphRunner graph;
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
+    private final Clock clock;
 
     public CollaborationStore.State run(
         IntentPlans.Token root,
@@ -241,7 +244,10 @@ public final class ConsultationWorker {
 
         private Consultations.Task task() {
             var task = state.consultations().tasks().get(id);
-            if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+            if (task == null) throw new Requirements.Rejected(
+                FailureKind.NOT_FOUND,
+                "CONSULTATION_UNAVAILABLE"
+            );
             return task;
         }
 
@@ -380,7 +386,7 @@ public final class ConsultationWorker {
 
         private String claim() {
             long remaining = ledger.remainingTimeMillis(turn);
-            var deadline = java.time.Instant.now().plusMillis(remaining);
+            var deadline = clock.instant().plusMillis(remaining);
             state = store.update(
                 root,
                 state.revision(),

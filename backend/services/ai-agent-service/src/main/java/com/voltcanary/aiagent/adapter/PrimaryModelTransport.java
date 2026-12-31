@@ -2,8 +2,8 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -427,14 +427,10 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 "formatCorrection"
             );
             correction.put("diagnostic", rejected.diagnostic());
-            correction.set(
-                "rejectedProposal",
-                plannerProjection != null
-                    ? plannerProjection.correction(rejected.proposal())
-                    : creationProjection != null
-                      ? creationProjection.correction(rejected.proposal())
-                      : rejected.proposal()
-            );
+            JsonNode proposal = rejected.proposal();
+            if (plannerProjection != null) proposal = plannerProjection.correction(proposal);
+            else if (creationProjection != null) proposal = creationProjection.correction(proposal);
+            correction.set("rejectedProposal", proposal);
             for (var branch : selectedSchema.at("/$defs/stepResponse/oneOf")) {
                 if (
                     !branch

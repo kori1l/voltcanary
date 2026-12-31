@@ -19,6 +19,7 @@ import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,7 +45,8 @@ public final class IntentOrchestration {
         Duration expiry,
         AssistantTraceRecorder traces,
         AgentGraphRunner runner,
-        OrchestrationPorts.Consultation consultation
+        OrchestrationPorts.Consultation consultation,
+        OrchestrationPorts.Admissions admissions
     ) {
         public Runtime(
             ObjectMapper mapper,
@@ -61,7 +63,8 @@ public final class IntentOrchestration {
                 expiry,
                 traces,
                 runner,
-                (input, step, session, nameRequested) -> false
+                (input, step, session, nameRequested) -> false,
+                (turn, requestDigest) -> {}
             );
         }
     }
@@ -81,14 +84,6 @@ public final class IntentOrchestration {
     private final IntentReviewLifecycle lifecycle;
     private final ConfirmedInputs inputs;
     private final Runtime runtime;
-    private com.voltcanary.aiagent.orchestration.routing.AttemptLedger admissions;
-
-    public IntentOrchestration meter(
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger
-    ) {
-        this.admissions = java.util.Objects.requireNonNull(ledger);
-        return this;
-    }
 
     public IntentOrchestration(
         IntentPlanStore store,
@@ -191,15 +186,19 @@ public final class IntentOrchestration {
                 ) &&
                 !work.state.steps().isEmpty()
             ) throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
-            if (admissions != null) admissions.accepted(
-                new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
-                    session.owner(),
-                    conversation,
-                    seed.planId(),
-                    UUID.fromString(request.requestId())
-                ),
-                com.voltcanary.aiagent.orchestration.contract.SkillRegistry.digest(json(request))
-            );
+            runtime
+                .admissions()
+                .accepted(
+                    new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                        session.owner(),
+                        conversation,
+                        seed.planId(),
+                        UUID.fromString(request.requestId())
+                    ),
+                    com.voltcanary.aiagent.orchestration.contract.SkillRegistry.digest(
+                        json(request)
+                    )
+                );
             run(work, request);
             turn.success(Map.of("status", work.state.status()));
         } catch (RuntimeException failure) {
@@ -787,9 +786,7 @@ public final class IntentOrchestration {
             try {
                 store.request(session.owner(), state.planId(), requestId);
             } catch (IntentPlans.Rejected missing) {
-                if (
-                    missing.status() == org.springframework.http.HttpStatus.NOT_FOUND.value()
-                ) throw incompatible;
+                if (missing.kind() == FailureKind.NOT_FOUND) throw incompatible;
                 throw missing;
             }
         }
@@ -945,7 +942,7 @@ public final class IntentOrchestration {
         if (work.finished) throw failure;
         if (
             failure instanceof IntentPlans.Rejected rejected &&
-            rejected.status() == org.springframework.http.HttpStatus.CONFLICT.value()
+            rejected.kind() == FailureKind.CONFLICT
         ) {
             var current = store.read(work.session.owner(), work.state.planId());
             if (current.revision() == work.token.revision()) work.state = store.commit(

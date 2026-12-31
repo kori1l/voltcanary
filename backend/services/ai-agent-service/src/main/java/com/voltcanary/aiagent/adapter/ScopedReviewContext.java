@@ -6,8 +6,9 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
@@ -31,7 +32,7 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
         if (selected == null) return null;
         if (
             !session.owner().equals(authority.scope(session.user(), session.authorization()))
-        ) throw new IntentPlans.Rejected(403, "CONTEXT_SCOPE_CHANGED");
+        ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
         var review = reviews.find(UUID.fromString(selected), session.owner());
         authority.revalidate(review.refs(), session.authorization());
         var data = mapper
@@ -45,7 +46,7 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
             // Reviewed definitions are server-compiled and deeper than raw user input. Apply canonical bounds and the existing secret policy.
             var parameters = mapper.valueToTree(action.parameters());
             validator.parse(parameters.toString());
-            var safe = com.voltcanary.aiagent.conversation.ConversationRedaction.value(
+            var safe = com.voltcanary.aiagent.domain.ConversationRedaction.value(
                 parameters,
                 com.fasterxml.jackson.databind.JsonNode.class,
                 mapper

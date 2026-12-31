@@ -2,7 +2,7 @@ package com.voltcanary.aiagent.adapter.springai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Usage;
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
 import io.micrometer.observation.ObservationRegistry;

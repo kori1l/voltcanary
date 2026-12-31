@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class IntentPlanRecoveryController {
     private final IntentPlanStore store;
     private final JwtIdentityService identity;
     private final AuthorizedPlanningContext contexts;
+    private final Clock clock;
 
     @GetMapping("/ai-agent/orchestrations/{id}")
     public PlanState get(
@@ -56,7 +58,7 @@ public class IntentPlanRecoveryController {
         @PathVariable("id") UUID id
     ) {
         var state = store.read(scope(authorization), id);
-        PlanStatus status = state.expiresAt().isAfter(java.time.Instant.now())
+        PlanStatus status = state.expiresAt().isAfter(clock.instant())
             ? state.status()
             : PlanStatus.EXPIRED;
         if (status == PlanStatus.EXPIRED) state = state.revise(

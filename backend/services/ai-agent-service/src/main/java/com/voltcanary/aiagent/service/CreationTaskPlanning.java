@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -10,9 +12,7 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -26,6 +26,7 @@ public class CreationTaskPlanning {
     private final DeviceCreationCompiler devices;
     private final DashboardCreationCompiler dashboards;
     private final PlanningInputGuard guard;
+    private final ObjectMapper mapper;
 
     public PreparedTask prepare(
         AuthenticatedUser user,
@@ -210,7 +211,7 @@ public class CreationTaskPlanning {
                     }
                     var envelope = DashboardOperationProtocol.parse(
                         plan.actions().getFirst().parameters(),
-                        new com.fasterxml.jackson.databind.ObjectMapper()
+                        mapper
                     );
                     if (
                         envelope.operations().getFirst() instanceof
@@ -366,8 +367,7 @@ public class CreationTaskPlanning {
                 )
             );
         }
-        if (plan.actions().size() > 12) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+        if (plan.actions().size() > 12) throw AiAgentFailure.PLAN_TOO_LARGE.because(
             "At most 12 actions per plan"
         );
         for (var action : plan.actions()) guard.inspect(action.parameters());

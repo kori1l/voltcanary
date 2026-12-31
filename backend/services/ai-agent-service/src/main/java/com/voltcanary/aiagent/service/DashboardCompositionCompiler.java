@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -179,17 +181,8 @@ public final class DashboardCompositionCompiler {
         } catch (org.springframework.web.client.RestClientResponseException invalid) {
             var responseStatus = invalid.getStatusCode();
             int status = responseStatus.value();
-            String category =
-                responseStatus.isSameCodeAs(HttpStatus.UNAUTHORIZED) ||
-                responseStatus.isSameCodeAs(HttpStatus.FORBIDDEN)
-                    ? "ACCESS"
-                    : responseStatus.isSameCodeAs(HttpStatus.NOT_FOUND)
-                      ? "RESOURCE"
-                      : responseStatus.is5xxServerError()
-                        ? "DEPENDENCY"
-                        : "INVALID_PLAN";
             throw new DashboardPreparationRejected(
-                category,
+                rejectionCategory(responseStatus).name(),
                 "COMPOSITION_HTTP_" + status,
                 AssistantMessages.DOMAIN_PREPARATION_REJECTED_HTTP.text() +
                     status +
@@ -344,5 +337,16 @@ public final class DashboardCompositionCompiler {
             plan.modelConfigId(),
             plan.fallbackUsed()
         );
+    }
+
+    private static DiagnosticCategory rejectionCategory(HttpStatusCode status) {
+        if (
+            status.isSameCodeAs(HttpStatus.UNAUTHORIZED) ||
+            status.isSameCodeAs(HttpStatus.FORBIDDEN)
+        ) return DiagnosticCategory.ACCESS;
+        if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) return DiagnosticCategory.RESOURCE;
+        return status.is5xxServerError()
+            ? DiagnosticCategory.DEPENDENCY
+            : DiagnosticCategory.INVALID_PLAN;
     }
 }

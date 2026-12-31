@@ -207,6 +207,7 @@ class CollaborationPostgresTest {
 
         var initial = loader.initial(input, f.session, () -> submitted);
         var contextLoading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
             null,
@@ -558,6 +559,7 @@ class CollaborationPostgresTest {
         );
         domain.read(input, f.session);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             registry,
             f.validator,
             null,

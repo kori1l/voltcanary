@@ -1,8 +1,10 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -10,6 +12,8 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.identity.AccountStatus;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,11 +22,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class AuthorizedPlanningContext {
@@ -62,6 +64,7 @@ public class AuthorizedPlanningContext {
     private final RestClient alerts;
     private final RestClient dashboards;
     private final PlanningInputGuard guard;
+    private final ObjectMapper mapper;
     private final AiAgentProperties properties;
     private final boolean hslInstalled;
 
@@ -69,8 +72,10 @@ public class AuthorizedPlanningContext {
         AiAgentProperties properties,
         RestClient.Builder builder,
         PlanningInputGuard guard,
-        List<DeviceIntegration> integrations
+        List<DeviceIntegration> integrations,
+        ObjectMapper mapper
     ) {
+        this.mapper = mapper;
         devices = builder.baseUrl(properties.getServices().getDeviceBaseUrl()).build();
         alerts = builder.baseUrl(properties.getServices().getAlertBaseUrl()).build();
         dashboards = builder.baseUrl(properties.getServices().getDashboardBaseUrl()).build();
@@ -95,8 +100,8 @@ public class AuthorizedPlanningContext {
                     return Optional.empty();
                 }
                 return Optional.of(new ExplicitDashboardLookup(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
-            } catch (ResponseStatusException failure) {
-                var outcome = failure.getStatusCode() == HttpStatus.NOT_FOUND
+            } catch (ApplicationFailure failure) {
+                var outcome = failure.kind() == FailureKind.NOT_FOUND
                     ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
                     : ExplicitDashboardLookup.Outcome.UNVERIFIED;
                 return Optional.of(new ExplicitDashboardLookup(id, outcome));
@@ -112,7 +117,9 @@ public class AuthorizedPlanningContext {
             if (organization == null ||
                 !selected.toString().equals(organization.at("/membership/workspaceId").asText()) ||
                 !user.userId().toString().equals(organization.at("/membership/userId").asText())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                throw AiAgentFailure.ORGANIZATION_ACCESS_DENIED.because(
+                    "Active organization membership required"
+                );
             }
             return new Scope(user.userId(), UUID.fromString(organization.path("accountId").asText()));
         }
@@ -128,13 +135,9 @@ public class AuthorizedPlanningContext {
             !user.userId().equals(account.userId()) ||
             account.status() != AccountStatus.ACTIVE
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "Active owned account required"
-            );
+            throw AiAgentFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active owned account required");
         }
-        if (account.id() == null) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        if (account.id() == null) throw AiAgentFailure.ACCOUNT_SCOPE_UNAVAILABLE.because(
             "Account scope snapshot unavailable"
         );
         return new Scope(user.userId(), account.id());
@@ -190,8 +193,7 @@ public class AuthorizedPlanningContext {
             try {
                 id = UUID.fromString(candidate.toString());
             } catch (IllegalArgumentException invalid) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw AiAgentFailure.RESOURCE_SELECTION_INVALID.because(
                     "Invalid resource selection"
                 );
             }
@@ -271,8 +273,7 @@ public class AuthorizedPlanningContext {
                             ) descriptor = candidate;
                         }
                     }
-                    if (descriptor == null) throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+                    if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
                         "Widget descriptor unavailable"
                     );
                     if (
@@ -280,13 +281,12 @@ public class AuthorizedPlanningContext {
                             .path("capabilities")
                             .path("settings")
                             .equals(
-                                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
+                                mapper.valueToTree(
                                     ref.summary().get("settings")
                                 )
                             )
                     ) {
-                        throw new ResponseStatusException(
-                            HttpStatus.CONFLICT,
+                        throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
                             "Widget descriptor changed"
                         );
                     }
@@ -294,8 +294,7 @@ public class AuthorizedPlanningContext {
                 }
                 case DASHBOARD_DATA -> {
                     Object device = ref.summary().get("deviceId");
-                    if (device == null) throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                    if (device == null) throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
                         "Dashboard data selection unavailable"
                     );
                     readOnce(devices, "/devices/" + device, authorization, checkedPaths);
@@ -358,8 +357,7 @@ public class AuthorizedPlanningContext {
                             value.path("receiptId").asText()
                         )
                     ) {
-                        throw new ResponseStatusException(
-                            HttpStatus.CONFLICT,
+                        throw AiAgentFailure.NATIVE_REVIEW_CHANGED.because(
                             "Native owner review changed"
                         );
                     }
@@ -441,13 +439,11 @@ public class AuthorizedPlanningContext {
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException failure) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
                 "Duplicate-name review unavailable"
             );
         }
-        if (matches == null || !matches.isArray()) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        if (matches == null || !matches.isArray()) throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
             "Device catalogue unavailable"
         );
         for (JsonNode device : matches)
@@ -544,8 +540,7 @@ public class AuthorizedPlanningContext {
                 try {
                     UUID.fromString(id.toString());
                 } catch (IllegalArgumentException invalid) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+                    throw AiAgentFailure.RECORDED_RESOURCE_INVALID.because(
                         "Recorded resource identity is invalid"
                     );
                 }
@@ -556,8 +551,7 @@ public class AuthorizedPlanningContext {
                 try {
                     UUID.fromString(dashboardId.toString());
                 } catch (IllegalArgumentException invalid) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+                    throw AiAgentFailure.RECORDED_RESOURCE_INVALID.because(
                         "Recorded resource identity is invalid"
                     );
                 }
@@ -572,12 +566,10 @@ public class AuthorizedPlanningContext {
         String idField,
         List<ResourceRef> refs
     ) {
-        if (values == null || !values.isArray()) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        if (values == null || !values.isArray()) throw AiAgentFailure.CATALOGUE_UNAVAILABLE.because(
             "Catalogue unavailable"
         );
-        if (values.size() > MAX_CATALOGUE_CHOICES) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+        if (values.size() > MAX_CATALOGUE_CHOICES) throw AiAgentFailure.CATALOGUE_TOO_LARGE.because(
             "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
         );
         List<Map<String, Object>> result = new ArrayList<>();
@@ -606,8 +598,7 @@ public class AuthorizedPlanningContext {
                 String text = value.path(key).asText();
                 if (
                     text.length() > MAX_RESOURCE_LABEL_CHARACTERS
-                ) throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
+                ) throw AiAgentFailure.RESOURCE_LABEL_TOO_LONG.because(
                     "Resource label exceeds limit"
                 );
                 result.put(key, text);

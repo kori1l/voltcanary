@@ -12,11 +12,13 @@ import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -72,7 +74,9 @@ class CreationReconciliationTest {
             mock(AuditLogger.class),
             contexts,
             new CreationReconciliation(executor),
-            mock(PlanClarifications.class)
+            mock(PlanClarifications.class),
+            mock(com.voltcanary.common.web.CommercialClient.class),
+            Clock.systemUTC()
         );
         var correlation = new AssistantTraceRecorder.Correlation(
             scope,
@@ -223,7 +227,9 @@ class CreationReconciliationTest {
             mock(AuditLogger.class),
             contexts,
             reconciliation,
-            mock(PlanClarifications.class)
+            mock(PlanClarifications.class),
+            mock(com.voltcanary.common.web.CommercialClient.class),
+            Clock.systemUTC()
         );
         assertThat(
             orchestrator.execute(actor, plan.id(), true, "Bearer current", 1, "digest").status()

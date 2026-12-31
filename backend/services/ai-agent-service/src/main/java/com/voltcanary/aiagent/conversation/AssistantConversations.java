@@ -1,12 +1,16 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
+import com.voltcanary.aiagent.exception.FailureCategory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
@@ -15,12 +19,12 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AssistantConversations {
@@ -66,7 +70,7 @@ public class AssistantConversations {
                     plan.executionStatus() == PlanResponseExecutionStatus.EXPIRED
                         ? ConversationResourceStatus.EXPIRED
                         : ConversationResourceStatus.AVAILABLE;
-            } catch (ResponseStatusException unavailable) {
+            } catch (ApplicationFailure unavailable) {
                 resource = ConversationResourceStatus.UNAVAILABLE;
             }
         }
@@ -192,35 +196,29 @@ public class AssistantConversations {
             );
         } catch (RuntimeException failure) {
             // No raw exception/provider payload is stored or exposed as a transcript message.
-            String category =
-                failure instanceof ResponseStatusException response
-                    ? "HTTP_" + response.getStatusCode().value()
-                    : "PLANNING_FAILED";
-            var httpStatus =
-                failure instanceof ResponseStatusException response
-                    ? response.getStatusCode()
-                    : null;
-            String explanation =
-                httpStatus != null &&
-                (httpStatus.isSameCodeAs(HttpStatus.NOT_FOUND) ||
-                    httpStatus.isSameCodeAs(HttpStatus.FORBIDDEN))
-                    ? AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text()
-                    : httpStatus != null && httpStatus.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)
-                      ? AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text()
-                      : AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
-                        category +
-                        AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
             store.finish(
                 scope,
                 id,
                 safe.requestId(),
                 null,
                 null,
-                explanation,
+                explanation(failure),
                 ConversationCompletion.FAILED
             );
         }
         return detail(user, id, authorization);
+    }
+
+    private static String explanation(RuntimeException failure) {
+        return switch (FailureCategory.kindOf(failure).orElse(null)) {
+            case
+                NOT_FOUND,
+                FORBIDDEN -> AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text();
+            case UNAVAILABLE -> AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text();
+            case null, default -> AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
+                FailureCategory.of(failure) +
+                AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
+        };
     }
 
     private String hash(ConversationContracts.Submit request) {
@@ -228,8 +226,11 @@ public class AssistantConversations {
             return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(request))
             );
-        } catch (Exception failure) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid message payload");
+        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
+            throw AiAgentFailure.MESSAGE_PAYLOAD_INVALID.because(
+                "Invalid message payload",
+                failure
+            );
         }
     }
 }

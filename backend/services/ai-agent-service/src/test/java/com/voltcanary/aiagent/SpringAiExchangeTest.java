@@ -10,7 +10,7 @@ import com.voltcanary.aiagent.adapter.springai.SpringAiFailures;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.common.test.LanguageFixtures;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;

@@ -29,6 +29,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -116,7 +117,8 @@ class IntentPlanningSafetyScenarioTest {
             f.jdbc,
             f.transactions,
             new com.voltcanary.aiagent.config.ConversationProperties(),
-            f.mapper
+            f.mapper,
+            Clock.systemUTC()
         );
         var journal = org.mockito.Mockito.mock(
             com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
@@ -126,7 +128,8 @@ class IntentPlanningSafetyScenarioTest {
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
             new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                null, journal, f.store, conversations, null, null, null, f.contexts, f.mapper, null, null
+                null, journal, f.store, conversations, null, null, null, f.contexts, f.mapper, null, null,
+                Clock.systemUTC()
             )
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
@@ -201,9 +204,10 @@ class IntentPlanningSafetyScenarioTest {
         );
         var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc),
+            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );
@@ -564,7 +568,8 @@ class IntentPlanningSafetyScenarioTest {
             f.jdbc,
             f.transactions,
             new com.voltcanary.aiagent.config.ConversationProperties(),
-            f.mapper
+            f.mapper,
+            Clock.systemUTC()
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
             new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
@@ -578,7 +583,8 @@ class IntentPlanningSafetyScenarioTest {
                 f.contexts,
                 f.mapper,
                 null,
-                null
+                null,
+                Clock.systemUTC()
             )
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
@@ -646,7 +652,8 @@ class IntentPlanningSafetyScenarioTest {
                 f.contexts,
                 f.mapper,
                 null,
-                null
+                null,
+                Clock.systemUTC()
             )
         );
         var cancelled = withoutModels.control(
@@ -750,9 +757,10 @@ class IntentPlanningSafetyScenarioTest {
         };
         var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc),
+            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );

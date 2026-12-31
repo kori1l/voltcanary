@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
-import com.voltcanary.aiagent.devicegroup.SourceSetupStatus;
+import com.voltcanary.aiagent.domain.SourceSetupStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.aiagent.port.DeviceIntegration;

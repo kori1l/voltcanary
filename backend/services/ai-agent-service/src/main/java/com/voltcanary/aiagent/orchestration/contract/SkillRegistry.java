@@ -404,11 +404,7 @@ public final class SkillRegistry {
                 !validator
                     .parse(contract.path("parameterRules").toString())
                     .equals(
-                        validator.parse(
-                            new com.fasterxml.jackson.databind.ObjectMapper()
-                                .valueToTree(manifest.parameterRules())
-                                .toString()
-                        )
+                        validator.parse(validator.tree(manifest.parameterRules()).toString())
                     ) ||
                 !contract
                     .path("inputSchema")

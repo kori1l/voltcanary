@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Status;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Tree;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -203,7 +204,10 @@ public final class ConsultationPolicy {
             lease.compareTo(Duration.ofSeconds(120)) > 0
         ) throw invalid("INVALID_CONSULTATION_LEASE");
         Instant deadline = tree.deadline().isBefore(turnDeadline) ? tree.deadline() : turnDeadline;
-        if (!deadline.isAfter(now)) throw new Requirements.Rejected(410, "CONSULTATION_EXPIRED");
+        if (!deadline.isAfter(now)) throw new Requirements.Rejected(
+            FailureKind.EXPIRED,
+            "CONSULTATION_EXPIRED"
+        );
         if (
             tree
                 .tasks()
@@ -675,7 +679,10 @@ public final class ConsultationPolicy {
 
     private static Task task(Tree tree, UUID id) {
         var task = tree.tasks().get(id);
-        if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+        if (task == null) throw new Requirements.Rejected(
+            FailureKind.NOT_FOUND,
+            "CONSULTATION_UNAVAILABLE"
+        );
         return task;
     }
 

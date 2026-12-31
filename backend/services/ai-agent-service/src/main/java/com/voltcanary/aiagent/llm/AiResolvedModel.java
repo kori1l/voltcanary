@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.llm.adapter;
+package com.voltcanary.aiagent.llm;
 
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;

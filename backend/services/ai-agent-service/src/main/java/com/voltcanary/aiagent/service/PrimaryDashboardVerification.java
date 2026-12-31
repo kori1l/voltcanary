@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.port.PlanStore;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;

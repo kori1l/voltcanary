@@ -69,11 +69,9 @@ public final class LatestTelemetryRead {
         // Capture after the owner response: network time is part of the evidence age.
         asOf = clock.instant();
         Duration age = Duration.between(observed, asOf);
-        Freshness freshness = age.isNegative()
-            ? Freshness.FUTURE
-            : age.compareTo(STALE_AFTER) > 0
-              ? Freshness.STALE
-              : Freshness.FRESH;
+        Freshness freshness = Freshness.FRESH;
+        if (age.isNegative()) freshness = Freshness.FUTURE;
+        else if (age.compareTo(STALE_AFTER) > 0) freshness = Freshness.STALE;
         String freshnessText = switch (freshness) {
             case FRESH -> AssistantMessages.LATEST_TELEMETRY_FRESH.text();
             case STALE -> AssistantMessages.LATEST_TELEMETRY_STALE.text();

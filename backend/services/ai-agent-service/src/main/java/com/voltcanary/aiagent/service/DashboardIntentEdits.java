@@ -322,11 +322,7 @@ final class DashboardIntentEdits {
             Object fallback = switch (field) {
                 case "period", "deviceRefs" -> root.get(field);
                 case "reducer" -> "RAW";
-                case "visualization" -> "vehicle-timeline".equals(first.get("type"))
-                    ? "list"
-                    : "time-series".equals(first.get("type"))
-                      ? "line"
-                      : "number";
+                case "visualization" -> defaultVisualization(first.get("type"));
                 default -> null;
             };
             if (
@@ -361,5 +357,10 @@ final class DashboardIntentEdits {
 
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("Invalid incremental dashboard edit");
+    }
+
+    private static String defaultVisualization(Object type) {
+        if ("vehicle-timeline".equals(type)) return "list";
+        return "time-series".equals(type) ? "line" : "number";
     }
 }

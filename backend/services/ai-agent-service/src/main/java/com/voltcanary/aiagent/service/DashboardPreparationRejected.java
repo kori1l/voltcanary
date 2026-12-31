@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
+
 /** A model-generated composition failed read-only preparation; it is not an operator task. */
 public final class DashboardPreparationRejected extends RuntimeException {
 
@@ -8,7 +10,12 @@ public final class DashboardPreparationRejected extends RuntimeException {
     private final boolean retriable;
 
     DashboardPreparationRejected(String diagnostics) {
-        this("INVALID_PLAN", "DOMAIN_PREPARATION_REJECTED", diagnostics, true);
+        this(
+            DiagnosticCategory.INVALID_PLAN.name(),
+            "DOMAIN_PREPARATION_REJECTED",
+            diagnostics,
+            true
+        );
     }
 
     DashboardPreparationRejected(

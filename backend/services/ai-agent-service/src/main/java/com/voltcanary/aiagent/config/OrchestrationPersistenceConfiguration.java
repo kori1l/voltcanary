@@ -10,12 +10,15 @@ import com.voltcanary.aiagent.adapter.JdbcPrivateKnowledge;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.adapter.ScopedReviewContext;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
+import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
+import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
+import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -82,6 +85,19 @@ public class OrchestrationPersistenceConfiguration {
     }
 
     @Bean
+    RequirementAnswers requirementAnswers(ProtocolValidator validator) {
+        return new RequirementAnswers(
+            validator,
+            new RequirementChanges((schema, value) -> {
+                validator.validate("collab.VclLiteral", value);
+                if (!"text-v1".equals(schema) || !"TEXT".equals(value.path("type").asText())) {
+                    throw Requirements.invalid("SLOT_TYPE_MISMATCH");
+                }
+            })
+        );
+    }
+
+    @Bean
     AttemptLedger attemptLedger(
         JdbcTemplate jdbc,
         TransactionTemplate tx,
@@ -101,8 +117,8 @@ public class OrchestrationPersistenceConfiguration {
     }
 
     @Bean
-    JdbcContextCursors contextCursors(JdbcTemplate jdbc) {
-        return new JdbcContextCursors(jdbc);
+    JdbcContextCursors contextCursors(JdbcTemplate jdbc, Clock clock) {
+        return new JdbcContextCursors(jdbc, clock);
     }
 
     @Bean

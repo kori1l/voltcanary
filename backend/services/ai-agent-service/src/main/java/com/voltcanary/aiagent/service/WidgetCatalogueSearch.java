@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;

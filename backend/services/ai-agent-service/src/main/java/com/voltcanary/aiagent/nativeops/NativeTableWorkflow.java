@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -17,9 +17,11 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import java.time.Instant;
@@ -188,6 +190,13 @@ public class NativeTableWorkflow {
             owner.language(session.authorization());
             return Set.of(NativeTableSkill.CAPABILITY);
         } catch (RuntimeException unavailable) {
+            // The assistant continues without native tables; other skills do not need this owner.
+            AssistantTrace.event(
+                "NATIVE_CAPABILITIES",
+                TraceStatus.FAILED.name(),
+                unavailable.getClass().getSimpleName(),
+                Map.of()
+            );
             return Set.of();
         }
     }

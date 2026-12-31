@@ -38,4 +38,13 @@ public interface CollaborationStore {
         String requestDigest,
         Mutation mutation
     );
+
+    /** Stops one consultation for its owner. The same request key returns the first result. */
+    Consultations.Task cancel(
+        Scope owner,
+        UUID planId,
+        UUID taskId,
+        long expectedRevision,
+        String requestKey
+    );
 }

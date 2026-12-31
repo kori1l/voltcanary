@@ -10,11 +10,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Availability;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Freshness;
 import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.aiagent.service.LatestTelemetryRead;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -26,8 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class LatestTelemetryReadTest {
 
@@ -139,10 +139,10 @@ class LatestTelemetryReadTest {
             )
         ).isInstanceOf(IllegalArgumentException.class);
         when(owner.metrics(device, "Bearer owner")).thenThrow(
-            new ResponseStatusException(HttpStatus.FORBIDDEN)
+            AiAgentFailure.ACTIVE_ACCOUNT_REQUIRED.because("unavailable")
         );
         assertThatThrownBy(() -> read.read(parameters, "Bearer owner")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         verify(owner, never()).latest(any(), anyString(), anyString());
     }

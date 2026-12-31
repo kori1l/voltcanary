@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PriceSnapshot;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -8,10 +7,11 @@ import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Uses the existing scoped registry/credential resolution; never changes account settings. */
 public final class ExistingModelAvailability implements ModelRouting.Availability {
@@ -31,6 +31,7 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
     private final Map<String, PriceSnapshot> prices;
 
     public ExistingModelAvailability(
+        ProtocolValidator validator,
         AiModelResolver resolver,
         AuthenticatedUser user,
         Map<String, Set<ModelOutputMode>> modes,
@@ -43,10 +44,8 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
         modes.forEach((key, value) -> copy.put(key, Set.copyOf(value)));
         this.modes = Map.copyOf(copy);
         this.qualifications = Set.copyOf(qualifications);
-        var mapper = new ObjectMapper();
-        var validator = new ProtocolValidator(mapper);
         prices.forEach((id, price) -> {
-            validator.validate("priceSnapshot", mapper.valueToTree(price));
+            validator.validate("priceSnapshot", validator.tree(price));
             if (!id.equals(price.priceSnapshotId())) throw new ModelRouting.Stop(
                 "PRICE_ID_MISMATCH"
             );
@@ -60,11 +59,8 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
             return resolver
                 .resolve(user, UUID.fromString(providerId), UUID.fromString(modelConfigId))
                 .isPresent();
-        } catch (ResponseStatusException unavailable) {
-            if (
-                unavailable.getStatusCode().value() ==
-                org.springframework.http.HttpStatus.NOT_FOUND.value()
-            ) return false;
+        } catch (ApplicationFailure unavailable) {
+            if (unavailable.kind() == FailureKind.NOT_FOUND) return false;
             throw unavailable;
         } catch (IllegalArgumentException invalidId) {
             return false;

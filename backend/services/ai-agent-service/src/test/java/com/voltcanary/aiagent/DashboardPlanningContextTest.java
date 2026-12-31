@@ -7,12 +7,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.*;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 class DashboardPlanningContextTest {
 
@@ -87,7 +88,12 @@ class DashboardPlanningContextTest {
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         properties.getServices().setDeviceBaseUrl("http://devices");
         properties.getServices().setTelemetryBaseUrl("http://telemetry");
-        return new DashboardPlanningContext(properties, builder, new PlanningInputGuard());
+        return new DashboardPlanningContext(
+            properties,
+            builder,
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
+        );
     }
 
     private void templates() {
@@ -288,8 +294,8 @@ class DashboardPlanningContextTest {
                 Map.of("deviceIds", List.of(foreign.toString())),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         server.verify();
     }
@@ -334,8 +340,8 @@ class DashboardPlanningContextTest {
                 Map.of("deviceIds", List.of(device.toString(), device.toString())),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode().value()).isEqualTo(422)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNPROCESSABLE)
         );
         server.verify();
     }

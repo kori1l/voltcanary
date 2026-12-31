@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.UUID;

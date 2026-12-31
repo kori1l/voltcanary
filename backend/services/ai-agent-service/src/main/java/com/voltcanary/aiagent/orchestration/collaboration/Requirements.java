@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.JsonIntegerRange;
 import java.time.Instant;
 import java.util.List;
@@ -200,15 +201,15 @@ public final class Requirements {
 
     public static final class Rejected extends IllegalArgumentException {
 
-        private final int status;
+        private final FailureKind kind;
 
-        public Rejected(int status, String code) {
+        public Rejected(FailureKind kind, String code) {
             super(code);
-            this.status = status;
+            this.kind = kind;
         }
 
-        public int status() {
-            return status;
+        public FailureKind kind() {
+            return kind;
         }
     }
 
@@ -219,10 +220,10 @@ public final class Requirements {
     }
 
     public static Rejected invalid(String code) {
-        return new Rejected(422, code);
+        return new Rejected(FailureKind.UNPROCESSABLE, code);
     }
 
     public static Rejected conflict(String code) {
-        return new Rejected(409, code);
+        return new Rejected(FailureKind.CONFLICT, code);
     }
 }

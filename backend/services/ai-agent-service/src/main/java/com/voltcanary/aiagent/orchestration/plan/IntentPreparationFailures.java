@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.DiagnosticCategory;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
@@ -29,12 +30,12 @@ final class IntentPreparationFailures {
     ) {
         boolean budgetStop =
             failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
-        String code =
-            failure instanceof StepPreparationFailure preparation
-                ? preparation.diagnostic().code()
-                : failure instanceof IntentPlans.Rejected || budgetStop
-                  ? failure.getMessage()
-                  : "PREPARATION_FAILED";
+        String code = "PREPARATION_FAILED";
+        if (failure instanceof StepPreparationFailure preparation) {
+            code = preparation.diagnostic().code();
+        } else if (failure instanceof IntentPlans.Rejected || budgetStop) {
+            code = failure.getMessage();
+        }
         if (
             failure instanceof IllegalArgumentException &&
             failure.getMessage() != null &&
@@ -69,26 +70,11 @@ final class IntentPreparationFailures {
         } catch (RuntimeException diagnosticFailure) {
             /* A diagnostic failure must never replay provider or domain work. */
         }
-        String category =
-            failure instanceof StepPreparationFailure preparation
-                ? preparation.diagnostic().category()
-                : code.startsWith("PROVIDER_")
-                  ? "PROVIDER"
-                  : failure instanceof
-                          com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected
-                    ? "MODEL_FORMAT"
-                    : budgetStop
-                      ? "BUDGET"
-                      : code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")
-                        ? "DEPENDENCY"
-                        : code.startsWith("CONTEXT_")
-                          ? "CONTEXT"
-                          : "INVALID_PLAN";
         var diagnostic =
             failure instanceof StepPreparationFailure preparation
                 ? preparation.diagnostic()
                 : new AssistantProtocol.Diagnostic(
-                      category,
+                      category(failure, code, budgetStop).name(),
                       code,
                       AssistantMessages.REQUEST_SAVED_NO_AUTOMATIC_RETRY_WAS_PERFORMED.text(),
                       List.of(),
@@ -119,5 +105,21 @@ final class IntentPreparationFailures {
             state.outputs()
         );
         return new Result(state, diagnostic.message() + " (" + code + ")");
+    }
+
+    private static DiagnosticCategory category(
+        RuntimeException failure,
+        String code,
+        boolean budgetStop
+    ) {
+        if (code.startsWith("PROVIDER_")) return DiagnosticCategory.PROVIDER;
+        if (
+            failure instanceof com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected
+        ) return DiagnosticCategory.MODEL_FORMAT;
+        if (budgetStop) return DiagnosticCategory.BUDGET;
+        if (code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")) return DiagnosticCategory.DEPENDENCY;
+        return code.startsWith("CONTEXT_")
+            ? DiagnosticCategory.CONTEXT
+            : DiagnosticCategory.INVALID_PLAN;
     }
 }

@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.port.PlanStore;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;

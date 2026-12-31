@@ -11,18 +11,22 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -45,14 +49,14 @@ class DashboardReviewHistoryTest {
         when(drafts.savedId(original)).thenReturn(dashboardId);
         when(drafts.savedId(foreign)).thenReturn(UUID.randomUUID().toString());
         var chain = List.of(parent, pending, foreign, original);
-        for (int i = 0; i < chain.size() - 1; i++) {
-            var newer = chain.get(i).plan().id();
-            var older = chain.get(i + 1);
-            when(store.context(newer, scope)).thenReturn(
-                Map.of("v2ParentReviewId", older.plan().id().toString())
+        when(store.context(parent.plan().id(), scope)).thenReturn(parentOf(chain, 0));
+        for (int i = 1; i < chain.size(); i++) {
+            var older = chain.get(i);
+            when(store.historyEntry(older.plan().id(), scope)).thenReturn(
+                Optional.of(new PlanStore.HistoryEntry(older, parentOf(chain, i)))
             );
-            when(store.find(older.plan().id(), scope)).thenReturn(older);
         }
+        when(store.find(original.plan().id(), scope)).thenReturn(original);
         var request = new AgentPlan(
             UUID.randomUUID(),
             scope.userId(),
@@ -128,6 +132,19 @@ class DashboardReviewHistoryTest {
             dashboardId
         );
         server.verify();
+    }
+
+    private Map<String, Object> parentOf(List<PlanStore.Stored> chain, int index) {
+        return index == chain.size() - 1
+            ? Map.of()
+            : Map.of(
+                  "v2ParentReviewId",
+                  chain
+                      .get(index + 1)
+                      .plan()
+                      .id()
+                      .toString()
+              );
     }
 
     private PlanStore.Stored draftReview(
@@ -247,6 +264,9 @@ class DashboardReviewHistoryTest {
         when(store.context(parentPlan.id(), scope)).thenReturn(
             Map.of("_clarification", Map.of("parentPlanId", original.id().toString()))
         );
+        when(store.historyEntry(original.id(), scope)).thenReturn(
+            Optional.of(new PlanStore.HistoryEntry(old, Map.of()))
+        );
         when(store.find(original.id(), scope)).thenReturn(old);
         when(store.context(original.id(), scope)).thenReturn(Map.of());
         var requested = new AgentPlan(
@@ -327,7 +347,7 @@ class DashboardReviewHistoryTest {
         );
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             history.restore(keep, failedParent, "Bearer current")
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         var superseded = new PlanStore.Stored(
             parentPlan,
             account,
@@ -351,6 +371,9 @@ class DashboardReviewHistoryTest {
         when(store.context(parentPlan.id(), scope)).thenReturn(
             Map.of("v2ParentReviewId", original.id().toString())
         );
+        when(store.historyEntry(original.id(), scope)).thenReturn(
+            Optional.of(new PlanStore.HistoryEntry(supersededOriginal, Map.of()))
+        );
         when(store.find(original.id(), scope)).thenReturn(supersededOriginal);
         var v2Restored = history.restore(
             requested,
@@ -371,16 +394,12 @@ class DashboardReviewHistoryTest {
         ).isEqualTo(Map.of());
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             history.restore(keep, superseded, "Bearer current")
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        org.mockito.Mockito.doThrow(
-            new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.NOT_FOUND
-            )
-        )
+        ).isInstanceOf(ApplicationFailure.class);
+        org.mockito.Mockito.doThrow(AiAgentFailure.RESOURCE_UNAVAILABLE.because("unavailable"))
             .when(contexts)
             .revalidate(parent.refs(), "Bearer current");
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             history.restore(keep, parent, "Bearer current")
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 }

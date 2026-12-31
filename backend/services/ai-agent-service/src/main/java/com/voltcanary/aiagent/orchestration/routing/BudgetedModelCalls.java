@@ -285,11 +285,7 @@ public final class BudgetedModelCalls {
                     correlation,
                     attempt,
                     state == ModelAttemptOutcome.UNCERTAIN ? "UNKNOWN" : "FAILED",
-                    failure instanceof ModelRouting.Stop
-                        ? failure.getMessage()
-                        : failure instanceof ModelProposalRejected
-                          ? "MODEL_PROPOSAL_CONTRACT_INVALID"
-                          : "PROVIDER_OR_CONTRACT_FAILURE",
+                    failureCode(failure),
                     started,
                     failedDetails
                 );
@@ -392,5 +388,12 @@ public final class BudgetedModelCalls {
         } catch (RuntimeException unavailable) {
             // Durable ledger outcome survives a diagnostic outage; an unfinished trace start is recoverable.
         }
+    }
+
+    private static String failureCode(Throwable failure) {
+        if (failure instanceof ModelRouting.Stop) return failure.getMessage();
+        return failure instanceof ModelProposalRejected
+            ? "MODEL_PROPOSAL_CONTRACT_INVALID"
+            : "PROVIDER_OR_CONTRACT_FAILURE";
     }
 }

@@ -11,29 +11,31 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.aiagent.audit.AuditLogger;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.CreationReconciliation;
 import com.voltcanary.aiagent.service.CreationTaskPlanning;
 import com.voltcanary.aiagent.service.PlanClarifications;
-import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
 import com.voltcanary.aiagent.service.ToolExecutor;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class PlanClarificationsTest {
 
@@ -106,7 +108,8 @@ class PlanClarificationsTest {
     private final PlanClarifications replies = new PlanClarifications(
         store,
         contexts,
-        new PlanningInputGuard()
+        new PlanningInputGuard(),
+        Clock.systemUTC()
     );
     private final AgentPlan parent = new AgentPlan(
         UUID.randomUUID(),
@@ -283,7 +286,7 @@ class PlanClarificationsTest {
     @Test
     void rejectsForeignAndUnavailableParentsBeforeReadingTheirContext() {
         when(store.find(parent.id(), scope)).thenThrow(
-            new ResponseStatusException(HttpStatus.NOT_FOUND)
+            AiAgentFailure.RESOURCE_UNAVAILABLE.because("unavailable")
         );
         assertThatThrownBy(() ->
             replies.prepare(
@@ -295,7 +298,7 @@ class PlanClarificationsTest {
                 ),
                 "Bearer current"
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         verify(store, never()).context(any(), any());
     }
 
@@ -317,7 +320,7 @@ class PlanClarificationsTest {
                 )
             )
                 .as(state)
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ApplicationFailure.class);
         }
         when(store.find(parent.id(), scope)).thenReturn(
             saved("READY", Instant.now().minusSeconds(1), List.of())
@@ -332,8 +335,8 @@ class PlanClarificationsTest {
                 ),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(410)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.EXPIRED)
         );
     }
 
@@ -342,7 +345,7 @@ class PlanClarificationsTest {
         for (String answer : List.of(" ", "x".repeat(2001), "Bearer fixture-credential")) {
             assertThatThrownBy(() ->
                 replies.prepare(user, parent.id(), answer, "Bearer current")
-            ).isInstanceOf(ResponseStatusException.class);
+            ).isInstanceOf(ApplicationFailure.class);
         }
         when(store.context(parent.id(), scope)).thenReturn(
             Map.of("_clarification", Map.of("round", 30, "input", Map.of()))
@@ -357,8 +360,8 @@ class PlanClarificationsTest {
                 ),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(422)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.UNPROCESSABLE)
         );
         var longParent = new AgentPlan(
             parent.id(),
@@ -393,7 +396,7 @@ class PlanClarificationsTest {
                 ),
                 "Bearer current"
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -481,7 +484,9 @@ class PlanClarificationsTest {
             mock(AuditLogger.class),
             contexts,
             mock(CreationReconciliation.class),
-            replies
+            replies,
+            mock(com.voltcanary.common.web.CommercialClient.class),
+            Clock.systemUTC()
         );
         assertThat(
             service
@@ -528,8 +533,8 @@ class PlanClarificationsTest {
                 ),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(502)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.BAD_DEPENDENCY_RESPONSE)
         );
         verify(store, never()).save(eq(failed), any());
     }

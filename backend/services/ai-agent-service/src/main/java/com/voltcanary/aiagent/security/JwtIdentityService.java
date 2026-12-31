@@ -1,24 +1,16 @@
 package com.voltcanary.aiagent.security;
 
-import com.voltcanary.aiagent.config.AiAgentJwtProperties;
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class JwtIdentityService {
 
     private final JwtAccessTokenService accessTokenService;
-
-    public JwtIdentityService(AiAgentJwtProperties properties) {
-        this.accessTokenService = new JwtAccessTokenService(
-            properties.getKeyId(),
-            properties.getPublicKeys(),
-            properties.getIssuer(),
-            properties.getAudience()
-        );
-    }
 
     public AuthenticatedUser parseBearerToken(String authorizationHeader) {
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
@@ -34,10 +26,8 @@ public class JwtIdentityService {
                 claims.role(),
                 claims.expiresAt()
             );
-        } catch (AuthenticationFailedException exception) {
-            throw exception;
         } catch (Exception exception) {
-            throw new AuthenticationFailedException("Invalid access token");
+            throw new AuthenticationFailedException("Invalid access token", exception);
         }
     }
 }

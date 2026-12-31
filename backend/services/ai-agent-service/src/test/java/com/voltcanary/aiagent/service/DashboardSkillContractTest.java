@@ -32,7 +32,7 @@ class DashboardSkillContractTest {
         config.setModelId("fixture");
         var transport = new com.voltcanary.aiagent.adapter.PrimaryModelTransport(
             mapper,
-            new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(null, config, "fixture"),
+            new com.voltcanary.aiagent.llm.AiResolvedModel(null, config, "fixture"),
             null,
             null
         );

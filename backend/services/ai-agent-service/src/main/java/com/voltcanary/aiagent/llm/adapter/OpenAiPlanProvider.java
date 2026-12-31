@@ -1,9 +1,12 @@
-package com.voltcanary.aiagent.llm;
+package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.llm.LlmActionDraft;
+import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.aiagent.llm.LlmPlanProvider;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,7 +113,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
         config.setModelId(settings.getModel());
         config.setMaxOutputTokens(1800);
         config.setTimeoutMs(settings.getTimeoutMs());
-        var selected = new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(
+        var selected = new com.voltcanary.aiagent.llm.AiResolvedModel(
             provider,
             config,
             settings.getApiKey()

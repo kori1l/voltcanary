@@ -12,7 +12,9 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -24,7 +26,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 class AssistantTraceTest {
 
@@ -84,9 +85,17 @@ class AssistantTraceTest {
             jdbc,
             transactions,
             new ConversationProperties(),
-            mapper
+            mapper,
+            Clock.systemUTC()
         );
-        traces = new JdbcAssistantTraces(jdbc, transactions, conversations, properties, mapper);
+        traces = new JdbcAssistantTraces(
+            jdbc,
+            transactions,
+            conversations,
+            properties,
+            mapper,
+            Clock.systemUTC()
+        );
         UUID conversation = conversations.create(owner, UUID.randomUUID()).id();
         var request = new ConversationContracts.Submit(
             UUID.randomUUID(),
@@ -192,7 +201,7 @@ class AssistantTraceTest {
                 0,
                 100
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -327,7 +336,7 @@ class AssistantTraceTest {
         );
         assertThatThrownBy(() ->
             traces.append(correlation, UUID.randomUUID(), "CHECK", "OBSERVED", null, null, Map.of())
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         jdbc.update(
             "update ai_assistant_trace_events set created_at=?",
             Timestamp.from(Instant.now().minusSeconds(601))

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.adapter;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class JdbcContextCursors implements ContextSources.Cursors {
 
     private final JdbcTemplate jdbc;
+    private final Clock clock;
 
     @Override
     public String issue(String binding, ContextSources.Position position, Instant expiresAt) {
@@ -47,7 +49,7 @@ public final class JdbcContextCursors implements ContextSources.Cursors {
     public void purge() {
         jdbc.update(
             "delete from ai_context_cursors where expires_at<?",
-            Timestamp.from(Instant.now())
+            Timestamp.from(clock.instant())
         );
     }
 }

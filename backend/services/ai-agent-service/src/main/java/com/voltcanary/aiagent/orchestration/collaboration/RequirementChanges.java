@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Origin;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Slot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements.Status;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -157,7 +158,7 @@ public final class RequirementChanges {
             question.requirementsRevision() != before.revision()
         ) throw conflict("QUESTION_CHANGED");
         if (!question.expiresAt().isAfter(now)) throw new Requirements.Rejected(
-            410,
+            FailureKind.EXPIRED,
             "QUESTION_EXPIRED"
         );
         if (verifiedUserMessage == null || request == null) throw invalid("USER_SOURCE_REQUIRED");

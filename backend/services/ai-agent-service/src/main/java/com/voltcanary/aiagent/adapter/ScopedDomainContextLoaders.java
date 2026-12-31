@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.CanonicalUuid;
 import java.time.Clock;
 import java.util.LinkedHashMap;
@@ -139,10 +140,7 @@ public final class ScopedDomainContextLoaders {
                     !session
                         .owner()
                         .equals(authority.scope(session.user(), session.authorization()))
-                ) throw new IntentPlans.Rejected(
-                    HttpStatus.FORBIDDEN.value(),
-                    "CONTEXT_SCOPE_CHANGED"
-                );
+                ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
                 validator.validateRegistered(argumentsSchema, arguments);
                 var data = fetch(id, arguments, session);
                 validator.validateRegistered(resultSchema, data);
@@ -277,10 +275,7 @@ public final class ScopedDomainContextLoaders {
             if (
                 status.isSameCodeAs(HttpStatus.NOT_FOUND) ||
                 status.isSameCodeAs(HttpStatus.FORBIDDEN)
-            ) throw new IntentPlans.Rejected(
-                HttpStatus.NOT_FOUND.value(),
-                "CONTEXT_RESOURCE_UNAVAILABLE"
-            );
+            ) throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "CONTEXT_RESOURCE_UNAVAILABLE");
             if (status.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) throw IntentPlans.reject(
                 "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
             );
@@ -452,9 +447,6 @@ public final class ScopedDomainContextLoaders {
     }
 
     private static IntentPlans.Rejected unavailable() {
-        return new IntentPlans.Rejected(
-            HttpStatus.SERVICE_UNAVAILABLE.value(),
-            "CONTEXT_DEPENDENCY_UNAVAILABLE"
-        );
+        return new IntentPlans.Rejected(FailureKind.UNAVAILABLE, "CONTEXT_DEPENDENCY_UNAVAILABLE");
     }
 }

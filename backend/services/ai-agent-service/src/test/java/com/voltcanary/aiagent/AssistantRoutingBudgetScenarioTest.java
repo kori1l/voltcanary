@@ -25,7 +25,6 @@ import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
-import com.voltcanary.aiagent.orchestration.routing.ProviderProposalNormalizer;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
@@ -252,21 +251,6 @@ class AssistantRoutingBudgetScenarioTest {
         );
         var network = new AtomicInteger();
         var attempt = attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP);
-        var normalizer = new ProviderProposalNormalizer(validator);
-        for (ModelOutputMode mode : List.of(
-            ModelOutputMode.NATIVE_TOOLS,
-            ModelOutputMode.STRICT_JSON,
-            ModelOutputMode.JSON_TEXT
-        )) {
-            var proposal =
-                mode == ModelOutputMode.JSON_TEXT
-                    ? mapper.valueToTree(RESPONSE)
-                    : mapper.readTree(RESPONSE);
-            assertEquals(
-                mapper.readTree(RESPONSE),
-                validator.parse(normalizer.normalize(mode, proposal, null).proposalJson())
-            );
-        }
         var response = calls.call(
             turn,
             attempt,
@@ -275,9 +259,9 @@ class AssistantRoutingBudgetScenarioTest {
             correlation,
             (body, selected, timeout) -> {
                 network.incrementAndGet();
-                return normalizer.normalize(
+                return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
-                    mapper.valueToTree(RESPONSE),
+                    RESPONSE,
                     new Usage(20L, 0L, 10L, 5L, null)
                 );
             },
@@ -549,57 +533,6 @@ class AssistantRoutingBudgetScenarioTest {
                     attempt(route, lowInput, UUID.randomUUID(), ModelCallPhase.STEP)
                 )
             ).getMessage()
-        );
-
-        // Native provider envelopes and JSON text converge to the identical untrusted proposal.
-        var openAi = mapper.createObjectNode();
-        var choice = openAi.putArray("choices").addObject();
-        choice.put("finish_reason", "tool_calls");
-        var function = choice
-            .putObject("message")
-            .putArray("tool_calls")
-            .addObject()
-            .putObject("function");
-        function.put("name", "assistant_proposal").put("arguments", RESPONSE);
-        assertEquals(
-            mapper.readTree(RESPONSE),
-            validator.parse(
-                normalizer.openAi(openAi, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
-            )
-        );
-        choice.put("finish_reason", "length");
-        assertThrows(ModelRouting.Stop.class, () ->
-            normalizer.openAi(openAi, ModelOutputMode.NATIVE_TOOLS, null)
-        );
-        var anthropic = mapper.createObjectNode().put("stop_reason", "tool_use");
-        anthropic
-            .putArray("content")
-            .addObject()
-            .put("type", "tool_use")
-            .put("name", "assistant_proposal")
-            .set("input", mapper.readTree(RESPONSE));
-        assertEquals(
-            mapper.readTree(RESPONSE),
-            validator.parse(
-                normalizer.anthropic(anthropic, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
-            )
-        );
-        var gemini = mapper.createObjectNode();
-        gemini
-            .putArray("candidates")
-            .addObject()
-            .put("finishReason", "STOP")
-            .putObject("content")
-            .putArray("parts")
-            .addObject()
-            .putObject("functionCall")
-            .put("name", "assistant_proposal")
-            .set("args", mapper.readTree(RESPONSE));
-        assertEquals(
-            mapper.readTree(RESPONSE),
-            validator.parse(
-                normalizer.gemini(gemini, ModelOutputMode.NATIVE_TOOLS, null).proposalJson()
-            )
         );
 
         // The application seam validates canonical requests and sizes the final serialized body.

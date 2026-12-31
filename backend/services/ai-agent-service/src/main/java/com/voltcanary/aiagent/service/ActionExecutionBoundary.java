@@ -5,10 +5,12 @@ import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import java.util.Map;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 
+@Slf4j
 @Component
 public class ActionExecutionBoundary {
 
@@ -49,6 +51,12 @@ public class ActionExecutionBoundary {
                 "Domain response unavailable; no automatic retry was performed"
             );
         } catch (Exception invalidResponse) {
+            // Only the type: the message can quote private data from the owner's response.
+            log.warn(
+                "Action {} returned an unverifiable response: {}",
+                action.tool(),
+                invalidResponse.getClass().getName()
+            );
             return response(
                 action,
                 action.requiresConfirmation()

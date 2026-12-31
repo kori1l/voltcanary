@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
@@ -11,13 +12,17 @@ import com.voltcanary.aiagent.dto.DashboardTaskSummary;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.exception.FailureCategory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -26,16 +31,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Working-turn boundary. No remote work runs inside a task persistence transaction. */
 @Service
 public class DashboardTaskConversation {
 
     private static final Duration TURN_LEASE = Duration.ofMinutes(15);
-    private static final String HTTP_FAILURE_PREFIX = "HTTP_";
     private static final String FINGERPRINT_ALGORITHM = "SHA-256";
 
     private final DashboardTasks tasks;
@@ -46,6 +48,7 @@ public class DashboardTaskConversation {
     private final PlanningInputGuard guard;
     private final AiTaskProperties properties;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public DashboardTaskConversation(
         DashboardTasks tasks,
@@ -55,8 +58,10 @@ public class DashboardTaskConversation {
         DashboardPlanningContext dashboards,
         PlanningInputGuard guard,
         AiTaskProperties properties,
-        ObjectMapper mapper
+        ObjectMapper mapper,
+        Clock clock
     ) {
+        this.clock = clock;
         this.tasks = tasks;
         this.orchestrator = orchestrator;
         this.contexts = contexts;
@@ -159,8 +164,7 @@ public class DashboardTaskConversation {
         guard.validate(message, Map.of());
         if (
             message.length() > DashboardTaskLimits.MAX_CLARIFICATION_CHARACTERS
-        ) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        ) throw AiAgentFailure.CLARIFICATION_INVALID.because(
             "Clarification exceeds 2000 characters"
         );
         var scope = contexts.scope(user, authorization);
@@ -185,7 +189,7 @@ public class DashboardTaskConversation {
                 (metadata.taskId() != null && !metadata.taskId().equals(snapshot.taskId())) ||
                 (metadata.branchId() != null && !metadata.branchId().equals(snapshot.branchId()))
             ) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Dashboard task not found");
+                throw AiAgentFailure.DASHBOARD_TASK_NOT_FOUND.because("Dashboard task not found");
             }
             var current = tasks.find(
                 scope.userId(),
@@ -297,10 +301,10 @@ public class DashboardTaskConversation {
                 state.lastAcceptedReviewId(),
                 authorization
             );
-        } catch (ResponseStatusException unavailable) {
+        } catch (ApplicationFailure unavailable) {
             if (
-                unavailable.getStatusCode().value() != HttpStatus.FORBIDDEN.value() &&
-                unavailable.getStatusCode().value() != HttpStatus.NOT_FOUND.value()
+                unavailable.kind() != FailureKind.FORBIDDEN &&
+                unavailable.kind() != FailureKind.NOT_FOUND
             ) throw unavailable;
             selectionStatus = DashboardTaskSummary.SelectionStatus.UNAVAILABLE;
         }
@@ -337,13 +341,13 @@ public class DashboardTaskConversation {
             DashboardTurn.Status.PENDING,
             null,
             null,
-            Instant.now().plus(TURN_LEASE),
+            clock.instant().plus(TURN_LEASE),
             null
         );
         DashboardTaskState accepted;
         try {
             accepted = tasks.accept(state, turn, metadata.expectedTaskRevision(), fresh);
-        } catch (ResponseStatusException conflict) {
+        } catch (ApplicationFailure conflict) {
             var duplicate = tasks.request(state.userId(), state.accountId(), requestId);
             if (duplicate.isPresent()) return replay(user, duplicate.get(), hash, authorization);
             throw conflict;
@@ -355,13 +359,13 @@ public class DashboardTaskConversation {
                 Boolean.TRUE.equals(input.get("sourceSelectionReply")) &&
                 input.get("sourceId") instanceof String selectedSource
             ) {
-                UUID sourceDevice =
-                    input.get("sourceDeviceId") instanceof String selectedDevice
-                        ? UUID.fromString(selectedDevice)
-                        : working.get().selection().deviceIds().size() ==
-                            DashboardTaskLimits.SINGLE_SELECTED_DEVICE
-                          ? working.get().selection().deviceIds().getFirst()
-                          : null;
+                UUID sourceDevice = null;
+                var devices = working.get().selection().deviceIds();
+                if (input.get("sourceDeviceId") instanceof String selectedDevice) {
+                    sourceDevice = UUID.fromString(selectedDevice);
+                } else if (devices.size() == DashboardTaskLimits.SINGLE_SELECTED_DEVICE) {
+                    sourceDevice = devices.getFirst();
+                }
                 var next = working.get().confirmSource(selectedSource, sourceDevice);
                 tasks.checkpoint(next);
                 working.set(next);
@@ -457,8 +461,7 @@ public class DashboardTaskConversation {
                 @SuppressWarnings("unchecked")
                 var definition = (Map<String, Object>) parameters.get("definition");
                 if (explicit != null && !explicit.equals(definition.get("name"))) {
-                    throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_CONTENT,
+                    throw AiAgentFailure.RESTORED_NAME_CONFLICT.because(
                         "Stored restore conflicts with the explicit dashboard name"
                     );
                 }
@@ -478,10 +481,7 @@ public class DashboardTaskConversation {
             tasks.finish(outcome, finished(turn, outcome, result.planId(), failure));
             return result.withTask(DashboardTaskSummary.of(outcome));
         } catch (RuntimeException failure) {
-            String category =
-                failure instanceof ResponseStatusException response
-                    ? HTTP_FAILURE_PREFIX + response.getStatusCode().value()
-                    : "PLANNING_FAILED";
+            String category = FailureCategory.of(failure);
             var outcome = working.get().finish(null, false, category);
             tasks.finish(outcome, finished(turn, outcome, null, category));
             throw failure;
@@ -514,12 +514,8 @@ public class DashboardTaskConversation {
         if (turn.status() == DashboardTurn.Status.PENDING) throw conflict(
             "Dashboard turn in progress; recover its task"
         );
-        int code =
-            turn.failureCategory() != null && turn.failureCategory().matches("HTTP_[45][0-9]{2}")
-                ? Integer.parseInt(turn.failureCategory().substring(HTTP_FAILURE_PREFIX.length()))
-                : HttpStatus.SERVICE_UNAVAILABLE.value();
-        throw new ResponseStatusException(
-            HttpStatus.valueOf(code),
+        throw FailureCategory.recorded(
+            turn.failureCategory(),
             "Recorded planning failure; send a new request to retry"
         );
     }
@@ -535,7 +531,7 @@ public class DashboardTaskConversation {
         Instant reviewExpiry
     ) {
         UUID id = requestedId == null ? UUID.randomUUID() : requestedId;
-        Instant expires = Instant.now().plus(properties.getExpiry());
+        Instant expires = clock.instant().plus(properties.getExpiry());
         if (reviewExpiry != null && reviewExpiry.isBefore(expires)) expires = reviewExpiry;
         return new DashboardTaskState(
             DashboardTaskLimits.SCHEMA_VERSION,
@@ -631,8 +627,8 @@ public class DashboardTaskConversation {
         }
     }
 
-    private ResponseStatusException conflict(String message) {
-        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    private ApplicationFailure conflict(String message) {
+        return AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(message);
     }
 
     private void validate(DashboardTurnMetadata metadata) {
@@ -640,8 +636,7 @@ public class DashboardTaskConversation {
             metadata.expectedTaskRevision() != null &&
             metadata.expectedTaskRevision() < DashboardTaskLimits.INITIAL_REVISION
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw AiAgentFailure.DASHBOARD_TASK_REVISION_INVALID.because(
                 "Task revision must be nonnegative"
             );
         }

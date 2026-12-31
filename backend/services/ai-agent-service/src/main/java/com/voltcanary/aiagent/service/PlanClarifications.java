@@ -1,21 +1,22 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Keeps user replies separate from execution and reloads selections through current APIs. */
 @Component
@@ -35,6 +36,17 @@ public class PlanClarifications {
         int round,
         List<String> answers
     ) {}
+
+    private enum PanelWidth {
+        FULL,
+        HALF,
+        THIRD;
+
+        static PanelWidth of(int columns) {
+            if (columns >= FULL_PANEL_COLUMNS) return FULL;
+            return columns >= HALF_PANEL_COLUMNS ? HALF : THIRD;
+        }
+    }
 
     static final int INITIAL_ROUND = 0;
     private static final int FIRST_REPLY_ROUND = 1;
@@ -74,6 +86,7 @@ public class PlanClarifications {
     private final PlanStore store;
     private final AuthorizedPlanningContext contexts;
     private final PlanningInputGuard guard;
+    private final Clock clock;
 
     public Continuation prepare(
         AuthenticatedUser user,
@@ -85,23 +98,21 @@ public class PlanClarifications {
         var saved = store.find(parentId, scope);
         if (
             saved.status() == ReviewedPlanStatus.EXPIRED ||
-            !saved.expiresAt().isAfter(java.time.Instant.now())
+            !saved.expiresAt().isAfter(clock.instant())
         ) {
-            throw new ResponseStatusException(HttpStatus.GONE, "Plan expired; prepare again");
+            throw AiAgentFailure.PLAN_EXPIRED.because("Plan expired; prepare again");
         }
         if (
             !List.of(ReviewedPlanStatus.NEEDS_INPUT, ReviewedPlanStatus.READY).contains(
                 saved.status()
             )
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw AiAgentFailure.PLAN_NOT_CLARIFIABLE.because(
                 "Only unexecuted plans can be clarified"
             );
         }
         if (answer == null || answer.isBlank() || answer.length() > MAX_ANSWER_CHARACTERS) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw AiAgentFailure.CLARIFICATION_INVALID.because(
                 "Clarification must contain 1–2000 characters"
             );
         }
@@ -109,8 +120,7 @@ public class PlanClarifications {
         Map<?, ?> state = storedContext.get(STATE) instanceof Map<?, ?> value ? value : Map.of();
         int round =
             state.get("round") instanceof Number value ? value.intValue() + 1 : FIRST_REPLY_ROUND;
-        if (round > MAX_REPLY_ROUNDS) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+        if (round > MAX_REPLY_ROUNDS) throw AiAgentFailure.CLARIFICATION_LIMIT_REACHED.because(
             "Start a new request after %d clarifications".formatted(MAX_REPLY_ROUNDS)
         );
         String originalRequest =
@@ -346,8 +356,7 @@ public class PlanClarifications {
                 .map(AuthorizedPlanningContext.ResourceRef::resourceId)
                 .distinct()
                 .toList();
-            if (ids.size() != selected.size()) throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            if (ids.size() != selected.size()) throw AiAgentFailure.DEVICE_SELECTION_LOST.because(
                 "Recover the equipment selection in a new request"
             );
             input.put("deviceIds", ids);
@@ -395,14 +404,7 @@ public class PlanClarifications {
                         widget.get("id").equals(position.get("widgetId"))
                     ) {
                         int width = ((Number) position.get("w")).intValue();
-                        hint.put(
-                            "width",
-                            width >= FULL_PANEL_COLUMNS
-                                ? "FULL"
-                                : width >= HALF_PANEL_COLUMNS
-                                  ? "HALF"
-                                  : "THIRD"
-                        );
+                        hint.put("width", PanelWidth.of(width).name());
                         hint.put("height", position.get("h"));
                     }
                 result.add(hint);

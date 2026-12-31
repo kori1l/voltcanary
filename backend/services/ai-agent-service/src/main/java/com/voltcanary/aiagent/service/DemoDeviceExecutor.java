@@ -14,7 +14,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /** Creates one temporary simulated device. Every step can be repeated under the original key. */
-final class DemoDeviceExecutor {
+public final class DemoDeviceExecutor {
 
     private static final String AUTHORIZATION = "Authorization";
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
@@ -26,7 +26,7 @@ final class DemoDeviceExecutor {
     private final RestClient devices;
     private final RestClient simulator;
 
-    DemoDeviceExecutor(RestClient devices, RestClient simulator) {
+    public DemoDeviceExecutor(RestClient devices, RestClient simulator) {
         this.devices = devices;
         this.simulator = simulator;
     }

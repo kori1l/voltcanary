@@ -1,8 +1,9 @@
 package com.voltcanary.aiagent.trace;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collection;
@@ -61,6 +62,7 @@ public final class TracePayload {
             }
             return new Bounded(json, json.getBytes(StandardCharsets.UTF_8).length, truncated);
         } catch (Exception unsupported) {
+            // The marker is stored instead: a trace must not fail the work that it describes.
             String marker = "{\"truncated\":true,\"captureCode\":\"UNSUPPORTED_PAYLOAD\"}";
             return new Bounded(marker, marker.getBytes(StandardCharsets.UTF_8).length, true);
         }
@@ -69,7 +71,7 @@ public final class TracePayload {
     public Map<String, Object> decode(String json) {
         try {
             return mapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception invalid) {
+        } catch (JsonProcessingException | IllegalArgumentException invalid) {
             return Map.of("captureCode", "UNAVAILABLE_PAYLOAD");
         }
     }

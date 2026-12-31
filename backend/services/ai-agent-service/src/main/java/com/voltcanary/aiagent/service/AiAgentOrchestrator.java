@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.audit.AuditLogger;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.AgentActionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -15,26 +16,23 @@ import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.web.Commercial;
 import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.common.web.UsageDenied;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AiAgentOrchestrator {
 
     private static final int RECONCILABLE_ACTION_COUNT = 1;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    private CommercialClient commercial;
 
     private final CreationTaskPlanning planning;
     private final PlanStore planStore;
@@ -43,6 +41,8 @@ public class AiAgentOrchestrator {
     private final AuthorizedPlanningContext contexts;
     private final CreationReconciliation reconciliation;
     private final PlanClarifications clarifications;
+    private final CommercialClient commercial;
+    private final Clock clock;
     private final DashboardReviewHistory reviews;
 
     public AiAgentOrchestrator(
@@ -52,8 +52,11 @@ public class AiAgentOrchestrator {
         AuditLogger auditLogger,
         AuthorizedPlanningContext contexts,
         CreationReconciliation reconciliation,
-        PlanClarifications clarifications
+        PlanClarifications clarifications,
+        CommercialClient commercial,
+        Clock clock
     ) {
+        this.clock = clock;
         this.planning = planning;
         this.planStore = planStore;
         this.toolExecutor = toolExecutor;
@@ -61,6 +64,7 @@ public class AiAgentOrchestrator {
         this.contexts = contexts;
         this.reconciliation = reconciliation;
         this.clarifications = clarifications;
+        this.commercial = commercial;
         this.reviews = new DashboardReviewHistory(planStore, contexts);
     }
 
@@ -179,8 +183,7 @@ public class AiAgentOrchestrator {
                 current.status()
             )
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw AiAgentFailure.PARENT_PLAN_CHANGED.because(
                 "Parent task changed; check its current status"
             );
         }
@@ -239,8 +242,7 @@ public class AiAgentOrchestrator {
                 null,
                 Map.of("confirmed", false)
             );
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw AiAgentFailure.CONFIRMATION_REQUIRED.because(
                 "Confirmation is required for mutating actions"
             );
         }
@@ -263,7 +265,7 @@ public class AiAgentOrchestrator {
                 com.voltcanary.aiagent.model.AgentTool.CREATE_NATIVE_TABLE,
                 com.voltcanary.aiagent.model.AgentTool.UPDATE_VEHICLE_MONITORING
             ).contains(plan.actions().getFirst().tool()) &&
-            !saved.expiresAt().isAfter(java.time.Instant.now());
+            !saved.expiresAt().isAfter(clock.instant());
         boolean group = DeviceGroup.matches(plan);
         boolean resuming =
             !claimed && confirmed && DeviceGroup.resumable(plan, saved.status());
@@ -327,24 +329,29 @@ public class AiAgentOrchestrator {
                         Map.of("tool", action.tool().name())
                     );
                     String key = PlanStore.actionKey(scope, planId, saved.version(), action.id());
-                    ActionExecutionResponse result = resuming
-                        ? reconciliation.resumeRow(
-                              action,
-                              previous.status(),
-                              authorization,
-                              user.userId(),
-                              key
-                          )
-                        : recovering
-                        ? reconciliation.reconcile(
-                              action,
-                              authorization,
-                              user.userId(),
-                              outputs,
-                              key,
-                              nativeInspectionOnly
-                          )
-                        : toolExecutor.execute(action, authorization, user.userId(), outputs, key);
+                    ActionExecutionResponse result;
+                    if (resuming) result = reconciliation.resumeRow(
+                        action,
+                        previous.status(),
+                        authorization,
+                        user.userId(),
+                        key
+                    );
+                    else if (recovering) result = reconciliation.reconcile(
+                        action,
+                        authorization,
+                        user.userId(),
+                        outputs,
+                        key,
+                        nativeInspectionOnly
+                    );
+                    else result = toolExecutor.execute(
+                        action,
+                        authorization,
+                        user.userId(),
+                        outputs,
+                        key
+                    );
                     planStore.actionFinished(saved, scope, result);
                     results.add(result);
                     Map<String, Object> auditDetails = new LinkedHashMap<>();
@@ -381,13 +388,11 @@ public class AiAgentOrchestrator {
             boolean succeeded = results
                 .stream()
                 .anyMatch(result -> result.status() == ActionExecutionStatus.SUCCESS);
-            ReviewedPlanStatus status = unknown
-                ? ReviewedPlanStatus.UNKNOWN
-                : failed
-                  ? succeeded
-                      ? ReviewedPlanStatus.PARTIAL_SUCCESS
-                      : ReviewedPlanStatus.FAILED
-                  : ReviewedPlanStatus.SUCCESS;
+            ReviewedPlanStatus status = ReviewedPlanStatus.SUCCESS;
+            if (unknown) status = ReviewedPlanStatus.UNKNOWN;
+            else if (failed) status = succeeded
+                ? ReviewedPlanStatus.PARTIAL_SUCCESS
+                : ReviewedPlanStatus.FAILED;
             auditLogger.record(
                 user,
                 "PLAN_EXECUTION_" + status,
@@ -464,6 +469,19 @@ public class AiAgentOrchestrator {
             )
             .toList();
         boolean failed = PlanningFailure.fromNotes(plan.safetyNotes()).isPresent();
+        PlanningStatus planning = plan.actions().isEmpty()
+            ? PlanningStatus.NEEDS_INPUT
+            : PlanningStatus.READY;
+        if (failed) planning = PlanningStatus.FAILED;
+        ExecutePlanResponse execution = saved.execution();
+        if (
+            execution == null &&
+            List.of(ReviewedPlanStatus.RUNNING, ReviewedPlanStatus.UNKNOWN).contains(saved.status())
+        ) execution = new ExecutePlanResponse(
+            plan.id(),
+            saved.status(),
+            planStore.actionResults(plan)
+        );
         return new PlanResponse(
             plan.id(),
             plan.summary(),
@@ -480,24 +498,10 @@ public class AiAgentOrchestrator {
             saved.version(),
             saved.digest(),
             saved.expiresAt(),
-            failed
-                ? PlanningStatus.FAILED
-                : plan.actions().isEmpty()
-                  ? PlanningStatus.NEEDS_INPUT
-                  : PlanningStatus.READY,
+            planning,
             !failed && plan.actions().isEmpty() ? List.of(plan.explanation()) : List.of(),
             PlanResponseExecutionStatus.from(saved.status()),
-            saved.execution() != null
-                ? saved.execution()
-                : List.of(ReviewedPlanStatus.RUNNING, ReviewedPlanStatus.UNKNOWN).contains(
-                        saved.status()
-                    )
-                  ? new ExecutePlanResponse(
-                        plan.id(),
-                        saved.status(),
-                        planStore.actionResults(plan)
-                    )
-                  : null,
+            execution,
             !failed && plan.actions().isEmpty() ? plan.clarification() : null,
             reviews.previousIds(saved),
             null,

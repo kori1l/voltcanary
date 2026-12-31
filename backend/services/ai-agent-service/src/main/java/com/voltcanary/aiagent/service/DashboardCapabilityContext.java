@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
@@ -14,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Bounded translation of dashboard-owned choices into task-local references. */
 final class DashboardCapabilityContext {
@@ -54,24 +54,20 @@ final class DashboardCapabilityContext {
                 failure.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND) ||
                 failure.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)
             ) {
-                throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
+                throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
                     "Selected dashboard data is unavailable"
                 );
             }
             if (
                 failure.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
-            ) throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
                 "Narrow the dashboard data selection"
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw AiAgentFailure.DASHBOARD_CAPABILITIES_UNAVAILABLE.because(
                 "Dashboard data capabilities unavailable"
             );
         } catch (RestClientException failure) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw AiAgentFailure.DASHBOARD_CAPABILITIES_UNAVAILABLE.because(
                 "Dashboard data capabilities unavailable"
             );
         }
@@ -80,8 +76,7 @@ final class DashboardCapabilityContext {
             !(result.get("snapshotId") instanceof String snapshot) ||
             !(result.get("choices") instanceof List<?> choices) ||
             choices.size() > MAX_CONTEXT_CHOICES
-        ) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+        ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
             "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
                 MAX_CONTEXT_CHOICES +
                 " choices"
@@ -140,8 +135,7 @@ final class DashboardCapabilityContext {
                 !(choice.get("deviceId") instanceof String device) ||
                 !deviceRefs.containsKey(device)
             ) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw AiAgentFailure.DASHBOARD_CAPABILITIES_INVALID.because(
                     "Invalid dashboard data capability response"
                 );
             }
@@ -261,26 +255,20 @@ final class DashboardCapabilityContext {
             try {
                 return DashboardDataFamily.valueOf(value);
             } catch (IllegalArgumentException invalid) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw AiAgentFailure.DASHBOARD_CAPABILITIES_INVALID.because(
                     "Invalid dashboard data family response"
                 );
             }
         }
-        throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
+        throw AiAgentFailure.DASHBOARD_CAPABILITIES_INVALID.because(
             "Dashboard data family response is missing"
         );
     }
 
     private String fieldHint(Map<?, ?> choice, DashboardDataFamily family) {
         Object key = choice.get("key");
-        String hint =
-            key instanceof String text
-                ? text.replaceFirst("^transport\\.", "")
-                : "coordinates".equals(choice.get("valueType"))
-                  ? "position"
-                  : "data";
+        String hint = "coordinates".equals(choice.get("valueType")) ? "position" : "data";
+        if (key instanceof String text) hint = text.replaceFirst("^transport\\.", "");
         hint = hint.replaceAll("[^A-Za-z0-9_]", "_");
         String kind = family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC ? "metric" : "field";
         return (
@@ -306,8 +294,7 @@ final class DashboardCapabilityContext {
                     !devices.containsKey(id) ||
                     !(source instanceof String value)
                 ) {
-                    throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_CONTENT,
+                    throw AiAgentFailure.SOURCE_SELECTION_INVALID.because(
                         "Source selections must belong to selected devices"
                     );
                 }
@@ -315,8 +302,9 @@ final class DashboardCapabilityContext {
             }
         );
         if (preferences.isEmpty() && input.get("sourceId") instanceof String source) {
-            if (devices.size() != SINGLE_SOURCE_DEVICE) throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            if (
+                devices.size() != SINGLE_SOURCE_DEVICE
+            ) throw AiAgentFailure.SOURCE_SELECTION_INVALID.because(
                 "Specify sourceSelections separately for each selected device"
             );
             preferences.put(devices.keySet().iterator().next(), source);
@@ -350,8 +338,9 @@ final class DashboardCapabilityContext {
                 .map(item -> String.valueOf(((Map<?, ?>) item).get("sourceId")))
                 .distinct()
                 .toList();
-            if (matches.size() != UNIQUE_SOURCE_MATCH) throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            if (
+                matches.size() != UNIQUE_SOURCE_MATCH
+            ) throw AiAgentFailure.SOURCE_NOT_FOUND.because(
                 "Selected dashboard source is unavailable or ambiguous"
             );
             resolved.put(device, matches.getFirst());

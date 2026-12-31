@@ -530,29 +530,25 @@ public final class PrimarySkillPackages {
         };
         var result = new LinkedHashMap<String, String>();
         for (String name : names)
-            result.put(
-                name,
-                name.equals("deviceId")
-                    ? "device-id"
-                    : name.equals("dataSourceId") ||
-                        ((tool == AgentTool.CREATE_DASHBOARD ||
-                            tool == AgentTool.UPDATE_DASHBOARD_DRAFT) &&
-                            name.equals("sourceId"))
-                      ? "source-id"
-                      : name.equals("ruleId")
-                        ? "rule-id"
-                        : name.equals("alertId")
-                          ? "alert-id"
-                          : name.equals("locationId")
-                            ? "location-id"
-                            : ARRAY_FIELDS.contains(name)
-                              ? "array"
-                              : NUMBER_FIELDS.contains(name)
-                                ? "number"
-                                : BOOLEAN_FIELDS.contains(name)
-                                  ? "boolean"
-                                  : "string"
-            );
+            result.put(name, parameterType(tool, name));
         return result;
+    }
+
+    private static String parameterType(AgentTool tool, String name) {
+        boolean dashboard =
+            tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT;
+        if (dashboard && name.equals("sourceId")) return "source-id";
+        return switch (name) {
+            case "deviceId" -> "device-id";
+            case "dataSourceId" -> "source-id";
+            case "ruleId" -> "rule-id";
+            case "alertId" -> "alert-id";
+            case "locationId" -> "location-id";
+            default -> {
+                if (ARRAY_FIELDS.contains(name)) yield "array";
+                if (NUMBER_FIELDS.contains(name)) yield "number";
+                yield BOOLEAN_FIELDS.contains(name) ? "boolean" : "string";
+            }
+        };
     }
 }

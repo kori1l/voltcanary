@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.devicegroup;
+package com.voltcanary.aiagent.domain;
 
 /** What is known about a source right after setup. None of these states proves a reading. */
 public enum SourceSetupStatus {

@@ -10,11 +10,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 /** Existing alert operations and telemetry links, isolated from new reviewed owner workflows. */
-final class LegacyAlertOperations {
+public final class LegacyAlertOperations {
 
     private final RestClient alertClient;
 
-    LegacyAlertOperations(RestClient alertClient) {
+    public LegacyAlertOperations(RestClient alertClient) {
         this.alertClient = alertClient;
     }
 

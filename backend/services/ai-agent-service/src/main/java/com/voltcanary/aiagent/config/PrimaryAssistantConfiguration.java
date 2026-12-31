@@ -19,12 +19,12 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.port.AssistantTraces;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
 import com.voltcanary.aiagent.service.LegacyAssistantContinuation;
-import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.aiagent.service.PrimaryDomainPreparation;
@@ -57,7 +57,8 @@ public class PrimaryAssistantConfiguration {
         AuthorizedPlanningContext authority,
         ObjectMapper mapper,
         PrimaryAssistantProperties properties,
-        LegacyAssistantContinuation legacy
+        LegacyAssistantContinuation legacy,
+        Clock clock
     ) {
         return new PrimaryAssistant(
             new PrimaryAssistant.Ports(
@@ -71,7 +72,8 @@ public class PrimaryAssistantConfiguration {
                 authority,
                 mapper,
                 properties,
-                legacy
+                legacy,
+                clock
             )
         );
     }
@@ -260,7 +262,14 @@ public class PrimaryAssistantConfiguration {
         definitions.forEach(def -> loaders.add(def.loader()));
         loaders.add(domain);
         loaders.add(new ConversationHistoryLoader(history, mapper, validator, clock));
-        var loading = new ContextLoading(registry, validator, cursors, loaders, clock);
+        var loading = new ContextLoading(
+            mapper,
+            registry,
+            validator,
+            cursors,
+            loaders,
+            clock
+        );
         var receipts = new ExistingOrchestrationReceipts(reviewStore, executor, authority, mapper);
         return new PrimaryRuntime(
             new PrimaryRuntime.Infrastructure(

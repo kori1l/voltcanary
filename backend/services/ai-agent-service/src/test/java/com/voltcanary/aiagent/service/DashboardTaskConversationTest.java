@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
@@ -26,9 +27,13 @@ import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.DashboardTasks;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +43,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class DashboardTaskConversationTest {
 
@@ -99,7 +102,8 @@ class DashboardTaskConversationTest {
             routing,
             new PlanningInputGuard(),
             new AiTaskProperties(),
-            new ObjectMapper()
+            new ObjectMapper(),
+            Clock.systemUTC()
         );
     }
 
@@ -129,17 +133,17 @@ class DashboardTaskConversationTest {
                     "DashboardTaskConversationTest.sample2"
                 )
             );
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "provider unavailable");
+            throw AiAgentFailure.PROVIDER_FAILED.because("provider unavailable");
         });
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThat(persisted.get().status()).isEqualTo(DashboardTaskState.Status.FAILED);
         assertThat(persisted.get().lastAcceptedReviewId()).isNull();
         assertThat(persisted.get().pending().getFirst().request()).isEqualTo(request.message());
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getStatusCode().value()).isEqualTo(502)
+            ApplicationFailure.class,
+            error -> assertThat(error.kind()).isEqualTo(FailureKind.BAD_DEPENDENCY_RESPONSE)
         );
         verify(orchestrator).createPlan(
             eq(user),
@@ -267,8 +271,8 @@ class DashboardTaskConversationTest {
             null
         );
         assertThatThrownBy(() -> conversation.create(user, changed, "auth")).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getStatusCode().value()).isEqualTo(409)
+            ApplicationFailure.class,
+            error -> assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
         );
         verify(orchestrator).createPlan(
             eq(user),
@@ -335,9 +339,9 @@ class DashboardTaskConversationTest {
                 eq("auth"),
                 any()
             )
-        ).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
+        ).thenThrow(AiAgentFailure.PROVIDER_FAILED.because("unavailable"));
         assertThatThrownBy(() -> conversation.create(user, request, "auth")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         var recovered = conversation.recover(user, request.taskId(), request.branchId(), "auth");
         assertThat(recovered.lastReview()).isNull();
@@ -364,9 +368,9 @@ class DashboardTaskConversationTest {
                 eq("auth"),
                 any()
             )
-        ).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
+        ).thenThrow(AiAgentFailure.PROVIDER_FAILED.because("unavailable"));
         assertThatThrownBy(() -> conversation.create(user, initial, "auth")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         var next = new PlanRequest(
             LanguageFixtures.text(
@@ -471,7 +475,7 @@ class DashboardTaskConversationTest {
                     )
                 )
             )
-            .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Parent executed"));
+            .thenThrow(AiAgentFailure.PARENT_PLAN_CHANGED.because("Parent executed"));
         var child = response("READY", "Updated");
         when(
             orchestrator.clarify(
@@ -584,7 +588,7 @@ class DashboardTaskConversationTest {
             assertThat(persisted.get().name().provenance()).isEqualTo(
                 DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
             );
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+            throw AiAgentFailure.PROVIDER_FAILED.because("unavailable");
         });
         var metadata = new DashboardTurnMetadata(
             UUID.randomUUID(),
@@ -605,7 +609,7 @@ class DashboardTaskConversationTest {
                 metadata,
                 "auth"
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(persisted.get().name().value()).isEqualTo(
             LanguageFixtures.text(
                 "ai-agent-service-ru-fixtures",
@@ -773,7 +777,7 @@ class DashboardTaskConversationTest {
                 anyMap(),
                 any()
             )
-        ).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
+        ).thenThrow(AiAgentFailure.PROVIDER_FAILED.because("unavailable"));
         var first = new DashboardTurnMetadata(
             UUID.randomUUID(),
             initial.taskId(),
@@ -793,7 +797,7 @@ class DashboardTaskConversationTest {
                 first,
                 "auth"
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         var ready = response("READY", "Prepared");
         when(
             orchestrator.clarify(
@@ -881,7 +885,7 @@ class DashboardTaskConversationTest {
             )
         ).thenAnswer(call -> {
             assertThat(persisted.get().selection().sourceId()).isEqualTo(source);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+            throw AiAgentFailure.PROVIDER_FAILED.because("unavailable");
         });
         var metadata = new DashboardTurnMetadata(
             UUID.randomUUID(),
@@ -893,7 +897,7 @@ class DashboardTaskConversationTest {
         );
         assertThatThrownBy(() ->
             conversation.clarify(user, question.planId(), "GPS B", metadata, "auth")
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(persisted.get().selection().sourceId()).isEqualTo(source);
         assertThat(persisted.get().status()).isEqualTo(DashboardTaskState.Status.FAILED);
     }

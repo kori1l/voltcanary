@@ -68,13 +68,8 @@ final class DeviceTaskContext {
             AssistantLanguage.PATTERN_DEVICE_FIELD_ASSIGNMENT.value()
         ).matcher(latest);
         while (field.find()) {
-            String key = field.group(1).toLowerCase(java.util.Locale.ROOT);
-            key = key.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_FIELD.value())
-                ? "type"
-                : key.matches(AssistantLanguage.PATTERN_DEVICE_MANUFACTURER_FIELD.value())
-                  ? "manufacturer"
-                  : "model";
-            values.put(key, unquote(field.group(2)));
+            String word = field.group(1).toLowerCase(java.util.Locale.ROOT);
+            values.put(fieldKey(word), unquote(field.group(2)));
         }
         if (
             input.get("priorAssistantQuestion") instanceof String question &&
@@ -99,5 +94,12 @@ final class DeviceTaskContext {
 
     private static String unquote(String value) {
         return value.strip().replaceAll("^[«\"']|[»\"']$", "").strip();
+    }
+
+    private static String fieldKey(String word) {
+        if (word.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_FIELD.value())) return "type";
+        return word.matches(AssistantLanguage.PATTERN_DEVICE_MANUFACTURER_FIELD.value())
+            ? "manufacturer"
+            : "model";
     }
 }

@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanProvider;
 import com.voltcanary.aiagent.llm.LlmPlanSanitizer;
@@ -9,7 +10,6 @@ import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapterRegistry;
 import com.voltcanary.aiagent.llm.adapter.AiModelPlanRequest;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.IncompleteModelResponseException;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningFailure;
@@ -53,11 +53,10 @@ public class ActionPlanner {
                     : message;
             if (context.containsKey("originalDeviceRequest")) modelMessage =
                 DashboardTaskName.latest(message, context);
-            String modelPrompt = refinement
-                ? DashboardRefinementPrompt.SYSTEM
-                : context.containsKey("dashboardWidgetTypes")
-                  ? DashboardCreationPrompt.SYSTEM
-                  : SYSTEM_PROMPT;
+            String modelPrompt = SYSTEM_PROMPT;
+            if (refinement) modelPrompt = DashboardRefinementPrompt.SYSTEM;
+            else if (context.containsKey("dashboardWidgetTypes")) modelPrompt =
+                DashboardCreationPrompt.SYSTEM;
             if (
                 DashboardOperationProtocol.VERSION.equals(context.get("dashboardPlanningProtocol"))
             ) modelPrompt = DashboardOperationPrompt.SYSTEM;

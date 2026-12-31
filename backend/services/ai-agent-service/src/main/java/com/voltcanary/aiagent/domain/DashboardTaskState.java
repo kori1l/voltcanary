@@ -262,12 +262,14 @@ public record DashboardTaskState(
         if (ready && reviewId == null) throw new IllegalArgumentException(
             "A ready candidate needs an immutable review"
         );
+        Status outcome = ready ? Status.READY : Status.NEEDS_INPUT;
+        if (failure != null) outcome = Status.FAILED;
         return copy(
             revision,
             name,
             ready && failure == null ? reviewId : lastAcceptedReviewId,
             null,
-            failure != null ? Status.FAILED : ready ? Status.READY : Status.NEEDS_INPUT,
+            outcome,
             failure,
             changes
         );

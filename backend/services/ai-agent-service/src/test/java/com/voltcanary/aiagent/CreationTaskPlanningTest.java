@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -10,6 +11,7 @@ import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
@@ -33,9 +35,7 @@ class CreationTaskPlanningTest {
         );
         when(contexts.prepare(eq(user), eq("auth"), anyString(), anyMap())).thenReturn(prepared);
         when(catalogue.enrich(eq(prepared), anyMap(), eq("auth"))).thenThrow(
-            new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE
-            )
+            AiAgentFailure.CONTEXT_UNAVAILABLE.because("unavailable")
         );
         var service = new CreationTaskPlanning(
             planner,
@@ -43,7 +43,8 @@ class CreationTaskPlanningTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             mock(DashboardCreationCompiler.class),
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             service.prepare(
@@ -57,7 +58,7 @@ class CreationTaskPlanningTest {
                 null,
                 "auth"
             )
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         verifyNoInteractions(planner);
     }
 
@@ -118,7 +119,8 @@ class CreationTaskPlanningTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             compiler,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         var result = service.prepare(
             user,
@@ -219,7 +221,8 @@ class CreationTaskPlanningTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             compiler,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         var result = service.prepare(
             user,
@@ -330,7 +333,8 @@ class CreationTaskPlanningTest {
             catalogue,
             devices,
             dashboards,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         var result = service.prepare(user, "dashboard", Map.of(), null, null, "Bearer current");
         assertThat(result.context().refs())

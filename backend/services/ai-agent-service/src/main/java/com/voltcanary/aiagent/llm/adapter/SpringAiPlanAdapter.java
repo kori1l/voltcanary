@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.springai.SpringAiExchange;
 import com.voltcanary.aiagent.dto.TestModelProviderResponse;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import java.time.Instant;
 import java.util.LinkedHashMap;

@@ -3,9 +3,9 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingModelAvailability;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationWorker;
@@ -276,6 +276,7 @@ public final class PrimaryRuntime {
             ports.observations()
         );
         var availability = new ExistingModelAvailability(
+            ports.validator(),
             ports.resolver(),
             session.user(),
             Map.of(model, Set.of(outputMode)),
@@ -425,7 +426,8 @@ public final class PrimaryRuntime {
                             ports.ledger(),
                             ports.graphRunner(),
                             ports.mapper(),
-                            ports.validator()
+                            ports.validator(),
+                            ports.clock()
                         ),
                     ports.validator(),
                     nameRequested,
@@ -490,7 +492,8 @@ public final class PrimaryRuntime {
                             item.path("ref").equals(input.resolvedInputs().get("name"))
                     )
                 );
-            }
+            },
+            ports.ledger()::accepted
         );
         var assessment = new DashboardAssessment(ports.mapper(), models, ports.traces());
         return new Engine(
@@ -515,7 +518,7 @@ public final class PrimaryRuntime {
                     ),
                 ports.receipts(),
                 runtime
-            ).meter(ports.ledger()),
+            ),
             actions(),
             skills,
             policyId,

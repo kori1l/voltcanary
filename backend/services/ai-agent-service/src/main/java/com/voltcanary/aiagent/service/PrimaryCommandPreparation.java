@@ -16,6 +16,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import com.voltcanary.aiagent.port.AlertDestinationReads;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
@@ -90,7 +91,7 @@ final class PrimaryCommandPreparation {
         AssistantProtocol.Manifest skill,
         AssistantProtocol.Command command,
         Session session,
-        com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
+        com.voltcanary.aiagent.llm.AiResolvedModel selected,
         java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck,
         AuthorizedPlanningContext.Prepared context,
         PlanStore.Stored prior,
@@ -313,13 +314,12 @@ final class PrimaryCommandPreparation {
                     review.reviewId(),
                     review.actions().getFirst(),
                     "/" + output.key(),
-                    output.type().equals("device-id")
-                        ? PlanningResourceKind.DEVICE
-                        : output.type().equals("dashboard-id")
-                          ? PlanningResourceKind.DASHBOARD
-                          : output.type().equals("source-id")
-                            ? PlanningResourceKind.SOURCE
-                            : null
+                    switch (output.type()) {
+                        case "device-id" -> PlanningResourceKind.DEVICE;
+                        case "dashboard-id" -> PlanningResourceKind.DASHBOARD;
+                        case "source-id" -> PlanningResourceKind.SOURCE;
+                        default -> null;
+                    }
                 )
             )
             .toList();

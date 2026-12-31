@@ -197,7 +197,7 @@ class PlannerConditionalOutputTest {
             var config = new com.voltcanary.aiagent.domain.AiModelConfig();
             config.setModelId("fixture");
             var reply = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange(mapper).call(
-                new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(provider, config, "fixture"),
+                new com.voltcanary.aiagent.llm.AiResolvedModel(provider, config, "fixture"),
                 "Route",
                 "request",
                 projection.schema(),

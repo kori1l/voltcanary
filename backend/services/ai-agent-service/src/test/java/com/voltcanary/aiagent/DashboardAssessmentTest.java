@@ -22,6 +22,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.service.DashboardAssessment;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -99,9 +100,13 @@ class DashboardAssessmentTest {
                 f.store,
                 history,
                 new ContextLoading(
+                    f.mapper,
                     f.registry,
                     f.validator,
-                    new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc),
+                    new com.voltcanary.aiagent.adapter.JdbcContextCursors(
+                        f.jdbc,
+                        Clock.systemUTC()
+                    ),
                     List.of(),
                     f.clock
                 ),

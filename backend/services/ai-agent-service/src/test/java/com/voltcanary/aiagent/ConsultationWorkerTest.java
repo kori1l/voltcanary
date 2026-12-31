@@ -199,7 +199,8 @@ class ConsultationWorkerTest {
             ledger,
             new LangGraphAgentRunner(),
             f.mapper,
-            f.validator
+            f.validator,
+            Clock.systemUTC()
         );
         var limits = new AssistantProtocol.Limits(
             2L,
@@ -361,7 +362,8 @@ class ConsultationWorkerTest {
             ledger,
             new LangGraphAgentRunner(),
             f.mapper,
-            f.validator
+            f.validator,
+            Clock.systemUTC()
         );
         assertThat(restarted.run(fixture.turn(), taskId, 0, authority, route)).isEqualTo(result);
         assertThat(count).hasValue(1);

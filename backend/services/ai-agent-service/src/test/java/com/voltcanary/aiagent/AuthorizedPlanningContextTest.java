@@ -15,6 +15,8 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
@@ -25,7 +27,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 class AuthorizedPlanningContextTest {
 
@@ -40,9 +41,16 @@ class AuthorizedPlanningContextTest {
             properties,
             builder.clone(),
             guard,
-            List.of(connector)
+            List.of(connector),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
-        var absent = new AuthorizedPlanningContext(properties, builder.clone(), guard, List.of());
+        var absent = new AuthorizedPlanningContext(
+            properties,
+            builder.clone(),
+            guard,
+            List.of(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
+        );
         properties.setDeviceSetupEnabled(false);
         assertThat(installed.hslSourceAvailable()).isFalse();
         properties.setDeviceSetupEnabled(true);
@@ -80,8 +88,8 @@ class AuthorizedPlanningContextTest {
             );
         assertThatThrownBy(() ->
             contexts().revalidate(List.of(ref), "Bearer current")
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(409)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
         );
         server.verify();
     }
@@ -127,8 +135,8 @@ class AuthorizedPlanningContextTest {
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
         assertThatThrownBy(() ->
             contexts().revalidate(List.of(ref), "Bearer current")
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         server.verify();
     }
@@ -225,8 +233,8 @@ class AuthorizedPlanningContextTest {
                 ),
                 Map.of("deviceId", foreign.toString())
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         server.verify();
         server.reset();
@@ -243,8 +251,8 @@ class AuthorizedPlanningContextTest {
                 ),
                 Map.of()
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getReason()).isEqualTo("ACCOUNT_SETUP_REQUIRED")
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.getMessage()).isEqualTo("ACCOUNT_SETUP_REQUIRED")
         );
         server.verify();
     }
@@ -261,9 +269,9 @@ class AuthorizedPlanningContextTest {
                 ),
                 Map.of("nested", List.of(Map.of("sourceToken", "private")))
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> guard.validate("Bearer private", Map.of())).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() ->
             guard.inspect(
@@ -275,9 +283,9 @@ class AuthorizedPlanningContextTest {
                     "x".repeat(8000)
                 )
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> guard.inspect(Map.of("value", Double.NaN))).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         server.verify();
     }
@@ -335,8 +343,8 @@ class AuthorizedPlanningContextTest {
         );
         assertThatThrownBy(() ->
             contexts().revalidateCreatedDevices(execution, "Bearer current")
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         server.verify();
     }
@@ -346,6 +354,12 @@ class AuthorizedPlanningContextTest {
         properties.getServices().setDeviceBaseUrl("http://devices");
         properties.getServices().setAlertBaseUrl("http://alerts");
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        return new AuthorizedPlanningContext(properties, builder, guard, List.of());
+        return new AuthorizedPlanningContext(
+            properties,
+            builder,
+            guard,
+            List.of(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
+        );
     }
 }

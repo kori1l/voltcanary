@@ -7,10 +7,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.config.ToolExecutorFixture;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
-import com.voltcanary.aiagent.service.ActionExecutionBoundary;
 import com.voltcanary.aiagent.service.ToolExecutor;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.HashMap;
@@ -31,7 +31,7 @@ class TelemetryWindowAdmissionTest {
     private ToolExecutor executor() {
         var properties = new AiAgentProperties();
         properties.getServices().setTelemetryBaseUrl("http://telemetry");
-        return new ToolExecutor(builder, properties, null, new ActionExecutionBoundary(), null);
+        return ToolExecutorFixture.executor(builder, properties, null);
     }
 
     private AgentAction action(String metric) {
