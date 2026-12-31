@@ -71,7 +71,9 @@ public class VariableMeasurementStore {
         MeasurementEligibility eligibility,
         List<Lineage> lineages
     ) {
-        if (lineages.isEmpty()) return;
+        if (lineages.isEmpty()) {
+            return;
+        }
         jdbc.batchUpdate(
             INSERT_LINEAGE,
             lineages

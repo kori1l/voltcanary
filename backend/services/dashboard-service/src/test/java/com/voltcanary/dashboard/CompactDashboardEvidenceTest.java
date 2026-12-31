@@ -89,13 +89,15 @@ class CompactDashboardEvidenceTest {
         var mapper = new ObjectMapper().findAndRegisterModules();
         var data = mapper.createObjectNode().put("widgetType", "time-series");
         var series = data.putArray("series");
-        for (int i = 0; i < 200; i++) series
-            .addObject()
-            .put("index", i)
-            .put("minimum", i)
-            .put("maximum", i + 2)
-            .put("mean", i + 1)
-            .put("gapCount", 0);
+        for (int i = 0; i < 200; i++) {
+            series
+                .addObject()
+                .put("index", i)
+                .put("minimum", i)
+                .put("maximum", i + 2)
+                .put("mean", i + 1)
+                .put("gapCount", 0);
+        }
         data.putArray("devices").addObject().put("id", "device").put("name", "Equipment");
         data.putArray("locations");
         ObjectNode source = data.putObject("sources").putObject("telemetry");

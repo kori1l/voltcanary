@@ -58,9 +58,9 @@ public final class PrimaryPlannerChoices {
             .put("deviceId", id)
             .put("selection", "UI_CONTEXT");
         String name = device.path("name").asText(id);
-        if (name.length() > MAX_RESOURCE_LABEL_CHARACTERS) throw IntentPlans.reject(
-            "RESOURCE_LABEL_EXCEEDS_LIMIT"
-        );
+        if (name.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
+            throw IntentPlans.reject("RESOURCE_LABEL_EXCEEDS_LIMIT");
+        }
         return new AssistantProtocol.Choice(id, "device", name, properties);
     }
 

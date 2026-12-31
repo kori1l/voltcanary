@@ -65,9 +65,9 @@ class VehicleMonitoringApiTest extends SignedUserTest {
     @BeforeEach
     void authorizeOwner() {
         doAnswer(call -> {
-            if (!owner.toString().equals(call.getArgument(1))) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN
-            );
+            if (!owner.toString().equals(call.getArgument(1))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             return null;
         })
             .when(access)

@@ -16,7 +16,9 @@ final class WorkerReviewedInputs {
     private final WorkerPolicyReads policies;
 
     ReviewedInput read(RuleDeployment active) {
-        if (active.start() == null) throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
+        if (active.start() == null) {
+            throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
+        }
         var bundle = deployments.bundle(active);
         var parser = new VclParser();
         var compiled = bundle.json().path("compilation");

@@ -55,7 +55,9 @@ public class ObservationSchemaConsumer {
                 !SourceBindingSchemaEvent.PRODUCER.equals(root.path("producer").textValue()) ||
                 !root.path("correlationId").isTextual() ||
                 root.path("correlationId").textValue().length() > MAX_CORRELATION_ID_LENGTH
-            ) invalid();
+            ) {
+                invalid();
+            }
             var payload = root.path("payload");
             fields(payload, Set.of("pin", "canonicalDefinition", "sourceActive"));
             fields(
@@ -74,9 +76,13 @@ public class ObservationSchemaConsumer {
                 !payload.path("pin").path("schemaRevision").isIntegralNumber() ||
                 !payload.path("sourceActive").isBoolean() ||
                 !payload.path("canonicalDefinition").isTextual()
-            ) invalid();
+            ) {
+                invalid();
+            }
             var pin = mapper.treeToValue(payload.path("pin"), SourceBindingSchemaPin.class);
-            if (!pin.accountId().toString().equals(root.path("accountId").textValue())) invalid();
+            if (!pin.accountId().toString().equals(root.path("accountId").textValue())) {
+                invalid();
+            }
             var event = new SourceBindingSchemaEvent(
                 UUID.fromString(root.path("eventId").textValue()),
                 SourceBindingSchemaEvent.RECORD_VERSION,
@@ -86,7 +92,9 @@ public class ObservationSchemaConsumer {
                 Instant.parse(root.path("occurredAt").textValue()),
                 SourceBindingSchemaEvent.PRODUCER
             );
-            if (properties.captures(pin.bindingId())) schemas.apply(event);
+            if (properties.captures(pin.bindingId())) {
+                schemas.apply(event);
+            }
         } catch (ObservationCaptureUnavailable failure) {
             throw failure;
         } catch (RuntimeException | IOException failure) {
@@ -100,7 +108,9 @@ public class ObservationSchemaConsumer {
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !expected.equals(actual)) invalid();
+        if (!node.isObject() || !expected.equals(actual)) {
+            invalid();
+        }
     }
 
     private static void invalid() {

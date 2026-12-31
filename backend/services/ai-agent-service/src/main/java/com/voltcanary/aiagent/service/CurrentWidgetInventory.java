@@ -38,9 +38,13 @@ public final class CurrentWidgetInventory {
             );
             // Preserve the effective field beside the role after the wire projection removes the full query.
             var fieldKey = widget.at("/presentation/vehicleField");
-            if (!fieldKey.isTextual()) fieldKey = widget.at("/query/metric");
-            if (fieldKey.isTextual()) entry.put("fieldKey", fieldKey.textValue());
-            for (var panel : intent.path("widgets"))
+            if (!fieldKey.isTextual()) {
+                fieldKey = widget.at("/query/metric");
+            }
+            if (fieldKey.isTextual()) {
+                entry.put("fieldKey", fieldKey.textValue());
+            }
+            for (var panel : intent.path("widgets")) {
                 if (panel.path("key").asText().equals(key)) {
                     for (String field : List.of(
                         "metric",
@@ -51,9 +55,13 @@ public final class CurrentWidgetInventory {
                         "width",
                         "height",
                         "period"
-                    ))
-                        if (panel.has(field)) entry.set(field, panel.get(field).deepCopy());
+                    )) {
+                        if (panel.has(field)) {
+                            entry.set(field, panel.get(field).deepCopy());
+                        }
+                    }
                 }
+            }
             var sizes = entry.putObject("breakpoints");
             definition
                 .path("layouts")
@@ -62,10 +70,13 @@ public final class CurrentWidgetInventory {
                     var placements = ordered(breakpoint.getValue());
                     for (int index = 0; index < placements.size(); index++) {
                         var placement = placements.get(index);
-                        if (!placement.path("widgetId").asText().equals(key)) continue;
+                        if (!placement.path("widgetId").asText().equals(key)) {
+                            continue;
+                        }
                         var size = sizes.putObject(breakpoint.getKey()).put("order", index);
-                        for (String field : List.of("x", "y", "w", "h"))
+                        for (String field : List.of("x", "y", "w", "h")) {
                             size.set(field, placement.path(field).deepCopy());
+                        }
                     }
                 });
         }

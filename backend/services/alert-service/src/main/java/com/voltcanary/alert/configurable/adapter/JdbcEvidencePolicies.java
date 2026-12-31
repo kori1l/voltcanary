@@ -52,7 +52,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
     ) {
         return sql.transaction(account, connection -> {
             var replay = find(connection, account, actor, grantId, epoch, key);
-            if (replay.isPresent()) return replay.get();
+            if (replay.isPresent()) {
+                return replay.get();
+            }
             var grant = sql.grant(connection, account, actor, grantId);
             require(grant.status() == AutomationGrantStatus.ACTIVE, "AUTOMATION_GRANT_INACTIVE");
             require(grant.epoch() == epoch, "GRANT_EPOCH_CONFLICT");
@@ -75,7 +77,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                 }
             }
             var lease = GrantSql.now(connection).plus(ReviewedGrantLimits.REVIEW_TTL);
-            if (lease.isAfter(grant.expiresAt())) lease = grant.expiresAt();
+            if (lease.isAfter(grant.expiresAt())) {
+                lease = grant.expiresAt();
+            }
             UUID id = UUID.randomUUID();
             GrantSql.execute(
                 connection,
@@ -178,7 +182,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                 "REVIEW_CONFLICT"
             );
             require(review.reservationKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
-            if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return review;
+            if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(
                     EvidencePolicyReviewStatus.PREPARED,
@@ -205,7 +211,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
     public EvidencePolicyReview complete(UUID account, UUID actor, UUID id) {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
-            if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return review;
+            if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 review.status() == EvidencePolicyReviewStatus.APPLYING,
                 "REVIEW_STATE_CONFLICT"
@@ -280,7 +288,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                     EvidencePolicyReviewStatus.APPLYING,
                     EvidencePolicyReviewStatus.UNKNOWN
                 ).contains(review.status())
-            ) return review;
+            ) {
+                return review;
+            }
             var grant = sql.grant(connection, account, actor, review.grantId());
             boolean grantChanged =
                 grant.status() != AutomationGrantStatus.ACTIVE ||
@@ -296,13 +306,17 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
                     query.setObject(1, id);
                     try (var rows = query.executeQuery()) {
                         rows.next();
-                        if (rows.getLong(1) == 0) GrantSql.execute(
-                            connection,
-                            "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=?",
-                            EvidencePolicyReviewStatus.FAILED.name(),
-                            grantChanged ? "GRANT_CHANGED_NO_EFFECT" : "LEASE_EXPIRED_NO_EFFECT",
-                            id
-                        );
+                        if (rows.getLong(1) == 0) {
+                            GrantSql.execute(
+                                connection,
+                                "UPDATE cfg_evidence_policy_review SET status=?,outcome_code=? WHERE id=?",
+                                EvidencePolicyReviewStatus.FAILED.name(),
+                                grantChanged
+                                    ? "GRANT_CHANGED_NO_EFFECT"
+                                    : "LEASE_EXPIRED_NO_EFFECT",
+                                id
+                            );
+                        }
                     }
                 }
             }
@@ -341,7 +355,9 @@ public class JdbcEvidencePolicies implements EvidencePolicyStore {
             query.setObject(1, account);
             query.setString(2, VclCanonical.sha256(key));
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
                 var existing = EvidencePolicySql.read(rows);
                 require(
                     actor.equals(existing.actorId()) &&

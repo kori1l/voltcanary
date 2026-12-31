@@ -144,7 +144,9 @@ public final class NativeSchemaMapping {
     public JsonNode columns() {
         var result = JsonNodeFactory.instance.arrayNode();
         mappings.values().forEach(mapping -> {
-            if (mapping.has("column")) result.add(mapping.path("column").deepCopy());
+            if (mapping.has("column")) {
+                result.add(mapping.path("column").deepCopy());
+            }
         });
         return result;
     }
@@ -167,6 +169,8 @@ public final class NativeSchemaMapping {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

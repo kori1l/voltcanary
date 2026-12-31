@@ -25,33 +25,41 @@ final class MetricProjection {
     private final ObjectMapper mapper;
 
     void latest(ObjectNode result, Config config, ScopeSnapshot scope, JsonNode source) {
-        if (
-            scope.devices().size() != SINGLE_DEVICE_REQUIRED || config.metric() == null
-        ) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Latest value requires one device and a metric"
-        );
+        if (scope.devices().size() != SINGLE_DEVICE_REQUIRED || config.metric() == null) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Latest value requires one device and a metric"
+            );
+        }
         JsonNode found = null;
-        for (JsonNode sample : source.path("latest"))
-            if (config.metric().equals(sample.path("metric").asText())) found = sample;
+        for (JsonNode sample : source.path("latest")) {
+            if (config.metric().equals(sample.path("metric").asText())) {
+                found = sample;
+            }
+        }
         if (found != null) {
             unit(config, found.path("unit").asText());
             result.set("value", found);
-        } else result.putNull("value");
+        } else {
+            result.putNull("value");
+        }
     }
 
     void series(ObjectNode result, Config config, JsonNode source) {
         String commonUnit = null;
-        for (JsonNode series : source.path("series"))
+        for (JsonNode series : source.path("series")) {
             for (JsonNode bucket : series.path("buckets")) {
                 String current = bucket.path("unit").asText();
                 unit(config, current);
-                if (commonUnit != null && !commonUnit.equals(current)) throw new DashboardFailure(
-                    DashboardFailureCode.VALIDATION_ERROR,
-                    "Series have incompatible canonical units"
-                );
+                if (commonUnit != null && !commonUnit.equals(current)) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.VALIDATION_ERROR,
+                        "Series have incompatible canonical units"
+                    );
+                }
                 commonUnit = current;
             }
+        }
         result.set("series", source.path("series"));
         result
             .put(
@@ -62,10 +70,12 @@ final class MetricProjection {
     }
 
     void summary(ObjectNode result, Config config, JsonNode source) {
-        if (config.metric() == null) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Summary requires a metric"
-        );
+        if (config.metric() == null) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Summary requires a metric"
+            );
+        }
         JsonNode current = onlyRow(
             config,
             source.path("summaries"),
@@ -96,13 +106,15 @@ final class MetricProjection {
             current != null &&
             baseline != null &&
             !current.path("unit").equals(baseline.path("unit"))
-        ) comparison = new QueryTypes.Comparison(null, null, ComparisonReason.INCOMPATIBLE_UNITS);
-        else if (current != null && CELSIUS.equals(current.path("unit").asText())) comparison =
-            new QueryTypes.Comparison(
+        ) {
+            comparison = new QueryTypes.Comparison(null, null, ComparisonReason.INCOMPATIBLE_UNITS);
+        } else if (current != null && CELSIUS.equals(current.path("unit").asText())) {
+            comparison = new QueryTypes.Comparison(
                 comparison.difference(),
                 null,
                 ComparisonReason.NON_RATIO_UNIT
             );
+        }
         result.set("comparison", mapper.valueToTree(comparison));
         result.put("reducer", field).put("coverageMeaning", SUMMARY_COVERAGE_MEANING);
     }
@@ -114,15 +126,15 @@ final class MetricProjection {
         Consumer<JsonNode> accepted
     ) {
         JsonNode found = null;
-        for (JsonNode row : rows)
+        for (JsonNode row : rows) {
             if (config.metric().equals(row.path("metric").asText())) {
-                if (found != null) throw new DashboardFailure(
-                    DashboardFailureCode.VALIDATION_ERROR,
-                    ambiguous
-                );
+                if (found != null) {
+                    throw new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, ambiguous);
+                }
                 accepted.accept(row);
                 found = row;
             }
+        }
         return found;
     }
 
@@ -131,9 +143,11 @@ final class MetricProjection {
     }
 
     private void unit(Config config, String unit) {
-        if (config.unit() != null && !config.unit().equals(unit)) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Source unit differs from the selected canonical unit"
-        );
+        if (config.unit() != null && !config.unit().equals(unit)) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Source unit differs from the selected canonical unit"
+            );
+        }
     }
 }

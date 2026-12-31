@@ -63,7 +63,9 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
                 .stream()
                 .anyMatch(action -> action.requiresConfirmation())
         );
-        if (!actual.equals(review)) throw IntentPlans.conflict("REVIEW_CHANGED");
+        if (!actual.equals(review)) {
+            throw IntentPlans.conflict("REVIEW_CHANGED");
+        }
         contexts.revalidate(stored.refs(), session.authorization());
         var actions = new LinkedHashMap<UUID, IntentPlans.ActionReceipt>();
         for (var result : plans.actionResults(stored.plan())) {
@@ -81,7 +83,9 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
         OrchestrationPorts.Session session
     ) {
         var before = inspect(review, session);
-        if (before.status() != ReviewedPlanStatus.READY) return before;
+        if (before.status() != ReviewedPlanStatus.READY) {
+            return before;
+        }
         execution.execute(
             session.user(),
             review.reviewId(),
@@ -122,28 +126,29 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
             .filter(item -> item.actionId().equals(output.actionId()))
             .findFirst()
             .orElseThrow(() -> IntentPlans.reject("RECEIPT_UNAVAILABLE"));
-        if (receipt.status() != ActionExecutionStatus.SUCCESS) throw IntentPlans.reject(
-            "RECEIPT_NOT_SUCCESSFUL"
-        );
+        if (receipt.status() != ActionExecutionStatus.SUCCESS) {
+            throw IntentPlans.reject("RECEIPT_NOT_SUCCESSFUL");
+        }
         JsonNode result = mapper.valueToTree(receipt.result());
         JsonNode value = result.at(output.pointer());
-        if (value.isMissingNode() || value.isNull()) throw IntentPlans.reject(
-            "RECEIPT_OUTPUT_MISSING"
-        );
+        if (value.isMissingNode() || value.isNull()) {
+            throw IntentPlans.reject("RECEIPT_OUTPUT_MISSING");
+        }
         contexts.revalidate(stored.refs(), session.authorization());
         if (output.resourceKind() != null) {
-            if (
-                !CONFIRMED_RESOURCE_KINDS.contains(output.resourceKind()) || !value.isTextual()
-            ) throw IntentPlans.reject("RESOURCE_KIND_INVALID");
+            if (!CONFIRMED_RESOURCE_KINDS.contains(output.resourceKind()) || !value.isTextual()) {
+                throw IntentPlans.reject("RESOURCE_KIND_INVALID");
+            }
             var summary = new LinkedHashMap<String, Object>();
-            if (result.hasNonNull("deviceId")) summary.put(
-                "deviceId",
-                result.path("deviceId").asText()
-            );
+            if (result.hasNonNull("deviceId")) {
+                summary.put("deviceId", result.path("deviceId").asText());
+            }
             if (
                 output.resourceKind() == PlanningResourceKind.SOURCE &&
                 !summary.containsKey("deviceId")
-            ) throw IntentPlans.reject("SOURCE_OWNER_MISSING");
+            ) {
+                throw IntentPlans.reject("SOURCE_OWNER_MISSING");
+            }
             contexts.revalidate(
                 List.of(
                     new AuthorizedPlanningContext.ResourceRef(
@@ -166,20 +171,18 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
     }
 
     private void checkSession(OrchestrationPorts.Session session) {
-        if (
-            !contexts.scope(session.user(), session.authorization()).equals(session.owner())
-        ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "SESSION_SCOPE_CHANGED");
+        if (!contexts.scope(session.user(), session.authorization()).equals(session.owner())) {
+            throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "SESSION_SCOPE_CHANGED");
+        }
     }
 
     @Override
     public void invalidate(IntentPlans.Review review, OrchestrationPorts.Session session) {
         var actual = inspect(review, session);
-        if (actual.status() == ReviewedPlanStatus.READY) plans.invalidate(
-            review.reviewId(),
-            session.owner()
-        );
-        else if (actual.status().executionStarted()) throw IntentPlans.conflict(
-            "REVIEW_ALREADY_DISPATCHED"
-        );
+        if (actual.status() == ReviewedPlanStatus.READY) {
+            plans.invalidate(review.reviewId(), session.owner());
+        } else if (actual.status().executionStarted()) {
+            throw IntentPlans.conflict("REVIEW_ALREADY_DISPATCHED");
+        }
     }
 }

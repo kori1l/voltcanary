@@ -708,14 +708,16 @@ abstract class KeyedStateContract {
             )
         );
         var huge = new ArrayList<KeyedStateStore.Timer>();
-        for (int i = 0; i < 5; i++) huge.add(
-            new KeyedStateStore.Timer(
-                UUID.randomUUID(),
-                KeyedStateStore.TimerKind.WAIT_TIMEOUT,
-                Instant.EPOCH,
-                State.parse("{\"x\":\"" + "x".repeat(60000) + "\"}")
-            )
-        );
+        for (int i = 0; i < 5; i++) {
+            huge.add(
+                new KeyedStateStore.Timer(
+                    UUID.randomUUID(),
+                    KeyedStateStore.TimerKind.WAIT_TIMEOUT,
+                    Instant.EPOCH,
+                    State.parse("{\"x\":\"" + "x".repeat(60000) + "\"}")
+                )
+            );
+        }
         assertThrows(IllegalArgumentException.class, () -> scheduled(input, 0, huge));
     }
 
@@ -858,10 +860,9 @@ abstract class KeyedStateContract {
                         (proxy, method, args) -> {
                             try {
                                 var result = method.invoke(connection, args);
-                                if (method.getName().equals("commit")) throw new SQLException(
-                                    "lost acknowledgement",
-                                    "08006"
-                                );
+                                if (method.getName().equals("commit")) {
+                                    throw new SQLException("lost acknowledgement", "08006");
+                                }
                                 return result;
                             } catch (InvocationTargetException error) {
                                 throw error.getCause();

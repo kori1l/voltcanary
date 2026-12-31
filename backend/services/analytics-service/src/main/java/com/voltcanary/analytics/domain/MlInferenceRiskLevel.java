@@ -11,7 +11,9 @@ public enum MlInferenceRiskLevel {
 
     @JsonCreator
     public static MlInferenceRiskLevel fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("MlInferenceRiskLevel is required");
+        if (value == null) {
+            throw new IllegalArgumentException("MlInferenceRiskLevel is required");
+        }
         return valueOf(value);
     }
 }

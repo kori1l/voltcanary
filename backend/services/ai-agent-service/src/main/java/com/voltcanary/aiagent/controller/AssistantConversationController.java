@@ -74,11 +74,9 @@ public class AssistantConversationController {
         @PathVariable("id") UUID id
     ) {
         var user = identity.parseBearerToken(authorization);
-        if (primary.hasConversation(user, id, authorization)) return primary.detail(
-            user,
-            id,
-            authorization
-        );
+        if (primary.hasConversation(user, id, authorization)) {
+            return primary.detail(user, id, authorization);
+        }
         return conversations.detail(identity.parseBearerToken(authorization), id, authorization);
     }
 
@@ -89,7 +87,9 @@ public class AssistantConversationController {
         @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
         @RequestParam(value = "limit", defaultValue = "" + DEFAULT_MESSAGE_PAGE_SIZE) int limit
     ) {
-        if (after < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
+        if (after < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
+        }
         var user = scope(authorization);
         store.reconcile(user, id);
         return store.messages(user, id, after, limit);

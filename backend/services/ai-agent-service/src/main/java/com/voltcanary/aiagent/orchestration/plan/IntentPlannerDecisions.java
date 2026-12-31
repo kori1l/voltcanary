@@ -52,7 +52,9 @@ final class IntentPlannerDecisions {
                         StepStatus.WAITING_INPUT,
                         StepStatus.WAITING_CONFIRMATION
                     ).contains(step.status())
-                ) throw reject("STEP_NOT_CONTINUABLE");
+                ) {
+                    throw reject("STEP_NOT_CONTINUABLE");
+                }
                 if (prepare) {
                     turn.selectedStep = step.stepId();
                     return IntentTurnNode.PREPARE;
@@ -73,7 +75,9 @@ final class IntentPlannerDecisions {
                     turn.state.steps().isEmpty() &&
                     turn.state.goals().isEmpty() &&
                     turn.state.pendingQuestion() == null
-                ) turn.state = withStatus(turn.state, PlanStatus.SUCCEEDED, null);
+                ) {
+                    turn.state = withStatus(turn.state, PlanStatus.SUCCEEDED, null);
+                }
                 turn.reply = decision.explanation();
             }
             case TARGET_UNRESOLVED, UNSUPPORTED -> {
@@ -98,19 +102,25 @@ final class IntentPlannerDecisions {
             turn.skills.capabilities()
         );
         previousReviews.forEach((id, review) -> {
-            if (!turn.state.reviews().containsKey(id)) receipts.invalidate(review, turn.session);
+            if (!turn.state.reviews().containsKey(id)) {
+                receipts.invalidate(review, turn.session);
+            }
         });
     }
 
     private void addGoals(IntentTurn turn, PlannerResponse decision) {
-        if (decision.proposedGoals().isEmpty()) return;
+        if (decision.proposedGoals().isEmpty()) {
+            return;
+        }
         var goals = new ArrayList<>(turn.state.goals());
         var sources = store.sourceMessages(turn.session.owner(), turn.state.conversationId());
         for (var goal : decision.proposedGoals()) {
             if (
                 !sources.contains(goal.sourceMessageId()) ||
                 goals.stream().anyMatch(old -> old.goalId().equals(goal.goalId()))
-            ) throw reject("GOAL_PROVENANCE_OR_ID");
+            ) {
+                throw reject("GOAL_PROVENANCE_OR_ID");
+            }
             goals.add(
                 new AssistantProtocol.Goal(
                     goal.goalId(),

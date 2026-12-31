@@ -24,9 +24,9 @@ final class JdbcKeyedLeases {
 
     public Snapshot register(Key key, String pinsDigest, State initial) {
         // Validate the immutable pin using the same public value contract as worker leases.
-        if (
-            pinsDigest == null || !pinsDigest.matches("[0-9a-f]{64}")
-        ) throw new IllegalArgumentException("Invalid execution digest");
+        if (pinsDigest == null || !pinsDigest.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid execution digest");
+        }
         String registration = VclCanonical.sha256(
             VERSION + "\n" + key.digest() + "\n" + pinsDigest + "\n" + initial.digest()
         );
@@ -55,7 +55,9 @@ final class JdbcKeyedLeases {
                 return new Snapshot(0, initial);
             }
         } catch (SQLException error) {
-            if (!"23505".equals(error.getSQLState())) throw JdbcKeyedStateStore.unavailable(error);
+            if (!"23505".equals(error.getSQLState())) {
+                throw JdbcKeyedStateStore.unavailable(error);
+            }
         }
         try (var connection = store.connection()) {
             var row = store.load(connection, key, false);

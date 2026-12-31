@@ -226,10 +226,11 @@ class VclTimingPlanTest {
     void changedRootPolicyChangesReplayDigestAndSupportsZeroLateness() {
         var wire = (ObjectNode) BundleFixtures.document("timing").json();
         ((ObjectNode) wire.at("/spec/timing")).put("allowedLatenessUs", "0");
-        for (var node : wire.at("/spec/nodes"))
+        for (var node : wire.at("/spec/nodes")) {
             if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put("allowedLatenessUs", "0");
             }
+        }
         var changed = BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(wire.toString()),
             BundleFixtures.METADATA
@@ -255,13 +256,14 @@ class VclTimingPlanTest {
             .put("allowedLatenessUs", Long.toString(Long.MAX_VALUE))
             .put("maxFutureSkewUs", Long.toString(Long.MAX_VALUE))
             .put("idleTimeoutUs", Long.toString(Long.MAX_VALUE));
-        for (var node : wire.at("/spec/nodes"))
+        for (var node : wire.at("/spec/nodes")) {
             if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put(
                     "allowedLatenessUs",
                     Long.toString(Long.MAX_VALUE)
                 );
             }
+        }
         var compiled = BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(wire.toString()),
             BundleFixtures.METADATA
@@ -336,8 +338,9 @@ class VclTimingPlanTest {
 
     private static ArrayList<VclTimingPlan.Progress> inputs(Instant time) {
         var result = new ArrayList<VclTimingPlan.Progress>();
-        for (var input : PLAN.requiredInputs())
+        for (var input : PLAN.requiredInputs()) {
             result.add(new VclTimingPlan.Progress(input, time, time));
+        }
         return result;
     }
 

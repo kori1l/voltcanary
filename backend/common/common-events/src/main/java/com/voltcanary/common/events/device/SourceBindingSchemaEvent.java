@@ -32,7 +32,9 @@ public record SourceBindingSchemaEvent(
             !PRODUCER.equals(producer) ||
             canonicalDefinition == null ||
             canonicalDefinition.length() > MAX_DEFINITION_CHARACTERS
-        ) throw new IllegalArgumentException("Invalid binding schema publication");
+        ) {
+            throw new IllegalArgumentException("Invalid binding schema publication");
+        }
     }
 
     public record Payload(

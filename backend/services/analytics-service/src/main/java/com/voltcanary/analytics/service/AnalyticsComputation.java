@@ -146,8 +146,12 @@ public class AnalyticsComputation {
             .map(ThresholdWindowEvent::ruleId)
             .collect(Collectors.toSet());
         for (var rule : input.rules()) {
-            if (rule.autoRecovery() && !exceeded.contains(rule.id())) continue;
-            if (rule.metric() == null || rule.metric().isBlank()) continue;
+            if (rule.autoRecovery() && !exceeded.contains(rule.id())) {
+                continue;
+            }
+            if (rule.metric() == null || rule.metric().isBlank()) {
+                continue;
+            }
             var chart = input.chartByMetric().get(rule.metric());
             var baseline = statsByMetric.computeIfAbsent(rule.metric(), metric ->
                 baselineCalculator.calculate(values(chart))

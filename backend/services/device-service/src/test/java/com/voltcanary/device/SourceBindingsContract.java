@@ -1035,8 +1035,11 @@ abstract class SourceBindingsContract extends SignedUserTest {
                     .put("type", field.path("type").asText())
                     .put("knowledge", "KNOWN")
                     .putNull("reason");
-                if (field.path("type").asText().equals("BOOLEAN")) value.put("value", false);
-                else value.put("value", "private-observation");
+                if (field.path("type").asText().equals("BOOLEAN")) {
+                    value.put("value", false);
+                } else {
+                    value.put("value", "private-observation");
+                }
             }
             return VclObservationPage.of(request, List.of(row), null);
         };

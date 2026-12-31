@@ -294,9 +294,9 @@ public class MlTrainingWorker {
 
     void recoverStaleRuns() {
         int recovered = leases.recover();
-        if (recovered > 0) meterRegistry
-            .counter("analytics.ml.training.stale.recovered")
-            .increment(recovered);
+        if (recovered > 0) {
+            meterRegistry.counter("analytics.ml.training.stale.recovered").increment(recovered);
+        }
     }
 
     /** Between two steps: keeps the lease and stops a canceled run. */
@@ -333,7 +333,9 @@ public class MlTrainingWorker {
                 "Could not parse feature row label values",
                 "Could not serialize training metrics"
             ).contains(message == null ? "" : message)
-        ) return message;
+        ) {
+            return message;
+        }
         return FAILED_SUMMARY;
     }
 

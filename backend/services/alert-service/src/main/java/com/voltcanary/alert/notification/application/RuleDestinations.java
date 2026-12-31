@@ -58,14 +58,18 @@ public class RuleDestinations {
                 "Notification channel ids must be unique"
             );
         }
-        if (ids.isEmpty()) return;
+        if (ids.isEmpty()) {
+            return;
+        }
         var owned = lock
             ? channels.lockSelected(rule.getAccountId(), ids)
             : channels.findByAccountIdAndIdIn(rule.getAccountId(), ids);
-        if (owned.size() != ids.size()) throw new ApplicationFailure(
-            AlertFailure.RULE_DESTINATION_NOT_OWNED,
-            "Notification channel is not available"
-        );
+        if (owned.size() != ids.size()) {
+            throw new ApplicationFailure(
+                AlertFailure.RULE_DESTINATION_NOT_OWNED,
+                "Notification channel is not available"
+            );
+        }
         if (rule.isEnabled() && owned.stream().anyMatch(channel -> !channel.isEnabled())) {
             throw new ApplicationFailure(
                 AlertFailure.RULE_DESTINATION_DISABLED,
@@ -85,9 +89,13 @@ public class RuleDestinations {
             return Selection.DEFAULT;
         }
         var rule = rules.findByIdAndAccountId(id.orElseThrow(), request.accountId()).orElse(null);
-        if (rule == null || !rule.isEnabled()) return Selection.NONE;
+        if (rule == null || !rule.isEnabled()) {
+            return Selection.NONE;
+        }
         var ids = selectedChannelIds(rule);
-        if (ids == null || ids.stream().anyMatch(Objects::isNull)) return Selection.NONE;
+        if (ids == null || ids.stream().anyMatch(Objects::isNull)) {
+            return Selection.NONE;
+        }
         return ids.isEmpty() ? Selection.DEFAULT : new Selection(false, Set.copyOf(ids));
     }
 
@@ -101,7 +109,9 @@ public class RuleDestinations {
         if (selected.accountDefault()) {
             return channels.findByAccountIdAndEnabledTrueOrderByCreatedAtDesc(request.accountId());
         }
-        if (selected.ids().isEmpty()) return List.of();
+        if (selected.ids().isEmpty()) {
+            return List.of();
+        }
         return channels
             .findByAccountIdAndIdIn(request.accountId(), List.copyOf(selected.ids()))
             .stream()

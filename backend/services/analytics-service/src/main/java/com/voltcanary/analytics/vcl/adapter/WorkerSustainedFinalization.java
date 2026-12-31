@@ -38,9 +38,13 @@ final class WorkerSustainedFinalization {
     ) {
         var key = pending.key();
         var source = store.inspectOutput(key, pending.pins(), pending.measure());
-        if (source.receiptId() != null) return;
+        if (source.receiptId() != null) {
+            return;
+        }
         var finalization = finalizeSustained(candidate, store, key, source.output(), compiler);
-        if (finalization.isEmpty()) return;
+        if (finalization.isEmpty()) {
+            return;
+        }
         var result = finalization.get();
         var original = new VclParser().readJson(
             source.output().payload().payload().getBytes(StandardCharsets.UTF_8)
@@ -65,17 +69,16 @@ final class WorkerSustainedFinalization {
                 .put("coverageDigest", coverageDigest)
                 .put("proof", result.proof().proofId().toString());
         }
-        if (result.confirmed()) measure
-            .putObject("literal")
-            .put("type", "BOOLEAN")
-            .put("value", !result.retraction());
-        else measure
-            .putNull("literal")
-            .put("reason", idle ? "SUSTAINED_SOURCE_IDLE" : "SUSTAINED_WITNESS_CHANGED");
-        if (original.path("correction").isTextual()) measure.set(
-            "correction",
-            original.path("correction")
-        );
+        if (result.confirmed()) {
+            measure.putObject("literal").put("type", "BOOLEAN").put("value", !result.retraction());
+        } else {
+            measure
+                .putNull("literal")
+                .put("reason", idle ? "SUSTAINED_SOURCE_IDLE" : "SUSTAINED_WITNESS_CHANGED");
+        }
+        if (original.path("correction").isTextual()) {
+            measure.set("correction", original.path("correction"));
+        }
         UUID measureId = SessionAbsenceSchedule.id(
             pending.pins(),
             "sustained-final:" + pending.measure()
@@ -115,11 +118,13 @@ final class WorkerSustainedFinalization {
         }
         var active = ownerContext.current(candidate);
         var lease = store.acquire(key, pending.pins(), holder);
-        if (!idle) WorkerRuleCompilationSnapshots.recheckCoverage(
-            result.journal(),
-            result.proof(),
-            "SUSTAINED_COVERAGE_CHANGED"
-        );
+        if (!idle) {
+            WorkerRuleCompilationSnapshots.recheckCoverage(
+                result.journal(),
+                result.proof(),
+                "SUSTAINED_COVERAGE_CHANGED"
+            );
+        }
         var receipt = new KeyedStateStore.Acknowledgement(
             pending.measure(),
             source.output().digest(),
@@ -160,7 +165,9 @@ final class WorkerSustainedFinalization {
             !active.account().equals(key.accountId()) ||
             !active.rule().equals(key.ruleId()) ||
             !active.epoch().equals(key.deploymentEpoch())
-        ) throw new VclException("WORKER_TARGET_INVALID", "");
+        ) {
+            throw new VclException("WORKER_TARGET_INVALID", "");
+        }
         var value = new VclParser().readJson(
             measure.payload().payload().getBytes(StandardCharsets.UTF_8)
         );
@@ -195,7 +202,9 @@ final class WorkerSustainedFinalization {
         var plan = snapshot.sustained().prepareSustained(compiler, input.nodes().sustained());
         var timing = plan.timing();
         var due = timing.windowCloseDueAt(replay.endExclusive());
-        if (store.databaseTime().isBefore(due)) return Optional.empty();
+        if (store.databaseTime().isBefore(due)) {
+            return Optional.empty();
+        }
         UUID proofId = ownerContext.captures.findCoverage(
             active.account(),
             active.epoch(),
@@ -263,10 +272,9 @@ final class WorkerSustainedFinalization {
                 replay,
                 RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES
             );
-        if (preview.result().value().isFailure()) throw new VclException(
-            preview.result().value().reason(),
-            ""
-        );
+        if (preview.result().value().isFailure()) {
+            throw new VclException(preview.result().value().reason(), "");
+        }
         boolean confirmed = retraction
             ? preview.result().unknownEvidence().isEmpty() &&
               preview

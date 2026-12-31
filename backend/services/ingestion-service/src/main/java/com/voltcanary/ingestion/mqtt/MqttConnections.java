@@ -28,8 +28,11 @@ class MqttConnections {
     void start() throws Exception {
         var mqtt = properties.getMqtt();
         var brokers = mqtt.getBrokers();
-        if (brokers.isEmpty()) brokers = Map.of(DEFAULT_BROKER, mqtt);
-        else validateScopes(brokers);
+        if (brokers.isEmpty()) {
+            brokers = Map.of(DEFAULT_BROKER, mqtt);
+        } else {
+            validateScopes(brokers);
+        }
         try {
             for (var broker : brokers.entrySet()) {
                 var session = new MqttIngress(
@@ -59,11 +62,13 @@ class MqttConnections {
                 broker.getAccountId() == null ||
                 broker.getSourceIds().isEmpty() ||
                 !clients.add(broker.getClientId())
-            ) throw new IllegalArgumentException("MQTT broker scope");
+            ) {
+                throw new IllegalArgumentException("MQTT broker scope");
+            }
             for (var source : broker.getSourceIds()) {
-                if (source.isBlank() || !owners.add(source)) throw new IllegalArgumentException(
-                    "MQTT source ownership"
-                );
+                if (source.isBlank() || !owners.add(source)) {
+                    throw new IllegalArgumentException("MQTT source ownership");
+                }
             }
         }
     }
@@ -75,11 +80,16 @@ class MqttConnections {
             try {
                 session.stop();
             } catch (Exception problem) {
-                if (failure == null) failure = problem;
-                else failure.addSuppressed(problem);
+                if (failure == null) {
+                    failure = problem;
+                } else {
+                    failure.addSuppressed(problem);
+                }
             }
         }
         sessions.clear();
-        if (failure != null) throw failure;
+        if (failure != null) {
+            throw failure;
+        }
     }
 }

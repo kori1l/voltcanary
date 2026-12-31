@@ -42,12 +42,18 @@ public final class WorkerGrantReads {
     }
 
     public VclAutomationGrantDescription read(UUID account, UUID epoch) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
-        if (account == null || epoch == null) throw new VclException("WORKER_TARGET_INVALID", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
+        if (account == null || epoch == null) {
+            throw new VclException("WORKER_TARGET_INVALID", "");
+        }
         var active = deployments
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
-        if (!active.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
+        if (!active.permitsOwnerInspection()) {
+            throw new VclException("DEPLOYMENT_INACTIVE", "");
+        }
         var bundle = deployments.bundle(active);
         var root = bundle.json();
         var pins = root.at("/ownerValidation/execution/resourceRevisions");
@@ -99,7 +105,9 @@ public final class WorkerGrantReads {
         ) {
             throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
         }
-        if (!expected.equals(digest(result))) throw new VclException("GRANT_CHANGED", "");
+        if (!expected.equals(digest(result))) {
+            throw new VclException("GRANT_CHANGED", "");
+        }
         if (
             !active.equals(
                 deployments

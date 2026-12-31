@@ -243,35 +243,35 @@ public final class VclWindowAggregateKernel {
         String authorizedScopeDigest
     ) {
         var refused = admission(plan, context, authorizedScopeDigest);
-        if (refused != null) return refused;
-        if (inputs == null) return failure(
-            ScalarValue.Status.INVALID_INPUT,
-            "AGGREGATE_INPUT_REQUIRED"
-        );
-        if (inputs.size() > MAX_INPUTS) return failure(
-            ScalarValue.Status.STATE_LIMIT,
-            "AGGREGATE_INPUT_LIMIT"
-        );
+        if (refused != null) {
+            return refused;
+        }
+        if (inputs == null) {
+            return failure(ScalarValue.Status.INVALID_INPUT, "AGGREGATE_INPUT_REQUIRED");
+        }
+        if (inputs.size() > MAX_INPUTS) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "AGGREGATE_INPUT_LIMIT");
+        }
         var snapshot = new ArrayList<Input>(inputs.size());
         var ids = new HashSet<UUID>();
         for (var input : inputs) {
-            if (input == null) return failure(
-                ScalarValue.Status.INVALID_INPUT,
-                "AGGREGATE_INPUT_REQUIRED"
-            );
-            if (!ids.add(input.observationId())) return failure(
-                ScalarValue.Status.INVALID_INPUT,
-                "AGGREGATE_INPUT_DUPLICATE"
-            );
-            if ((plan.reducer == VclReducer.COUNT) != (input.value() == null)) return failure(
-                ScalarValue.Status.INVALID_INPUT,
-                "REDUCER_FIELD_MISMATCH"
-            );
+            if (input == null) {
+                return failure(ScalarValue.Status.INVALID_INPUT, "AGGREGATE_INPUT_REQUIRED");
+            }
+            if (!ids.add(input.observationId())) {
+                return failure(ScalarValue.Status.INVALID_INPUT, "AGGREGATE_INPUT_DUPLICATE");
+            }
+            if ((plan.reducer == VclReducer.COUNT) != (input.value() == null)) {
+                return failure(ScalarValue.Status.INVALID_INPUT, "REDUCER_FIELD_MISMATCH");
+            }
             snapshot.add(input);
         }
         snapshot.sort(Comparator.comparing(input -> input.observationId().toString()));
-        for (var input : snapshot)
-            if (input.value() != null && input.value().isFailure()) return input.value();
+        for (var input : snapshot) {
+            if (input.value() != null && input.value().isFailure()) {
+                return input.value();
+            }
+        }
         return reduce(plan, context, snapshot);
     }
 
@@ -283,14 +283,12 @@ public final class VclWindowAggregateKernel {
         ) {
             return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
         }
-        if (!VERSION.equals(context.kernelVersion())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "AGGREGATE_KERNEL_UNAVAILABLE"
-        );
-        if (!plan.digest().equals(context.planDigest())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "AGGREGATE_PLAN_CHANGED"
-        );
+        if (!VERSION.equals(context.kernelVersion())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "AGGREGATE_KERNEL_UNAVAILABLE");
+        }
+        if (!plan.digest().equals(context.planDigest())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "AGGREGATE_PLAN_CHANGED");
+        }
         try {
             require(
                 plan.windows.assign(context.window().startInclusive()).contains(context.window()),
@@ -315,39 +313,48 @@ public final class VclWindowAggregateKernel {
                     plan.reducer == VclReducer.COUNT
                         ? null
                         : validate(input.value(), plan.inputType);
-                if (!context.window().contains(input.eventTime())) continue;
+                if (!context.window().contains(input.eventTime())) {
+                    continue;
+                }
                 count++;
-                if (plan.reducer == VclReducer.COUNT) continue;
+                if (plan.reducer == VclReducer.COUNT) {
+                    continue;
+                }
                 if (literal == null) {
                     unknown = true;
                     evidence.add(input.observationId());
                     evidence.addAll(input.value().evidence());
-                    if (evidence.size() > MAX_EVIDENCE_IDS) return failure(
-                        ScalarValue.Status.STATE_LIMIT,
-                        "EVIDENCE_LIMIT"
-                    );
+                    if (evidence.size() > MAX_EVIDENCE_IDS) {
+                        return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
+                    }
                     continue;
                 }
-                if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(plan.reducer)) sum = sum.add(
-                    new BigDecimal(literal.path("value").asText())
-                );
-                else if (
+                if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(plan.reducer)) {
+                    sum = sum.add(new BigDecimal(literal.path("value").asText()));
+                } else if (
                     extreme == null ||
                     (plan.reducer == VclReducer.MIN
                         ? compare(plan.inputType, literal, extreme) < 0
                         : compare(plan.inputType, literal, extreme) > 0)
-                ) extreme = literal;
+                ) {
+                    extreme = literal;
+                }
             }
         } catch (VclException error) {
             return failure(ScalarValue.Status.INVALID_INPUT, error.code());
         }
-        if (unknown) return ScalarValue.unknown("AGGREGATE_INPUT_UNKNOWN", List.copyOf(evidence));
-        if (plan.reducer == VclReducer.COUNT) return number(plan.outputType, Long.toString(count));
-        if (count == 0 && plan.reducer != VclReducer.SUM) return ScalarValue.unknown(
-            "AGGREGATE_EMPTY",
-            List.of()
-        );
-        if (extreme != null) return ScalarValue.known(extreme);
+        if (unknown) {
+            return ScalarValue.unknown("AGGREGATE_INPUT_UNKNOWN", List.copyOf(evidence));
+        }
+        if (plan.reducer == VclReducer.COUNT) {
+            return number(plan.outputType, Long.toString(count));
+        }
+        if (count == 0 && plan.reducer != VclReducer.SUM) {
+            return ScalarValue.unknown("AGGREGATE_EMPTY", List.of());
+        }
+        if (extreme != null) {
+            return ScalarValue.known(extreme);
+        }
         return total(plan, sum, count);
     }
 
@@ -375,7 +382,9 @@ public final class VclWindowAggregateKernel {
     }
 
     private static JsonNode validate(ScalarValue value, VclType type) {
-        if (value.status() == ScalarValue.Status.UNKNOWN) return null;
+        if (value.status() == ScalarValue.Status.UNKNOWN) {
+            return null;
+        }
         var literal = PARSER.literal(value.literal().toString());
         if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
             require(type.nullable(), "NULL_NOT_ALLOWED");
@@ -402,7 +411,9 @@ public final class VclWindowAggregateKernel {
         var right = b.codePoints().iterator();
         while (left.hasNext() && right.hasNext()) {
             int compared = Integer.compare(left.nextInt(), right.nextInt());
-            if (compared != 0) return compared;
+            if (compared != 0) {
+                return compared;
+            }
         }
         return Boolean.compare(left.hasNext(), right.hasNext());
     }
@@ -412,7 +423,9 @@ public final class VclWindowAggregateKernel {
             .objectNode()
             .put("type", type.kind().name())
             .put("value", value);
-        if (type.numeric() && !type.unit().equals("1")) literal.put("unit", type.unit());
+        if (type.numeric() && !type.unit().equals("1")) {
+            literal.put("unit", type.unit());
+        }
         return ScalarValue.known(literal);
     }
 
@@ -421,6 +434,8 @@ public final class VclWindowAggregateKernel {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -11,7 +11,9 @@ public enum VclExpressionOperation {
 
     @JsonCreator
     public static VclExpressionOperation fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Expression operation is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Expression operation is required");
+        }
         return valueOf(value);
     }
 

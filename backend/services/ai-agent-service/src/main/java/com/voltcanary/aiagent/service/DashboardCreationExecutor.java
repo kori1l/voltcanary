@@ -84,7 +84,9 @@ public class DashboardCreationExecutor {
                     .body(Map.class);
                 return updated(action, receipt);
             } catch (RestClientResponseException missing) {
-                if (missing.getStatusCode().value() != 404) throw missing;
+                if (missing.getStatusCode().value() != 404) {
+                    throw missing;
+                }
                 return update(action, authorization, actionKey);
             }
         }
@@ -96,12 +98,14 @@ public class DashboardCreationExecutor {
                 .header("Idempotency-Key", domainKey(actionKey))
                 .retrieve()
                 .body(Map.class);
-            if (created == null || created.get("id") == null) throw new IllegalStateException(
-                "Creation receipt response is invalid"
-            );
+            if (created == null || created.get("id") == null) {
+                throw new IllegalStateException("Creation receipt response is invalid");
+            }
             return result(created);
         } catch (RestClientResponseException missing) {
-            if (missing.getStatusCode().value() != 404) throw missing;
+            if (missing.getStatusCode().value() != 404) {
+                throw missing;
+            }
             return execute(action, authorization, actionKey);
         }
     }
@@ -135,7 +139,9 @@ public class DashboardCreationExecutor {
                 String.valueOf(receipt.get("dashboardId"))
             ) ||
             !action.parameters().get("definition").equals(receipt.get("definition"))
-        ) throw new IllegalStateException("Draft receipt does not match reviewed update");
+        ) {
+            throw new IllegalStateException("Draft receipt does not match reviewed update");
+        }
         return Map.of(
             "dashboardId",
             receipt.get("dashboardId"),

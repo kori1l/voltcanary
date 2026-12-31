@@ -25,13 +25,15 @@ class UsageBalances {
         }
 
         Decision check(Meter meter, long requested) {
-            if (requested <= left()) return new Decision(
-                Reason.AVAILABLE,
-                Recovery.CONTINUE,
-                meter,
-                left() - requested,
-                reset
-            );
+            if (requested <= left()) {
+                return new Decision(
+                    Reason.AVAILABLE,
+                    Recovery.CONTINUE,
+                    meter,
+                    left() - requested,
+                    reset
+                );
+            }
             return new Decision(
                 global < requested ? Reason.GLOBAL_LIMIT : Reason.EXHAUSTED,
                 global < requested ? Recovery.RETRY_LATER : Recovery.WAIT_OR_UPGRADE,
@@ -46,15 +48,18 @@ class UsageBalances {
         long pool = a.limits().get(meter);
         long global = policy.getGlobal().getOrDefault(meter, 0L);
         Instant reset = a.period(now).end();
-        if (rate(meter)) reset = now.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
-        else if (
+        if (rate(meter)) {
+            reset = now.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+        } else if (
             meter == Meter.DEVICE || meter == Meter.SIMULATOR || meter == Meter.CONCURRENCY
-        ) reset = null;
+        ) {
+            reset = null;
+        }
         long poolLeft = pool - used(a, meter, now);
         long globalLeft = global - used(null, meter, now);
-        if (reset != null && !rate(meter) && globalLeft < poolLeft) reset = now
-            .truncatedTo(ChronoUnit.DAYS)
-            .plus(1, ChronoUnit.DAYS);
+        if (reset != null && !rate(meter) && globalLeft < poolLeft) {
+            reset = now.truncatedTo(ChronoUnit.DAYS).plus(1, ChronoUnit.DAYS);
+        }
         return new Balance(poolLeft, globalLeft, reset);
     }
 

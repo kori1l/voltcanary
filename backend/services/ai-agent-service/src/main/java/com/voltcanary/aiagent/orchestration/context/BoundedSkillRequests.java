@@ -134,7 +134,9 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             )
         );
         var loaded = confirmed.initial(input, session);
-        if (loaded != null) request.withArray("loadResults").add(mapper.valueToTree(loaded));
+        if (loaded != null) {
+            request.withArray("loadResults").add(mapper.valueToTree(loaded));
+        }
         loads.addInitial(request.withArray("loadResults"), skill.loaderIds(), input, session);
         dialogues.size(request);
         dialogues.fit(request, input, session, step.stepId(), skill.maxContextBytes());
@@ -149,7 +151,9 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             .stream()
             .filter(step -> step.status() == StepStatus.PREPARING)
             .toList();
-        if (preparing.size() != 1) throw IntentPlans.reject("CURRENT_STEP_AMBIGUOUS");
+        if (preparing.size() != 1) {
+            throw IntentPlans.reject("CURRENT_STEP_AMBIGUOUS");
+        }
         return preparing.getFirst();
     }
 
@@ -159,7 +163,9 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         IntentOrchestration.Skills authority
     ) {
         var saved = input.state().skills().get(step.stepId());
-        if (saved == null) throw IntentPlans.reject("SKILL_VERSION_MISSING");
+        if (saved == null) {
+            throw IntentPlans.reject("SKILL_VERSION_MISSING");
+        }
         var skill = skills.require(
             step.intentId(),
             saved.skillId(),
@@ -167,9 +173,9 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             authority.authorized(),
             authority.capabilities()
         );
-        if (!skill.instructions().digest().equals(saved.digest())) throw IntentPlans.conflict(
-            "SKILL_INSTRUCTIONS_CHANGED"
-        );
+        if (!skill.instructions().digest().equals(saved.digest())) {
+            throw IntentPlans.conflict("SKILL_INSTRUCTIONS_CHANGED");
+        }
         return skill;
     }
 
@@ -343,7 +349,7 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
     }
 
     private static void markPartialLoads(ObjectNode result, JsonNode results) {
-        for (var loaded : results)
+        for (var loaded : results) {
             if (loaded.path("completeness").asText().equals(ContextCompleteness.PARTIAL.name())) {
                 result
                     .withObject("/context")
@@ -351,10 +357,16 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
                 var omissions = result.withObject("/context").withArray("omittedSections");
                 String section = "loader:" + loaded.path("loaderId").asText();
                 boolean present = false;
-                for (var omission : omissions)
-                    if (omission.asText().equals(section)) present = true;
-                if (!present) omissions.add(section);
+                for (var omission : omissions) {
+                    if (omission.asText().equals(section)) {
+                        present = true;
+                    }
+                }
+                if (!present) {
+                    omissions.add(section);
+                }
             }
+        }
     }
 
     @Override

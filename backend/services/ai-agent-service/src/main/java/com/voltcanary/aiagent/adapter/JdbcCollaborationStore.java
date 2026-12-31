@@ -75,16 +75,17 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             time(now()),
             time(now())
         );
-        if (roots.isEmpty()) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "PLAN_UNAVAILABLE"
-        );
+        if (roots.isEmpty()) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "PLAN_UNAVAILABLE");
+        }
         var states = jdbc.query(
             "select state_json from ai_orchestration_collaboration where plan_id=?",
             (row, index) -> parse(row.getString(1), State.class),
             planId
         );
-        if (!states.isEmpty()) return states.getFirst();
+        if (!states.isEmpty()) {
+            return states.getFirst();
+        }
         var root = parse(roots.getFirst(), IntentPlans.State.class);
         return initial(root, now());
     }
@@ -123,16 +124,18 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         Mutation mutation,
         BiConsumer<State, State> persistRoot
     ) {
-        if (
-            !TransactionSynchronizationManager.isActualTransactionActive()
-        ) throw new IllegalStateException("COLLABORATION_TRANSACTION_REQUIRED");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("COLLABORATION_TRANSACTION_REQUIRED");
+        }
         if (
             requestKey == null ||
             requestKey.isBlank() ||
             requestKey.length() > 160 ||
             requestDigest == null ||
             !requestDigest.matches("[0-9a-f]{64}")
-        ) throw invalid("INVALID_COLLABORATION_REQUEST");
+        ) {
+            throw invalid("INVALID_COLLABORATION_REQUEST");
+        }
         var visible = jdbc.query(
             "select id from ai_conversations where id=? and user_id=? and account_id=? for update",
             (row, index) -> row.getObject(1, UUID.class),
@@ -140,10 +143,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             turn.owner().userId(),
             turn.owner().accountId()
         );
-        if (visible.isEmpty()) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "PLAN_UNAVAILABLE"
-        );
+        if (visible.isEmpty()) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "PLAN_UNAVAILABLE");
+        }
         var roots = jdbc.query(
             """
             select state_json,revision,active_request_id from ai_orchestrations
@@ -156,10 +158,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             turn.owner().userId(),
             turn.owner().accountId()
         );
-        if (roots.isEmpty()) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "PLAN_UNAVAILABLE"
-        );
+        if (roots.isEmpty()) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "PLAN_UNAVAILABLE");
+        }
         Instant now = now();
         var root = roots.getFirst();
         var rootState = parse(root.json(), IntentPlans.State.class);
@@ -203,12 +204,14 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             requestKey
         );
         if (!replay.isEmpty()) {
-            if (!requestDigest.equals(replay.getFirst())) throw conflict(
-                "COLLABORATION_REQUEST_KEY_CONFLICT"
-            );
+            if (!requestDigest.equals(replay.getFirst())) {
+                throw conflict("COLLABORATION_REQUEST_KEY_CONFLICT");
+            }
             return before;
         }
-        if (before.revision() != expectedRevision) throw conflict("COLLABORATION_REVISION_CHANGED");
+        if (before.revision() != expectedRevision) {
+            throw conflict("COLLABORATION_REVISION_CHANGED");
+        }
         var next = mutation.apply(before, now);
         validate(before, next);
         persistRoot.accept(before, next);
@@ -232,9 +235,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         long expectedRevision,
         String requestKey
     ) {
-        if (requestKey == null || requestKey.isBlank() || requestKey.length() > 153) throw invalid(
-            "INVALID_COLLABORATION_REQUEST"
-        );
+        if (requestKey == null || requestKey.isBlank() || requestKey.length() > 153) {
+            throw invalid("INVALID_COLLABORATION_REQUEST");
+        }
         String key = "cancel:" + requestKey;
         String digest = SkillRegistry.digest(taskId + ":" + expectedRevision);
         return transactions.execute(status -> {
@@ -251,30 +254,30 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 owner.userId(),
                 owner.accountId()
             );
-            if (conversations.isEmpty()) throw new Requirements.Rejected(
-                FailureKind.NOT_FOUND,
-                "PLAN_UNAVAILABLE"
-            );
+            if (conversations.isEmpty()) {
+                throw new Requirements.Rejected(FailureKind.NOT_FOUND, "PLAN_UNAVAILABLE");
+            }
             var before = readInTransaction(owner, planId);
             var task = before.consultations().tasks().get(taskId);
-            if (task == null) throw new Requirements.Rejected(
-                FailureKind.NOT_FOUND,
-                "CONSULTATION_UNAVAILABLE"
-            );
+            if (task == null) {
+                throw new Requirements.Rejected(FailureKind.NOT_FOUND, "CONSULTATION_UNAVAILABLE");
+            }
             var replay = jdbc.query(
                 """
                 select request_digest,state_json from ai_orchestration_collaboration_events where plan_id=? and request_key=?
                 """,
                 (row, index) -> {
-                    if (!digest.equals(row.getString(1))) throw conflict(
-                        "COLLABORATION_REQUEST_KEY_CONFLICT"
-                    );
+                    if (!digest.equals(row.getString(1))) {
+                        throw conflict("COLLABORATION_REQUEST_KEY_CONFLICT");
+                    }
                     return parse(row.getString(2), State.class).consultations().tasks().get(taskId);
                 },
                 planId,
                 key
             );
-            if (!replay.isEmpty()) return replay.getFirst();
+            if (!replay.isEmpty()) {
+                return replay.getFirst();
+            }
             var tree = ConsultationPolicy.cancel(before.consultations(), taskId, expectedRevision);
             var next = new State(before.revision() + 1, before.requirements(), tree);
             validate(before, next);
@@ -304,9 +307,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         Instant now
     ) {
         String encoded = json(next);
-        if (
-            encoded.getBytes(StandardCharsets.UTF_8).length > ProtocolValidator.MAX_BYTES
-        ) throw invalid("COLLABORATION_STATE_SIZE_LIMIT");
+        if (encoded.getBytes(StandardCharsets.UTF_8).length > ProtocolValidator.MAX_BYTES) {
+            throw invalid("COLLABORATION_STATE_SIZE_LIMIT");
+        }
         if (states.isEmpty()) {
             jdbc.update(
                 "insert into ai_orchestration_collaboration(plan_id,revision,state_json,updated_at) values(?,?,?,?)",
@@ -324,7 +327,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 planId,
                 before.revision()
             );
-            if (updated != 1) throw conflict("COLLABORATION_REVISION_CHANGED");
+            if (updated != 1) {
+                throw conflict("COLLABORATION_REVISION_CHANGED");
+            }
         }
         jdbc.update(
             """
@@ -383,7 +388,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 old.depth() != task.depth() ||
                 old.reason() != task.reason() ||
                 (task.revision() == old.revision() && !task.equals(old))
-            ) throw invalid("CONSULTATION_COUNTER_OR_PINS_CHANGED");
+            ) {
+                throw invalid("CONSULTATION_COUNTER_OR_PINS_CHANGED");
+            }
             if (
                 !old.request().equals(task.request()) ||
                 !old.requestDigest().equals(task.requestDigest()) ||
@@ -392,7 +399,9 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 task.revision() < old.revision() ||
                 task.continuationEpoch() < old.continuationEpoch() ||
                 task.cancellationEpoch() < old.cancellationEpoch()
-            ) throw invalid("CONSULTATION_COUNTER_OR_PINS_CHANGED");
+            ) {
+                throw invalid("CONSULTATION_COUNTER_OR_PINS_CHANGED");
+            }
         }
         for (var old : before.requirements().slots().values()) {
             var slot = next.requirements().slots().get(old.id());
@@ -414,14 +423,18 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             Timestamp.class,
             root.planId()
         );
-        if (origin == null) throw invalid("PLAN_ORIGIN_UNAVAILABLE");
+        if (origin == null) {
+            throw invalid("PLAN_ORIGIN_UNAVAILABLE");
+        }
         Instant limit = origin.toInstant().plusSeconds(3600);
         var budgets = jdbc.query(
             "select deadline_at from ai_model_budget_plans where plan_id=?",
             (row, index) -> row.getTimestamp(1).toInstant(),
             root.planId()
         );
-        if (!budgets.isEmpty() && budgets.getFirst().isBefore(limit)) limit = budgets.getFirst();
+        if (!budgets.isEmpty() && budgets.getFirst().isBefore(limit)) {
+            limit = budgets.getFirst();
+        }
         Instant deadline = root.expiresAt().isBefore(limit) ? root.expiresAt() : limit;
         return new State(
             0,

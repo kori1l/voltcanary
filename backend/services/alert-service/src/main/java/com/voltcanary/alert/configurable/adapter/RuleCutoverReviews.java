@@ -152,7 +152,9 @@ public class RuleCutoverReviews implements RuleCutoverConsent {
                     now
                 );
                 require(now.isBefore(current.expiresAt()), "REVIEW_EXPIRED");
-                if (current.confirmedAt() != null) return current;
+                if (current.confirmedAt() != null) {
+                    return current;
+                }
                 try (
                     var update = connection.prepareStatement(
                         "UPDATE cfg_rule_cutover_review SET confirmed_at=? WHERE id=?"
@@ -306,6 +308,8 @@ public class RuleCutoverReviews implements RuleCutoverConsent {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

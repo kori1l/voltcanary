@@ -81,7 +81,9 @@ final class JournalInputRows {
         var compiler = new VclScalarCompiler(RuleCompilationSnapshot.PARSER, registry, units);
         var evaluator = new VclScalarEvaluator(units, registry.digest());
         for (var step : input.steps()) {
-            if (!(step.method() == VclGraphMethod.FILTER)) continue;
+            if (!(step.method() == VclGraphMethod.FILTER)) {
+                continue;
+            }
             var fields = new LinkedHashMap<UUID, VclType>();
             step.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
             var predicate = compiler.compile(
@@ -116,20 +118,25 @@ final class JournalInputRows {
             var projected = new ArrayList<VclIntervalUnionPlan.Row>();
             for (var row : expanded) {
                 var filter = filters.get(step.id());
-                if (filter == null) projectIntervalLookup(
-                    prepared,
-                    step,
-                    row,
-                    sample.at(),
-                    projected,
-                    fingerprints,
-                    limit
-                );
-                else {
+                if (filter == null) {
+                    projectIntervalLookup(
+                        prepared,
+                        step,
+                        row,
+                        sample.at(),
+                        projected,
+                        fingerprints,
+                        limit
+                    );
+                } else {
                     var value = filter.apply(row);
-                    if (value.isFailure()) throw new VclException(value.reason(), "");
+                    if (value.isFailure()) {
+                        throw new VclException(value.reason(), "");
+                    }
                     if (value.status() == ScalarValue.Status.OK && !value.isNull()) {
-                        if (value.literal().path("value").booleanValue()) projected.add(row);
+                        if (value.literal().path("value").booleanValue()) {
+                            projected.add(row);
+                        }
                     } else {
                         projected.add(
                             new VclIntervalUnionPlan.Row(
@@ -143,7 +150,9 @@ final class JournalInputRows {
                         );
                     }
                 }
-                if (projected.size() > limit) throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                if (projected.size() > limit) {
+                    throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                }
             }
             expanded = projected;
         }
@@ -161,7 +170,9 @@ final class JournalInputRows {
     ) {
         var wire = new LinkedHashMap<UUID, JsonNode>();
         row.fields().forEach((id, value) -> {
-            if (value.status() == ScalarValue.Status.OK) wire.put(id, value.literal());
+            if (value.status() == ScalarValue.Status.OK) {
+                wire.put(id, value.literal());
+            }
         });
         JsonNode result;
         try {
@@ -170,7 +181,9 @@ final class JournalInputRows {
             if (
                 !"ASOF_KEY_UNKNOWN".equals(unresolved.code()) &&
                 !"ASOF_TIME_INVALID".equals(unresolved.code())
-            ) throw unresolved;
+            ) {
+                throw unresolved;
+            }
             projected.add(mergeIntervalLookup(lookup, row, null, unresolved.code()));
             return;
         }
@@ -183,10 +196,9 @@ final class JournalInputRows {
         UUID start = UUID.fromString(temporal.path("startFieldId").textValue());
         UUID end = UUID.fromString(temporal.path("endFieldId").textValue());
         var segments = result.path("segments");
-        if (segments.size() > limit - projected.size()) throw new VclException(
-            "INTERVAL_INPUT_LIMIT",
-            ""
-        );
+        if (segments.size() > limit - projected.size()) {
+            throw new VclException("INTERVAL_INPUT_LIMIT", "");
+        }
         for (var segment : segments) {
             String identity = String.join(
                 "\n",
@@ -228,7 +240,9 @@ final class JournalInputRows {
                     List.of(row.observation())
                 );
             } else {
-                if (literal == null) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+                if (literal == null) {
+                    throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+                }
                 value = ScalarValue.known(RuleCompilationSnapshot.PARSER, literal.toString());
                 var expected = lookup.fields().get(field.textValue());
                 if (

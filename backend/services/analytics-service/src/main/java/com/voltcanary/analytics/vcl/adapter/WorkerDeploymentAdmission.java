@@ -47,14 +47,15 @@ public final class WorkerDeploymentAdmission {
     }
 
     public Inspection inspect(RuleDeployment candidate) {
-        if (candidate == null) throw new VclException("DEPLOYMENT_UNAVAILABLE", "");
+        if (candidate == null) {
+            throw new VclException("DEPLOYMENT_UNAVAILABLE", "");
+        }
         var active = current(candidate);
         var bundle = deployments.bundle(active);
         var graph = bundle.json().at("/compilation/graph");
-        if (!graph.isArray() || graph.isEmpty()) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        if (!graph.isArray() || graph.isEmpty()) {
+            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
+        }
         grants.read(active.account(), active.epoch());
         var sources = new LinkedHashMap<UUID, VclSourceCaptureDescription>();
         var datasets = new LinkedHashMap<UUID, VclDatasetDescription>();
@@ -67,10 +68,9 @@ public final class WorkerDeploymentAdmission {
                     long revision = config.path("schemaRevision").longValue();
                     var value = owners.capture(active.account(), active.epoch(), id, revision);
                     var previous = sources.putIfAbsent(id, value);
-                    if (previous != null && !previous.equals(value)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
+                    if (previous != null && !previous.equals(value)) {
+                        throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+                    }
                 }
                 case LOOKUP_ASOF -> {
                     UUID id = uuid(config.at("/target/datasetId").textValue());
@@ -82,17 +82,15 @@ public final class WorkerDeploymentAdmission {
                         revision
                     );
                     var previous = datasets.putIfAbsent(id, value);
-                    if (previous != null && !previous.equals(value)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
+                    if (previous != null && !previous.equals(value)) {
+                        throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+                    }
                 }
                 case EMIT_ALERT -> {
                     UUID id = uuid(config.path("evidencePolicyId").textValue());
-                    if (policy != null && !policy.equals(id)) throw new VclException(
-                        "WORKER_POLICY_NOT_PINNED",
-                        ""
-                    );
+                    if (policy != null && !policy.equals(id)) {
+                        throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+                    }
                     policy = id;
                 }
                 default -> {

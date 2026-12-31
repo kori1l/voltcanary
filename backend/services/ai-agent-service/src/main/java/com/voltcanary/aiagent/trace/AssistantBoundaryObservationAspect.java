@@ -20,7 +20,9 @@ public class AssistantBoundaryObservationAspect {
     @Around(value = "@annotation(boundary)", argNames = "call,boundary")
     public Object observe(ProceedingJoinPoint call, AssistantBoundary boundary) throws Throwable {
         Observation current = observations.getCurrentObservation();
-        if (current != null && NAME.equals(current.getContext().getName())) return call.proceed();
+        if (current != null && NAME.equals(current.getContext().getName())) {
+            return call.proceed();
+        }
 
         Observation observation = Observation.NOOP;
         Observation.Scope scope = Observation.Scope.NOOP;

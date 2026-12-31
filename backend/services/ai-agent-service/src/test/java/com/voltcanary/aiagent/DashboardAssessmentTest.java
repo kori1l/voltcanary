@@ -140,28 +140,32 @@ class DashboardAssessmentTest {
                             request.at("/loadResults/0/data/command/payload/name").asText()
                         );
                     }
-                    if (n == 1 || (recover && n == 3)) return new BudgetedModelCalls.Reply(
-                        ModelOutputMode.JSON_TEXT,
-                        f.mapper.writeValueAsString(
-                            f.prepared(
-                                "CREATE_DASHBOARD",
-                                f.mapper
-                                    .createObjectNode()
-                                    .put("name", n == 1 ? "Design" : "Corrected")
-                                    .put("deviceId", UUID.randomUUID().toString())
-                            )
-                        ),
-                        null
-                    );
+                    if (n == 1 || (recover && n == 3)) {
+                        return new BudgetedModelCalls.Reply(
+                            ModelOutputMode.JSON_TEXT,
+                            f.mapper.writeValueAsString(
+                                f.prepared(
+                                    "CREATE_DASHBOARD",
+                                    f.mapper
+                                        .createObjectNode()
+                                        .put("name", n == 1 ? "Design" : "Corrected")
+                                        .put("deviceId", UUID.randomUUID().toString())
+                                )
+                            ),
+                            null
+                        );
+                    }
                     assertEquals(
                         "verification.candidate",
                         request.path("loadResults").get(0).path("loaderId").asText()
                     );
-                    if (verdict.equals("INVALID_JSON")) return new BudgetedModelCalls.Reply(
-                        ModelOutputMode.JSON_TEXT,
-                        "broken",
-                        null
-                    );
+                    if (verdict.equals("INVALID_JSON")) {
+                        return new BudgetedModelCalls.Reply(
+                            ModelOutputMode.JSON_TEXT,
+                            "broken",
+                            null
+                        );
+                    }
                     var data = request.path("loadResults").get(0).path("data");
                     String resolved = recover
                         ? n == 2
@@ -245,7 +249,9 @@ class DashboardAssessmentTest {
                     if (
                         verdict.equals("VERIFICATION_TRACE_UNAVAILABLE") &&
                         stage.equals("OUTCOME_VERIFICATION")
-                    ) throw new IllegalStateException("Fixture verification trace unavailable");
+                    ) {
+                        throw new IllegalStateException("Fixture verification trace unavailable");
+                    }
                     f.traces.append(correlation, attemptId, stage, status, code, duration, details);
                 }
             );

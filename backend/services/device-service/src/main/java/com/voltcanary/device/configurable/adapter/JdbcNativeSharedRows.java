@@ -43,7 +43,9 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
     public SharedTables discover(UUID workspace, UUID actor, UUID afterGrant, int limit) {
         if (
             limit < NativeCatalogLimits.MIN_LIST_ROWS || limit > NativeCatalogLimits.MAX_LIST_ROWS
-        ) throw new VclException("QUERY_LIMIT", "");
+        ) {
+            throw new VclException("QUERY_LIMIT", "");
+        }
         var member = identity.membership(workspace, actor);
         var teams = member.teams().stream().sorted().toList();
         if (
@@ -129,9 +131,15 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
         query.setString(8, ResourceSubjectKind.USER.name());
         query.setObject(9, actor);
         int parameter = FIRST_OPTIONAL_DISCOVERY_PARAMETER;
-        if (!teams.isEmpty()) query.setString(parameter++, ResourceSubjectKind.TEAM.name());
-        for (UUID team : teams) query.setObject(parameter++, team);
-        if (afterGrant != null) query.setObject(parameter++, afterGrant);
+        if (!teams.isEmpty()) {
+            query.setString(parameter++, ResourceSubjectKind.TEAM.name());
+        }
+        for (UUID team : teams) {
+            query.setObject(parameter++, team);
+        }
+        if (afterGrant != null) {
+            query.setObject(parameter++, afterGrant);
+        }
         query.setInt(parameter, limit + DISCOVERY_LOOKAHEAD_ROWS);
     }
 
@@ -189,7 +197,9 @@ public final class JdbcNativeSharedRows implements NativeSharedRows {
                     .readFields()
                     .containsAll(dataset.schema().keys());
                 result.put("keysVisible", keysVisible);
-                if (keysVisible) result.set("keyFieldIds", metadata.path("keyFieldIds"));
+                if (keysVisible) {
+                    result.set("keyFieldIds", metadata.path("keyFieldIds"));
+                }
                 result.set("policy", scope.policy().json());
                 result.set("queryCapabilities", JdbcNativeRowQueries.capabilities());
                 return result;

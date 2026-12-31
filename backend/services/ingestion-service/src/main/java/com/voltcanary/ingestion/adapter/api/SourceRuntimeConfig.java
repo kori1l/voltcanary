@@ -40,7 +40,9 @@ public record SourceRuntimeConfig(
         mapping = mapping == null ? Map.of() : Map.copyOf(mapping);
         adapterConfig = adapterConfig == null ? Map.of() : Map.copyOf(adapterConfig);
         var references = new HashMap<String, String>();
-        if (credentialReferences != null) references.putAll(credentialReferences);
+        if (credentialReferences != null) {
+            references.putAll(credentialReferences);
+        }
         switch (adapterType) {
             // Runtime events also carry the inbound token prefix. It is never an outbound grant.
             case GENERIC_HTTP_POLLING, GENERIC_MODBUS_TCP, GENERIC_OPC_UA -> references.remove(

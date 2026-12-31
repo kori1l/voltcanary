@@ -113,7 +113,9 @@ public final class RuleJournalWindowBatch {
                 new StringBuilder(),
                 filters
             );
-            if (rows.isEmpty()) return new AggregateRoute(null, List.of());
+            if (rows.isEmpty()) {
+                return new AggregateRoute(null, List.of());
+            }
             subject = rows.getFirst().fields().get(UUID.fromString(subjectField));
         } else {
             var identity = ObservationFields.field(observation, subjectField);
@@ -125,7 +127,9 @@ public final class RuleJournalWindowBatch {
                 UUID.fromString(observation.path("inputEventId").textValue())
             );
         }
-        if (subject != null && subject.isFailure()) throw new VclException(subject.reason(), "");
+        if (subject != null && subject.isFailure()) {
+            throw new VclException(subject.reason(), "");
+        }
         var windows = plan.windows().assign(eventTime).stream().distinct().toList();
         return new AggregateRoute(
             subject == null || subject.status() != ScalarValue.Status.OK || subject.isNull()
@@ -322,10 +326,9 @@ public final class RuleJournalWindowBatch {
                 timing.digest(),
                 compilation.accessScopeDigest()
             );
-            if (frontier.status() != ScalarValue.Status.OK) throw new VclException(
-                "WINDOW_FRONTIER_PENDING",
-                ""
-            );
+            if (frontier.status() != ScalarValue.Status.OK) {
+                throw new VclException("WINDOW_FRONTIER_PENDING", "");
+            }
             frontierAt = Instant.parse(frontier.literal().path("value").textValue());
         }
         String scope = JournalWindowCoverage.watermarkScope(
@@ -380,7 +383,9 @@ public final class RuleJournalWindowBatch {
         var prefix = new VclWindowPlan.Window(window.startInclusive(), through);
         var due = timing.windowCloseDueAt(through);
         UUID proofId = discoverProof.apply(prefix.startInclusive(), due);
-        if (proofId == null) return Optional.empty();
+        if (proofId == null) {
+            return Optional.empty();
+        }
         var base =
             minimumCheckpoint > VclObservationReadiness.checkpoint(journal.capturedHeadCheckpoint())
                 ? journal.atCheckpoint(Long.toString(minimumCheckpoint))
@@ -390,7 +395,9 @@ public final class RuleJournalWindowBatch {
             !proof.qualifiesEventTime() ||
             timing.classify(proof.evidence().until(), proof.acceptedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var covered = base.forFinalization(proof);
         var retained = reduction.read(
             covered,

@@ -45,30 +45,30 @@ public final class VclDocument {
     }
 
     public VclMutationOperation mutationOperation() {
-        if (kind != Kind.MUTATION) throw new IllegalStateException(
-            "Mutation operation requires a mutation document"
-        );
+        if (kind != Kind.MUTATION) {
+            throw new IllegalStateException("Mutation operation requires a mutation document");
+        }
         return mutationOperation;
     }
 
     public VclQueryReadMode queryReadMode() {
-        if (kind != Kind.QUERY) throw new IllegalStateException(
-            "Query read mode requires a query document"
-        );
+        if (kind != Kind.QUERY) {
+            throw new IllegalStateException("Query read mode requires a query document");
+        }
         return queryReadMode;
     }
 
     public VclImportMode importMode() {
-        if (kind != Kind.IMPORT) throw new IllegalStateException(
-            "Import mode requires an import document"
-        );
+        if (kind != Kind.IMPORT) {
+            throw new IllegalStateException("Import mode requires an import document");
+        }
         return importMode;
     }
 
     public VclImportFormat importFormat() {
-        if (kind != Kind.IMPORT) throw new IllegalStateException(
-            "Import format requires an import document"
-        );
+        if (kind != Kind.IMPORT) {
+            throw new IllegalStateException("Import format requires an import document");
+        }
         return importFormat;
     }
 

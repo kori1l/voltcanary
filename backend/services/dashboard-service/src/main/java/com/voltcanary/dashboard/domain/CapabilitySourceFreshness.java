@@ -11,7 +11,9 @@ public enum CapabilitySourceFreshness {
 
     @JsonCreator
     public static CapabilitySourceFreshness fromWire(String value) {
-        if (UNKNOWN.name().equals(value)) return UNKNOWN;
+        if (UNKNOWN.name().equals(value)) {
+            return UNKNOWN;
+        }
         return fromPosition(PositionFreshness.valueOf(value));
     }
 

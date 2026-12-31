@@ -43,11 +43,9 @@ public class DashboardCatalog {
         DashboardDefinition definition
     ) {
         validation.validate(definition);
-        if (actor.organizationWorkspaceId() == null) bindings.requireAuthorized(
-            authorization,
-            actor,
-            definition
-        );
+        if (actor.organizationWorkspaceId() == null) {
+            bindings.requireAuthorized(authorization, actor, definition);
+        }
         return idempotency.execute(
             actor,
             "/dashboards",
@@ -120,11 +118,9 @@ public class DashboardCatalog {
 
     public DashboardDefinition definition(DashboardActor actor, UUID id, int revision) {
         var dashboard = access.owned(actor, id);
-        if (revision != dashboard.publishedRevision()) access.capability(
-            actor,
-            id,
-            DashboardCapability.HISTORY
-        );
+        if (revision != dashboard.publishedRevision()) {
+            access.capability(actor, id, DashboardCapability.HISTORY);
+        }
         return storage
             .revision(id, revision)
             .orElseThrow(() ->
@@ -157,10 +153,12 @@ public class DashboardCatalog {
                 Dashboard source = access.capability(actor, id, DashboardCapability.COPY);
                 if (
                     source.publishedRevision() == 0 && !source.ownerUserId().equals(actor.userId())
-                ) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Publish an initial revision before sharing a copy"
-                );
+                ) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Publish an initial revision before sharing a copy"
+                    );
+                }
                 DashboardDefinition original =
                     source.publishedRevision() > 0
                         ? storage

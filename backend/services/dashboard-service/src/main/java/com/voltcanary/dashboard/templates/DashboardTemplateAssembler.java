@@ -57,7 +57,9 @@ public class DashboardTemplateAssembler {
         List<Widget> widgets = new ArrayList<>();
         List<DashboardTemplateLayout.Panel> sizes = new ArrayList<>();
         for (var panel : new DashboardTemplateLayout().select(template, panelLayout)) {
-            if (!selected(panel, metricKeys)) continue;
+            if (!selected(panel, metricKeys)) {
+                continue;
+            }
             var size = size(panel, panelLayout);
             for (var device : measured(template, panel, devices)) {
                 String id = WIDGET_ID_PREFIX + widgets.size();
@@ -100,7 +102,9 @@ public class DashboardTemplateAssembler {
         DashboardTaskTemplates.Panel panel,
         List<DashboardTemplateLayout.Panel> panelLayout
     ) {
-        if (panelLayout == null) return new DashboardTemplateLayout.Panel(panel.key(), null, null);
+        if (panelLayout == null) {
+            return new DashboardTemplateLayout.Panel(panel.key(), null, null);
+        }
         return panelLayout
             .stream()
             .filter(item -> item.key().equals(panel.key()))
@@ -146,16 +150,20 @@ public class DashboardTemplateAssembler {
     }
 
     private static void requireWidgetCount(int widgets) {
-        if (widgets > DashboardTemplateLayout.MAX_PANELS) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Template expands beyond " +
-                DashboardTemplateLayout.MAX_PANELS +
-                " widgets; select fewer devices"
-        );
-        if (widgets == 0) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Select at least one compatible panel"
-        );
+        if (widgets > DashboardTemplateLayout.MAX_PANELS) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Template expands beyond " +
+                    DashboardTemplateLayout.MAX_PANELS +
+                    " widgets; select fewer devices"
+            );
+        }
+        if (widgets == 0) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Select at least one compatible panel"
+            );
+        }
     }
 
     public String digest(DashboardDefinition definition) {

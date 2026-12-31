@@ -48,11 +48,9 @@ public class NativeTableExecutor {
         var expected = expected(action);
         var before = owner.inspect(authorization, expected.reviewId());
         check(expected, before);
-        if (before.status() == NativeReviewStatus.SUCCEEDED) return committed(
-            expected,
-            before,
-            authorization
-        );
+        if (before.status() == NativeReviewStatus.SUCCEEDED) {
+            return committed(expected, before, authorization);
+        }
         require(
             before.status() == NativeReviewStatus.PREPARED ||
                 before.status() == NativeReviewStatus.UNKNOWN ||
@@ -143,7 +141,9 @@ public class NativeTableExecutor {
                     !Set.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                         current.status()
                     )
-                ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+                ) {
+                    throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+                }
                 current = owner.reconcile(authorization, current.id());
             }
             checkResult(expected, current);
@@ -253,9 +253,9 @@ public class NativeTableExecutor {
         NativeOwnerClient.Review review,
         String authorization
     ) {
-        if (
-            !(review.status() == NativeReviewStatus.SUCCEEDED)
-        ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+        if (!(review.status() == NativeReviewStatus.SUCCEEDED)) {
+            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+        }
         try {
             var response = owner.dataset(authorization, expected.datasetId());
             var actual = VclDatasetDescriptions.parse(
@@ -297,6 +297,8 @@ public class NativeTableExecutor {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new IllegalArgumentException(code);
+        if (!condition) {
+            throw new IllegalArgumentException(code);
+        }
     }
 }

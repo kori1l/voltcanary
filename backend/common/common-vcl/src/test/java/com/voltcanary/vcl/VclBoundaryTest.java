@@ -140,7 +140,9 @@ class VclBoundaryTest {
         JsonNode literal = mapper.readTree(
             "{\"op\":\"CONST\",\"literal\":{\"type\":\"BOOLEAN\",\"value\":true}}"
         );
-        for (int i = 0; i < 128; i++) fresh.predicate(literal, Map.of(), "/where");
+        for (int i = 0; i < 128; i++) {
+            fresh.predicate(literal, Map.of(), "/where");
+        }
         assertCode("EXPRESSION_LIMIT", () -> fresh.predicate(literal, Map.of(), "/where"));
     }
 

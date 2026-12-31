@@ -55,7 +55,9 @@ final class NativeSchemaMigrationReviews {
         requireReservation(key, fieldKeys);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             UUID existing = reserved(connection, account, actor, dataset, key, fieldKeys);
-            if (existing != null) return view(load(connection, account, actor, dataset, existing));
+            if (existing != null) {
+                return view(load(connection, account, actor, dataset, existing));
+            }
             var current = NativeRowTransactions.head(
                 connection,
                 account,
@@ -447,7 +449,9 @@ final class NativeSchemaMigrationReviews {
     }
 
     static JsonNode view(NativeSchemaMigrationReview saved) {
-        if (saved.canonicalRequest() != null) verify(saved);
+        if (saved.canonicalRequest() != null) {
+            verify(saved);
+        }
         var result = JSON.objectNode();
         result.put("id", saved.id().toString());
         result.put("datasetId", saved.datasetId().toString());
@@ -465,10 +469,9 @@ final class NativeSchemaMigrationReviews {
                 saved.reservedFieldsJson().getBytes(StandardCharsets.UTF_8)
             )
         );
-        if (saved.impactJson() != null) result.set(
-            "impact",
-            NativeImportPlans.payload(saved.impactJson(), false)
-        );
+        if (saved.impactJson() != null) {
+            result.set("impact", NativeImportPlans.payload(saved.impactJson(), false));
+        }
         if (saved.resultJson() != null) {
             var receipt = receipt(saved);
             require(VclCanonical.encode(receipt).equals(saved.resultJson()), "MIGRATION_INTEGRITY");
@@ -622,6 +625,8 @@ final class NativeSchemaMigrationReviews {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

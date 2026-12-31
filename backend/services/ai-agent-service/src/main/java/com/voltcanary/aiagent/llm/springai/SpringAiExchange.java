@@ -92,7 +92,9 @@ public final class SpringAiExchange {
                 .messages(messages)
                 .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false));
             var tool = nativeTools ? new ReviewedProposalTool(toolName, schema.toString()) : null;
-            if (tool != null) request.tools(tool);
+            if (tool != null) {
+                request.tools(tool);
+            }
             if (permit != null) {
                 request.advisors(
                     new PreparedManifestAdvisor(messages, lease.model().getOptions(), tool),
@@ -127,41 +129,41 @@ public final class SpringAiExchange {
     }
 
     public Result decode(ChatResponse response, boolean nativeTools, String toolName) {
-        if (response == null || response.getResults().size() != 1) return new Result(
-            "",
-            null,
-            "PROVIDER_OUTPUT_INVALID"
-        );
+        if (response == null || response.getResults().size() != 1) {
+            return new Result("", null, "PROVIDER_OUTPUT_INVALID");
+        }
         var usage = usage(response);
         var generation = response.getResult();
         String finish = generation.getMetadata().getFinishReason();
-        if (finish != null) finish = finish.toLowerCase(Locale.ROOT);
-        if (
-            finish != null && Set.of("length", "max_tokens", "incomplete").contains(finish)
-        ) return new Result("", usage, "PROVIDER_RESPONSE_INCOMPLETE");
+        if (finish != null) {
+            finish = finish.toLowerCase(Locale.ROOT);
+        }
+        if (finish != null && Set.of("length", "max_tokens", "incomplete").contains(finish)) {
+            return new Result("", usage, "PROVIDER_RESPONSE_INCOMPLETE");
+        }
         if (
             finish != null &&
             Set.of("content_filter", "refusal", "safety", "recitation").contains(finish)
-        ) return new Result("", usage, "PROVIDER_REFUSAL");
+        ) {
+            return new Result("", usage, "PROVIDER_REFUSAL");
+        }
         var message = generation.getOutput();
-        if (
-            message.getMetadata().get("refusal") instanceof String refusal && !refusal.isBlank()
-        ) return new Result("", usage, "PROVIDER_REFUSAL");
+        if (message.getMetadata().get("refusal") instanceof String refusal && !refusal.isBlank()) {
+            return new Result("", usage, "PROVIDER_REFUSAL");
+        }
         if (nativeTools) {
             var calls = message.getToolCalls();
-            if (calls.size() != 1 || !toolName.equals(calls.getFirst().name())) return new Result(
-                "",
-                usage,
-                "PROVIDER_TOOL_INVALID"
-            );
+            if (calls.size() != 1 || !toolName.equals(calls.getFirst().name())) {
+                return new Result("", usage, "PROVIDER_TOOL_INVALID");
+            }
             return new Result(calls.getFirst().arguments(), usage, null);
         }
-        if (message.hasToolCalls()) return new Result("", usage, "PROVIDER_TOOL_INVALID");
-        if (message.getText() == null || message.getText().isBlank()) return new Result(
-            "",
-            usage,
-            "PROVIDER_OUTPUT_INVALID"
-        );
+        if (message.hasToolCalls()) {
+            return new Result("", usage, "PROVIDER_TOOL_INVALID");
+        }
+        if (message.getText() == null || message.getText().isBlank()) {
+            return new Result("", usage, "PROVIDER_OUTPUT_INVALID");
+        }
         return new Result(message.getText(), usage, null);
     }
 
@@ -169,8 +171,12 @@ public final class SpringAiExchange {
         var value = response.getMetadata().getUsage();
         if (
             value == null || value.getPromptTokens() == null || value.getCompletionTokens() == null
-        ) return null;
-        if (value.getNativeUsage() == null && value.getTotalTokens() == 0) return null;
+        ) {
+            return null;
+        }
+        if (value.getNativeUsage() == null && value.getTotalTokens() == 0) {
+            return null;
+        }
         long cached = value.getCacheReadInputTokens() == null ? 0 : value.getCacheReadInputTokens();
         long reasoning = 0;
         // Read typed accounting fields only; never serialize an SDK response graph.

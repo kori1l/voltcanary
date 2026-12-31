@@ -213,10 +213,12 @@ public class MlTrainingService {
                 )
             );
         rows.reload(run);
-        if (!accountId.equals(run.getAccountId())) throw new ApplicationFailure(
-            AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
-            "ML training run not found"
-        );
+        if (!accountId.equals(run.getAccountId())) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                "ML training run not found"
+            );
+        }
         if (
             run.getStatus() != MlTrainingRunStatus.QUEUED &&
             run.getStatus() != MlTrainingRunStatus.RUNNING

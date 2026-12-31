@@ -64,7 +64,9 @@ final class ReviewedRuleLifecycle {
                 ResourceKind.EXECUTION_GRANT.matches(pin.path("kind")) &&
                 intent.grantId().toString().equals(pin.path("id").textValue()) &&
                 review.grantEpoch() == pin.path("revision").longValue()
-            ) grantPinned = true;
+            ) {
+                grantPinned = true;
+            }
         }
         if (
             !bundle.digest().equals(intent.bundleDigest()) ||
@@ -93,10 +95,9 @@ final class ReviewedRuleLifecycle {
         compilationReads.verifyBundleCircles(authorization, bundle);
         var staged = deployments.stage(actor, bundle, intent.successorEpoch());
         Runnable renew = () -> {
-            if (!review.equals(review(authorization, actor, reviewId))) throw new VclException(
-                "REVIEW_CONFLICT",
-                ""
-            );
+            if (!review.equals(review(authorization, actor, reviewId))) {
+                throw new VclException("REVIEW_CONFLICT", "");
+            }
             compilationReads.verifyBundleCircles(authorization, bundle);
         };
         try {
@@ -116,7 +117,9 @@ final class ReviewedRuleLifecycle {
                 staged.state() != RuleDeploymentState.STAGED
             );
         } catch (VclException pending) {
-            if (!"EVALUATOR_READINESS_UNAVAILABLE".equals(pending.code())) throw pending;
+            if (!"EVALUATOR_READINESS_UNAVAILABLE".equals(pending.code())) {
+                throw pending;
+            }
             return deployments
                 .find(review.account(), intent.successorEpoch())
                 .orElseThrow(() -> pending);

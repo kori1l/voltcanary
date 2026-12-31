@@ -108,12 +108,15 @@ public class AutomationGrantReviews {
         if (
             existing.revision() != command.revision() ||
             !Objects.equals(existing.reviewDigest(), command.digest())
-        ) throw new VclException("REVIEW_CONFLICT", "");
-        if (!existing.reservationKey().equals(command.key())) throw new VclException(
-            "IDEMPOTENCY_KEY_REUSED",
-            ""
-        );
-        if (existing.status() == GrantReviewStatus.SUCCEEDED) return view(existing);
+        ) {
+            throw new VclException("REVIEW_CONFLICT", "");
+        }
+        if (!existing.reservationKey().equals(command.key())) {
+            throw new VclException("IDEMPOTENCY_KEY_REUSED", "");
+        }
+        if (existing.status() == GrantReviewStatus.SUCCEEDED) {
+            return view(existing);
+        }
         if (
             !List.of(
                 GrantReviewStatus.PREPARED,
@@ -130,10 +133,9 @@ public class AutomationGrantReviews {
         }
         var scope = AutomationGrantScope.parse(json(existing.canonicalDefinition()));
         var pins = scopes.validate(authorization, actor, account, scope);
-        if (!VclCanonical.encode(pins).equals(existing.canonicalPins())) throw new VclException(
-            "GRANT_SCOPE_CHANGED",
-            ""
-        );
+        if (!VclCanonical.encode(pins).equals(existing.canonicalPins())) {
+            throw new VclException("GRANT_SCOPE_CHANGED", "");
+        }
         var started = reviews.begin(
             account,
             actor,
@@ -142,7 +144,9 @@ public class AutomationGrantReviews {
             command.digest(),
             command.key()
         );
-        if (started.status() == GrantReviewStatus.SUCCEEDED) return view(started);
+        if (started.status() == GrantReviewStatus.SUCCEEDED) {
+            return view(started);
+        }
         try {
             return view(reviews.complete(account, actor, id));
         } catch (RuntimeException failure) {
@@ -205,13 +209,17 @@ public class AutomationGrantReviews {
             throw new VclException("GRANT_TARGET_INVALID", "");
         }
         UUID account = accounts.account(worker.actor());
-        if (!account.equals(worker.account())) throw new VclException("OWNER_ACCESS_REVOKED", "");
+        if (!account.equals(worker.account())) {
+            throw new VclException("OWNER_ACCESS_REVOKED", "");
+        }
         var grant = reviews.grant(account, worker.actor(), worker.grant());
         if (
             grant.status() != AutomationGrantStatus.ACTIVE ||
             grant.epoch() != expectedEpoch ||
             !grant.ruleId().equals(worker.rule())
-        ) throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
+        ) {
+            throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
+        }
         var scope = AutomationGrantScope.parse(json(grant.canonicalDefinition()));
         if (
             !VclCanonical.encode(workerScopes.validate(worker, scope)).equals(grant.canonicalPins())
@@ -248,7 +256,9 @@ public class AutomationGrantReviews {
             List.of(GrantRevocationStatus.SUCCEEDED, GrantRevocationStatus.FAILED).contains(
                 started.status()
             )
-        ) return revocation(started);
+        ) {
+            return revocation(started);
+        }
         try {
             return revocation(revocations.complete(actor, started.id()));
         } catch (RuntimeException failure) {

@@ -11,7 +11,9 @@ public enum VclQueryConsistency {
 
     @JsonCreator
     public static VclQueryConsistency fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("QueryConsistency is required");
+        if (value == null) {
+            throw new IllegalArgumentException("QueryConsistency is required");
+        }
         return valueOf(value);
     }
 

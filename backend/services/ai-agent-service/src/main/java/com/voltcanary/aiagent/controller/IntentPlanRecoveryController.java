@@ -48,7 +48,9 @@ public class IntentPlanRecoveryController {
         @PathVariable("id") UUID id
     ) {
         var recovery = recovery(authorization, id);
-        if (recovery.plan() == null) throw IntentPlans.conflict("INITIAL_PLAN_AWAITS_INPUT");
+        if (recovery.plan() == null) {
+            throw IntentPlans.conflict("INITIAL_PLAN_AWAITS_INPUT");
+        }
         return recovery.plan();
     }
 
@@ -61,18 +63,20 @@ public class IntentPlanRecoveryController {
         PlanStatus status = state.expiresAt().isAfter(clock.instant())
             ? state.status()
             : PlanStatus.EXPIRED;
-        if (status == PlanStatus.EXPIRED) state = state.revise(
-            state.revision(),
-            status,
-            state.steps(),
-            state.goals(),
-            state.facts(),
-            state.pendingQuestion(),
-            state.focus(),
-            state.skills(),
-            state.reviews(),
-            state.outputs()
-        );
+        if (status == PlanStatus.EXPIRED) {
+            state = state.revise(
+                state.revision(),
+                status,
+                state.steps(),
+                state.goals(),
+                state.facts(),
+                state.pendingQuestion(),
+                state.focus(),
+                state.skills(),
+                state.reviews(),
+                state.outputs()
+            );
+        }
         return new Recovery(
             state.planId(),
             state.conversationId(),

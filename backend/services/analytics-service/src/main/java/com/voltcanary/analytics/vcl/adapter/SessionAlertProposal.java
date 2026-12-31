@@ -123,12 +123,16 @@ final class SessionAlertProposal {
         var references = new LinkedHashSet<String>();
         for (String field : List.of("firstWitness", "lastWitness")) {
             var value = measure.path(field);
-            if (value.isTextual()) references.add(value.textValue());
+            if (value.isTextual()) {
+                references.add(value.textValue());
+            }
         }
         measure.path("positionWitnesses").forEach(value -> references.add(value.textValue()));
         for (String field : List.of("entryObservation", "exitObservation")) {
             var value = measure.path(field);
-            if (value.isTextual()) references.add(value.textValue());
+            if (value.isTextual()) {
+                references.add(value.textValue());
+            }
         }
         return List.copyOf(references);
     }
@@ -213,7 +217,9 @@ final class SessionAlertProposal {
             .put("measureDigest", measure.payload().digest())
             .put("coverageProof", proof.proofId().toString())
             .put("coverageDigest", coverageDigest);
-        if (measuredThrough != null) body.put("measuredThrough", measuredThrough.toString());
+        if (measuredThrough != null) {
+            body.put("measuredThrough", measuredThrough.toString());
+        }
         if (!references.isEmpty()) {
             var array = body.putArray("observationReferences");
             references.forEach(array::add);

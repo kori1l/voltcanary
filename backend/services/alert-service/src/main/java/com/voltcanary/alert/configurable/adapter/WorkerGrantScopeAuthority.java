@@ -49,7 +49,9 @@ public final class WorkerGrantScopeAuthority implements WorkerGrantAuthority {
     }
 
     public JsonNode validate(VclWorkerAssertion.Scope worker, AutomationGrantScope scope) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
         long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         var pins = new GrantScopePins(worker.actor(), worker.account());
         try {
@@ -132,7 +134,9 @@ public final class WorkerGrantScopeAuthority implements WorkerGrantAuthority {
     }
 
     UUID verifyWindowSource(VclWorkerAssertion.Scope worker, WindowAlertProposal proposal) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
         UUID binding = proposal.binding();
         long revision = proposal.schemaRevision();
         long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();

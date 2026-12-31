@@ -140,7 +140,9 @@ final class NativeHistoryEvidence {
                 while (rows.next()) {
                     require(rows.getLong(1) == expected++, "HISTORY_INTEGRITY");
                     var entries = records.remove(rows.getLong(1));
-                    if (entries == null) entries = JsonNodeFactory.instance.arrayNode();
+                    if (entries == null) {
+                        entries = JsonNodeFactory.instance.arrayNode();
+                    }
                     require(
                         entries.size() == rows.getInt(2) &&
                             VclCanonical.sha256(VclCanonical.encode(entries)).equals(
@@ -155,6 +157,8 @@ final class NativeHistoryEvidence {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

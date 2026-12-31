@@ -51,11 +51,9 @@ public class QueryDefinitionReader {
             definition = draft.definition();
             revision = draft.baseRevision();
         } else {
-            if (revision != dashboard.publishedRevision()) access.capability(
-                actor,
-                id,
-                DashboardCapability.HISTORY
-            );
+            if (revision != dashboard.publishedRevision()) {
+                access.capability(actor, id, DashboardCapability.HISTORY);
+            }
             definition = storage
                 .revision(id, revision)
                 .orElseThrow(() ->

@@ -28,20 +28,22 @@ public class DashboardImportController {
         @RequestHeader("Idempotency-Key") String key,
         @RequestBody JsonNode body
     ) {
-        if (
-            !body.path("reviewed").asBoolean() || !body.path("definition").isObject()
-        ) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Review the template before importing"
-        );
+        if (!body.path("reviewed").asBoolean() || !body.path("definition").isObject()) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Review the template before importing"
+            );
+        }
         ObjectNode definition = ((ObjectNode) body.path("definition")).deepCopy();
         definition.putObject("defaultContext");
         definition.putArray("sections");
         for (JsonNode node : definition.path("widgets")) {
-            if (!node.isObject()) throw new DashboardFailure(
-                DashboardFailureCode.VALIDATION_ERROR,
-                "Invalid template widget"
-            );
+            if (!node.isObject()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.VALIDATION_ERROR,
+                    "Invalid template widget"
+                );
+            }
             ObjectNode widget = (ObjectNode) node;
             widget.putObject("binding").put("mode", DashboardScopeMode.UNBOUND.name());
             widget.putObject("query");

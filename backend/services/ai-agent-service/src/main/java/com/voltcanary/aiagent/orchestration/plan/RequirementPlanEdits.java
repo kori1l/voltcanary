@@ -111,7 +111,9 @@ public final class RequirementPlanEdits {
     }
 
     private static Focus withoutReview(Focus focus, UUID review) {
-        if (focus == null || !Objects.equals(focus.reviewId(), review.toString())) return focus;
+        if (focus == null || !Objects.equals(focus.reviewId(), review.toString())) {
+            return focus;
+        }
         return new Focus(
             focus.deviceRef(),
             focus.dashboardRef(),
@@ -143,7 +145,9 @@ public final class RequirementPlanEdits {
             !slot.path().startsWith(prefix) ||
             !slot.path().endsWith("/name") ||
             !"text-v1".equals(slot.schemaId())
-        ) throw conflict("REQUIREMENT_STEP_CHANGED");
+        ) {
+            throw conflict("REQUIREMENT_STEP_CHANGED");
+        }
         var name = slot.value().path("value");
         int limit = "CREATE_DASHBOARD".equals(step.intentId())
             ? MAX_DASHBOARD_NAME_CHARACTERS

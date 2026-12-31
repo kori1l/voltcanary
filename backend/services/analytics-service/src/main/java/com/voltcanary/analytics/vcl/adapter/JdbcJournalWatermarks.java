@@ -29,7 +29,9 @@ final class JdbcJournalWatermarks {
         KeyedStateStore.Key key,
         Candidate candidate
     ) throws SQLException {
-        if (candidate.finalizing() == null) return;
+        if (candidate.finalizing() == null) {
+            return;
+        }
         try (
             var query = JdbcKeyedStateStore.prepare(
                 connection,
@@ -56,7 +58,9 @@ final class JdbcJournalWatermarks {
                         .getObject(3, OffsetDateTime.class)
                         .toInstant()
                         .isBefore(window.endExclusive())
-                ) return;
+                ) {
+                    return;
+                }
             }
         }
         throw new VclException("WINDOW_FRONTIER_PENDING", "");
@@ -86,7 +90,9 @@ final class JdbcJournalWatermarks {
                         candidate.from().isAfter(until) ||
                         !candidate.until().isAfter(until) ||
                         !candidate.watermark().isAfter(watermark)
-                    ) return;
+                    ) {
+                        return;
+                    }
                     update(connection, key, candidate);
                     return;
                 }

@@ -90,7 +90,9 @@ class LoginProtectionServiceTest {
         var now = Instant.parse("2026-11-01T00:00:00Z");
         when(clock.instant()).thenReturn(now);
         var protection = protection(properties, clock);
-        for (int index = 0; index < 4; index++) protection.checkAllowed("email-" + index, null);
+        for (int index = 0; index < 4; index++) {
+            protection.checkAllowed("email-" + index, null);
+        }
         assertThatThrownBy(() -> protection.checkAllowed("new-email", null)).isInstanceOf(
             AuthenticationFailedException.class
         );
@@ -109,7 +111,9 @@ class LoginProtectionServiceTest {
         var now = Instant.parse("2026-11-01T00:00:00Z");
         when(clock.instant()).thenReturn(now);
         var protection = protection(properties, clock);
-        for (int index = 0; index < 4; index++) protection.recordFailure("email-" + index);
+        for (int index = 0; index < 4; index++) {
+            protection.recordFailure("email-" + index);
+        }
         assertThatThrownBy(() -> protection.recordFailure("new-email")).isInstanceOf(
             AuthenticationFailedException.class
         );

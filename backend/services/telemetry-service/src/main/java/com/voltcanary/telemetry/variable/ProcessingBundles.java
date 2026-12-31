@@ -29,13 +29,17 @@ public class ProcessingBundles {
             event.digest() == null ||
             !event.digest().matches(SourceProcessingConfigEvent.DIGEST_PATTERN) ||
             event.bindings().size() > SourceProcessingConfigEvent.MAX_BINDINGS
-        ) throw new IllegalArgumentException("Invalid processing bundle");
-        if (!fence.writable(event.deviceId())) return;
+        ) {
+            throw new IllegalArgumentException("Invalid processing bundle");
+        }
+        if (!fence.writable(event.deviceId())) {
+            return;
+        }
         var existing = store.find(event.dataSourceId(), event.generation());
         if (existing.isPresent()) {
-            if (!existing.get().digest().equals(event.digest())) throw new IllegalArgumentException(
-                "Conflicting processing digest"
-            );
+            if (!existing.get().digest().equals(event.digest())) {
+                throw new IllegalArgumentException("Conflicting processing digest");
+            }
             return;
         }
         store.lockSource(event.dataSourceId());
@@ -47,9 +51,9 @@ public class ProcessingBundles {
 
     public Optional<SourceProcessingConfigEvent> find(ProcessingContext context) {
         return store.find(context.dataSourceId(), context.generation()).map(bundle -> {
-            if (!context.digest().equals(bundle.digest())) throw new IllegalArgumentException(
-                "Processing digest mismatch"
-            );
+            if (!context.digest().equals(bundle.digest())) {
+                throw new IllegalArgumentException("Processing digest mismatch");
+            }
             return decode(bundle.json());
         });
     }

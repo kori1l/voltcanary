@@ -26,10 +26,9 @@ public final class EvidencePolicyRequests {
             value,
             Set.of("kind", "grantId", "expectedGrantEpoch", "idempotencyKey")
         );
-        if (!ReservationKind.EVIDENCE_POLICY.matches(value.path("kind"))) throw new VclException(
-            "REQUEST_FIELDS_INVALID",
-            ""
-        );
+        if (!ReservationKind.EVIDENCE_POLICY.matches(value.path("kind"))) {
+            throw new VclException("REQUEST_FIELDS_INVALID", "");
+        }
         var epochAndKey = JsonNodeFactory.instance.objectNode();
         epochAndKey.set("expectedEpoch", value.path("expectedGrantEpoch"));
         epochAndKey.set("idempotencyKey", value.path("idempotencyKey"));

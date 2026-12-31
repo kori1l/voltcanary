@@ -76,10 +76,9 @@ final class RuleIntervalPreparation {
     }
 
     String sourceCutDigest() {
-        if (snapshot.journals.size() != 1) throw new VclException(
-            "WINDOW_DIRECT_JOURNAL_REQUIRED",
-            ""
-        );
+        if (snapshot.journals.size() != 1) {
+            throw new VclException("WINDOW_DIRECT_JOURNAL_REQUIRED", "");
+        }
         return snapshot.journals.values().iterator().next().cutDigest();
     }
 
@@ -159,7 +158,9 @@ final class RuleIntervalPreparation {
             .stream()
             .filter(dependency -> dependency.kind() == VclMetadata.Resource.BINDING)
             .toList();
-        if (sources.size() != 1) throw new VclException("INTERVAL_SOURCE_COVERAGE_UNAVAILABLE", "");
+        if (sources.size() != 1) {
+            throw new VclException("INTERVAL_SOURCE_COVERAGE_UNAVAILABLE", "");
+        }
         var source = sources.getFirst();
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
@@ -287,7 +288,9 @@ final class RuleIntervalPreparation {
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         if (
             minimumCheckpoint > VclObservationReadiness.checkpoint(journal.capturedHeadCheckpoint())
         ) {
@@ -301,15 +304,21 @@ final class RuleIntervalPreparation {
             throw new VclException("INTERVAL_COVERAGE_RANGE_LIMIT", "");
         }
         UUID proofId = discoverProof.apply(from, due);
-        if (proofId == null) return Optional.empty();
+        if (proofId == null) {
+            return Optional.empty();
+        }
         var proof = journal.coverage(proofId, from, due, true);
-        if (!proof.qualifiesEventTime()) return Optional.empty();
+        if (!proof.qualifiesEventTime()) {
+            return Optional.empty();
+        }
         // The sealed reference manifests are a separate gate, not source event-time progress.
         if (
             proof.evidence().until().isBefore(due) ||
             timing.classify(proof.evidence().until(), proof.acceptedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var covered = journal.forFinalization(proof);
         var result = previewJournalIntervalUnion(
             compilation,
@@ -323,11 +332,12 @@ final class RuleIntervalPreparation {
             horizon,
             measuredThrough
         );
-        if (!proof.equals(covered.coverage(proofId, from, due))) throw new VclException(
-            "INTERVAL_COVERAGE_CHANGED",
-            ""
-        );
-        if (prepared != null) prepared.verifyManifests();
+        if (!proof.equals(covered.coverage(proofId, from, due))) {
+            throw new VclException("INTERVAL_COVERAGE_CHANGED", "");
+        }
+        if (prepared != null) {
+            prepared.verifyManifests();
+        }
         owner.reauthorizeInputs();
         return Optional.of(
             new IntervalFinalization(
@@ -368,8 +378,12 @@ final class RuleIntervalPreparation {
                 source.config().path("schemaRevision").longValue()
             )
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
-        if (covered != null) journal = covered;
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
+        if (covered != null) {
+            journal = covered;
+        }
         var plan = VclIntervalUnionPlan.compile(compilation, nodeId, owner);
         var horizon = reportingHorizon;
         if (horizon == null) {
@@ -394,9 +408,9 @@ final class RuleIntervalPreparation {
                 window.endExclusive().toString()
             )
         );
-        if (!measuredThrough.equals(window.endExclusive())) fingerprints
-            .append("\nprefix\n")
-            .append(measuredThrough);
+        if (!measuredThrough.equals(window.endExclusive())) {
+            fingerprints.append("\nprefix\n").append(measuredThrough);
+        }
         var rows = new ArrayList<VclIntervalUnionPlan.Row>();
         UUID future = null;
         // A report can arrive after the measured window and still overlap it.
@@ -410,13 +424,14 @@ final class RuleIntervalPreparation {
                 horizon
             );
             byteBudget -= page.bytes().length;
-            if (byteBudget < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            if (byteBudget < 0) {
+                throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            }
             for (var event : page.observations()) {
                 var id = UUID.fromString(event.path("inputEventId").textValue());
-                if (rows.size() >= VclIntervalUnionKernel.MAX_INPUTS) throw new VclException(
-                    "INTERVAL_INPUT_LIMIT",
-                    ""
-                );
+                if (rows.size() >= VclIntervalUnionKernel.MAX_INPUTS) {
+                    throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                }
                 var sample = RuleSustainedPreparation.sustainedSample(
                     event,
                     id,
@@ -450,10 +465,9 @@ final class RuleIntervalPreparation {
             rows,
             owner.accessScopeDigest()
         );
-        if (future != null && !result.isFailure()) result = ScalarValue.unknown(
-            "INTERVAL_FUTURE_OBSERVATION",
-            List.of(future)
-        );
+        if (future != null && !result.isFailure()) {
+            result = ScalarValue.unknown("INTERVAL_FUTURE_OBSERVATION", List.of(future));
+        }
         owner.reauthorizeInputs();
         return new WindowPreview(VclCanonical.sha256(fingerprints.toString()), result);
     }

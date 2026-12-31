@@ -290,11 +290,13 @@ class ConsultationPolicyTest {
     void globalConcurrencyAndFanoutAreBounded() {
         var requirements = requirements();
         var tree = tree();
-        for (int i = 0; i < 3; i++) tree = admit(
-            tree,
-            request(plan, "task-" + i, "schema", requirements.revision()),
-            requirements
-        );
+        for (int i = 0; i < 3; i++) {
+            tree = admit(
+                tree,
+                request(plan, "task-" + i, "schema", requirements.revision()),
+                requirements
+            );
+        }
         var admitted = tree;
         assertThatThrownBy(() ->
             admit(

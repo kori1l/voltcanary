@@ -1366,9 +1366,9 @@ abstract class ObservationCaptureContract {
     void largeUnicodeValuesUseAByteBoundedPrefixWithoutDroppingFacts() {
         var fixture = fixture();
         schemas.apply(fixture.schema());
-        for (int i = 0; i < 120; i++) capture.capture(
-            event(fixture, UUID.randomUUID(), i % 2 == 0, "界".repeat(512))
-        );
+        for (int i = 0; i < 120; i++) {
+            capture.capture(event(fixture, UUID.randomUUID(), i % 2 == 0, "界".repeat(512)));
+        }
         var page = observationReads.read(journalRequest(fixture, "0", "120", 128));
         assertTrue(page.hasMore());
         assertEquals(VclObservationTruncationReason.PAGE_BYTES, page.truncationReason());
@@ -1708,10 +1708,23 @@ abstract class ObservationCaptureContract {
                 true
             )
         );
-        if (text != null) values.put(
-            "status",
-            Map.of("value", text, "type", "string", "label", "Status", "unit", "", "display", true)
-        );
+        if (text != null) {
+            values.put(
+                "status",
+                Map.of(
+                    "value",
+                    text,
+                    "type",
+                    "string",
+                    "label",
+                    "Status",
+                    "unit",
+                    "",
+                    "display",
+                    true
+                )
+            );
+        }
         var time = Instant.now().minusSeconds(2).truncatedTo(ChronoUnit.MICROS);
         return new TelemetryReceivedEvent(
             id,

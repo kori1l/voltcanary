@@ -27,7 +27,9 @@ public class VehicleMonitoringExecutor {
         if (
             !action.requiresConfirmation() ||
             !actor.toString().equals(action.parameters().get("userId"))
-        ) throw new IllegalArgumentException("Monitoring review owner changed");
+        ) {
+            throw new IllegalArgumentException("Monitoring review owner changed");
+        }
         UUID device = UUID.fromString(String.valueOf(action.parameters().get("deviceId")));
         var expected = mapper.valueToTree(action.parameters().get("review"));
         UUID review = UUID.fromString(expected.path("id").asText());
@@ -48,11 +50,15 @@ public class VehicleMonitoringExecutor {
                         SourceStatus.ACTIVE.name().equals(
                             source.path("status").asText(SourceStatus.ACTIVE.name())
                         )
-                    ) available = true;
+                    ) {
+                        available = true;
+                    }
                 }
-                if (!available) throw new IllegalArgumentException(
-                    "Selected GPS source is no longer available"
-                );
+                if (!available) {
+                    throw new IllegalArgumentException(
+                        "Selected GPS source is no longer available"
+                    );
+                }
             }
             actual = owner.post(
                 authorization,
@@ -77,8 +83,10 @@ public class VehicleMonitoringExecutor {
             );
         }
         String route = "/vehicles?deviceId=" + device + "&section=ZONES&reviewId=" + review;
-        if (action.parameters().get("sourceId") != null) route +=
-            "&dataSourceId=" + UUID.fromString(action.parameters().get("sourceId").toString());
+        if (action.parameters().get("sourceId") != null) {
+            route +=
+                "&dataSourceId=" + UUID.fromString(action.parameters().get("sourceId").toString());
+        }
         return Map.of(
             "deviceId",
             device.toString(),
@@ -104,9 +112,9 @@ public class VehicleMonitoringExecutor {
             "idempotencyKey",
             "expiresAt"
         )) {
-            if (!expected.path(key).equals(actual.path(key))) throw new IllegalArgumentException(
-                "Monitoring owner review changed"
-            );
+            if (!expected.path(key).equals(actual.path(key))) {
+                throw new IllegalArgumentException("Monitoring owner review changed");
+            }
         }
     }
 }

@@ -118,8 +118,11 @@ abstract class NativeRowsContract {
             .put("reviewId", review.id().toString())
             .put("operation", operation)
             .put("idempotencyKey", review.reservationKey());
-        if (version == null) spec.putNull("expectedRowVersion");
-        else spec.put("expectedRowVersion", version);
+        if (version == null) {
+            spec.putNull("expectedRowVersion");
+        } else {
+            spec.put("expectedRowVersion", version);
+        }
         spec.putObject("target")
             .put("datasetId", review.datasetId().toString())
             .put("schemaRevision", 1);
@@ -283,8 +286,11 @@ abstract class NativeRowsContract {
             .addObject()
             .put("fieldId", f.dataset().recordIdFieldId().toString())
             .put("direction", "ASC");
-        if (cursor == null) spec.putNull("cursor");
-        else spec.put("cursor", cursor);
+        if (cursor == null) {
+            spec.putNull("cursor");
+        } else {
+            spec.put("cursor", cursor);
+        }
         spec.putObject("read").put("mode", "LIVE");
         return root;
     }
@@ -620,7 +626,9 @@ abstract class NativeRowsContract {
         var template = parser.parse(query(f, 1, null).toString());
         var sealed = queries(clock).seal(f.account(), f.actor(), template);
         var document = snapshotQuery(f, 1, sealed.snapshotId(), null);
-        for (int i = 1; i < 8; i++) queries(clock).seal(f.account(), f.actor(), template);
+        for (int i = 1; i < 8; i++) {
+            queries(clock).seal(f.account(), f.actor(), template);
+        }
         assertEquals(
             "SNAPSHOT_QUOTA",
             assertThrows(VclException.class, () ->
@@ -1400,7 +1408,9 @@ abstract class NativeRowsContract {
             );
             actual.add(page.rows().getFirst().recordId());
             cursor = page.nextCursor();
-            if (cursor == null) assertEquals("COMPLETE", page.completeness().name());
+            if (cursor == null) {
+                assertEquals("COMPLETE", page.completeness().name());
+            }
         } while (cursor != null);
         assertEquals(
             ascending.rows().reversed().stream().map(NativeRow::recordId).toList(),

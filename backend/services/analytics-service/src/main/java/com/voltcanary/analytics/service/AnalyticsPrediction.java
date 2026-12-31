@@ -52,19 +52,27 @@ public class AnalyticsPrediction {
         }
 
         private PredictionAvailability availability(MlInferenceResponse response) {
-            if (disabled) return PredictionAvailability.DISABLED;
-            if (!selection.canaryIncluded()) return PredictionAvailability.CANARY_NOT_INCLUDED;
-            if (
-                selection.incompatibility() != PredictionFallbackReason.NONE
-            ) return PredictionAvailability.INCOMPATIBLE_MODEL;
-            if (suppressed()) return PredictionAvailability.SUPPRESSED_MAINTENANCE;
+            if (disabled) {
+                return PredictionAvailability.DISABLED;
+            }
+            if (!selection.canaryIncluded()) {
+                return PredictionAvailability.CANARY_NOT_INCLUDED;
+            }
+            if (selection.incompatibility() != PredictionFallbackReason.NONE) {
+                return PredictionAvailability.INCOMPATIBLE_MODEL;
+            }
+            if (suppressed()) {
+                return PredictionAvailability.SUPPRESSED_MAINTENANCE;
+            }
             return response == null
                 ? PredictionAvailability.UNAVAILABLE
                 : PredictionAvailability.AVAILABLE;
         }
 
         private String reason() {
-            if (disabled) return "disabled";
+            if (disabled) {
+                return "disabled";
+            }
             return suppressed() ? "maintenance" : "";
         }
     }
@@ -185,7 +193,9 @@ public class AnalyticsPrediction {
         metrics.put("riskScore", calculated.risk().getScore());
         metrics.put("latestValue", latest);
         metrics.put("deviceType", deviceType == null ? "" : deviceType.trim());
-        if (!metric.isBlank()) metrics.put(metric, latest);
+        if (!metric.isBlank()) {
+            metrics.put(metric, latest);
+        }
         metrics.put(
             "maintenanceExcludedWindowIds",
             excluded

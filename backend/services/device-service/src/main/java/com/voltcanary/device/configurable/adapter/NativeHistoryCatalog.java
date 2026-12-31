@@ -53,7 +53,7 @@ final class NativeHistoryCatalog {
                     "%"
                 )
         ) {
-            while (rows.next())
+            while (rows.next()) {
                 columns.put(
                     rows.getString("COLUMN_NAME"),
                     new Column(
@@ -63,6 +63,7 @@ final class NativeHistoryCatalog {
                         rows.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls
                     )
                 );
+            }
         }
         return columns;
     }
@@ -134,12 +135,16 @@ final class NativeHistoryCatalog {
                     layout.historyTable()
                 )
         ) {
-            while (rows.next()) primary.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            while (rows.next()) {
+                primary.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            }
         }
         require(List.copyOf(primary.values()).equals(List.of("record_id", "record_version")));
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new VclException("HISTORY_INTEGRITY", "");
+        if (!condition) {
+            throw new VclException("HISTORY_INTEGRITY", "");
+        }
     }
 }

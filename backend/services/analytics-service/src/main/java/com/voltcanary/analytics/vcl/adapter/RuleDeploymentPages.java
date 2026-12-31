@@ -94,7 +94,9 @@ final class RuleDeploymentPages {
     private static List<RuleDeployment> rows(PreparedStatement query) throws SQLException {
         try (var rows = query.executeQuery()) {
             var result = new ArrayList<RuleDeployment>();
-            while (rows.next()) result.add(RuleDeploymentRows.read(rows));
+            while (rows.next()) {
+                result.add(RuleDeploymentRows.read(rows));
+            }
             return List.copyOf(result);
         }
     }

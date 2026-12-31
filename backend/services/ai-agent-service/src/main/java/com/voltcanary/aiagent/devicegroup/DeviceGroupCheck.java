@@ -53,7 +53,9 @@ final class DeviceGroupCheck {
             String type = type(draft, row, issues);
             text(row, issues);
             source(row, issues);
-            if (!identities.add(identity(row, type))) issues.add(DeviceGroupIssue.DUPLICATE_ROW);
+            if (!identities.add(identity(row, type))) {
+                issues.add(DeviceGroupIssue.DUPLICATE_ROW);
+            }
             if (issues.isEmpty() && registered.test(row.value(DeviceGroupColumn.NAME), type)) {
                 issues.add(DeviceGroupIssue.EXISTING_DEVICE);
             }
@@ -81,7 +83,9 @@ final class DeviceGroupCheck {
         result.put("name", row.value(DeviceGroupColumn.NAME));
         result.put("type", checked.type());
         for (var column : List.of(DeviceGroupColumn.MANUFACTURER, DeviceGroupColumn.MODEL)) {
-            if (!row.value(column).isEmpty()) result.put(column.wireValue(), row.value(column));
+            if (!row.value(column).isEmpty()) {
+                result.put(column.wireValue(), row.value(column));
+            }
         }
         DeviceGroupProtocol.parse(row.value(DeviceGroupColumn.PROTOCOL)).ifPresent(protocol ->
             result.put(
@@ -103,24 +107,34 @@ final class DeviceGroupCheck {
 
     private String type(DeviceGroupDraft draft, DeviceGroupRow row, List<DeviceGroupIssue> issues) {
         String supplied = row.value(DeviceGroupColumn.TYPE);
-        if (supplied.isEmpty() && draft.defaultType() != null) supplied = draft.defaultType();
+        if (supplied.isEmpty() && draft.defaultType() != null) {
+            supplied = draft.defaultType();
+        }
         if (supplied.isEmpty()) {
             issues.add(DeviceGroupIssue.MISSING_TYPE);
             return null;
         }
         var type = catalogueType(draft, supplied);
-        if (type.isEmpty()) issues.add(DeviceGroupIssue.UNKNOWN_TYPE);
+        if (type.isEmpty()) {
+            issues.add(DeviceGroupIssue.UNKNOWN_TYPE);
+        }
         return type.orElse(null);
     }
 
     private static void text(DeviceGroupRow row, List<DeviceGroupIssue> issues) {
-        if (row.extraValues()) issues.add(DeviceGroupIssue.TOO_MANY_VALUES);
-        if (row.value(DeviceGroupColumn.NAME).isBlank()) issues.add(DeviceGroupIssue.MISSING_NAME);
+        if (row.extraValues()) {
+            issues.add(DeviceGroupIssue.TOO_MANY_VALUES);
+        }
+        if (row.value(DeviceGroupColumn.NAME).isBlank()) {
+            issues.add(DeviceGroupIssue.MISSING_NAME);
+        }
         if (
             TEXT_COLUMNS.stream().anyMatch(
                 column -> row.value(column).length() > MAX_TEXT_CHARACTERS
             )
-        ) issues.add(DeviceGroupIssue.VALUE_TOO_LONG);
+        ) {
+            issues.add(DeviceGroupIssue.VALUE_TOO_LONG);
+        }
     }
 
     private static void source(DeviceGroupRow row, List<DeviceGroupIssue> issues) {
@@ -131,7 +145,9 @@ final class DeviceGroupCheck {
             return;
         }
         if (supplied.isEmpty()) {
-            if (!endpoint.isEmpty()) issues.add(DeviceGroupIssue.MISSING_PROTOCOL);
+            if (!endpoint.isEmpty()) {
+                issues.add(DeviceGroupIssue.MISSING_PROTOCOL);
+            }
             return;
         }
         var protocol = DeviceGroupProtocol.parse(supplied);
@@ -140,12 +156,15 @@ final class DeviceGroupCheck {
             return;
         }
         String externalId = row.value(DeviceGroupColumn.EXTERNAL_ID);
-        if (externalId.isEmpty()) issues.add(DeviceGroupIssue.MISSING_EXTERNAL_ID);
-        else if (!EXTERNAL_ID.matcher(externalId).matches()) {
+        if (externalId.isEmpty()) {
+            issues.add(DeviceGroupIssue.MISSING_EXTERNAL_ID);
+        } else if (!EXTERNAL_ID.matcher(externalId).matches()) {
             issues.add(DeviceGroupIssue.INVALID_EXTERNAL_ID);
         }
         if (!protocol.get().requiresEndpoint()) {
-            if (!endpoint.isEmpty()) issues.add(DeviceGroupIssue.ENDPOINT_NOT_USED);
+            if (!endpoint.isEmpty()) {
+                issues.add(DeviceGroupIssue.ENDPOINT_NOT_USED);
+            }
             return;
         }
         if (endpoint.isEmpty()) {

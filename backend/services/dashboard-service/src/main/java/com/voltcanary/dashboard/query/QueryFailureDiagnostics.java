@@ -46,6 +46,8 @@ final class QueryFailureDiagnostics {
             cause.getClass().getName(),
             sites
         );
-        if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+        if (failure instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

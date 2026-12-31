@@ -78,9 +78,9 @@ public class RuleWindowAlertEffectsController {
         VclWorkerOperation operation,
         String suffix
     ) {
-        if (
-            verifier == null || body.length > MAX_ATTESTATION_BYTES
-        ) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if (verifier == null || body.length > MAX_ATTESTATION_BYTES) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
         try {
             return verifier.verify(
                 assertion,

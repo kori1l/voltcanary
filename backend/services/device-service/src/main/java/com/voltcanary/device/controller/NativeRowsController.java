@@ -106,9 +106,9 @@ public class NativeRowsController {
 
     static NativeRowQueries.AsOfProjection asOfProjection(JsonNode envelope) {
         var keyIds = envelope.path("keyFieldIds");
-        if (
-            !keyIds.isArray() || keyIds.isEmpty() || keyIds.size() > MAX_ASOF_KEYS
-        ) throw new VclException("ASOF_FIELDS_INVALID", "");
+        if (!keyIds.isArray() || keyIds.isEmpty() || keyIds.size() > MAX_ASOF_KEYS) {
+            throw new VclException("ASOF_FIELDS_INVALID", "");
+        }
         var fields = new ArrayList<UUID>();
         keyIds.forEach(field -> fields.add(asOfField(field)));
         return new NativeRowQueries.AsOfProjection(
@@ -163,9 +163,9 @@ public class NativeRowsController {
 
     static LinkedHashMap<UUID, JsonNode> asOfKeys(JsonNode envelope) {
         var keyList = envelope.path("keys");
-        if (
-            !keyList.isArray() || keyList.isEmpty() || keyList.size() > MAX_ASOF_KEYS
-        ) throw new VclException("ASOF_FIELDS_INVALID", "");
+        if (!keyList.isArray() || keyList.isEmpty() || keyList.size() > MAX_ASOF_KEYS) {
+            throw new VclException("ASOF_FIELDS_INVALID", "");
+        }
         var keys = new LinkedHashMap<UUID, JsonNode>();
         for (var key : keyList) {
             if (
@@ -181,7 +181,9 @@ public class NativeRowsController {
     }
 
     Instant asOfTime(JsonNode value) {
-        if (!value.isTextual()) throw new VclException("ASOF_TIME_INVALID", "");
+        if (!value.isTextual()) {
+            throw new VclException("ASOF_TIME_INVALID", "");
+        }
         var time = parser.literal(
             JsonNodeFactory.instance
                 .objectNode()
@@ -195,9 +197,9 @@ public class NativeRowsController {
     static UUID asOfField(JsonNode value) {
         try {
             UUID id = UUID.fromString(value.asText());
-            if (
-                !id.toString().equalsIgnoreCase(value.asText())
-            ) throw new IllegalArgumentException();
+            if (!id.toString().equalsIgnoreCase(value.asText())) {
+                throw new IllegalArgumentException();
+            }
             return id;
         } catch (IllegalArgumentException invalid) {
             throw new VclException("ASOF_FIELDS_INVALID", "");
@@ -211,9 +213,9 @@ public class NativeRowsController {
 
     VclDocument queryDocument(UUID id, JsonNode value) {
         var document = parser.parse(value.toString());
-        if (
-            !document.spec().at("/target/datasetId").asText().equals(id.toString())
-        ) throw new VclException("TARGET_CONFLICT", "");
+        if (!document.spec().at("/target/datasetId").asText().equals(id.toString())) {
+            throw new VclException("TARGET_CONFLICT", "");
+        }
         return document;
     }
 }

@@ -35,7 +35,9 @@ public class SourceCoverageController {
         @RequestBody byte[] body
     ) {
         String expected = properties.getCoverageAttestorToken();
-        if (expected.equals(properties.getServiceToken())) unauthorized();
+        if (expected.equals(properties.getServiceToken())) {
+            unauthorized();
+        }
         requireToken(expected, token);
         SourceCoverageStatement statement;
         try {
@@ -82,13 +84,18 @@ public class SourceCoverageController {
         requireToken(properties.getServiceToken(), token);
         var id = coverage.findQualified(VclCoverageSearch.parse(body));
         var result = JsonNodeFactory.instance.objectNode();
-        if (id == null) result.putNull("proofId");
-        else result.put("proofId", id.toString());
+        if (id == null) {
+            result.putNull("proofId");
+        } else {
+            result.put("proofId", id.toString());
+        }
         return result;
     }
 
     private static void requireToken(String expected, String actual) {
-        if (!InternalServiceToken.matches(expected, actual)) unauthorized();
+        if (!InternalServiceToken.matches(expected, actual)) {
+            unauthorized();
+        }
     }
 
     private static void unauthorized() {

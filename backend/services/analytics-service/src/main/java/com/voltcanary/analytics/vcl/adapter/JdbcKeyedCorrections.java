@@ -56,7 +56,9 @@ final class JdbcKeyedCorrections {
             query.setObject(1, deployment.account());
             query.setObject(2, deployment.rule());
             query.setObject(3, deployment.epoch());
-            if (after != null) query.setObject(4, after);
+            if (after != null) {
+                query.setObject(4, after);
+            }
             try (var rows = query.executeQuery()) {
                 var results = new ArrayList<HistoricalMeasureCandidate>();
                 while (rows.next()) {
@@ -111,9 +113,13 @@ final class JdbcKeyedCorrections {
                 "WINDOW_MEASURE_CHANGED"
             );
             var recorded = recorded(connection, correction);
-            if (recorded.isEmpty()) insert(connection, correction);
+            if (recorded.isEmpty()) {
+                insert(connection, correction);
+            }
             UUID proposal = recorded.map(RecordedCorrection::proposal).orElse(null);
-            if (proposal != null || outputs.isEmpty()) return proposal;
+            if (proposal != null || outputs.isEmpty()) {
+                return proposal;
+            }
             JdbcKeyedStateStore.require(
                 outputs.size() == 2 &&
                     outputs.getFirst().kind() == OutputKind.MEASURE &&
@@ -186,7 +192,9 @@ final class JdbcKeyedCorrections {
             query.setObject(2, correction.key().deploymentEpoch());
             query.setObject(3, correction.id());
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
                 JdbcKeyedStateStore.require(
                     correction.key().digest().equals(rows.getString(1)) &&
                         correction.window().output().id().equals(rows.getObject(2, UUID.class)) &&
@@ -372,7 +380,9 @@ final class JdbcKeyedCorrections {
     }
 
     List<CorrectedWindow> registeredWindows(RuleDeployment deployment, List<String> occurrences) {
-        if (occurrences.isEmpty()) return List.of();
+        if (occurrences.isEmpty()) {
+            return List.of();
+        }
         JdbcKeyedStateStore.require(occurrences.size() <= 64, "WINDOW_CORRECTION_LIMIT");
         var parameters = String.join(",", Collections.nCopies(occurrences.size(), "?"));
         try (
@@ -392,7 +402,9 @@ final class JdbcKeyedCorrections {
             query.setObject(2, deployment.rule());
             query.setObject(3, deployment.epoch());
             int parameter = 4;
-            for (String occurrence : occurrences) query.setString(parameter++, occurrence);
+            for (String occurrence : occurrences) {
+                query.setString(parameter++, occurrence);
+            }
             query.setInt(parameter, JdbcKeyedStateStore.MAX_CORRECTED_WINDOWS + 1);
             try (var rows = query.executeQuery()) {
                 var result = new ArrayList<CorrectedWindow>();

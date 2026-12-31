@@ -26,10 +26,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyReadRequest request
     ) {
-        if (request == null) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.read(request, access.renewedScope(token, authorization, request.scope()));
     }
 
@@ -39,10 +41,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyReadRequest request
     ) {
-        if (request == null) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.validate(request, access.renewedScope(token, authorization, request.scope()));
     }
 
@@ -52,10 +56,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyBatchReadRequest request
     ) {
-        if (request == null || request.scope() == null) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null || request.scope() == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.readBatch(
             request,
             access.renewedScope(token, authorization, request.scope())

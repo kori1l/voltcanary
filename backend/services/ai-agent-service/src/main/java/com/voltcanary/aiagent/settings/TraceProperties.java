@@ -36,9 +36,9 @@ public class TraceProperties {
     }
 
     private int bounded(int value, int minimum, int maximum) {
-        if (value < minimum || value > maximum) throw new IllegalArgumentException(
-            "Trace limit outside supported range"
-        );
+        if (value < minimum || value > maximum) {
+            throw new IllegalArgumentException("Trace limit outside supported range");
+        }
         return value;
     }
 }

@@ -79,7 +79,9 @@ enum DeviceGroupProtocol {
         }
         var config = new LinkedHashMap<String, Object>();
         config.put("host", address.getHost());
-        if (address.getPort() != UNSPECIFIED_PORT) config.put("port", address.getPort());
+        if (address.getPort() != UNSPECIFIED_PORT) {
+            config.put("port", address.getPort());
+        }
         String path = address.getPath();
         if (path != null && path.length() > UNIT_SEPARATOR.length()) {
             config.put("unitId", Integer.parseInt(path.substring(UNIT_SEPARATOR.length())));

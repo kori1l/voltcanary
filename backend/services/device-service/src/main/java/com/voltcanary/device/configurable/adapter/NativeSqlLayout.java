@@ -37,7 +37,9 @@ public final class NativeSqlLayout {
         this.schema = schema;
         this.physicalId = physicalId;
         var result = new ArrayList<Column>();
-        for (var field : schema.fields()) add(field, result);
+        for (var field : schema.fields()) {
+            add(field, result);
+        }
         columns = List.copyOf(result);
         var selected = new ArrayList<Index>();
         for (var id : schema.indexes()) {
@@ -87,15 +89,16 @@ public final class NativeSqlLayout {
 
     /** Condition that continues a page behind the last record; empty for the first page. */
     static String after(UUID record, boolean ascending) {
-        if (record == null) return "";
+        if (record == null) {
+            return "";
+        }
         return ascending ? " AND record_id>?" : " AND record_id<?";
     }
 
     public static String identifier(String name) {
-        if (!name.matches("[a-z][a-z0-9_]{0,62}")) throw new VclException(
-            "PHYSICAL_IDENTIFIER_INVALID",
-            ""
-        );
+        if (!name.matches("[a-z][a-z0-9_]{0,62}")) {
+            throw new VclException("PHYSICAL_IDENTIFIER_INVALID", "");
+        }
         return "\"" + name + "\"";
     }
 

@@ -75,7 +75,9 @@ public final class IntentOrchestration {
             policyVersion,
             conversationRevision
         );
-        if (!claim.claimed()) return claim.state();
+        if (!claim.claimed()) {
+            return claim.state();
+        }
         var turn = new IntentTurn(claim.token(), claim.state(), session, skills);
         try (
             var trace = journal.trace(turn);
@@ -86,7 +88,9 @@ public final class IntentOrchestration {
             span.success(Map.of("status", turn.state.status()));
         } catch (RuntimeException failure) {
             journal.fail(turn, failure);
-            if (failure instanceof UsageDenied denied) throw denied;
+            if (failure instanceof UsageDenied denied) {
+                throw denied;
+            }
         }
         return turn.state;
     }
@@ -151,7 +155,9 @@ public final class IntentOrchestration {
             turn.state.planId() + ":" + turn.token.requestId(),
             journal.checkpoints(turn)
         );
-        if (!turn.finished) throw reject("GRAPH_TURN_NOT_COMMITTED");
+        if (!turn.finished) {
+            throw reject("GRAPH_TURN_NOT_COMMITTED");
+        }
     }
 
     private AgentGraphRunner.Node node(

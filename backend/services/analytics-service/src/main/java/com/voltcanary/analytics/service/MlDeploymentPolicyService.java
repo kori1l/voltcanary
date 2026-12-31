@@ -171,7 +171,9 @@ public class MlDeploymentPolicyService {
         UUID actorId,
         MlDeploymentPolicyRequest request
     ) {
-        if (request.scope() == MlDeploymentScope.SYSTEM) fence.systemPolicy();
+        if (request.scope() == MlDeploymentScope.SYSTEM) {
+            fence.systemPolicy();
+        }
         fence.account(accountId);
         validatePolicyRequest(request);
         MlModelVersion model = null;
@@ -247,7 +249,9 @@ public class MlDeploymentPolicyService {
         String deviceType,
         String reason
     ) {
-        if (scope == MlDeploymentScope.SYSTEM) fence.systemPolicy();
+        if (scope == MlDeploymentScope.SYSTEM) {
+            fence.systemPolicy();
+        }
         fence.account(accountId);
         MlDeploymentPolicy policy = findExistingPolicy(
             accountId,
@@ -320,7 +324,9 @@ public class MlDeploymentPolicyService {
                     "ML deployment policy not found"
                 )
             );
-        if (policy.getScope() == MlDeploymentScope.SYSTEM) fence.systemPolicy();
+        if (policy.getScope() == MlDeploymentScope.SYSTEM) {
+            fence.systemPolicy();
+        }
         fence.account(accountId);
         rows.reload(policy);
     }

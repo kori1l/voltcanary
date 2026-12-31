@@ -47,7 +47,9 @@ public class SourceMappingConfirmations {
     ) {
         var base = bindings.describe(actor.id(), id, revision);
         var receipt = findReceipt(base, digest);
-        if (receipt == null) throw new VclException("MAPPING_RECEIPT_UNAVAILABLE", "");
+        if (receipt == null) {
+            throw new VclException("MAPPING_RECEIPT_UNAVAILABLE", "");
+        }
         return receipt;
     }
 
@@ -69,16 +71,19 @@ public class SourceMappingConfirmations {
         var initial = bindings.describe(actor.id(), id, revision);
         receipts.lockSource(id, initial.accountId());
         var base = bindings.describe(actor.id(), id, revision);
-        if (!base.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
+        if (!base.sourceActive()) {
+            throw new VclException("SOURCE_NOT_ACTIVE", "");
+        }
         if (!SourceMappingPreviews.digest(base, fieldId, conversion).equals(digest)) {
             throw new VclException("MAPPING_REVIEW_CONFLICT", "");
         }
         var existing = findReceipt(base, digest);
-        if (existing != null) return existing;
-        if (base.currentSchemaRevision() != revision) throw new VclException(
-            "BINDING_REVISION_CHANGED",
-            ""
-        );
+        if (existing != null) {
+            return existing;
+        }
+        if (base.currentSchemaRevision() != revision) {
+            throw new VclException("BINDING_REVISION_CHANGED", "");
+        }
         String key = fieldKey(base.definition(), fieldId);
         var source = receipts.source(id);
         var mapping = mapping(source);
@@ -126,7 +131,9 @@ public class SourceMappingConfirmations {
     ) {
         boolean changed = false;
         for (var field : mapping.at("/telemetryPolicy/fields")) {
-            if (!key.equals(field.path("key").textValue())) continue;
+            if (!key.equals(field.path("key").textValue())) {
+                continue;
+            }
             String type = field.path("type").textValue();
             if (previous.isPresent()) {
                 if (
@@ -139,17 +146,18 @@ public class SourceMappingConfirmations {
                 ) {
                     throw new VclException("MAPPING_RECEIPT_INTEGRITY", "");
                 }
-                if (previous.get().equals(conversion)) throw new VclException(
-                    "MAPPING_UNCHANGED",
-                    ""
-                );
+                if (previous.get().equals(conversion)) {
+                    throw new VclException("MAPPING_UNCHANGED", "");
+                }
             } else if (!TelemetryFieldType.STRING.wireValue().equals(type)) {
                 throw new VclException("CONVERSION_TYPE_MISMATCH", "");
             }
             ((ObjectNode) field).put("type", TelemetryFieldType.BOOLEAN.wireValue());
             changed = true;
         }
-        if (!changed) throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
+        if (!changed) {
+            throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
+        }
         mapping
             .withObjectProperty(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS)
             .set(key, conversion.deepCopy());

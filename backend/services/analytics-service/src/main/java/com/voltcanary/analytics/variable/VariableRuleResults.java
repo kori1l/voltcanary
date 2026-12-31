@@ -43,7 +43,9 @@ public class VariableRuleResults {
     /** The device can be deleted while the rules are read, so the fence is checked again. */
     @Transactional
     public void record(MeasurementsAcceptedEvent event, List<VariableRule> rules) {
-        if (!fence.writable(event.deviceId())) return;
+        if (!fence.writable(event.deviceId())) {
+            return;
+        }
         for (var rule : rules) {
             for (var measurement : event.measurements()) {
                 if (rule.selector().variableId().equals(measurement.variableId())) {
@@ -64,7 +66,9 @@ public class VariableRuleResults {
                 StandardCharsets.UTF_8
             )
         );
-        if (states.evaluated(evaluation)) return;
+        if (states.evaluated(evaluation)) {
+            return;
+        }
         Instant now = clock.instant();
         var outcome = outcome(event, rule, measurement, lastMatchedAt, now);
         if (outcome == VariableRuleOutcome.MATCHED) {
@@ -91,7 +95,9 @@ public class VariableRuleResults {
             !selector.unit().equals(measurement.unit()) ||
             !ACCEPTED_QUALITY.equals(measurement.quality()) ||
             !Double.isFinite(measurement.value())
-        ) return VariableRuleOutcome.INVALID;
+        ) {
+            return VariableRuleOutcome.INVALID;
+        }
         if (event.recordedAt().isBefore(now.minusSeconds(selector.maxLiveAgeSeconds()))) {
             return VariableRuleOutcome.STALE;
         }
@@ -102,7 +108,9 @@ public class VariableRuleResults {
         if (
             lastMatchedAt != null &&
             !lastMatchedAt.isBefore(event.recordedAt().minusSeconds(quietSeconds))
-        ) return VariableRuleOutcome.COOLDOWN;
+        ) {
+            return VariableRuleOutcome.COOLDOWN;
+        }
         return VariableRulePredicate.matches(
             rule.rule().conditionType(),
             measurement.value(),

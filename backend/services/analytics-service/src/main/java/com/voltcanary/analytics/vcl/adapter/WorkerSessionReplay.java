@@ -60,7 +60,9 @@ final class WorkerSessionReplay {
         ) {
             replay = replayAhead(covered);
         }
-        if (!replay.waiting()) replay = widen(covered, replay);
+        if (!replay.waiting()) {
+            replay = widen(covered, replay);
+        }
         return replayOpen(replay.result()) ||
             "SESSION_COVERAGE_UNKNOWN".equals(replay.result().absence().reason())
             ? replay.awaiting()
@@ -93,7 +95,9 @@ final class WorkerSessionReplay {
         var replay = first;
         var covered = requested;
         for (int widening = 0; needsWiderProof(replay, covered); widening++) {
-            if (widening == MAX_WIDENINGS) return replay.awaiting();
+            if (widening == MAX_WIDENINGS) {
+                return replay.awaiting();
+            }
             covered = union(covered, replay.result().window());
             long seen = Math.max(session.trigger(), replay.facts().lastRelevantCheckpoint());
             var facts = readCovered(covered, seen);
@@ -101,7 +105,9 @@ final class WorkerSessionReplay {
                 facts.proof() == null ||
                 !facts.proof().qualifiesEventTime() ||
                 VclObservationReadiness.checkpoint(facts.cut().throughCheckpoint()) < seen
-            ) return replay.awaiting();
+            ) {
+                return replay.awaiting();
+            }
             replay = new Replay(facts, evaluate(facts), false);
         }
         return replay;

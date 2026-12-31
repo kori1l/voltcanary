@@ -144,10 +144,9 @@ public final class RuleCompilationSnapshots {
         Runnable verifyReview,
         boolean finish
     ) {
-        if (checkpoint == null || checkpoint.source() == null) throw new VclException(
-            "START_CHECKPOINT_INVALID",
-            ""
-        );
+        if (checkpoint == null || checkpoint.source() == null) {
+            throw new VclException("START_CHECKPOINT_INVALID", "");
+        }
         var start = new RuleDeployment.CutoverStart(
             predecessor,
             checkpoint.source().boundary(),
@@ -160,10 +159,9 @@ public final class RuleCompilationSnapshots {
             start,
             recipe,
             (previous, next, boundary) -> {
-                if (!next.actor().equals(actor)) throw new VclException(
-                    "OWNER_AUTHENTICATION_REQUIRED",
-                    ""
-                );
+                if (!next.actor().equals(actor)) {
+                    throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+                }
                 verifiedStartSnapshot(
                     authorization,
                     actor,
@@ -199,7 +197,9 @@ public final class RuleCompilationSnapshots {
                 deployment.state() != RuleDeploymentState.ACTIVATING) ||
             deployment.start() == null ||
             inputBudget <= 0
-        ) throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
+        ) {
+            throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
+        }
         var inputs = deployments.readStartRecipe(account, epoch).inputs();
         if (
             !deployment.start().boundary().equals(inputs.boundary()) ||
@@ -290,10 +290,9 @@ public final class RuleCompilationSnapshots {
             proofs,
             selections
         );
-        if (!expected.equals(fresh.checkpoint())) throw new VclException(
-            "START_CHECKPOINT_CHANGED",
-            ""
-        );
+        if (!expected.equals(fresh.checkpoint())) {
+            throw new VclException("START_CHECKPOINT_CHANGED", "");
+        }
         bundle.verifyCompiledDependencies(fresh.compilation());
         return snapshot;
     }
@@ -433,10 +432,9 @@ public final class RuleCompilationSnapshots {
         VclDocument document,
         long maxRetainedObservations
     ) {
-        if (maxRetainedObservations <= 0) throw new VclException(
-            "JOURNAL_INPUT_BUDGET_INVALID",
-            ""
-        );
+        if (maxRetainedObservations <= 0) {
+            throw new VclException("JOURNAL_INPUT_BUDGET_INVALID", "");
+        }
         return capture(authorization, actor, account, document, maxRetainedObservations, Map.of());
     }
 
@@ -466,7 +464,9 @@ public final class RuleCompilationSnapshots {
             document.kind() != VclDocument.Kind.RULE ||
             !key.ruleId().toString().equals(document.spec().path("ruleId").textValue()) ||
             recipe.membershipBudget() <= 0
-        ) throw new VclException("WINDOW_RECIPE_INVALID", "");
+        ) {
+            throw new VclException("WINDOW_RECIPE_INVALID", "");
+        }
         var target = new SourceBindingSnapshots.Target(recipe.binding(), recipe.schemaRevision());
         var captured = capture(
             authorization,
@@ -486,9 +486,9 @@ public final class RuleCompilationSnapshots {
             recipe.window(),
             recipe.coverageProof()
         );
-        if (
-            !key.equals(restored.key()) || !pins.equals(restored.pinsDigest())
-        ) throw new VclException("KEY_PINS_CHANGED", "");
+        if (!key.equals(restored.key()) || !pins.equals(restored.pinsDigest())) {
+            throw new VclException("KEY_PINS_CHANGED", "");
+        }
         return restored;
     }
 
@@ -519,9 +519,9 @@ public final class RuleCompilationSnapshots {
         }
         var results = new ArrayList<KeyedStateStore.OutputStatus>();
         for (var candidate : store.dueTimers(account, limit)) {
-            if (
-                candidate.scheduled().timer().kind() != KeyedStateStore.TimerKind.WINDOW_CLOSE
-            ) continue;
+            if (candidate.scheduled().timer().kind() != KeyedStateStore.TimerKind.WINDOW_CLOSE) {
+                continue;
+            }
             var restored = restoreWindow(
                 authorization,
                 actor,
@@ -550,11 +550,12 @@ public final class RuleCompilationSnapshots {
             authorization.substring(7).isBlank() ||
             actor == null ||
             account == null
-        ) throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
-        if (document == null || document.kind() != VclDocument.Kind.RULE) throw new VclException(
-            "RULE_REQUIRED",
-            ""
-        );
+        ) {
+            throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+        }
+        if (document == null || document.kind() != VclDocument.Kind.RULE) {
+            throw new VclException("RULE_REQUIRED", "");
+        }
         var spec = document.spec();
         UUID rule = UUID.fromString(spec.path("ruleId").asText());
         UUID grantId = UUID.fromString(spec.path("executionGrantId").asText());
@@ -586,10 +587,9 @@ public final class RuleCompilationSnapshots {
                     cuts.get(target)
                 );
                 long count = journal.retainedObservationCount();
-                if (count > remainingObservations) throw new VclException(
-                    "JOURNAL_INPUT_BUDGET_EXCEEDED",
-                    ""
-                );
+                if (count > remainingObservations) {
+                    throw new VclException("JOURNAL_INPUT_BUDGET_EXCEEDED", "");
+                }
                 remainingObservations -= count;
                 journals.put(target, journal);
             }
@@ -663,10 +663,9 @@ public final class RuleCompilationSnapshots {
         /** Two operators may read one resource only in the same schema revision. */
         private static <T> void pin(Map<UUID, T> targets, UUID id, T target) {
             var previous = targets.putIfAbsent(id, target);
-            if (previous != null && !previous.equals(target)) throw new VclException(
-                "METADATA_SNAPSHOT_CHANGED",
-                ""
-            );
+            if (previous != null && !previous.equals(target)) {
+                throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+            }
         }
     }
 }

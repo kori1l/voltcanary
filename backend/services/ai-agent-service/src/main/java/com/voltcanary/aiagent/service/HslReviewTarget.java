@@ -39,7 +39,9 @@ record HslReviewTarget(Mode mode, String vehicleKey) {
             return Optional.empty();
         }
         for (var value : Mode.values()) {
-            if (value.wireValue().equals(mode)) return Optional.of(new HslReviewTarget(value, key));
+            if (value.wireValue().equals(mode)) {
+                return Optional.of(new HslReviewTarget(value, key));
+            }
         }
         return Optional.empty();
     }

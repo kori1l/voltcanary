@@ -6,7 +6,9 @@ public enum VclObservationKnowledge {
     UNKNOWN;
 
     public static VclObservationKnowledge fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Observation knowledge is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Observation knowledge is required");
+        }
         return valueOf(value);
     }
 }

@@ -13,9 +13,8 @@ final class MlWriteAccess {
     private MlWriteAccess() {}
 
     static void require(UserRole role, String reason) {
-        if (!WRITERS.contains(role)) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
-            reason
-        );
+        if (!WRITERS.contains(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, reason);
+        }
     }
 }

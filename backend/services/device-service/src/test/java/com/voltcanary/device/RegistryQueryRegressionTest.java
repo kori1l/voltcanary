@@ -86,7 +86,9 @@ class RegistryQueryRegressionTest {
     @Test
     void pageLoadsOnlyItsDevicesAndJoinedTypesAndTreatsSearchWildcardsLiterally() {
         var owner = owner();
-        for (int index = 0; index < 35; index++) device(owner, "Device " + index);
+        for (int index = 0; index < 35; index++) {
+            device(owner, "Device " + index);
+        }
         device(owner, "Literal % marker");
         device(owner(), "Another account");
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();

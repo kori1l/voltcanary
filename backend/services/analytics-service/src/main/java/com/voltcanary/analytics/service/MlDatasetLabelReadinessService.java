@@ -49,8 +49,12 @@ public class MlDatasetLabelReadinessService {
             return null;
         }
         List<MlDatasetTelemetryRow> rows = validation.extractedRows();
-        if (horizonDays == null || horizonDays < 1) return withoutLabels(horizonDays, rows.size());
-        if (rows.isEmpty()) return withoutLabels(horizonDays, 0);
+        if (horizonDays == null || horizonDays < 1) {
+            return withoutLabels(horizonDays, rows.size());
+        }
+        if (rows.isEmpty()) {
+            return withoutLabels(horizonDays, 0);
+        }
         Map<UUID, Instant> observedThroughByDevice = new LinkedHashMap<>();
         for (MlDatasetTelemetryRow row : rows) {
             observedThroughByDevice.merge(row.deviceId(), row.timestamp(), (left, right) ->
@@ -115,7 +119,9 @@ public class MlDatasetLabelReadinessService {
             )
             .map(support::labelType)
             .toList();
-        if (labels.stream().anyMatch(support::isPositive)) return LabelObservation.POSITIVE;
+        if (labels.stream().anyMatch(support::isPositive)) {
+            return LabelObservation.POSITIVE;
+        }
         if (labels.stream().anyMatch(UNRESOLVED_LABELS::contains)) {
             return LabelObservation.UNRESOLVED;
         }
@@ -163,7 +169,9 @@ public class MlDatasetLabelReadinessService {
     }
 
     private static MlWorkbenchStatus status(long positive, long normal, double coverageRatio) {
-        if (positive == 0) return MlWorkbenchStatus.BLOCKED;
+        if (positive == 0) {
+            return MlWorkbenchStatus.BLOCKED;
+        }
         return coverageRatio < MIN_LABEL_COVERAGE || normal == 0
             ? MlWorkbenchStatus.READY_WITH_WARNINGS
             : MlWorkbenchStatus.READY;

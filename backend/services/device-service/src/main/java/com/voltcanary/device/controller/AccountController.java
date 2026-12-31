@@ -46,7 +46,9 @@ public class AccountController {
     @GetMapping("/current")
     public AccountResponse currentAccount(@RequestHeader HttpHeaders headers) {
         UUID workspace = OrganizationSelection.from(headers);
-        if (workspace != null) return selected(headers, workspace);
+        if (workspace != null) {
+            return selected(headers, workspace);
+        }
         return accountService.toResponse(
             accountService.currentAccount(userResolver.resolve(headers))
         );
@@ -56,7 +58,9 @@ public class AccountController {
     @GetMapping("/current/scope")
     public AccountResponse currentScope(@RequestHeader HttpHeaders headers) {
         UUID workspace = OrganizationSelection.from(headers);
-        if (workspace != null) return selected(headers, workspace);
+        if (workspace != null) {
+            return selected(headers, workspace);
+        }
         var actor = userResolver.resolve(headers);
         var account = accountService
             .findByUserId(actor.id())

@@ -32,18 +32,20 @@ public final class DashboardDraftTarget {
     }
 
     Map<String, Object> load(PlanStore.Stored base, String authorization) {
-        if (
-            base == null || base.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
-        ) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        if (base == null || base.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT) {
+            throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        }
         var action = base.plan().actions().getFirst();
         String id = null;
-        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) id = String.valueOf(
-            action.parameters().get("dashboardId")
-        );
+        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            id = String.valueOf(action.parameters().get("dashboardId"));
+        }
         if (base.status() == ReviewedPlanStatus.SUCCESS) {
             id = savedId(base);
         }
-        if (id == null) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        if (id == null) {
+            throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        }
         id = UUID.fromString(id).toString();
         JsonNode draft = PlanningContextRead.read(
             dashboards,
@@ -55,13 +57,17 @@ public final class DashboardDraftTarget {
             !id.equals(draft.path("dashboardId").asText()) ||
             !draft.path("definition").isObject() ||
             !draft.path("etag").isTextual()
-        ) throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+        ) {
+            throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+        }
         if (base.status() == ReviewedPlanStatus.SUCCESS) {
             if (
                 !mapper
                     .valueToTree(action.parameters().get("definition"))
                     .equals(draft.path("definition"))
-            ) throw IntentPlans.conflict("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT");
+            ) {
+                throw IntentPlans.conflict("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT");
+            }
         } else if (
             !String.valueOf(action.parameters().get("draftEtag")).equals(
                 draft.path("etag").asText()
@@ -83,12 +89,16 @@ public final class DashboardDraftTarget {
         if (
             review.status() != ReviewedPlanStatus.SUCCESS ||
             review.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
-        ) return null;
+        ) {
+            return null;
+        }
         var action = review.plan().actions().getFirst();
         if (
             action.tool() != AgentTool.CREATE_DASHBOARD &&
             action.tool() != AgentTool.UPDATE_DASHBOARD_DRAFT
-        ) return null;
+        ) {
+            return null;
+        }
         return reviews
             .actionResults(review.plan())
             .stream()

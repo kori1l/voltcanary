@@ -45,13 +45,17 @@ public class DeviceCreation {
     }
 
     public DeviceResponse create(AuthenticatedUser actor, DeviceRequest request, String key) {
-        if (key == null) return devices.create(actor, request);
+        if (key == null) {
+            return devices.create(actor, request);
+        }
         validateKey(key);
         // Preserve ordinary first-use account provisioning outside the receipt transaction.
         try {
             accounts.currentAccount(actor);
         } catch (DataIntegrityViolationException concurrentProvisioning) {
-            if (accounts.findByUserId(actor.id()).isEmpty()) throw concurrentProvisioning;
+            if (accounts.findByUserId(actor.id()).isEmpty()) {
+                throw concurrentProvisioning;
+            }
         }
         return receipts.create(actor, accounts.currentAccount(actor).getId(), request, key);
     }

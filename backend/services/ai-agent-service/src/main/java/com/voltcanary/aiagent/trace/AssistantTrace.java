@@ -39,7 +39,9 @@ public final class AssistantTrace {
 
     public static void modelAttempt(UUID attempt) {
         var session = CURRENT.get();
-        if (session != null) session.lastModelAttempt = attempt;
+        if (session != null) {
+            session.lastModelAttempt = attempt;
+        }
     }
 
     public static Optional<UUID> modelAttemptForAccount(UUID accountId) {
@@ -141,8 +143,12 @@ public final class AssistantTrace {
                     deferred.add(
                         new Deferred(id, stage, status, code, duration, StableOrder.copy(details))
                     );
-                } else if (!required) detailLoss = true;
-                if (required) throw unavailable;
+                } else if (!required) {
+                    detailLoss = true;
+                }
+                if (required) {
+                    throw unavailable;
+                }
                 // A failed outcome write must never cause a repeated provider call or domain action.
             }
         }
@@ -185,8 +191,11 @@ public final class AssistantTrace {
                     /* Unfinished start checkpoints remain visible to reconciliation. */
                 }
             }
-            if (previous == null) CURRENT.remove();
-            else CURRENT.set(previous);
+            if (previous == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previous);
+            }
         }
     }
 
@@ -209,7 +218,9 @@ public final class AssistantTrace {
                 references.put("parentAttemptId", previousAttempt);
                 session.write(id, stage, TraceStatus.STARTED, null, null, references, true);
                 session.attempt = id;
-                if ("MODEL_CALL".equals(stage)) session.lastModelAttempt = id;
+                if ("MODEL_CALL".equals(stage)) {
+                    session.lastModelAttempt = id;
+                }
             }
         }
 
@@ -222,7 +233,9 @@ public final class AssistantTrace {
         }
 
         private void finish(TraceStatus status, String code, Map<String, Object> details) {
-            if (finished) return;
+            if (finished) {
+                return;
+            }
             finished = true;
             if (session != null) {
                 var merged = StableOrder.copy(references);
@@ -241,8 +254,12 @@ public final class AssistantTrace {
 
         @Override
         public void close() {
-            if (!finished) finish(TraceStatus.FAILED, "STAGE_INTERRUPTED", Map.of());
-            if (session != null) session.attempt = previousAttempt;
+            if (!finished) {
+                finish(TraceStatus.FAILED, "STAGE_INTERRUPTED", Map.of());
+            }
+            if (session != null) {
+                session.attempt = previousAttempt;
+            }
         }
     }
 }

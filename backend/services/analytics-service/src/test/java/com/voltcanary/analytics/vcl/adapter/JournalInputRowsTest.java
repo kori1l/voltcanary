@@ -269,7 +269,9 @@ class JournalInputRowsTest {
         for (int index = 0; index < rows.size(); index++) {
             var event = event(rows.get(index), index);
             var at = Instant.parse(event.path("eventTime").textValue());
-            if (at.isBefore(from) || !at.isBefore(to)) continue;
+            if (at.isBefore(from) || !at.isBefore(to)) {
+                continue;
+            }
             events.add(event);
             large |= rows.get(index) == Row.TOO_LARGE;
         }
@@ -296,8 +298,12 @@ class JournalInputRowsTest {
     private static JsonNode event(Row row, int index) {
         var name = row.name();
         var at = START.plus(Duration.ofMinutes(index));
-        if (name.startsWith("EARLY")) at = REPLAY.plus(Duration.ofMinutes(index));
-        if (row == Row.SECOND_INTERVAL) at = START.plus(Duration.ofDays(38));
+        if (name.startsWith("EARLY")) {
+            at = REPLAY.plus(Duration.ofMinutes(index));
+        }
+        if (row == Row.SECOND_INTERVAL) {
+            at = START.plus(Duration.ofDays(38));
+        }
         var event = JsonNodeFactory.instance
             .objectNode()
             .put("inputEventId", id(FIRST_ROW + (row == Row.REPEATED ? 0 : index)).toString())

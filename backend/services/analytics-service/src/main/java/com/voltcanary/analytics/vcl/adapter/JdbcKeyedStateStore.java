@@ -170,7 +170,9 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     ) {
         Objects.requireNonNull(kind);
         Objects.requireNonNull(inputId);
-        if (inputRevision < 1) throw new IllegalArgumentException("Invalid input revision");
+        if (inputRevision < 1) {
+            throw new IllegalArgumentException("Invalid input revision");
+        }
         return transaction(connection -> {
             var row = load(connection, key, true);
             require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");
@@ -330,7 +332,9 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         RuleDeployment deployment,
         Key key
     ) throws SQLException {
-        if (deployment.start() == null || deployment.start().predecessor() == null) return false;
+        if (deployment.start() == null || deployment.start().predecessor() == null) {
+            return false;
+        }
         try (
             var query = prepare(
                 connection,

@@ -46,9 +46,9 @@ final class JdbcPausedRuleState {
     }
 
     List<PendingSustained> pendingSustained(RuleDeployment deployment, int limit, int offset) {
-        if (
-            limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
-        ) throw new IllegalArgumentException("Invalid measure page");
+        if (limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000) {
+            throw new IllegalArgumentException("Invalid measure page");
+        }
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -100,9 +100,9 @@ final class JdbcPausedRuleState {
     }
 
     List<PendingSustained> pausedSustained(int limit, int offset) {
-        if (
-            limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
-        ) throw new IllegalArgumentException("Invalid pause page");
+        if (limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000) {
+            throw new IllegalArgumentException("Invalid pause page");
+        }
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -166,7 +166,9 @@ final class JdbcPausedRuleState {
                 revision,
                 pending.measure()
             ).orElseThrow(() -> new VclException("KEY_OUTPUT_UNAVAILABLE", ""));
-            if (source.receiptId() != null) return null;
+            if (source.receiptId() != null) {
+                return null;
+            }
             var candidate = JdbcKeyedStateStore.ALERT_PARSER.readJson(
                 source.output().payload().payload().getBytes(StandardCharsets.UTF_8)
             );
@@ -224,9 +226,9 @@ final class JdbcPausedRuleState {
     }
 
     List<PausedWindow> pausedWindows(int limit, int offset) {
-        if (
-            limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
-        ) throw new IllegalArgumentException("Invalid pause page");
+        if (limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000) {
+            throw new IllegalArgumentException("Invalid pause page");
+        }
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -280,9 +282,9 @@ final class JdbcPausedRuleState {
             var row = ownerContext.load(connection, key, true);
             long revision = row.snapshot().revision();
             var timers = JdbcKeyedTimers.read(connection, key, revision);
-            if (
-                timers.stream().noneMatch(timer -> pending.timerId().equals(timer.timer().id()))
-            ) return null;
+            if (timers.stream().noneMatch(timer -> pending.timerId().equals(timer.timer().id()))) {
+                return null;
+            }
             var staged = row.snapshot().state();
             JdbcKeyedStateStore.require(timers.size() == 1, "WINDOW_TIMER_STATE_CHANGED");
             var scheduled = timers.getFirst();
@@ -334,7 +336,9 @@ final class JdbcPausedRuleState {
             .put("status", ScalarValue.Status.UNKNOWN.name())
             .put("reason", PAUSED_REASON)
             .putNull("literal");
-        if (recipe.previous() != null) measure.put("supersedes", recipe.previous().toString());
+        if (recipe.previous() != null) {
+            measure.put("supersedes", recipe.previous().toString());
+        }
         measure.putArray("evidence");
         return State.parse(VclCanonical.encode(measure));
     }

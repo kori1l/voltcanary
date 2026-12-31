@@ -99,7 +99,9 @@ public record VclSourceCoverage(
     }
 
     public String eventTimeDigest() {
-        if (!qualifiesEventTime()) throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        if (!qualifiesEventTime()) {
+            throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        }
         return VclCanonical.sha256(
             String.join(
                 "\n",
@@ -184,7 +186,9 @@ public record VclSourceCoverage(
                         array.size() >= MIN_COMPOSITE_PARTS &&
                         array.size() <= MAX_COMPOSITE_PARTS
                 );
-                for (var item : array) parts.add(uuid(item.textValue()));
+                for (var item : array) {
+                    parts.add(uuid(item.textValue()));
+                }
                 require(!parts.contains(proofId) && Set.copyOf(parts).size() == parts.size());
             }
             require(
@@ -244,6 +248,8 @@ public record VclSourceCoverage(
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new IllegalArgumentException();
+        if (!condition) {
+            throw new IllegalArgumentException();
+        }
     }
 }

@@ -22,7 +22,9 @@ public class OpcUaValueMapper {
         Object unwrapped = value instanceof Variant variant ? variant.getValue() : value;
         if (unwrapped instanceof Number number) {
             double scaled = number.doubleValue() * mapping.scale() + mapping.offset();
-            if (!Double.isFinite(scaled)) throw new IllegalArgumentException("scale");
+            if (!Double.isFinite(scaled)) {
+                throw new IllegalArgumentException("scale");
+            }
             return switch (mapping.dataType()) {
                 case INT16 -> integer(mapping, number, Short.MIN_VALUE, Short.MAX_VALUE);
                 case INT32 -> integer(mapping, number, Integer.MIN_VALUE, Integer.MAX_VALUE);
@@ -60,9 +62,13 @@ public class OpcUaValueMapper {
             .multiply(BigDecimal.valueOf(mapping.scale()))
             .add(BigDecimal.valueOf(mapping.offset()))
             .stripTrailingZeros();
-        if (result.scale() > 0) return result;
+        if (result.scale() > 0) {
+            return result;
+        }
         BigInteger whole = result.toBigIntegerExact();
-        if (whole.bitLength() < Long.SIZE) return whole.longValueExact();
+        if (whole.bitLength() < Long.SIZE) {
+            return whole.longValueExact();
+        }
         return whole;
     }
 }

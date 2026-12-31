@@ -39,9 +39,9 @@ public enum VclImportConversionMethod {
     @JsonCreator
     public static VclImportConversionMethod fromWire(String value) {
         var method = value == null ? null : BY_WIRE.get(value);
-        if (method == null) throw new IllegalArgumentException(
-            "Unsupported import conversion method"
-        );
+        if (method == null) {
+            throw new IllegalArgumentException("Unsupported import conversion method");
+        }
         return method;
     }
 
@@ -50,7 +50,9 @@ public enum VclImportConversionMethod {
     }
 
     public static VclImportConversionMethod parse(JsonNode value, String path) {
-        if (value == null || !value.isTextual()) throw new VclException("METHOD_UNKNOWN", path);
+        if (value == null || !value.isTextual()) {
+            throw new VclException("METHOD_UNKNOWN", path);
+        }
         try {
             return fromWire(value.textValue());
         } catch (IllegalArgumentException failure) {

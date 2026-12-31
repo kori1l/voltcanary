@@ -31,7 +31,9 @@ public class ReviewedVehicleMonitoring {
         EXPIRED;
 
         private static ReviewStatus of(Long appliedRevision, Instant expiresAt, Instant now) {
-            if (appliedRevision != null) return SUCCEEDED;
+            if (appliedRevision != null) {
+                return SUCCEEDED;
+            }
             return now.isBefore(expiresAt) ? PREPARED : EXPIRED;
         }
     }
@@ -125,10 +127,12 @@ public class ReviewedVehicleMonitoring {
             return review;
         }
         var base = current(user, device);
-        if (base.revision() != proposal.expectedRevision()) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-            "Monitoring settings changed; reload and review again"
-        );
+        if (base.revision() != proposal.expectedRevision()) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                "Monitoring settings changed; reload and review again"
+            );
+        }
         UUID id = UUID.randomUUID();
         Instant expiry = now().plus(REVIEW_TTL);
         String before = encode(base.settings()),
@@ -200,15 +204,21 @@ public class ReviewedVehicleMonitoring {
                 "Monitoring confirmation differs from the review"
             );
         }
-        if (review.status() == ReviewStatus.SUCCEEDED) return review;
-        if (!now().isBefore(review.expiresAt())) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_REVIEW_EXPIRED,
-            "Monitoring review expired"
-        );
-        if (current(user, device).revision() != review.baseRevision()) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-            "Monitoring settings changed; reload and review again"
-        );
+        if (review.status() == ReviewStatus.SUCCEEDED) {
+            return review;
+        }
+        if (!now().isBefore(review.expiresAt())) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_REVIEW_EXPIRED,
+                "Monitoring review expired"
+            );
+        }
+        if (current(user, device).revision() != review.baseRevision()) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                "Monitoring settings changed; reload and review again"
+            );
+        }
         long next = Math.addExact(review.baseRevision(), 1);
         if (review.baseRevision() == 0) {
             jdbc.update(
@@ -229,10 +239,12 @@ public class ReviewedVehicleMonitoring {
                 device,
                 review.baseRevision()
             );
-            if (changed != 1) throw new ApplicationFailure(
-                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-                "Monitoring settings changed"
-            );
+            if (changed != 1) {
+                throw new ApplicationFailure(
+                    TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                    "Monitoring settings changed"
+                );
+            }
         }
         jdbc.update(
             "update telemetry.vehicle_monitoring_reviews set applied_revision=? where id=?",

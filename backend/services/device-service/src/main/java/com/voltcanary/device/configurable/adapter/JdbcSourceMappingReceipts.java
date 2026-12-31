@@ -106,7 +106,9 @@ public class JdbcSourceMappingReceipts implements SourceMappingReceipts {
                     account
                 )
                 .isEmpty()
-        ) throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        ) {
+            throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        }
     }
 
     public Source source(UUID id) {

@@ -89,16 +89,22 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             gate.activate();
             return new MiloOpcUaSubscriptionHandle(client, subscription, gate);
         } catch (Exception exception) {
-            if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (exception instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             if (client != null) {
                 try {
                     client.disconnectAsync().get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 } catch (Exception cleanup) {
-                    if (cleanup instanceof InterruptedException) Thread.currentThread().interrupt();
+                    if (cleanup instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
                     exception.addSuppressed(cleanup);
                 }
             }
-            if (exception instanceof AdapterFailure failure) throw failure;
+            if (exception instanceof AdapterFailure failure) {
+                throw failure;
+            }
             if (exception instanceof RuntimeException failure) {
                 throw new AdapterFailure(AdapterFailure.classify(failure), failure);
             }
@@ -163,7 +169,9 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
 
         void receive(OpcUaNodeMapping mapping, DataValue value) {
             synchronized (this) {
-                if (closed) return;
+                if (closed) {
+                    return;
+                }
                 if (!active) {
                     if (pending.size() < capacity) {
                         pending.add(() -> handleValue(mapping, value, handler));
@@ -180,9 +188,9 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             while (true) {
                 Runnable delivery;
                 synchronized (this) {
-                    if (closed) throw new IllegalStateException(
-                        "OPC UA setup interrupted or queue full"
-                    );
+                    if (closed) {
+                        throw new IllegalStateException("OPC UA setup interrupted or queue full");
+                    }
                     if (pending.isEmpty()) {
                         active = true;
                         return;
@@ -200,9 +208,13 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
 
         private void failed() {
             synchronized (this) {
-                if (closed) return;
+                if (closed) {
+                    return;
+                }
                 close();
-                if (!active) return;
+                if (!active) {
+                    return;
+                }
             }
             handler.onFailure(new AdapterFailure(AdapterFailure.Code.SUBSCRIPTION_LOST, null));
         }
@@ -219,7 +231,9 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
 
         @Override
         public void onStatusChanged(OpcUaSubscription subscription, StatusCode status) {
-            if (!status.isGood()) failed();
+            if (!status.isGood()) {
+                failed();
+            }
         }
     }
 
@@ -276,7 +290,9 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
         }
 
         private static void closeFailed(String part, Exception failure) {
-            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             log.warn(
                 "opcUaCloseFailed part={} reason={}",
                 part,

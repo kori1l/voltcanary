@@ -46,7 +46,9 @@ final class NativeImportChunks {
         UUID actor,
         UUID job
     ) throws SQLException {
-        if (progress(connection, job) != null) return;
+        if (progress(connection, job) != null) {
+            return;
+        }
         try (
             var query = connection.prepareStatement(
                 "SELECT valid_rows FROM cfg_import_job WHERE id=?"
@@ -92,7 +94,9 @@ final class NativeImportChunks {
         ) {
             query.setObject(1, job);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return null;
+                if (!rows.next()) {
+                    return null;
+                }
                 return new NativeImportProgress(
                     job,
                     NativeImportProgressState.fromStored(rows.getString("status")),
@@ -135,7 +139,9 @@ final class NativeImportChunks {
                     "JOB_UNAVAILABLE",
                     "JOB_CONFLICT"
                 ).contains(failure.code())
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             fail(source, account, actor, job, expectedRevision, failure.code());
         }
     }
@@ -158,7 +164,9 @@ final class NativeImportChunks {
         if (
             expectedRevision < progress.revision() ||
             progress.status() != NativeImportProgressState.RUNNING
-        ) return;
+        ) {
+            return;
+        }
         requireApplicable(saved, scope, clock);
         var document = PARSER.parse(saved.canonicalDocument());
         require(document.importMode() == VclImportMode.CHUNKED_UPSERT, "JOB_STATE_CONFLICT");
@@ -166,7 +174,9 @@ final class NativeImportChunks {
         var plan = NativeImportPlans.decode(saved.canonicalPlan());
         var records = new ArrayList<JsonNode>();
         plan.forEach(row -> {
-            if (row.has("document")) records.add(row);
+            if (row.has("document")) {
+                records.add(row);
+            }
         });
         int from = progress.committedRows();
         require(from >= 0 && from <= records.size(), "IMPORT_INTEGRITY");
@@ -271,9 +281,11 @@ final class NativeImportChunks {
                 references
             );
             var spec = PARSER.parse(canonical).spec();
-            if (row.has("matchedRowVersion")) ((ObjectNode) spec)
-                .put("operation", VclMutationOperation.UPDATE.name())
-                .set("expectedRowVersion", row.path("matchedRowVersion"));
+            if (row.has("matchedRowVersion")) {
+                ((ObjectNode) spec)
+                    .put("operation", VclMutationOperation.UPDATE.name())
+                    .set("expectedRowVersion", row.path("matchedRowVersion"));
+            }
             effective.add(spec);
         }
         return effective;
@@ -497,7 +509,9 @@ final class NativeImportChunks {
                 progress == null ||
                 progress.revision() != revision ||
                 progress.status() != NativeImportProgressState.RUNNING
-            ) return null;
+            ) {
+                return null;
+            }
             NativeImportProgressState status =
                 progress.committedRows() == NativeImportLimits.NO_COMMITTED_ROWS
                     ? NativeImportProgressState.FAILED
@@ -515,6 +529,8 @@ final class NativeImportChunks {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

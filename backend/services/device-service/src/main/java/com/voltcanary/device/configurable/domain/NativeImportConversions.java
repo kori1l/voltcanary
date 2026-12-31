@@ -49,11 +49,12 @@ final class NativeImportConversions {
         } catch (IllegalArgumentException failure) {
             throw new VclException("IMPORT_CONVERSION_UNSUPPORTED", "");
         }
-        if (method == VclImportConversionMethod.IDENTITY) return literal;
-        if (method == VclImportConversionMethod.RESOLVE_REF) return references.resolve(
-            literal,
-            conversion
-        );
+        if (method == VclImportConversionMethod.IDENTITY) {
+            return literal;
+        }
+        if (method == VclImportConversionMethod.RESOLVE_REF) {
+            return references.resolve(literal, conversion);
+        }
         String text = literal.path("value").asText();
         try {
             var result = switch (method) {
@@ -78,7 +79,9 @@ final class NativeImportConversions {
                     VclImportConversionMethod.PARSE_DECIMAL
                 ).contains(method) &&
                 literal.has("unit")
-            ) result.set("unit", literal.path("unit"));
+            ) {
+                result.set("unit", literal.path("unit"));
+            }
             return PARSER.literal(result.toString());
         } catch (NumberFormatException | DateTimeException invalid) {
             throw new VclException("TYPE_MISMATCH", "");
@@ -141,7 +144,9 @@ final class NativeImportConversions {
         if (
             VclImportInstantFormat.parse(config.path("format"), "") ==
             VclImportInstantFormat.RFC3339_OFFSET
-        ) return OffsetDateTime.parse(text).toInstant().toString();
+        ) {
+            return OffsetDateTime.parse(text).toInstant().toString();
+        }
         var local = LocalDateTime.parse(text, LOCAL_TIMESTAMP_FORMAT);
         var offsets = ZoneId.of(config.path("timezone").asText()).getRules().getValidOffsets(local);
         require(!offsets.isEmpty(), "DST_GAP");
@@ -161,6 +166,8 @@ final class NativeImportConversions {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

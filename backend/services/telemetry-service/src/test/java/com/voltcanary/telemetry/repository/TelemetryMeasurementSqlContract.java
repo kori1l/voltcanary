@@ -47,19 +47,21 @@ abstract class TelemetryMeasurementSqlContract {
         UUID device = UUID.randomUUID();
         Instant start = Instant.parse("2026-12-04T00:00:00Z");
         var measurements = new ArrayList<TelemetryMeasurement>();
-        for (int index = 0; index < SOURCE_ROWS; index++) measurements.add(
-            new TelemetryMeasurement(
-                device,
-                "source",
-                start.plusSeconds(index),
-                "power",
-                index,
-                "W",
-                QualityFlag.OK,
-                start,
-                start
-            )
-        );
+        for (int index = 0; index < SOURCE_ROWS; index++) {
+            measurements.add(
+                new TelemetryMeasurement(
+                    device,
+                    "source",
+                    start.plusSeconds(index),
+                    "power",
+                    index,
+                    "W",
+                    QualityFlag.OK,
+                    start,
+                    start
+                )
+            );
+        }
         int inserted = transaction.execute(status -> repository.insertAll(account, measurements));
         int replay = transaction.execute(status -> repository.insertAll(account, measurements));
         assertEquals(SOURCE_ROWS, inserted);

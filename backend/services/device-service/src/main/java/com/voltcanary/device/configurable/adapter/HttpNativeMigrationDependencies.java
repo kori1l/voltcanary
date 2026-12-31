@@ -92,15 +92,13 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
                     )
                     .header("X-Internal-Service-Token", token)
                     .exchange((request, response) -> {
-                        if (!response.getStatusCode().is2xxSuccessful()) throw new VclException(
-                            "DEPENDENCY_OWNER_UNAVAILABLE",
-                            ""
-                        );
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw new VclException("DEPENDENCY_OWNER_UNAVAILABLE", "");
+                        }
                         byte[] bytes = response.getBody().readNBytes(MAX_BYTES + 1);
-                        if (bytes.length > MAX_BYTES) throw new VclException(
-                            "DEPENDENCY_OWNER_UNAVAILABLE",
-                            ""
-                        );
+                        if (bytes.length > MAX_BYTES) {
+                            throw new VclException("DEPENDENCY_OWNER_UNAVAILABLE", "");
+                        }
                         return PARSER.readJson(bytes);
                     });
             } catch (RestClientException | VclException unavailable) {
@@ -112,7 +110,9 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             result.add(value);
         }
         NativeRowUnitOfWork.run(source, account, actor, (connection, authority) -> {
-            if (!scope.equals(authority)) throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            if (!scope.equals(authority)) {
+                throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            }
             var current = NativeRowTransactions.head(connection, account, dataset, revision);
             NativeMigrationImpact.verifyOwners(result, current);
             return null;

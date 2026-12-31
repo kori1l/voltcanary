@@ -113,10 +113,9 @@ public final class VclSessionAbsenceKernel {
 
     private record PositionEvidence(Wgs84ScalarKernel.Region region, UUID observation) {
         PositionEvidence merge(PositionEvidence other) {
-            if (region != other.region) return new PositionEvidence(
-                Wgs84ScalarKernel.Region.UNCERTAIN,
-                observation
-            );
+            if (region != other.region) {
+                return new PositionEvidence(Wgs84ScalarKernel.Region.UNCERTAIN, observation);
+            }
             return observation.compareTo(other.observation) <= 0 ? this : other;
         }
     }
@@ -138,10 +137,9 @@ public final class VclSessionAbsenceKernel {
     ) {
         public Instant replayStart(Instant originalStart, Instant deploymentBoundary) {
             Instant earliest = originalStart.minus(maxDurationUs(), ChronoUnit.MICROS);
-            if (zoneReplay != null) earliest = earliest.minus(
-                zoneReplay.plan().maxGapUs(),
-                ChronoUnit.MICROS
-            );
+            if (zoneReplay != null) {
+                earliest = earliest.minus(zoneReplay.plan().maxGapUs(), ChronoUnit.MICROS);
+            }
             return earliest.isBefore(deploymentBoundary) ? deploymentBoundary : earliest;
         }
 
@@ -234,7 +232,9 @@ public final class VclSessionAbsenceKernel {
         if (hold == null) {
             hold = ownerHold(witnessNode, metadata, binding, revision, gap);
         }
-        if (hold != null) gap = Math.min(gap, hold.maxHoldUs());
+        if (hold != null) {
+            gap = Math.min(gap, hold.maxHoldUs());
+        }
         return new Plan(
             compiled.accessScopeDigest(),
             sessionDigest,
@@ -301,7 +301,9 @@ public final class VclSessionAbsenceKernel {
         long revision,
         long maxGapUs
     ) {
-        if ("0".equals(witness.config().path("minimumDurationUs").textValue())) return null;
+        if ("0".equals(witness.config().path("minimumDurationUs").textValue())) {
+            return null;
+        }
         var schema = metadata
             .binding(binding, revision)
             .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
@@ -322,18 +324,20 @@ public final class VclSessionAbsenceKernel {
         String scope
     ) {
         authorizeSession(plan, session.planDigest(), scope);
-        if (session.phase() != VclWindowSessionKernel.Phase.CLOSED) return unknown(
-            "SESSION_NOT_OBSERVED_CLOSED"
-        );
+        if (session.phase() != VclWindowSessionKernel.Phase.CLOSED) {
+            return unknown("SESSION_NOT_OBSERVED_CLOSED");
+        }
         if (input.correctionRequired() != null) {
             var replayed = replayWindow(plan, session.key(), input, scope);
-            if (replayed == null) return correctionRequired(input);
-            if (replayed.phase() == VclWindowSessionKernel.Phase.OPEN) return unknown(
-                "SESSION_REPLAY_OPEN"
-            );
-            if (replayed.phase() != VclWindowSessionKernel.Phase.CLOSED) return correctionRequired(
-                input
-            );
+            if (replayed == null) {
+                return correctionRequired(input);
+            }
+            if (replayed.phase() == VclWindowSessionKernel.Phase.OPEN) {
+                return unknown("SESSION_REPLAY_OPEN");
+            }
+            if (replayed.phase() != VclWindowSessionKernel.Phase.CLOSED) {
+                return correctionRequired(input);
+            }
             session = replayed;
             input = corrected(input);
         }
@@ -361,7 +365,9 @@ public final class VclSessionAbsenceKernel {
             plan.windowSession() == null ||
             input.unresolvedIdentity() != null ||
             input.unresolvedFilter() != null
-        ) return null;
+        ) {
+            return null;
+        }
         var windowPlan = plan.windowSession();
         var kernel = new VclWindowSessionKernel();
         var state = VclWindowSessionKernel.empty(windowPlan, key);
@@ -369,7 +375,9 @@ public final class VclSessionAbsenceKernel {
             if (
                 plan.timing().classify(row.at(), row.recordedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-            ) return null;
+            ) {
+                return null;
+            }
             state = kernel.observe(
                 windowPlan,
                 state,
@@ -388,18 +396,20 @@ public final class VclSessionAbsenceKernel {
         String scope
     ) {
         authorizeSession(plan, session.planDigest(), scope);
-        if (session.phase() != VclZoneSessionKernel.Phase.CLOSED) return unknown(
-            "SESSION_NOT_OBSERVED_CLOSED"
-        );
+        if (session.phase() != VclZoneSessionKernel.Phase.CLOSED) {
+            return unknown("SESSION_NOT_OBSERVED_CLOSED");
+        }
         if (input.correctionRequired() != null) {
             var replayed = replayZone(plan, session.key(), input);
-            if (replayed == null) return correctionRequired(input);
-            if (replayed.phase() == VclZoneSessionKernel.Phase.OPEN) return unknown(
-                "SESSION_REPLAY_OPEN"
-            );
-            if (replayed.phase() != VclZoneSessionKernel.Phase.CLOSED) return correctionRequired(
-                input
-            );
+            if (replayed == null) {
+                return correctionRequired(input);
+            }
+            if (replayed.phase() == VclZoneSessionKernel.Phase.OPEN) {
+                return unknown("SESSION_REPLAY_OPEN");
+            }
+            if (replayed.phase() != VclZoneSessionKernel.Phase.CLOSED) {
+                return correctionRequired(input);
+            }
             session = replayed;
             input = corrected(input);
         }
@@ -425,14 +435,18 @@ public final class VclSessionAbsenceKernel {
         var replay = plan.zoneReplay();
         if (
             replay == null || input.unresolvedIdentity() != null || input.unresolvedFilter() != null
-        ) return null;
+        ) {
+            return null;
+        }
         var kernel = new VclZoneSessionKernel();
         var state = VclZoneSessionKernel.empty(replay.plan(), key);
         for (var row : ordered(input)) {
             if (
                 plan.timing().classify(row.at(), row.recordedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-            ) return null;
+            ) {
+                return null;
+            }
             state = kernel.observe(
                 replay.plan(),
                 state,
@@ -544,7 +558,9 @@ public final class VclSessionAbsenceKernel {
             if (
                 row.at().isBefore(closed.window().startInclusive()) ||
                 row.at().isAfter(closed.window().endExclusive())
-            ) continue;
+            ) {
+                continue;
+            }
             requireOccurrence(plan, closed, row);
             if (
                 plan.timing().classify(row.at(), row.recordedAt()) ==
@@ -559,7 +575,9 @@ public final class VclSessionAbsenceKernel {
                 closed.exit().equals(row.id()) && closed.window().endExclusive().equals(row.at());
             matching.add(row);
         }
-        if (!entry || !exit) return unknown("SESSION_BOUNDARY_WITNESS_MISSING");
+        if (!entry || !exit) {
+            return unknown("SESSION_BOUNDARY_WITNESS_MISSING");
+        }
         var positions = positions(plan.zoneReplay(), matching);
         if (plan.zoneReplay() != null && !crossesZone(closed, positions)) {
             return unknown("SESSION_BOUNDARY_POSITION_UNKNOWN");
@@ -594,7 +612,9 @@ public final class VclSessionAbsenceKernel {
             closed.window()
         );
         var witness = new VclDurationWitnessKernel().evaluate(plan.witness(), context, rows, scope);
-        if (witness.value().isFailure()) return new Result(witness, witness.value());
+        if (witness.value().isFailure()) {
+            return new Result(witness, witness.value());
+        }
         if (witness.value().status() == ScalarValue.Status.OK) {
             var spatial = Stream.of(witness.firstObservationId(), witness.lastObservationId())
                 .map(qualifiedPositions::get)
@@ -630,7 +650,9 @@ public final class VclSessionAbsenceKernel {
         List<Sample> matching
     ) {
         var positions = new HashMap<Instant, PositionEvidence>();
-        if (replay == null) return positions;
+        if (replay == null) {
+            return positions;
+        }
         for (var row : matching) {
             var observation = zoneObservation(replay, row);
             if (observation.position() != null) {
@@ -708,7 +730,9 @@ public final class VclSessionAbsenceKernel {
             (predicate.status() == ScalarValue.Status.OK &&
                 !predicate.isNull() &&
                 !predicate.literal().path("value").booleanValue())
-        ) return predicate;
+        ) {
+            return predicate;
+        }
         if (
             position == null ||
             !replay.plan().circle().id().equals(zoneObservation(replay, row).zone())
@@ -779,7 +803,9 @@ public final class VclSessionAbsenceKernel {
                 .isBefore(plan.timing().windowCloseDueAt(window.endExclusive())) ||
             VclObservationReadiness.checkpoint(proof.requiredCheckpoint()) >
                 VclObservationReadiness.checkpoint(input.throughCheckpoint())
-        ) return false;
+        ) {
+            return false;
+        }
         var frontier = plan
             .timing()
             .watermark(
@@ -806,7 +832,9 @@ public final class VclSessionAbsenceKernel {
         for (int i = 1; i < times.size(); i++) {
             if (
                 VclWindowPlan.micros(times.get(i)) - VclWindowPlan.micros(times.get(i - 1)) > maxGap
-            ) return false;
+            ) {
+                return false;
+            }
         }
         return true;
     }
@@ -848,6 +876,8 @@ public final class VclSessionAbsenceKernel {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

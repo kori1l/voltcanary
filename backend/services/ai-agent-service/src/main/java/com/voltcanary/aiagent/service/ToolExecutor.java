@@ -116,22 +116,21 @@ public class ToolExecutor {
         Map<String, Object> outputs,
         String key
     ) {
-        if (action.tool() == AgentTool.UPDATE_VEHICLE_MONITORING) return boundary.run(
-            action,
-            outputs,
-            () ->
+        if (action.tool() == AgentTool.UPDATE_VEHICLE_MONITORING) {
+            return boundary.run(action, outputs, () ->
                 vehicles.execute(
                     action,
                     authorization,
                     UUID.fromString(action.parameters().get("userId").toString()),
                     true
                 )
-        );
-        if (action.tool() == AgentTool.APPLY_SOURCE_MAPPING) return boundary.run(
-            action,
-            outputs,
-            () -> nativeTables.executeMapping(action, authorization, true)
-        );
+            );
+        }
+        if (action.tool() == AgentTool.APPLY_SOURCE_MAPPING) {
+            return boundary.run(action, outputs, () ->
+                nativeTables.executeMapping(action, authorization, true)
+            );
+        }
         return boundary.run(action, outputs, () ->
             action.tool() == AgentTool.CREATE_NATIVE_TABLE
                 ? nativeTables.reconcile(action, authorization)

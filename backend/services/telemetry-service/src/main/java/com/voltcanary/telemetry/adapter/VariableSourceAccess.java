@@ -76,11 +76,15 @@ public class VariableSourceAccess implements VariableSources {
 
     @Override
     public Set<ActiveVariable> active(UUID device, List<Descriptor> descriptors) {
-        if (descriptors.isEmpty()) return Set.of();
-        if (descriptors.size() > MAX_CAPABILITY_TARGETS) throw new ApplicationFailure(
-            TelemetryFailure.VARIABLE_CATALOGUE_TOO_LARGE,
-            "Variable catalogue exceeds batch budget"
-        );
+        if (descriptors.isEmpty()) {
+            return Set.of();
+        }
+        if (descriptors.size() > MAX_CAPABILITY_TARGETS) {
+            throw new ApplicationFailure(
+                TelemetryFailure.VARIABLE_CATALOGUE_TOO_LARGE,
+                "Variable catalogue exceeds batch budget"
+            );
+        }
         var targets = descriptors
             .stream()
             .map(item -> new ActiveVariable(item.dataSourceId(), item.variableId()))
@@ -93,7 +97,9 @@ public class VariableSourceAccess implements VariableSources {
                 .body(new CapabilityRequest(device, targets))
                 .retrieve()
                 .body(ActiveVariable[].class);
-            if (active == null) throw new IllegalStateException("Missing capabilities");
+            if (active == null) {
+                throw new IllegalStateException("Missing capabilities");
+            }
             return Set.copyOf(Arrays.asList(active));
         } catch (RestClientException | IllegalStateException failure) {
             throw new ApplicationFailure(

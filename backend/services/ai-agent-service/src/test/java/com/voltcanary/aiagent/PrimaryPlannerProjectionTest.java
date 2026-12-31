@@ -246,9 +246,9 @@ class PrimaryPlannerProjectionTest {
             String tool = requestBody.at("/tools/0/function/name").asText();
             entered.countDown();
             try {
-                if (!release.await(10, TimeUnit.SECONDS)) throw new IOException(
-                    "Test response gate timed out"
-                );
+                if (!release.await(10, TimeUnit.SECONDS)) {
+                    throw new IOException("Test response gate timed out");
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new IOException(interrupted);
@@ -273,7 +273,9 @@ class PrimaryPlannerProjectionTest {
                     mode == ModelOutputMode.JSON_TEXT
                         ? response().toString()
                         : mapper.createObjectNode().set("proposal", response()).toString();
-                if (invocation == 2) proposal = "{broken json";
+                if (invocation == 2) {
+                    proposal = "{broken json";
+                }
                 if (mode == ModelOutputMode.NATIVE_TOOLS) {
                     message
                         .putArray("tool_calls")
@@ -688,10 +690,12 @@ class PrimaryPlannerProjectionTest {
                 long timeout
             ) throws Exception {
                 var proposal = response();
-                if (network.incrementAndGet() == 1) proposal
-                    .withObject("/steps/0/inputs/0/binding")
-                    .withArray("refs")
-                    .set(0, mapper.valueToTree("foreign-reference"));
+                if (network.incrementAndGet() == 1) {
+                    proposal
+                        .withObject("/steps/0/inputs/0/binding")
+                        .withArray("refs")
+                        .set(0, mapper.valueToTree("foreign-reference"));
+                }
                 return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
                     proposal.toString(),
@@ -1106,7 +1110,9 @@ class PrimaryPlannerProjectionTest {
                     expected,
                     multiple.normalize(linked, validator).at("/steps/0/dependsOn")
                 );
-            } else assertTrue(lowered.at("/steps/0/dependsOn").isEmpty());
+            } else {
+                assertTrue(lowered.at("/steps/0/dependsOn").isEmpty());
+            }
         }
     }
 
@@ -1206,7 +1212,9 @@ class PrimaryPlannerProjectionTest {
         assertThrows(ModelProposalRejected.class, () -> projection.normalize(empty, validator));
         int count = 0;
         for (String line : PrimaryPlannerGuide.text().lines().toList()) {
-            if (!line.startsWith("{\"version\"")) continue;
+            if (!line.startsWith("{\"version\"")) {
+                continue;
+            }
             var example = projection.normalize(mapper.readTree(line), validator);
             validator.validate("plannerResponse", example);
             count++;

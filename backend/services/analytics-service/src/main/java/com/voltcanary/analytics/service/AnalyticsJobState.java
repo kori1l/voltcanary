@@ -26,9 +26,13 @@ public class AnalyticsJobState {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AnalyticsJob start(UUID id, String owner) {
         AnalyticsJob job = repository.findById(id).orElse(null);
-        if (job == null || !deletions.writable(job.getDeviceId())) return null;
+        if (job == null || !deletions.writable(job.getDeviceId())) {
+            return null;
+        }
         job = repository.lockById(id).orElse(null);
-        if (job == null) return null;
+        if (job == null) {
+            return null;
+        }
         rows.reload(job);
         if (
             owner == null
@@ -37,7 +41,9 @@ public class AnalyticsJobState {
                       !owner.equals(job.getLockedBy()) ||
                       job.getLockedAt() == null ||
                       job.getLockedAt().isBefore(clock.instant().minus(AnalyticsJobLease.TTL))
-        ) return null;
+        ) {
+            return null;
+        }
         if (owner == null) {
             job.setLockedBy("sync:" + UUID.randomUUID());
             job.setLockedAt(clock.instant());
@@ -57,9 +63,13 @@ public class AnalyticsJobState {
         AnalyticsRecalculationService.RecalculationResult result,
         String error
     ) {
-        if (!deletions.writable(expected.getDeviceId())) return;
+        if (!deletions.writable(expected.getDeviceId())) {
+            return;
+        }
         AnalyticsJob job = repository.lockById(expected.getId()).orElse(null);
-        if (job != null) rows.reload(job);
+        if (job != null) {
+            rows.reload(job);
+        }
         if (
             job == null ||
             job.getStatus() != AnalyticsJobStatus.RUNNING ||
@@ -67,7 +77,9 @@ public class AnalyticsJobState {
             !Objects.equals(job.getLockedAt(), expected.getLockedAt()) ||
             job.getLockedAt() == null ||
             job.getLockedAt().isBefore(clock.instant().minus(AnalyticsJobLease.TTL))
-        ) return;
+        ) {
+            return;
+        }
         job.setStatus(
             error != null
                 ? AnalyticsJobStatus.FAILED

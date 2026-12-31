@@ -67,15 +67,18 @@ public final class DashboardSkillGuide {
                       "currentWidgetInventory is its key/role/semantic-size/breakpoint-order index; join key to definition.widgets.id for properties. Historical prepareIntent is not the current dashboard.\n"
         );
         text.append("Allowed operations and preservation: ").append(rules).append('\n');
-        if (creation) text.append(
-            "On the model wire, PREPARED.command.payload.dashboardPeriod is mandatory and controls the whole dashboard. " +
-                "An explicit global period belongs there, independently of show_history.period. Without a user global choice use LAST_24_HOURS. " +
-                "The server inserts global set_period before widget operations; canonical reviewed payloads keep operations only.\n"
-        );
-        else text.append(
-            "Data replacement: retain the widget's exact type and visualization. A metric and a recorded source field with the same key are not interchangeable. " +
-                "Select dataRef from the schema variant paired with that widgetKey. A compatible field for vehicle-value is not a compatible field for latest-value.\n"
-        );
+        if (creation) {
+            text.append(
+                "On the model wire, PREPARED.command.payload.dashboardPeriod is mandatory and controls the whole dashboard. " +
+                    "An explicit global period belongs there, independently of show_history.period. Without a user global choice use LAST_24_HOURS. " +
+                    "The server inserts global set_period before widget operations; canonical reviewed payloads keep operations only.\n"
+            );
+        } else {
+            text.append(
+                "Data replacement: retain the widget's exact type and visualization. A metric and a recorded source field with the same key are not interchangeable. " +
+                    "Select dataRef from the schema variant paired with that widgetKey. A compatible field for vehicle-value is not a compatible field for latest-value.\n"
+            );
+        }
         text.append(
             "Period scope: global set_period uses targets=null or []; a targeted set_period or show_history.period affects only those widgets. " +
                 "A global user period must not be implemented only on one chart.\n"
@@ -117,25 +120,29 @@ public final class DashboardSkillGuide {
         );
         for (var example : examples(mapper, intent)) {
             var response = example.path("response").deepCopy();
-            if (creation) ((ObjectNode) response.at("/command/payload")).put(
-                "dashboardPeriod",
-                DashboardOperationProtocol.DEFAULT_PERIOD
-            );
+            if (creation) {
+                ((ObjectNode) response.at("/command/payload")).put(
+                    "dashboardPeriod",
+                    DashboardOperationProtocol.DEFAULT_PERIOD
+                );
+            }
             text.append(example.path("request").asText())
                 .append("\n")
                 .append(response)
                 .append('\n');
         }
-        if (creation) text.append(
-            "User asks for current speed and requests a name question before review; no name is known.\n"
-        )
-            .append(
-                "{\"version\":\"assistant-v2\",\"kind\":\"step.response\",\"outcome\":\"QUESTION\","
+        if (creation) {
+            text.append(
+                "User asks for current speed and requests a name question before review; no name is known.\n"
             )
-            .append("\"explanation\":\"A name is required before review.\",\"question\":")
-            .append(
-                "{\"text\":\"What should I name the dashboard?\",\"missingFields\":[\"name\"],\"choices\":[]}}\n"
-            );
+                .append(
+                    "{\"version\":\"assistant-v2\",\"kind\":\"step.response\",\"outcome\":\"QUESTION\","
+                )
+                .append("\"explanation\":\"A name is required before review.\",\"question\":")
+                .append(
+                    "{\"text\":\"What should I name the dashboard?\",\"missingFields\":[\"name\"],\"choices\":[]}}\n"
+                );
+        }
         text.append(
             creation
                 ? "Rejected counterexample: show_current with id=speed and widgetKey=speed is invalid, even widgetKey=null is forbidden here. Correct creation: omit widgetKey entirely.\n"

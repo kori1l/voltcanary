@@ -21,7 +21,9 @@ public enum MaintenanceStatus {
         Instant cancelledAt,
         Instant now
     ) {
-        if (cancelledAt != null) return CANCELLED;
+        if (cancelledAt != null) {
+            return CANCELLED;
+        }
         return now.isBefore(start) ? SCHEDULED : now.isBefore(end) ? ACTIVE : FINISHED;
     }
 }

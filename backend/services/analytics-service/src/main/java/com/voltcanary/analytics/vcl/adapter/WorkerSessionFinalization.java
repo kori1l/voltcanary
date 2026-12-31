@@ -31,10 +31,9 @@ final class WorkerSessionFinalization {
     ) {
         var active = ownerContext.current(candidate);
         var input = ownerContext.reviewedInput(active);
-        if (input.nodes().session() == null) throw new VclException(
-            "SESSION_OPERATOR_REQUIRED",
-            ""
-        );
+        if (input.nodes().session() == null) {
+            throw new VclException("SESSION_OPERATOR_REQUIRED", "");
+        }
         var head = input.start().atCurrentHead();
         long initial = VclObservationReadiness.checkpoint(head.generationStartCheckpoint());
         if (
@@ -84,7 +83,9 @@ final class WorkerSessionFinalization {
         var replay = new WorkerSessionReplay(ownerContext.captures, session).replay();
         if (
             replay.waiting() && !sourceIdle(store, session.input().start(), session.plan().timing())
-        ) return;
+        ) {
+            return;
+        }
         commit(session, store, holder, replay, SessionAbsenceOutputs.of(session, store, replay));
     }
 
@@ -104,11 +105,9 @@ final class WorkerSessionFinalization {
             lease.snapshot().equals(saved) && lease.timers().equals(List.of(due.scheduled()))
         );
         session.snapshot().reauthorize();
-        if (replay.coverageDigest() != null) recheckCoverage(
-            session.input().start(),
-            replay.coverage(),
-            "SESSION_COVERAGE_CHANGED"
-        );
+        if (replay.coverageDigest() != null) {
+            recheckCoverage(session.input().start(), replay.coverage(), "SESSION_COVERAGE_CHANGED");
+        }
         store.commitSession(
             due.key(),
             lease,

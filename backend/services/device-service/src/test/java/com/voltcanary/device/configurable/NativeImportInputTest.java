@@ -30,8 +30,11 @@ class NativeImportInputTest {
             .put("sourceColumn", "value")
             .put("sourceType", sourceType)
             .put("emptyValue", "PRESERVE_EMPTY");
-        if (unit == null) column.putNull("sourceUnit");
-        else column.put("sourceUnit", unit);
+        if (unit == null) {
+            column.putNull("sourceUnit");
+        } else {
+            column.put("sourceUnit", unit);
+        }
         column.putArray("conversions").add(NativeFixtures.MAPPER.readTree(conversion));
         return column;
     }
@@ -163,8 +166,9 @@ class NativeImportInputTest {
             "9223372036854775807",
             convert("9223372036854775807", column).path("value").asText()
         );
-        for (String value : new String[] { " 1", "1.5", "9223372036854775808" })
+        for (String value : new String[] { " 1", "1.5", "9223372036854775808" }) {
             assertThrows(VclException.class, () -> convert(value, column));
+        }
         ((ObjectNode) column.path("conversions").get(0)).put("trim", true);
         assertEquals("1", convert(" 1 ", column).path("value").asText());
     }

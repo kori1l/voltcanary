@@ -35,11 +35,12 @@ public class AutomationGrantSnapshots {
         UUID rule,
         UUID id
     ) {
-        if (actor == null || account == null) throw new VclException(
-            "OWNER_AUTHENTICATION_REQUIRED",
-            ""
-        );
-        if (rule == null || id == null) throw new VclException("OWNER_TARGET_INVALID", "");
+        if (actor == null || account == null) {
+            throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+        }
+        if (rule == null || id == null) {
+            throw new VclException("OWNER_TARGET_INVALID", "");
+        }
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         var initial = describe(authorization, actor, account, rule, id, deadline);
         return new AutomationGrantSnapshot(initial, () ->
@@ -67,9 +68,9 @@ public class AutomationGrantSnapshots {
             ) {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
-            if (
-                !value.status().equals("ACTIVE") || !clock.instant().isBefore(value.expiresAt())
-            ) throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
+            if (!value.status().equals("ACTIVE") || !clock.instant().isBefore(value.expiresAt())) {
+                throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
+            }
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");

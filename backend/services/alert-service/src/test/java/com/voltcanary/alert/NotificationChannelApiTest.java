@@ -465,9 +465,9 @@ class NotificationChannelApiTest extends SignedUserTest {
             var rows = notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(
                 alert.getId()
             );
-            if (
-                rows.stream().allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT)
-            ) break;
+            if (rows.stream().allMatch(row -> row.getStatus() == NotificationAttemptStatus.SENT)) {
+                break;
+            }
             Thread.sleep(POLL_MILLIS);
         }
         var sent = notificationAttemptRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId());

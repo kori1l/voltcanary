@@ -41,7 +41,9 @@ public final class RequirementChanges {
         Set<UUID> authorizedMessages
     ) {
         revision(before, expected);
-        if (request == null || proposals.size() > 128) throw invalid("INVALID_REQUIREMENTS_PATCH");
+        if (request == null || proposals.size() > 128) {
+            throw invalid("INVALID_REQUIREMENTS_PATCH");
+        }
         var slots = new LinkedHashMap<>(before.slots());
         var changed = new HashSet<UUID>();
         for (var proposal : proposals) {
@@ -52,18 +54,24 @@ public final class RequirementChanges {
                 proposal.sourceMessages().isEmpty() ||
                 !proposal.evidence().isEmpty() ||
                 !changed.add(proposal.id())
-            ) throw invalid("INVALID_SLOT_PROVENANCE");
+            ) {
+                throw invalid("INVALID_SLOT_PROVENANCE");
+            }
             var old = slots.get(proposal.id());
             if (
                 old != null &&
                 (!old.path().equals(proposal.path()) ||
                     !old.schemaId().equals(proposal.schemaId()) ||
                     old.required() != proposal.required())
-            ) throw conflict("SLOT_CONTRACT_CHANGED");
+            ) {
+                throw conflict("SLOT_CONTRACT_CHANGED");
+            }
             if (old != null && Set.of(Status.CONFIRMED, Status.DERIVED).contains(old.status())) {
                 throw conflict("PROPOSAL_CANNOT_OVERWRITE_CONFIRMED_SLOT");
             }
-            if (proposal.value() != null) types.validate(proposal.schemaId(), proposal.value());
+            if (proposal.value() != null) {
+                types.validate(proposal.schemaId(), proposal.value());
+            }
             slots.put(
                 proposal.id(),
                 new Slot(
@@ -81,7 +89,9 @@ public final class RequirementChanges {
                 )
             );
         }
-        if (changed.isEmpty()) throw invalid("EMPTY_REQUIREMENTS_PATCH");
+        if (changed.isEmpty()) {
+            throw invalid("EMPTY_REQUIREMENTS_PATCH");
+        }
         validateGraph(slots);
         return updated(before, slots, changed, request, null, Origin.MODEL_PROPOSED);
     }
@@ -121,9 +131,9 @@ public final class RequirementChanges {
         String text,
         Instant now
     ) {
-        if (text == null || text.isBlank() || text.length() > 4000) throw invalid(
-            "INVALID_REQUIREMENT_TEXT"
-        );
+        if (text == null || text.isBlank() || text.length() > 4000) {
+            throw invalid("INVALID_REQUIREMENT_TEXT");
+        }
         return answer(
             before,
             questionId,
@@ -157,15 +167,20 @@ public final class RequirementChanges {
             !question.id().equals(questionId) ||
             question.revision() != expectedQuestion ||
             question.requirementsRevision() != before.revision()
-        ) throw conflict("QUESTION_CHANGED");
-        if (!question.expiresAt().isAfter(now)) throw new Requirements.Rejected(
-            FailureKind.EXPIRED,
-            "QUESTION_EXPIRED"
-        );
-        if (verifiedUserMessage == null || request == null) throw invalid("USER_SOURCE_REQUIRED");
+        ) {
+            throw conflict("QUESTION_CHANGED");
+        }
+        if (!question.expiresAt().isAfter(now)) {
+            throw new Requirements.Rejected(FailureKind.EXPIRED, "QUESTION_EXPIRED");
+        }
+        if (verifiedUserMessage == null || request == null) {
+            throw invalid("USER_SOURCE_REQUIRED");
+        }
         Origin origin = Origin.USER_VALUES;
         if (choiceId != null) {
-            if (!values.isEmpty()) throw invalid("MIXED_REQUIREMENT_ANSWER");
+            if (!values.isEmpty()) {
+                throw invalid("MIXED_REQUIREMENT_ANSWER");
+            }
             values = question
                 .choices()
                 .stream()
@@ -176,18 +191,18 @@ public final class RequirementChanges {
             origin = Origin.USER_CHOICE;
         }
         if (text != null) {
-            if (question.slots().size() != 1 || !question.choices().isEmpty()) throw invalid(
-                "AMBIGUOUS_REQUIREMENT_TEXT"
-            );
+            if (question.slots().size() != 1 || !question.choices().isEmpty()) {
+                throw invalid("AMBIGUOUS_REQUIREMENT_TEXT");
+            }
             values = Map.of(
                 question.slots().getFirst(),
                 JsonNodeFactory.instance.objectNode().put("type", "TEXT").put("value", text)
             );
             origin = Origin.USER_TEXT;
         }
-        if (values.isEmpty() || !question.slots().containsAll(values.keySet())) throw invalid(
-            "ANSWER_SLOT_SCOPE_CHANGED"
-        );
+        if (values.isEmpty() || !question.slots().containsAll(values.keySet())) {
+            throw invalid("ANSWER_SLOT_SCOPE_CHANGED");
+        }
         var slots = new LinkedHashMap<>(before.slots());
         for (var entry : values.entrySet()) {
             var old = slot(before, entry.getKey());
@@ -216,7 +231,9 @@ public final class RequirementChanges {
         if (
             !question.expiresAt().isAfter(now) ||
             question.requirementsRevision() != before.revision()
-        ) throw conflict("QUESTION_REQUIREMENTS_CHANGED");
+        ) {
+            throw conflict("QUESTION_REQUIREMENTS_CHANGED");
+        }
         if (
             question.revision() !=
             (before.question() == null ? 0 : next(before.question().revision()))
@@ -224,14 +241,15 @@ public final class RequirementChanges {
             throw conflict("QUESTION_REVISION_CHANGED");
         }
         for (UUID id : question.slots()) {
-            if (
-                Set.of(Status.CONFIRMED, Status.DERIVED).contains(slot(before, id).status())
-            ) throw invalid("KNOWN_SLOT_QUESTION");
+            if (Set.of(Status.CONFIRMED, Status.DERIVED).contains(slot(before, id).status())) {
+                throw invalid("KNOWN_SLOT_QUESTION");
+            }
         }
-        for (var choice : question.choices())
+        for (var choice : question.choices()) {
             choice
                 .bindings()
                 .forEach((id, value) -> types.validate(slot(before, id).schemaId(), value));
+        }
         return new Snapshot(
             before.version(),
             before.planId(),
@@ -293,7 +311,9 @@ public final class RequirementChanges {
         UUID source,
         JsonNode value
     ) {
-        if (before.question() != null) throw conflict("KNOWLEDGE_SCOPE_REQUIRES_RESOLVED_QUESTION");
+        if (before.question() != null) {
+            throw conflict("KNOWLEDGE_SCOPE_REQUIRES_RESOLVED_QUESTION");
+        }
         if (request == null || source == null || !value.isArray() || value.size() > 32) {
             throw invalid("INVALID_KNOWLEDGE_CORPUS_SCOPE");
         }
@@ -301,9 +321,9 @@ public final class RequirementChanges {
         for (var item : value) {
             try {
                 var id = UUID.fromString(item.asText());
-                if (
-                    !id.toString().equals(item.textValue()) || !unique.add(id)
-                ) throw new IllegalArgumentException();
+                if (!id.toString().equals(item.textValue()) || !unique.add(id)) {
+                    throw new IllegalArgumentException();
+                }
             } catch (IllegalArgumentException malformed) {
                 throw invalid("INVALID_KNOWLEDGE_CORPUS_SCOPE");
             }
@@ -357,13 +377,15 @@ public final class RequirementChanges {
         Set<UUID> verifiedEvidence
     ) {
         revision(before, expected);
-        if (request == null || ids.isEmpty()) throw invalid("EMPTY_REQUIREMENTS_CONFLICT");
+        if (request == null || ids.isEmpty()) {
+            throw invalid("EMPTY_REQUIREMENTS_CONFLICT");
+        }
         var slots = new LinkedHashMap<>(before.slots());
         for (UUID id : ids) {
             var old = slot(before, id);
-            if (Set.of(Status.CONFIRMED, Status.DERIVED).contains(old.status())) throw conflict(
-                "CONFIRMED_SLOT_REQUIRES_EXPLICIT_POLICY_REVIEW"
-            );
+            if (Set.of(Status.CONFIRMED, Status.DERIVED).contains(old.status())) {
+                throw conflict("CONFIRMED_SLOT_REQUIRES_EXPLICIT_POLICY_REVIEW");
+            }
             slots.put(
                 id,
                 new Slot(
@@ -397,7 +419,9 @@ public final class RequirementChanges {
         do {
             expanded = false;
             for (var slot : List.copyOf(slots.values())) {
-                if (changed.contains(slot.id()) || invalidated.contains(slot.id())) continue;
+                if (changed.contains(slot.id()) || invalidated.contains(slot.id())) {
+                    continue;
+                }
                 if (
                     slot
                         .dependsOn()
@@ -434,17 +458,23 @@ public final class RequirementChanges {
     private void validateGraph(Map<UUID, Slot> slots) {
         var paths = new HashSet<String>();
         for (var slot : slots.values()) {
-            if (
-                !paths.add(slot.path()) || !slots.keySet().containsAll(slot.dependsOn())
-            ) throw invalid("INVALID_SLOT_DEPENDENCY");
+            if (!paths.add(slot.path()) || !slots.keySet().containsAll(slot.dependsOn())) {
+                throw invalid("INVALID_SLOT_DEPENDENCY");
+            }
         }
         var colors = new HashMap<UUID, Integer>();
-        for (UUID id : slots.keySet()) visit(id, slots, colors);
+        for (UUID id : slots.keySet()) {
+            visit(id, slots, colors);
+        }
     }
 
     private void visit(UUID id, Map<UUID, Slot> slots, Map<UUID, Integer> colors) {
-        if (colors.getOrDefault(id, 0) == 1) throw invalid("REQUIREMENTS_DEPENDENCY_CYCLE");
-        if (colors.getOrDefault(id, 0) == 2) return;
+        if (colors.getOrDefault(id, 0) == 1) {
+            throw invalid("REQUIREMENTS_DEPENDENCY_CYCLE");
+        }
+        if (colors.getOrDefault(id, 0) == 2) {
+            return;
+        }
         colors.put(id, 1);
         slots
             .get(id)
@@ -455,16 +485,22 @@ public final class RequirementChanges {
 
     private Slot slot(Snapshot state, UUID id) {
         var value = state.slots().get(id);
-        if (value == null) throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+        if (value == null) {
+            throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+        }
         return value;
     }
 
     private static void revision(Snapshot before, long expected) {
-        if (before.revision() != expected) throw conflict("REQUIREMENTS_REVISION_CHANGED");
+        if (before.revision() != expected) {
+            throw conflict("REQUIREMENTS_REVISION_CHANGED");
+        }
     }
 
     private static long next(long revision) {
-        if (revision >= Requirements.MAX_REVISION) throw invalid("REQUIREMENTS_REVISION_LIMIT");
+        if (revision >= Requirements.MAX_REVISION) {
+            throw invalid("REQUIREMENTS_REVISION_LIMIT");
+        }
         return revision + 1;
     }
 }

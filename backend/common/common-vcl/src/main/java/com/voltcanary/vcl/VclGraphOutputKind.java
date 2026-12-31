@@ -13,7 +13,9 @@ public enum VclGraphOutputKind {
 
     @JsonCreator
     public static VclGraphOutputKind fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Graph output kind is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Graph output kind is required");
+        }
         return valueOf(value);
     }
 }

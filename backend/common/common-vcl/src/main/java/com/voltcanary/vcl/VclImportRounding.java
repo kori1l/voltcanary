@@ -20,7 +20,9 @@ public enum VclImportRounding {
 
     @JsonCreator
     public static VclImportRounding fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import rounding is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import rounding is required");
+        }
         return valueOf(value);
     }
 

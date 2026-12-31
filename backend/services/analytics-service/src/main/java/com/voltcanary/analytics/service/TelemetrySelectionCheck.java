@@ -47,7 +47,9 @@ final class TelemetrySelectionCheck {
     }
 
     void maintenance(UUID deviceId, List<MaintenanceWindowReadModel> windows) {
-        if (windows.isEmpty()) return;
+        if (windows.isEmpty()) {
+            return;
+        }
         maintenanceWindowIdsByDevice.put(
             deviceId,
             windows.stream().map(MaintenanceWindowReadModel::getMaintenanceWindowId).toList()

@@ -21,7 +21,9 @@ final class ThresholdWindows {
     static List<ThresholdWindowEvent> evaluate(AnalyticsInputReader.Input input) {
         var windows = new ArrayList<ThresholdWindowEvent>();
         for (var rule : input.rules()) {
-            if (!rule.enabled() || !rule.autoRecovery()) continue;
+            if (!rule.enabled() || !rule.autoRecovery()) {
+                continue;
+            }
             var changes = changes(
                 rule,
                 input.device(),
@@ -57,7 +59,9 @@ final class ThresholdWindows {
             rule.threshold() == null ||
             (rule.conditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
                 rule.conditionType() != AlertRuleConditionType.BELOW_THRESHOLD)
-        ) return List.of();
+        ) {
+            return List.of();
+        }
         var states = new TreeMap<Instant, Boolean>();
         for (var point : chart.points()) {
             if (
@@ -65,7 +69,9 @@ final class ThresholdWindows {
                 !point.timestamp().isAfter(rule.updatedAt()) ||
                 point.timestamp().isAfter(through) ||
                 !Double.isFinite(point.value())
-            ) continue;
+            ) {
+                continue;
+            }
             int comparison = BigDecimal.valueOf(point.value()).compareTo(rule.threshold());
             boolean exceeded =
                 rule.conditionType() == AlertRuleConditionType.ABOVE_THRESHOLD
@@ -78,12 +84,17 @@ final class ThresholdWindows {
         for (var state : states.entrySet()) {
             var at = state.getKey();
             boolean exceeded = state.getValue();
-            if (!exceeded) exceededSince = null;
-            else if (exceededSince == null) exceededSince = at;
+            if (!exceeded) {
+                exceededSince = null;
+            } else if (exceededSince == null) {
+                exceededSince = at;
+            }
             // A reading inside the delay is neither an opening nor a recovery.
             if (
                 exceeded && Duration.between(exceededSince, at).compareTo(rule.openingDelay()) < 0
-            ) continue;
+            ) {
+                continue;
+            }
             if (
                 result.isEmpty() ||
                 result.getLast().exceeded() != exceeded ||

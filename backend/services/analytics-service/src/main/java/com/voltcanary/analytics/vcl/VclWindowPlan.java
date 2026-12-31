@@ -48,7 +48,9 @@ public final class VclWindowPlan {
         MONTH;
 
         static CalendarUnit parse(JsonNode value) {
-            if (!value.isTextual()) throw new VclException("WINDOW_CONFIG_INVALID", "");
+            if (!value.isTextual()) {
+                throw new VclException("WINDOW_CONFIG_INVALID", "");
+            }
             try {
                 return valueOf(value.textValue());
             } catch (IllegalArgumentException failure) {
@@ -169,7 +171,9 @@ public final class VclWindowPlan {
 
     /** Conservative elapsed bound across the pinned zone rules, including historical offset changes. */
     public long maximumSpanUs() {
-        if (zone == null) return sizeUs;
+        if (zone == null) {
+            return sizeUs;
+        }
         var rules = zone.getRules();
         var offsets = new ArrayList<ZoneOffset>();
         offsets.add(rules.getOffset(Instant.EPOCH));
@@ -196,7 +200,9 @@ public final class VclWindowPlan {
 
     public List<Window> assign(Instant eventTime) {
         long eventUs = micros(eventTime);
-        if (zone != null) return List.of(calendar(eventTime));
+        if (zone != null) {
+            return List.of(calendar(eventTime));
+        }
         long startUs = alignmentUs + Math.floorDiv(eventUs - alignmentUs, stepUs) * stepUs;
         var windows = new ArrayList<Window>();
         for (int n = 0; n < maximumFanout() && startUs + sizeUs > eventUs; n++, startUs -= stepUs) {
@@ -253,7 +259,9 @@ public final class VclWindowPlan {
     }
 
     private static String rulesVersion(ZoneId zone) {
-        if (zone.normalized() instanceof ZoneOffset) return "fixed-offset-1";
+        if (zone.normalized() instanceof ZoneOffset) {
+            return "fixed-offset-1";
+        }
         var versions = ZoneRulesProvider.getVersions(zone.getId());
         require(!versions.isEmpty(), "TIMEZONE_RULES_UNAVAILABLE");
         String version = versions.lastKey();
@@ -303,7 +311,9 @@ public final class VclWindowPlan {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     @Override

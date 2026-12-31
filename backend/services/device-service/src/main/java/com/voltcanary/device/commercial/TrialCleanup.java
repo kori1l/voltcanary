@@ -69,7 +69,9 @@ public class TrialCleanup {
                 current == null ||
                 !current.revision().equals(demo.revision()) ||
                 now.isBefore(current.until())
-            ) continue;
+            ) {
+                continue;
+            }
             if (deletions.retireDemo(demo.account(), demo.device(), Agreements.SYSTEM)) {
                 agreements.audit(
                     Agreements.SYSTEM,

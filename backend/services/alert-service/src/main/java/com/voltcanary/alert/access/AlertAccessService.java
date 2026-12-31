@@ -189,7 +189,9 @@ public class AlertAccessService {
     }
 
     public void requireRuleResource(AlertRule rule) {
-        if (OrganizationSelection.current() == null) return;
+        if (OrganizationSelection.current() == null) {
+            return;
+        }
         switch (rule.getScopeType()) {
             case FLEET, DEVICE_TYPE -> {
                 return;
@@ -207,10 +209,12 @@ public class AlertAccessService {
                         .header("X-Internal-Service-Token", internalServiceToken)
                         .retrieve()
                         .body(Boolean.class);
-                    if (!Boolean.TRUE.equals(owned)) throw new ApplicationFailure(
-                        AlertFailure.RULE_RESOURCE_NOT_OWNED,
-                        "Owned rule resource required"
-                    );
+                    if (!Boolean.TRUE.equals(owned)) {
+                        throw new ApplicationFailure(
+                            AlertFailure.RULE_RESOURCE_NOT_OWNED,
+                            "Owned rule resource required"
+                        );
+                    }
                 } catch (RestClientException unavailable) {
                     throw new ApplicationFailure(
                         AlertFailure.RESOURCE_AUTHORITY_UNAVAILABLE,
@@ -232,10 +236,9 @@ public class AlertAccessService {
             throw organizationDenied();
         }
         String authorization = servlet.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization == null) throw new ApplicationFailure(
-            AlertFailure.USER_MISSING,
-            "Missing authenticated user"
-        );
+        if (authorization == null) {
+            throw new ApplicationFailure(AlertFailure.USER_MISSING, "Missing authenticated user");
+        }
         try {
             var binding = restClient
                 .get()
@@ -279,13 +282,15 @@ public class AlertAccessService {
                 response == null ||
                 response.status() != AccountStatus.ACTIVE ||
                 !UUID.fromString(userId).equals(response.userId())
-            ) throw new ApplicationFailure(
-                AlertFailure.ACTIVE_ACCOUNT_REQUIRED,
-                "Active owned account required"
-            );
-            if (response.accountId() == null) throw new IllegalArgumentException(
-                "Account snapshot has no account ID"
-            );
+            ) {
+                throw new ApplicationFailure(
+                    AlertFailure.ACTIVE_ACCOUNT_REQUIRED,
+                    "Active owned account required"
+                );
+            }
+            if (response.accountId() == null) {
+                throw new IllegalArgumentException("Account snapshot has no account ID");
+            }
             return response.accountId();
         } catch (RestClientException | IllegalArgumentException unavailable) {
             throw new ApplicationFailure(

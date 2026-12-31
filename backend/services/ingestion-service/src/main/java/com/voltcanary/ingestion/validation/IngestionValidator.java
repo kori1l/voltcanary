@@ -77,9 +77,9 @@ public class IngestionValidator {
         }
         boolean hasNumericMetric = !ConfiguredFields.values(message.metrics()).isEmpty();
         for (var entry : message.metrics().entrySet()) {
-            if (
-                "transport".equals(entry.getKey()) || "configuredFields".equals(entry.getKey())
-            ) continue; // bounded context validated with GPS above
+            if ("transport".equals(entry.getKey()) || "configuredFields".equals(entry.getKey())) {
+                continue;
+            } // bounded context validated with GPS above
             if (entry.getKey() == null || entry.getKey().isBlank()) {
                 throw new ApplicationFailure(
                     IngestionFailure.INVALID_READING,

@@ -44,19 +44,25 @@ public class OrganizationUnits {
             .list(account)
             .stream()
             .collect(Collectors.toMap(Unit::id, Function.identity()));
-        if (
-            id != null && !tree.containsKey(id)
-        ) throw DeviceFailure.ORGANIZATION_UNIT_NOT_FOUND.because("Organization unit not found");
-        if (id != null && tree.get(id).revision() != edit.expectedRevision()) conflict();
+        if (id != null && !tree.containsKey(id)) {
+            throw DeviceFailure.ORGANIZATION_UNIT_NOT_FOUND.because("Organization unit not found");
+        }
+        if (id != null && tree.get(id).revision() != edit.expectedRevision()) {
+            conflict();
+        }
         var visited = new HashSet<UUID>();
-        if (id != null) visited.add(id);
+        if (id != null) {
+            visited.add(id);
+        }
         UUID parent = edit.parentId();
         while (parent != null) {
-            if (!visited.add(parent)) conflict();
+            if (!visited.add(parent)) {
+                conflict();
+            }
             Unit ancestor = tree.get(parent);
-            if (ancestor == null) throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because(
-                "Unknown parent unit"
-            );
+            if (ancestor == null) {
+                throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because("Unknown parent unit");
+            }
             parent = ancestor.parentId();
         }
         if (edit.locationId() != null && !units.lockLocation(account, edit.locationId())) {
@@ -94,16 +100,20 @@ public class OrganizationUnits {
                 .list(account)
                 .stream()
                 .anyMatch(unit -> id.equals(unit.parentId()))
-        ) conflict();
-        if (!units.delete(account, id, revision)) conflict();
+        ) {
+            conflict();
+        }
+        if (!units.delete(account, id, revision)) {
+            conflict();
+        }
         resources.changed(workspace, account, actor, ResourceAuditAction.UNIT_DELETED, id);
     }
 
     private UUID managedAccount(UUID actor, UUID workspace, boolean lock) {
         var binding = organizations.current(actor, workspace);
-        if (
-            !binding.membership().role().canManage()
-        ) throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because("Workspace manager required");
+        if (!binding.membership().role().canManage()) {
+            throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because("Workspace manager required");
+        }
         // Serialize graph edits before reading ancestry, including edits of different siblings.
         if (lock && resources.version(workspace, binding.accountId(), true) == null) {
             throw DeviceFailure.ORGANIZATION_ACCOUNT_INACTIVE.because(

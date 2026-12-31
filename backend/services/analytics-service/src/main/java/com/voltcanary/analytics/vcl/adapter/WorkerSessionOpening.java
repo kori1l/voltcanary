@@ -19,8 +19,11 @@ final class WorkerSessionOpening {
     private final UUID holder;
 
     void observe(Page page, Observation observation) {
-        if (page.input().nodes().zone()) observeZone(page, observation);
-        else observeWindow(page, observation);
+        if (page.input().nodes().zone()) {
+            observeZone(page, observation);
+        } else {
+            observeWindow(page, observation);
+        }
         page.plans().snapshot().reauthorize();
     }
 
@@ -45,34 +48,38 @@ final class WorkerSessionOpening {
                         !candidate.included() ||
                         value.position() == null ||
                         store.drainingOccurrence(active, value.key()))
-                ) return;
+                ) {
+                    return;
+                }
                 UUID zone = pinned.map(DurableZoneSession.GeometryPin::zone).orElse(value.zone());
-                if (zone != null) session
-                    .durable(
-                        store,
-                        active,
-                        value.key(),
-                        zone,
-                        pinned.map(DurableZoneSession.GeometryPin::revision).orElse(0L),
-                        ownerContext.circles(),
-                        () -> ownerContext.current(active),
-                        nodes.absence(),
-                        observation.checkpoint(),
-                        value.eventTime()
-                    )
-                    .observe(
-                        value,
-                        holder,
-                        (from, through) ->
-                            session.replayHistory(
-                                active,
-                                value.key(),
-                                observation.checkpoint(),
-                                from,
-                                through
-                            ),
-                        candidate.included()
-                    );
+                if (zone != null) {
+                    session
+                        .durable(
+                            store,
+                            active,
+                            value.key(),
+                            zone,
+                            pinned.map(DurableZoneSession.GeometryPin::revision).orElse(0L),
+                            ownerContext.circles(),
+                            () -> ownerContext.current(active),
+                            nodes.absence(),
+                            observation.checkpoint(),
+                            value.eventTime()
+                        )
+                        .observe(
+                            value,
+                            holder,
+                            (from, through) ->
+                                session.replayHistory(
+                                    active,
+                                    value.key(),
+                                    observation.checkpoint(),
+                                    from,
+                                    through
+                                ),
+                            candidate.included()
+                        );
+                }
             });
     }
 
@@ -129,7 +136,9 @@ final class WorkerSessionOpening {
     ) {
         var active = page.active();
         var nodes = page.input().nodes();
-        if (!active.includesSessionObservation(unresolved.at())) return;
+        if (!active.includesSessionObservation(unresolved.at())) {
+            return;
+        }
         UUID event = WorkerRuleCompilationSnapshots.uuid(
             observation.event().path("inputEventId").textValue()
         );
@@ -144,7 +153,9 @@ final class WorkerSessionOpening {
                 window == null ||
                 unresolved.at().isBefore(window.startInclusive()) ||
                 unresolved.at().isAfter(window.endExclusive())
-            ) continue;
+            ) {
+                continue;
+            }
             var prior = store.inputReceipt(
                 key,
                 candidate.pins(),
@@ -153,14 +164,15 @@ final class WorkerSessionOpening {
                 1
             );
             if (prior.isPresent()) {
-                if (!digest.equals(prior.get().inputDigest())) throw new VclException(
-                    "KEY_INPUT_CONFLICT",
-                    ""
-                );
+                if (!digest.equals(prior.get().inputDigest())) {
+                    throw new VclException("KEY_INPUT_CONFLICT", "");
+                }
                 continue;
             }
             var lease = store.acquire(key, candidate.pins(), holder);
-            if (!lease.snapshot().equals(saved)) throw new VclException("SESSION_WAIT_CHANGED", "");
+            if (!lease.snapshot().equals(saved)) {
+                throw new VclException("SESSION_WAIT_CHANGED", "");
+            }
             var unchanged = new KeyedStateStore.Transition(
                 event,
                 1,
@@ -188,7 +200,9 @@ final class WorkerSessionOpening {
                     .equals(
                         lease.timers().stream().map(KeyedStateStore.ScheduledTimer::timer).toList()
                     )
-            ) continue;
+            ) {
+                continue;
+            }
             page.plans().snapshot().reauthorize();
             store.commitSession(key, lease, scheduled, candidate.openedAt(), active);
         }

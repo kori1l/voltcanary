@@ -45,7 +45,9 @@ class NotificationDelivery {
             return;
         }
         var request = requests.requestFor(attempt, channel).orElse(null);
-        if (request == null) return;
+        if (request == null) {
+            return;
+        }
         if (!channel.isEnabled()) {
             leases.markDisabled(attempt, "Notification channel is disabled");
             return;

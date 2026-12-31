@@ -39,7 +39,9 @@ public final class VclCanonical {
             spec.remove("label");
             spec.path("fields").forEach(field -> ((ObjectNode) field).remove("label"));
         }
-        if (document.kind() == VclDocument.Kind.RULE) spec.remove("name");
+        if (document.kind() == VclDocument.Kind.RULE) {
+            spec.remove("name");
+        }
         return sha256(encode(value));
     }
 

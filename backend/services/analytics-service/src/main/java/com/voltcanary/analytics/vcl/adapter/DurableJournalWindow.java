@@ -109,10 +109,9 @@ public final class DurableJournalWindow {
             1
         );
         if (receipt.isPresent()) {
-            if (!next.digest().equals(receipt.get().inputDigest())) throw new VclException(
-                "KEY_INPUT_CONFLICT",
-                ""
-            );
+            if (!next.digest().equals(receipt.get().inputDigest())) {
+                throw new VclException("KEY_INPUT_CONFLICT", "");
+            }
             return new KeyedStateStore.Receipt(receipt.get().committedRevision(), true);
         }
         var lease = store.acquire(key, pins, holder);
@@ -152,7 +151,9 @@ public final class DurableJournalWindow {
         var pins = identity.pins();
         var timerId = identity.timer();
         var receipt = store.inputReceipt(key, pins, KeyedStateStore.InputKind.TIMER, timerId, 1);
-        if (receipt.isPresent()) return authorizedOutput();
+        if (receipt.isPresent()) {
+            return authorizedOutput();
+        }
         var lease = store.acquire(key, pins, holder);
         if (
             store.inputReceipt(key, pins, KeyedStateStore.InputKind.TIMER, timerId, 1).isPresent()
@@ -172,7 +173,9 @@ public final class DurableJournalWindow {
         result.put("phase", JournalWindowPhase.MEASURED.name());
         JournalWindowCoverage.describe(result, selectedProof, proof);
         var candidate = covered ? coverage.pin(result, proof, alertIntent != null) : null;
-        if (alertIntent != null) candidate = finish(result, proof, candidate);
+        if (alertIntent != null) {
+            candidate = finish(result, proof, candidate);
+        }
         State next = state(result);
         result.remove("recipe");
         var outputs = outputs(result);
@@ -212,10 +215,9 @@ public final class DurableJournalWindow {
             throw new VclException("WINDOW_TIMER_STATE_CHANGED", "");
         }
         var staged = lease.snapshot().state();
-        if (!staged.equals(scheduled.timer().payload())) throw new VclException(
-            "WINDOW_TIMER_STATE_CHANGED",
-            ""
-        );
+        if (!staged.equals(scheduled.timer().payload())) {
+            throw new VclException("WINDOW_TIMER_STATE_CHANGED", "");
+        }
         return scheduled;
     }
 
@@ -232,10 +234,9 @@ public final class DurableJournalWindow {
         ) {
             throw new VclException("WINDOW_FRONTIER_PENDING", "");
         }
-        if (!proof.qualifiesEventTime()) throw new VclException(
-            "WINDOW_EVENT_TIME_UNQUALIFIED",
-            ""
-        );
+        if (!proof.qualifiesEventTime()) {
+            throw new VclException("WINDOW_EVENT_TIME_UNQUALIFIED", "");
+        }
         var evaluated = source.finalInput(proof);
         var value = evaluated.value();
         result

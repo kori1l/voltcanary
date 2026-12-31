@@ -93,8 +93,9 @@ public class DashboardScopeRepository {
         List<Object> parameters = new ArrayList<>(List.of(accountId));
         String where = " WHERE d.account_id=?";
         if (permitted != null) {
-            if (permitted.isEmpty()) where += " AND false";
-            else {
+            if (permitted.isEmpty()) {
+                where += " AND false";
+            } else {
                 where += " AND d.id IN (" + placeholders(permitted.size()) + ")";
                 parameters.addAll(permitted);
             }
@@ -301,7 +302,9 @@ public class DashboardScopeRepository {
                     if (
                         value >= DashboardCadencePolicy.MIN_INTERVAL_SECONDS &&
                         value <= DashboardCadencePolicy.MAX_INTERVAL.toSeconds()
-                    ) return value;
+                    ) {
+                        return value;
+                    }
                 }
             }
             for (String key : DashboardCadencePolicy.MILLIS_FIELDS) {
@@ -310,7 +313,9 @@ public class DashboardScopeRepository {
                     if (
                         value >= DashboardCadencePolicy.MIN_INTERVAL_MILLIS &&
                         value <= DashboardCadencePolicy.MAX_INTERVAL.toMillis()
-                    ) return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
+                    ) {
+                        return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
+                    }
                 }
             }
         } catch (JsonProcessingException ignored) {

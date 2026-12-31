@@ -70,21 +70,23 @@ final class VclValues {
     private static void normalize(JsonNode node, String path, boolean externalMutation) {
         boolean sourceKey =
             externalMutation && (path.startsWith("/key/") || path.startsWith("/spec/key/"));
-        if (node.isObject() && node.has("type") && node.has("value")) literal(
-            (ObjectNode) node,
-            path,
-            sourceKey
-        );
+        if (node.isObject() && node.has("type") && node.has("value")) {
+            literal((ObjectNode) node, path, sourceKey);
+        }
         if (node.isObject()) {
             var object = (ObjectNode) node;
-            for (String key : UUID_FIELDS)
-                if (node.path(key).isTextual()) canonicalUuid(object, key);
-            if (node.has("id") && (node.has("type") || node.has("fields"))) canonicalUuid(
-                object,
-                "id"
-            );
+            for (String key : UUID_FIELDS) {
+                if (node.path(key).isTextual()) {
+                    canonicalUuid(object, key);
+                }
+            }
+            if (node.has("id") && (node.has("type") || node.has("fields"))) {
+                canonicalUuid(object, "id");
+            }
             for (String key : UUID_ARRAYS) {
-                if (!node.path(key).isArray()) continue;
+                if (!node.path(key).isArray()) {
+                    continue;
+                }
                 var array = (ArrayNode) node.path(key);
                 for (int i = 0; i < array.size(); i++) {
                     if (array.get(i).isTextual() && uuid(array.get(i).asText())) {
@@ -96,14 +98,15 @@ final class VclValues {
                 }
             }
         }
-        if (node.isObject()) node.fields().forEachRemaining(e ->
-            normalize(e.getValue(), path + "/" + e.getKey(), externalMutation)
-        );
-        else if (node.isArray()) for (int i = 0; i < node.size(); i++) normalize(
-            node.get(i),
-            path + "/" + i,
-            externalMutation
-        );
+        if (node.isObject()) {
+            node.fields().forEachRemaining(e ->
+                normalize(e.getValue(), path + "/" + e.getKey(), externalMutation)
+            );
+        } else if (node.isArray()) {
+            for (int i = 0; i < node.size(); i++) {
+                normalize(node.get(i), path + "/" + i, externalMutation);
+            }
+        }
     }
 
     private static boolean uuid(String value) {
@@ -113,10 +116,9 @@ final class VclValues {
     }
 
     private static void canonicalUuid(ObjectNode node, String key) {
-        if (node.path(key).isTextual() && uuid(node.path(key).asText())) node.put(
-            key,
-            node.path(key).asText().toLowerCase(Locale.ROOT)
-        );
+        if (node.path(key).isTextual() && uuid(node.path(key).asText())) {
+            node.put(key, node.path(key).asText().toLowerCase(Locale.ROOT));
+        }
     }
 
     private static void literal(ObjectNode node, String path, boolean sourceKey) {
@@ -136,10 +138,12 @@ final class VclValues {
                     );
                 }
                 case TEXT -> {
-                    if (!sourceKey) node.put(
-                        "value",
-                        Normalizer.normalize(node.path("value").asText(), Normalizer.Form.NFC)
-                    );
+                    if (!sourceKey) {
+                        node.put(
+                            "value",
+                            Normalizer.normalize(node.path("value").asText(), Normalizer.Form.NFC)
+                        );
+                    }
                 }
                 case DATE -> {
                     var value = LocalDate.parse(node.path("value").asText());

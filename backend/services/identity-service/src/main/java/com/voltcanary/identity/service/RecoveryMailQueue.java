@@ -50,7 +50,9 @@ public class RecoveryMailQueue {
         Instant now = clock.instant();
         messages.deleteExpired(now);
         var due = messages.lockDue(now, now.minus(PROCESSING_LEASE_TTL), CLAIM_BATCH_SIZE);
-        if (due.isEmpty()) return null;
+        if (due.isEmpty()) {
+            return null;
+        }
         var message = due.getFirst();
         var claim = new Claim(
             message.id(),

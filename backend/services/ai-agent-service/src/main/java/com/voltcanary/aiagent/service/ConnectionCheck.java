@@ -53,20 +53,24 @@ public final class ConnectionCheck {
             .header("Authorization", authorization)
             .retrieve()
             .body(JsonNode.class);
-        if (sources == null || !sources.isArray()) throw new IllegalStateException(
-            "Device sources are unavailable"
-        );
+        if (sources == null || !sources.isArray()) {
+            throw new IllegalStateException("Device sources are unavailable");
+        }
         var checked = new ArrayList<Map<String, Object>>();
         var text = new ArrayList<String>();
         for (var source : sources) {
-            if (SourceStatus.REVOKED.name().equals(source.path("status").asText())) continue;
+            if (SourceStatus.REVOKED.name().equals(source.path("status").asText())) {
+                continue;
+            }
             if (checked.size() == MAX_SOURCES) {
                 text.add(AssistantMessages.CONNECTION_MORE_SOURCES.text().formatted(MAX_SOURCES));
                 break;
             }
             checked.add(check(device, source, authorization, text));
         }
-        if (checked.isEmpty()) text.add(AssistantMessages.CONNECTION_NO_SOURCE.text());
+        if (checked.isEmpty()) {
+            text.add(AssistantMessages.CONNECTION_NO_SOURCE.text());
+        }
         return Map.of("connections", checked, "summary", String.join(LINE, text));
     }
 
@@ -110,7 +114,9 @@ public final class ConnectionCheck {
             !device.toString().equals(evidence.path("deviceId").asText()) ||
             !source.toString().equals(evidence.path("dataSourceId").asText()) ||
             !evidence.path("readings").isArray()
-        ) throw new IllegalStateException("Source evidence does not match the request");
+        ) {
+            throw new IllegalStateException("Source evidence does not match the request");
+        }
         return StreamSupport.stream(evidence.path("readings").spliterator(), false)
             .map(ConnectionCheck::reading)
             .sorted(Comparator.comparing(Reading::recordedAt).reversed())
@@ -128,10 +134,12 @@ public final class ConnectionCheck {
     }
 
     private ConnectionState state(JsonNode source, List<Reading> readings) {
-        if (
-            !SourceStatus.ACTIVE.name().equals(source.path("status").asText())
-        ) return ConnectionState.SETTINGS_REQUIRED;
-        if (readings.isEmpty()) return ConnectionState.WAITING_FOR_READING;
+        if (!SourceStatus.ACTIVE.name().equals(source.path("status").asText())) {
+            return ConnectionState.SETTINGS_REQUIRED;
+        }
+        if (readings.isEmpty()) {
+            return ConnectionState.WAITING_FOR_READING;
+        }
         var age = Duration.between(readings.getFirst().recordedAt(), clock.instant());
         return age.compareTo(LatestTelemetryRead.STALE_AFTER) > 0
             ? ConnectionState.STALE

@@ -73,7 +73,9 @@ public class OrganizationPermissions {
                 "Invalid organization capabilities"
             );
         }
-        if (!capabilities.isEmpty()) memberships.require(workspace, subject);
+        if (!capabilities.isEmpty()) {
+            memberships.require(workspace, subject);
+        }
         UUID account = binding.accountId();
         if (resources.version(workspace, account, true) == null) {
             throw DeviceFailure.ORGANIZATION_ACCOUNT_INACTIVE.because(
@@ -81,7 +83,9 @@ public class OrganizationPermissions {
             );
         }
         var previous = permissions.list(workspace, subject);
-        if (previous.equals(capabilities)) return;
+        if (previous.equals(capabilities)) {
+            return;
+        }
         audit.record(
             workspace,
             account,

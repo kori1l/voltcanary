@@ -34,7 +34,9 @@ public final class IntervalExplanation {
         static Request from(Map<String, Object> parameters) {
             var from = instant(parameters.get("from"));
             var to = instant(parameters.get("to"));
-            if (!from.isBefore(to)) throw new IllegalArgumentException(INVALID_INTERVAL);
+            if (!from.isBefore(to)) {
+                throw new IllegalArgumentException(INVALID_INTERVAL);
+            }
             return new Request(
                 UUID.fromString(String.valueOf(parameters.get("deviceId"))),
                 parameters.get("metric").toString(),
@@ -54,7 +56,9 @@ public final class IntervalExplanation {
         }
 
         private static List<String> causes(Object value) {
-            if (!(value instanceof List<?> proposed)) return List.of();
+            if (!(value instanceof List<?> proposed)) {
+                return List.of();
+            }
             return proposed
                 .stream()
                 .map(String::valueOf)
@@ -66,10 +70,9 @@ public final class IntervalExplanation {
     }
 
     public Map<String, Object> read(Map<String, Object> parameters, String authorization) {
-        if (parameters.get("metric") == null) return Map.of(
-            "summary",
-            AssistantMessages.INTERVAL_NO_DATA.text()
-        );
+        if (parameters.get("metric") == null) {
+            return Map.of("summary", AssistantMessages.INTERVAL_NO_DATA.text());
+        }
         var request = Request.from(parameters);
         var evidence = telemetry.interval(
             request.device(),
@@ -84,7 +87,9 @@ public final class IntervalExplanation {
             !request.device().toString().equals(evidence.path("deviceId").asText()) ||
             !request.metric().equals(evidence.path("metric").asText()) ||
             !evidence.path("series").isArray()
-        ) throw new IllegalStateException("Interval evidence does not match the request");
+        ) {
+            throw new IllegalStateException("Interval evidence does not match the request");
+        }
         return Map.of("intervalEvidence", evidence, "summary", describe(request, evidence));
     }
 
@@ -106,18 +111,20 @@ public final class IntervalExplanation {
             text.add(AssistantMessages.INTERVAL_NO_DATA.text());
             return String.join(LINE, text);
         }
-        if (evidence.path("series").size() > 1) text.add(
-            AssistantMessages.INTERVAL_SEPARATE_SERIES.text()
-        );
-        if (evidence.path("truncated").asBoolean()) text.add(
-            AssistantMessages.INTERVAL_TRUNCATED.text()
-        );
+        if (evidence.path("series").size() > 1) {
+            text.add(AssistantMessages.INTERVAL_SEPARATE_SERIES.text());
+        }
+        if (evidence.path("truncated").asBoolean()) {
+            text.add(AssistantMessages.INTERVAL_TRUNCATED.text());
+        }
         text.add(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text());
-        if (!request.causes().isEmpty()) text.add(
-            AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text().formatted(
-                String.join("; ", request.causes())
-            )
-        );
+        if (!request.causes().isEmpty()) {
+            text.add(
+                AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text().formatted(
+                    String.join("; ", request.causes())
+                )
+            );
+        }
         return String.join(LINE, text);
     }
 
@@ -146,13 +153,19 @@ public final class IntervalExplanation {
             );
             threshold(request, series.path("above"), unit, text);
         }
-        if (series.path("rejected").asLong() > 0) text.add(
-            AssistantMessages.INTERVAL_REJECTED.text().formatted(series.path("rejected").asLong())
-        );
+        if (series.path("rejected").asLong() > 0) {
+            text.add(
+                AssistantMessages.INTERVAL_REJECTED.text().formatted(
+                    series.path("rejected").asLong()
+                )
+            );
+        }
     }
 
     private static void threshold(Request request, JsonNode above, String unit, List<String> text) {
-        if (request.threshold() == null || !above.isObject()) return;
+        if (request.threshold() == null || !above.isObject()) {
+            return;
+        }
         text.add(
             above.path("count").asLong() == 0
                 ? AssistantMessages.INTERVAL_NOT_ABOVE.text().formatted(request.threshold(), unit)

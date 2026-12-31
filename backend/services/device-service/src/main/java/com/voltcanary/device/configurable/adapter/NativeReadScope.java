@@ -45,16 +45,17 @@ record NativeReadScope(
     }
 
     void target(UUID dataset) {
-        if (datasetId != null && !datasetId.equals(dataset)) throw new VclException(
-            "DATA_ACCESS_DENIED",
-            ""
-        );
+        if (datasetId != null && !datasetId.equals(dataset)) {
+            throw new VclException("DATA_ACCESS_DENIED", "");
+        }
     }
 
     JsonNode metadata(NativeDataset dataset) {
         target(dataset.schema().id());
         var definition = (ObjectNode) dataset.metadata().deepCopy();
-        if (policy == null) return definition;
+        if (policy == null) {
+            return definition;
+        }
         var fields = definition.putArray("fields");
         dataset
             .schema()
@@ -82,8 +83,12 @@ record NativeReadScope(
     }
 
     String rowPredicate(List<Object> parameters) {
-        if (policy == null || policy.allRows()) return "TRUE";
-        if (policy.recordIds().isEmpty()) return "FALSE";
+        if (policy == null || policy.allRows()) {
+            return "TRUE";
+        }
+        if (policy.recordIds().isEmpty()) {
+            return "FALSE";
+        }
         policy.recordIds().stream().sorted().forEach(parameters::add);
         return (
             "record_id IN (" +

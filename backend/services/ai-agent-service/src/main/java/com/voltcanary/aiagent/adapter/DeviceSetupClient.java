@@ -88,16 +88,18 @@ public final class DeviceSetupClient {
                 .retrieve()
                 .body(RECEIPT);
         } catch (RestClientResponseException refused) {
-            if (!SOURCE_REFUSALS.contains(refused.getStatusCode().value())) throw refused;
+            if (!SOURCE_REFUSALS.contains(refused.getStatusCode().value())) {
+                throw refused;
+            }
             return Optional.empty();
         }
         return Optional.of(identified(saved, "Missing created source identity"));
     }
 
     private static Map<String, Object> identified(Map<String, Object> resource, String failure) {
-        if (resource == null || resource.get("id") == null) throw new IllegalStateException(
-            failure
-        );
+        if (resource == null || resource.get("id") == null) {
+            throw new IllegalStateException(failure);
+        }
         return resource;
     }
 }

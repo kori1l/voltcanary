@@ -56,7 +56,9 @@ public record VclType(
         }
         var values = new LinkedHashSet<String>();
         field.path("values").forEach(value -> values.add(value.asText()));
-        if (kind == Kind.ENUM && field.has("value")) values.add(field.path("value").asText());
+        if (kind == Kind.ENUM && field.has("value")) {
+            values.add(field.path("value").asText());
+        }
         return new VclType(
             kind,
             field.path("nullable").asBoolean(false),
@@ -71,7 +73,9 @@ public record VclType(
     }
 
     public void compatible(VclType other, String path) {
-        if (kind == Kind.NULL || other.kind == Kind.NULL) return;
+        if (kind == Kind.NULL || other.kind == Kind.NULL) {
+            return;
+        }
         VclException.require(kind == other.kind, "TYPE_MISMATCH", path);
         VclException.require(unit.equals(other.unit), "UNIT_MISMATCH", path);
         if (kind == Kind.REF && referenceTarget != null && other.referenceTarget != null) {

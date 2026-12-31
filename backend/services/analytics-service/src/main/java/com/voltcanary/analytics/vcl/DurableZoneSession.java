@@ -95,16 +95,18 @@ public final class DurableZoneSession {
         boolean included
     ) {
         require(key.equals(observation.key()), "SESSION_OCCURRENCE_CHANGED");
-        if (!included) return transactions.observe(
-            observation.id(),
-            VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
-            holder,
-            null,
-            stored -> {
-                var saved = checked(stored);
-                return update(saved, saved.state(), saved.openedAt());
-            }
-        );
+        if (!included) {
+            return transactions.observe(
+                observation.id(),
+                VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
+                holder,
+                null,
+                stored -> {
+                    var saved = checked(stored);
+                    return update(saved, saved.state(), saved.openedAt());
+                }
+            );
+        }
         var geometryPin = new GeometryPin(plan.circle().id(), plan.circle().revision());
         var initial = encode(new Stored(VclZoneSessionKernel.empty(plan, key), null, geometryPin));
         return transactions.observe(
@@ -134,7 +136,9 @@ public final class DurableZoneSession {
                 var next = replayable
                     ? replay(before, observation, current, history)
                     : kernel.observe(plan, old, observation, current);
-                if (timedOut && next.phase() != VclZoneSessionKernel.Phase.CLOSED) next = old;
+                if (timedOut && next.phase() != VclZoneSessionKernel.Phase.CLOSED) {
+                    next = old;
+                }
                 var openedAt =
                     before.openedAt() == null ||
                     (replayable && !timedOut && observation.eventTime().isBefore(before.openedAt()))
@@ -155,7 +159,9 @@ public final class DurableZoneSession {
             ? trigger.eventTime()
             : before.openedAt();
         var through = before.state().lastAt();
-        if (trigger.eventTime().isAfter(through)) through = trigger.eventTime();
+        if (trigger.eventTime().isAfter(through)) {
+            through = trigger.eventTime();
+        }
         var rows = history.read(from, through);
         require(rows.size() <= VclDurationWitnessKernel.MAX_INPUTS, "SESSION_REPLAY_INPUT_LIMIT");
         var state = VclZoneSessionKernel.empty(plan, key);
@@ -345,10 +351,13 @@ public final class DurableZoneSession {
                     ? null
                     : observation.accuracyMetres().toPlainString()
             );
-        if (observation.position() == null) json.putNull("position");
-        else json.putObject("position")
-            .put("longitude", observation.position().longitude())
-            .put("latitude", observation.position().latitude());
+        if (observation.position() == null) {
+            json.putNull("position");
+        } else {
+            json.putObject("position")
+                .put("longitude", observation.position().longitude())
+                .put("latitude", observation.position().latitude());
+        }
         return VclCanonical.sha256(pinsDigest() + "\n" + VclCanonical.encode(json));
     }
 
@@ -365,6 +374,8 @@ public final class DurableZoneSession {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

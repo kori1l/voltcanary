@@ -42,9 +42,9 @@ public final class VclScalarProgram {
                     literal == null &&
                     !arguments.isEmpty();
             };
-            if (!valid) throw new IllegalArgumentException(
-                "Scalar node payload does not match operation"
-            );
+            if (!valid) {
+                throw new IllegalArgumentException("Scalar node payload does not match operation");
+            }
             this.type = type;
             this.fieldId = fieldId;
             this.literal = literal == null ? null : literal.deepCopy();
@@ -56,9 +56,9 @@ public final class VclScalarProgram {
         }
 
         public VclScalarMethod method() {
-            if (operation != VclExpressionOperation.CALL) throw new IllegalStateException(
-                "Only calls have a scalar method"
-            );
+            if (operation != VclExpressionOperation.CALL) {
+                throw new IllegalStateException("Only calls have a scalar method");
+            }
             return method;
         }
 

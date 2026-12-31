@@ -90,11 +90,13 @@ public class WidgetQueryDecoder {
             parsed.workspaceId(),
             parsed.accountId()
         );
-        if ((normalized.workspaceId() == null) != (normalized.accountId() == null)) throw failure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Workspace binding requires an associated account",
-            "scope"
-        );
+        if ((normalized.workspaceId() == null) != (normalized.accountId() == null)) {
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Workspace binding requires an associated account",
+                "scope"
+            );
+        }
         if (
             normalized.deviceIds().size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION ||
             normalized.locationIds().size() > DashboardScopePolicy.MAX_LOCATION_IDS ||
@@ -127,7 +129,9 @@ public class WidgetQueryDecoder {
     public Config config(Widget widget, Manifest manifest) {
         requireExplicitMeters(widget);
         Config parsed = parse(widget);
-        if (widget.kind().showsPositions()) requirePositionSources(widget, parsed);
+        if (widget.kind().showsPositions()) {
+            requirePositionSources(widget, parsed);
+        }
         List<QueryTypes.Series> series = parsed.series() == null ? List.of() : parsed.series();
         int rows = parsed.rows() == UNSPECIFIED_ROWS ? DEFAULT_ROWS : parsed.rows();
         requireBounds(parsed, manifest, rows, series.size());

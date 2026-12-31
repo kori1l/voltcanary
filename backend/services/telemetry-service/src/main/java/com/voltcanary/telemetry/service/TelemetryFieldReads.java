@@ -45,7 +45,9 @@ public class TelemetryFieldReads {
             if (
                 (sourceId != null && !sourceId.equals(reading.getSourceId())) ||
                 !seen.add(reading.getSourceId())
-            ) continue;
+            ) {
+                continue;
+            }
             Map<String, Object> metrics;
             try {
                 metrics = mapper.readValue(
@@ -86,13 +88,15 @@ public class TelemetryFieldReads {
                                 reading.getRecordedAt()
                             )
                         );
-                    } else if (!key.equals(ConfiguredFields.KEY)) addLegacy(
-                        result,
-                        key,
-                        value,
-                        reading.getSourceId(),
-                        reading.getRecordedAt()
-                    );
+                    } else if (!key.equals(ConfiguredFields.KEY)) {
+                        addLegacy(
+                            result,
+                            key,
+                            value,
+                            reading.getSourceId(),
+                            reading.getRecordedAt()
+                        );
+                    }
                 });
             }
         }
@@ -109,13 +113,19 @@ public class TelemetryFieldReads {
         if (
             value == null ||
             !(value instanceof Number || value instanceof String || value instanceof Boolean)
-        ) return;
+        ) {
+            return;
+        }
         result.add(new Field(key, key, legacyType(value), "", value, true, source, timestamp));
     }
 
     private static TelemetryFieldType legacyType(Object value) {
-        if (value instanceof Number) return TelemetryFieldType.NUMBER;
-        if (value instanceof Boolean) return TelemetryFieldType.BOOLEAN;
+        if (value instanceof Number) {
+            return TelemetryFieldType.NUMBER;
+        }
+        if (value instanceof Boolean) {
+            return TelemetryFieldType.BOOLEAN;
+        }
         return TelemetryFieldType.STRING;
     }
 }

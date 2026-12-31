@@ -81,7 +81,9 @@ public class DashboardTaskTurns {
         String fingerprint,
         String authorization
     ) {
-        if (metadata.requestId() == null) return Optional.empty();
+        if (metadata.requestId() == null) {
+            return Optional.empty();
+        }
         return tasks
             .request(scope.userId(), scope.accountId(), metadata.requestId())
             .map(turn -> replay(user, turn, fingerprint, authorization));
@@ -98,12 +100,14 @@ public class DashboardTaskTurns {
             submission.state().accountId(),
             requestId
         );
-        if (existing.isPresent()) return replay(
-            submission.user(),
-            existing.get(),
-            submission.hash(),
-            submission.authorization()
-        );
+        if (existing.isPresent()) {
+            return replay(
+                submission.user(),
+                existing.get(),
+                submission.hash(),
+                submission.authorization()
+            );
+        }
         var turn = new DashboardTurn(
             UUID.randomUUID(),
             requestId,
@@ -135,12 +139,14 @@ public class DashboardTaskTurns {
                 submission.state().accountId(),
                 requestId
             );
-            if (duplicate.isPresent()) return replay(
-                submission.user(),
-                duplicate.get(),
-                submission.hash(),
-                submission.authorization()
-            );
+            if (duplicate.isPresent()) {
+                return replay(
+                    submission.user(),
+                    duplicate.get(),
+                    submission.hash(),
+                    submission.authorization()
+                );
+            }
             throw conflict;
         }
         var working = new DashboardWorkingTask(tasks, accepted);
@@ -168,32 +174,37 @@ public class DashboardTaskTurns {
         var state = submission.state();
         String message = submission.message();
         boolean reply = submission.parent() != null;
-        if (reply) working.confirmSelectedSource(submission.input());
+        if (reply) {
+            working.confirmSelectedSource(submission.input());
+        }
         if (submission.fresh() && reply && state.name() == null) {
             String legacyName = DashboardTaskContext.confirmedLegacyName(
                 submission.input(),
                 state.originalRequest()
             );
-            if (legacyName != null) working.confirmName(
-                legacyName,
-                DashboardTaskState.Provenance.USER_EXPLICIT
-            );
+            if (legacyName != null) {
+                working.confirmName(legacyName, DashboardTaskState.Provenance.USER_EXPLICIT);
+            }
         }
         String acceptedDefault = acceptedDefault(submission);
-        if (acceptedDefault != null) working.confirmName(
-            acceptedDefault,
-            DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
-        );
+        if (acceptedDefault != null) {
+            working.confirmName(
+                acceptedDefault,
+                DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
+            );
+        }
         String explicit = DashboardTaskContext.explicitName(
             message,
             !reply && submission.fresh() ? submission.input() : Map.of()
         );
-        if (explicit != null) working.confirmName(
-            explicit,
-            explicit.equals(acceptedDefault)
-                ? DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
-                : DashboardTaskState.Provenance.USER_EXPLICIT
-        );
+        if (explicit != null) {
+            working.confirmName(
+                explicit,
+                explicit.equals(acceptedDefault)
+                    ? DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT
+                    : DashboardTaskState.Provenance.USER_EXPLICIT
+            );
+        }
         var values = StableOrder.copy(submission.input());
         values.putAll(StableOrder.of(DashboardTaskContext.input(working.state())));
         values.put("dashboardTurnId", turn.turnId().toString());
@@ -241,14 +252,18 @@ public class DashboardTaskTurns {
         String acceptedDefault,
         String explicit
     ) {
-        if (explicit != null && !explicit.equals(candidate)) return;
+        if (explicit != null && !explicit.equals(candidate)) {
+            return;
+        }
         if (
             working.state().name() != null &&
             !working.state().name().value().equals(candidate) &&
             explicit == null &&
             !submission.metadata().acceptedSuggestion() &&
             !DashboardTaskContext.grounded(candidate, submission.message())
-        ) return;
+        ) {
+            return;
+        }
         if (candidate.equals(acceptedDefault)) {
             working.confirmName(candidate, DashboardTaskState.Provenance.USER_ACCEPTED_DEFAULT);
         } else if (DashboardTaskContext.grounded(candidate, submission.message())) {
@@ -272,16 +287,18 @@ public class DashboardTaskTurns {
         String hash,
         String authorization
     ) {
-        if (!turn.payloadHash().equals(hash)) throw conflict(
-            "Request identity already has a different payload"
-        );
+        if (!turn.payloadHash().equals(hash)) {
+            throw conflict("Request identity already has a different payload");
+        }
         tasks.find(turn.userId(), turn.accountId(), turn.taskId(), turn.branchId());
-        if (turn.reviewId() != null) return orchestrator
-            .getPlan(user, turn.reviewId(), authorization)
-            .withTask(DashboardTaskSummary.of(turn.outcome()));
-        if (turn.status() == DashboardTurn.Status.PENDING) throw conflict(
-            "Dashboard turn in progress; recover its task"
-        );
+        if (turn.reviewId() != null) {
+            return orchestrator
+                .getPlan(user, turn.reviewId(), authorization)
+                .withTask(DashboardTaskSummary.of(turn.outcome()));
+        }
+        if (turn.status() == DashboardTurn.Status.PENDING) {
+            throw conflict("Dashboard turn in progress; recover its task");
+        }
         throw FailureCategory.recorded(
             turn.failureCategory(),
             "Recorded planning failure; send a new request to retry"
@@ -300,7 +317,9 @@ public class DashboardTaskTurns {
     ) {
         UUID id = requestedId == null ? UUID.randomUUID() : requestedId;
         Instant expires = clock.instant().plus(properties.getExpiry());
-        if (reviewExpiry != null && reviewExpiry.isBefore(expires)) expires = reviewExpiry;
+        if (reviewExpiry != null && reviewExpiry.isBefore(expires)) {
+            expires = reviewExpiry;
+        }
         return new DashboardTaskState(
             DashboardTaskLimits.SCHEMA_VERSION,
             id,

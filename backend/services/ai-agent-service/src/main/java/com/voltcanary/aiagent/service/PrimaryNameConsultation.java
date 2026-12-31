@@ -106,7 +106,9 @@ public final class PrimaryNameConsultation {
         if (
             !input.resolvedInputs().containsKey("deviceId") &&
             !input.resolvedInputs().containsKey("deviceIds")
-        ) return null;
+        ) {
+            return null;
+        }
         var loaded = loading.load(
             input,
             session,
@@ -119,21 +121,23 @@ public final class PrimaryNameConsultation {
                 null
             )
         );
-        if (loaded.completeness() != ContextCompleteness.COMPLETE) return null;
+        if (loaded.completeness() != ContextCompleteness.COMPLETE) {
+            return null;
+        }
         var result = mapper
             .createObjectNode()
             .put("loaderId", loaded.loaderId())
             .put("snapshotId", loaded.snapshotId());
         var labels = result.putArray("deviceLabels");
         var devices = loaded.data().at("/context/dashboardDevices");
-        if (
-            !devices.isArray() || devices.isEmpty() || devices.size() > MAX_UI_TARGET_DEVICES
-        ) return null;
+        if (!devices.isArray() || devices.isEmpty() || devices.size() > MAX_UI_TARGET_DEVICES) {
+            return null;
+        }
         for (var device : devices) {
             var label = device.path("name");
-            if (
-                label.isTextual() && label.textValue().length() <= MAX_TARGET_LABEL_CHARACTERS
-            ) labels.add(label.textValue());
+            if (label.isTextual() && label.textValue().length() <= MAX_TARGET_LABEL_CHARACTERS) {
+                labels.add(label.textValue());
+            }
         }
         return result;
     }

@@ -136,11 +136,13 @@ public final class BudgetedModelCalls {
                 timeout,
                 new DispatchPermit(attempt.requestDigest(), timeout)
             );
-            if (
-                reply.outputMode() != attempt.route().candidate().outputMode().modelCallMode()
-            ) throw new ModelRouting.Stop("OUTPUT_MODE_MISMATCH");
+            if (reply.outputMode() != attempt.route().candidate().outputMode().modelCallMode()) {
+                throw new ModelRouting.Stop("OUTPUT_MODE_MISMATCH");
+            }
             actual = usage(attempt, reply);
-            if (reply.completionCode() != null) throw new ModelRouting.Stop(reply.completionCode());
+            if (reply.completionCode() != null) {
+                throw new ModelRouting.Stop(reply.completionCode());
+            }
             requireWithinReservation(attempt, actual);
             var proposal = proposal(
                 reply,
@@ -169,8 +171,11 @@ public final class BudgetedModelCalls {
                     failure instanceof ModelRouting.Stop
                         ? ModelAttemptOutcome.FAILED
                         : ModelAttemptOutcome.UNCERTAIN;
-                if (dispatched) ledger.finish(turn, attempt.callId(), state, actual, null);
-                else ledger.abandon(turn, attempt.callId());
+                if (dispatched) {
+                    ledger.finish(turn, attempt.callId(), state, actual, null);
+                } else {
+                    ledger.abandon(turn, attempt.callId());
+                }
                 var diagnosed = StableOrder.copy(details);
                 diagnosed.put("failureTypes", failureTypes(failure));
                 var failedDetails = usageDetails(diagnosed, actual);
@@ -195,8 +200,12 @@ public final class BudgetedModelCalls {
                     failedDetails
                 );
             }
-            if (failure instanceof ModelRouting.Stop stop) throw stop;
-            if (failure instanceof IllegalArgumentException invalid) throw invalid;
+            if (failure instanceof ModelRouting.Stop stop) {
+                throw stop;
+            }
+            if (failure instanceof IllegalArgumentException invalid) {
+                throw invalid;
+            }
             throw new ModelRouting.Stop("PROVIDER_UNCERTAIN");
         }
     }
@@ -271,15 +280,19 @@ public final class BudgetedModelCalls {
             !correlation.owner().equals(turn.owner()) ||
             !correlation.conversationId().equals(turn.conversationId()) ||
             !correlation.turnId().equals(turn.turnId())
-        ) throw new ModelRouting.Stop("TRACE_SCOPE_MISMATCH");
-        if (
-            !SkillRegistry.digest(completeSerializedBody).equals(attempt.requestDigest())
-        ) throw new ModelRouting.Stop("REQUEST_DIGEST_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("TRACE_SCOPE_MISMATCH");
+        }
+        if (!SkillRegistry.digest(completeSerializedBody).equals(attempt.requestDigest())) {
+            throw new ModelRouting.Stop("REQUEST_DIGEST_MISMATCH");
+        }
         long bodyBytes = completeSerializedBody.getBytes(StandardCharsets.UTF_8).length;
         if (
             bodyBytes != attempt.route().size().bytes() ||
             attempt.route().size().inputTokens() < bodyBytes
-        ) throw new ModelRouting.Stop("REQUEST_SIZE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("REQUEST_SIZE_MISMATCH");
+        }
     }
 
     /** Records the reservation and the start; without both records nothing is sent to the provider. */
@@ -337,10 +350,9 @@ public final class BudgetedModelCalls {
     }
 
     private static Usage usage(AttemptLedger.Attempt attempt, Reply reply) {
-        if (attempt.route().price() != null) return ModelRouting.reconcile(
-            attempt.route().price(),
-            reply.usage()
-        );
+        if (attempt.route().price() != null) {
+            return ModelRouting.reconcile(attempt.route().price(), reply.usage());
+        }
         return reply.usage() == null
             ? null
             : new Usage(
@@ -353,17 +365,20 @@ public final class BudgetedModelCalls {
     }
 
     private static void requireWithinReservation(AttemptLedger.Attempt attempt, Usage actual) {
-        if (actual == null || actual.costMicros() == null) return;
+        if (actual == null || actual.costMicros() == null) {
+            return;
+        }
         long output = actual.outputTokens();
-        if (!attempt.route().price().reasoningIncludedInOutput()) output = Math.addExact(
-            output,
-            actual.reasoningTokens()
-        );
+        if (!attempt.route().price().reasoningIncludedInOutput()) {
+            output = Math.addExact(output, actual.reasoningTokens());
+        }
         if (
             actual.inputTokens() > attempt.route().size().inputTokens() ||
             output > attempt.route().size().outputTokens() ||
             actual.costMicros() > attempt.route().costMicros()
-        ) throw new ModelRouting.Stop("RESERVATION_EXCEEDED");
+        ) {
+            throw new ModelRouting.Stop("RESERVATION_EXCEEDED");
+        }
     }
 
     private JsonNode proposal(
@@ -382,7 +397,9 @@ public final class BudgetedModelCalls {
                 reply.proposalJson() == null ||
                 reply.proposalJson().getBytes(StandardCharsets.UTF_8).length >
                     ProtocolValidator.MAX_BYTES
-            ) throw invalid;
+            ) {
+                throw invalid;
+            }
             throw new ModelProposalRejected(
                 TextNode.valueOf(reply.proposalJson()),
                 responseDefinition +
@@ -399,19 +416,23 @@ public final class BudgetedModelCalls {
             validator.validate(responseDefinition, proposal);
             registeredContractCheck.accept(proposal);
         } catch (IllegalArgumentException invalid) {
-            if (invalid instanceof ModelProposalRejected rejected) throw rejected;
+            if (invalid instanceof ModelProposalRejected rejected) {
+                throw rejected;
+            }
             String diagnostic =
                 invalid instanceof ProtocolValidator.RegisteredViolation registered
                     ? "registered schema: " + registered.locations()
                     : validator.violations(responseDefinition, proposal);
-            if (diagnostic.isEmpty()) diagnostic = Set.of(
-                "UNKNOWN_QUESTION_FIELD",
-                "UNKNOWN_COMMAND_SCHEMA",
-                "UNKNOWN_LOADER",
-                "UNKNOWN_OR_UNAVAILABLE_INTENT"
-            ).contains(String.valueOf(invalid.getMessage()))
-                ? invalid.getMessage()
-                : "REGISTERED_CONTRACT_VIOLATION";
+            if (diagnostic.isEmpty()) {
+                diagnostic = Set.of(
+                    "UNKNOWN_QUESTION_FIELD",
+                    "UNKNOWN_COMMAND_SCHEMA",
+                    "UNKNOWN_LOADER",
+                    "UNKNOWN_OR_UNAVAILABLE_INTENT"
+                ).contains(String.valueOf(invalid.getMessage()))
+                    ? invalid.getMessage()
+                    : "REGISTERED_CONTRACT_VIOLATION";
+            }
             throw new ModelProposalRejected(proposal, responseDefinition + ": " + diagnostic);
         }
         return proposal;
@@ -463,7 +484,9 @@ public final class BudgetedModelCalls {
     }
 
     private static String failureCode(Throwable failure) {
-        if (failure instanceof ModelRouting.Stop) return failure.getMessage();
+        if (failure instanceof ModelRouting.Stop) {
+            return failure.getMessage();
+        }
         return failure instanceof ModelProposalRejected
             ? "MODEL_PROPOSAL_CONTRACT_INVALID"
             : "PROVIDER_OR_CONTRACT_FAILURE";

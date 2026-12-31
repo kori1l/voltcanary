@@ -52,7 +52,9 @@ final class SessionAbsenceSchedule {
         boolean zone,
         VclTimingPlan timing
     ) {
-        if (node == null) return transition;
+        if (node == null) {
+            return transition;
+        }
         var existing = lease
             .timers()
             .stream()
@@ -93,7 +95,9 @@ final class SessionAbsenceSchedule {
             }
             return withTimer(transition, scheduled.timer());
         }
-        if (window == null) return transition;
+        if (window == null) {
+            return transition;
+        }
         var dueAt = timing.windowCloseDueAt(window.endExclusive());
         if (!transition.outputs().isEmpty()) {
             return withTimer(
@@ -107,7 +111,9 @@ final class SessionAbsenceSchedule {
             );
         }
         var previous = store.latestSessionMeasure(key, lease).orElse(null);
-        if (previous == null) return transition;
+        if (previous == null) {
+            return transition;
+        }
         var measure = PARSER.readJson(
             previous.output().payload().payload().getBytes(StandardCharsets.UTF_8)
         );
@@ -115,16 +121,22 @@ final class SessionAbsenceSchedule {
             !MEASURE.equals(measure.path("profile").textValue()) ||
             !node.equals(measure.path("node").textValue()) ||
             !measure.path("closingCheckpoint").isTextual()
-        ) return transition;
+        ) {
+            return transition;
+        }
         var end = measure.path("sessionEnd").isTextual()
             ? Instant.parse(measure.path("sessionEnd").textValue())
             : window.endExclusive();
-        if (end.isBefore(window.endExclusive())) end = window.endExclusive();
+        if (end.isBefore(window.endExclusive())) {
+            end = window.endExclusive();
+        }
         if (
             observedAt.isAfter(end) ||
             VclObservationReadiness.checkpoint(checkpoint) <=
                 VclObservationReadiness.checkpoint(measure.path("checkpoint").textValue())
-        ) return transition;
+        ) {
+            return transition;
+        }
         var correction = new Recipe(
             node,
             measure.path("closingCheckpoint").textValue(),

@@ -24,10 +24,12 @@ public class NativeDatasetDependencies {
     private final ObjectMapper mapper;
 
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
-        if (revision < 1) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Schema revision must be positive"
-        );
+        if (revision < 1) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Schema revision must be positive"
+            );
+        }
         var output = mapper
             .createObjectNode()
             .put("owner", "dashboards")
@@ -77,22 +79,34 @@ public class NativeDatasetDependencies {
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > 500) throw unavailable();
+                        if (++scanned > 500) {
+                            throw unavailable();
+                        }
                         String payload = rows.getString(4);
-                        if (payload == null) throw unavailable();
+                        if (payload == null) {
+                            throw unavailable();
+                        }
                         bytes += payload.getBytes(StandardCharsets.UTF_8).length;
-                        if (bytes > 8 * 1_048_576L) throw unavailable();
+                        if (bytes > 8 * 1_048_576L) {
+                            throw unavailable();
+                        }
                         JsonNode definition = mapper.readTree(payload);
                         if (
                             definition == null ||
                             !definition.isObject() ||
                             !definition.path("widgets").isArray()
-                        ) throw unavailable();
+                        ) {
+                            throw unavailable();
+                        }
                         var panels = mapper.createArrayNode();
                         for (var widget : definition.path("widgets")) {
-                            if (matches.test(widget)) panels.add(widget.path("id").asText());
+                            if (matches.test(widget)) {
+                                panels.add(widget.path("id").asText());
+                            }
                         }
-                        if (panels.isEmpty()) continue;
+                        if (panels.isEmpty()) {
+                            continue;
+                        }
                         var dependency = dependencies
                             .addObject()
                             .put("id", rows.getObject(1, UUID.class).toString())

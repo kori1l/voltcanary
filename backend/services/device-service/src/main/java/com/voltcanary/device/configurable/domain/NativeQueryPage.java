@@ -47,6 +47,8 @@ public record NativeQueryPage(
                 readManifest.consistency() == VclQueryConsistency.LIVE;
             case COMPLETE -> nextCursor == null && truncationReason == null;
         };
-        if (!valid) throw new IllegalArgumentException("Query page metadata is inconsistent");
+        if (!valid) {
+            throw new IllegalArgumentException("Query page metadata is inconsistent");
+        }
     }
 }

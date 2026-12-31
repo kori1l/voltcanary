@@ -41,7 +41,9 @@ public class MaintenanceWindowProjectionService {
 
     @Transactional
     public boolean project(MaintenanceWindowChangedEvent event) {
-        if (!deletions.writable(event.deviceId())) return false;
+        if (!deletions.writable(event.deviceId())) {
+            return false;
+        }
         if (!processedEventService.markIfNew(SOURCE_TOPIC, event.eventId())) {
             return false;
         }
@@ -75,7 +77,9 @@ public class MaintenanceWindowProjectionService {
 
     @Transactional
     public boolean upsertSnapshot(MaintenanceWindowSnapshot snapshot) {
-        if (!deletions.writable(snapshot.deviceId())) return false;
+        if (!deletions.writable(snapshot.deviceId())) {
+            return false;
+        }
         MaintenanceWindowReadModel entity = repository
             .findById(snapshot.id())
             .orElseGet(MaintenanceWindowReadModel::new);

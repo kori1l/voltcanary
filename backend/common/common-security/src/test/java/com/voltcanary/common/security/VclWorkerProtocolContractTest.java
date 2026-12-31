@@ -167,7 +167,7 @@ class VclWorkerProtocolContractTest {
             "device-service",
             Clock.fixed(NOW, ZoneOffset.UTC)
         );
-        for (int length : List.of(31, 129))
+        for (int length : List.of(31, 129)) {
             assertThrows(IllegalArgumentException.class, () ->
                 new VclWorkerAssertion(
                     new byte[length],
@@ -176,14 +176,17 @@ class VclWorkerProtocolContractTest {
                     Clock.fixed(NOW, ZoneOffset.UTC)
                 )
             );
-        for (String operation : List.of("UNREGISTERED_OPERATION", "source_capture", "0"))
+        }
+        for (String operation : List.of("UNREGISTERED_OPERATION", "source_capture", "0")) {
             assertThrows(IllegalArgumentException.class, () ->
                 VclWorkerOperation.fromWire(operation)
             );
-        for (String method : List.of("PUT", "DELETE", "get", "0"))
+        }
+        for (String method : List.of("PUT", "DELETE", "get", "0")) {
             assertThrows(IllegalArgumentException.class, () ->
                 VclWorkerRequestMethod.fromWire(method)
             );
+        }
     }
 
     private VclWorkerAssertion signer() {

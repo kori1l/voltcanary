@@ -81,19 +81,21 @@ public class DashboardTaskConversation {
             request.modelConfigId()
         );
         var stored = turns.replayed(user, scope, metadata, fingerprint, authorization);
-        if (stored.isPresent()) return stored.get();
+        if (stored.isPresent()) {
+            return stored.get();
+        }
         DashboardTaskState state;
         boolean fresh =
             metadata.taskId() == null ||
             metadata.expectedTaskRevision() == null ||
             metadata.expectedTaskRevision() == DashboardTaskLimits.INITIAL_REVISION;
         if (fresh) {
-            if (metadata.baseReviewId() != null) throw conflict(
-                "An initial turn cannot select a review"
-            );
-            if (
-                metadata.branchId() != null && !metadata.branchId().equals(metadata.taskId())
-            ) throw conflict("Initial branch must match its task");
+            if (metadata.baseReviewId() != null) {
+                throw conflict("An initial turn cannot select a review");
+            }
+            if (metadata.branchId() != null && !metadata.branchId().equals(metadata.taskId())) {
+                throw conflict("Initial branch must match its task");
+            }
             state = turns.initial(
                 scope,
                 metadata.taskId(),
@@ -111,9 +113,9 @@ public class DashboardTaskConversation {
                 metadata.taskId(),
                 metadata.branchId() == null ? metadata.taskId() : metadata.branchId()
             );
-            if (state.lastAcceptedReviewId() != null) throw conflict(
-                "Continue through the selected review"
-            );
+            if (state.lastAcceptedReviewId() != null) {
+                throw conflict("Continue through the selected review");
+            }
         }
         return turns.perform(
             new DashboardTaskTurns.Submission(
@@ -139,23 +141,25 @@ public class DashboardTaskConversation {
     ) {
         validate(metadata);
         guard.validate(message, Map.of());
-        if (
-            message.length() > DashboardTaskLimits.MAX_CLARIFICATION_CHARACTERS
-        ) throw AiAgentFailure.CLARIFICATION_INVALID.because(
-            "Clarification exceeds 2000 characters"
-        );
+        if (message.length() > DashboardTaskLimits.MAX_CLARIFICATION_CHARACTERS) {
+            throw AiAgentFailure.CLARIFICATION_INVALID.because(
+                "Clarification exceeds 2000 characters"
+            );
+        }
         var scope = contexts.scope(user, authorization);
         String fingerprint = turns.fingerprint(message, Map.of(), parentId, metadata, null, null);
         var stored = turns.replayed(user, scope, metadata, fingerprint, authorization);
-        if (stored.isPresent()) return stored.get();
+        if (stored.isPresent()) {
+            return stored.get();
+        }
         var continuation = clarifications.prepare(user, parentId, message, authorization);
         var linked = tasks.review(scope.userId(), scope.accountId(), parentId);
         if (linked.isEmpty() && !dashboards.requested(continuation.message())) {
             return orchestrator.clarify(user, parentId, message, authorization);
         }
-        if (
-            metadata.baseReviewId() != null && !metadata.baseReviewId().equals(parentId)
-        ) throw conflict("Selected review changed");
+        if (metadata.baseReviewId() != null && !metadata.baseReviewId().equals(parentId)) {
+            throw conflict("Selected review changed");
+        }
         var selected = linked.isPresent()
             ? continued(scope, linked.get(), continuation, metadata)
             : new Selected(adopted(scope, continuation, metadata), true);
@@ -289,16 +293,16 @@ public class DashboardTaskConversation {
                     .toList(),
                 authorization
             );
-            if (state.lastAcceptedReviewId() != null) review = orchestrator.getPlan(
-                user,
-                state.lastAcceptedReviewId(),
-                authorization
-            );
+            if (state.lastAcceptedReviewId() != null) {
+                review = orchestrator.getPlan(user, state.lastAcceptedReviewId(), authorization);
+            }
         } catch (ApplicationFailure unavailable) {
             if (
                 unavailable.kind() != FailureKind.FORBIDDEN &&
                 unavailable.kind() != FailureKind.NOT_FOUND
-            ) throw unavailable;
+            ) {
+                throw unavailable;
+            }
             selectionStatus = DashboardTaskSummary.SelectionStatus.UNAVAILABLE;
         }
         var summary = DashboardTaskSummary.of(state).withSelectionStatus(selectionStatus);

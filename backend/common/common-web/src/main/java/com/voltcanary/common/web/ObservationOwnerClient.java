@@ -53,7 +53,9 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
         byte[] request,
         long deadline
     ) {
-        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        if (proof == null) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
         return internalObservationRead(
             "/internal/observations/source-coverage/" + proof + "/read",
             internalToken,
@@ -89,9 +91,9 @@ final class ObservationOwnerClient extends OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.CAPTURE_OWNER_UNAVAILABLE);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,

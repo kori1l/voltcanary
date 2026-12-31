@@ -246,9 +246,9 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
                     accounts.currentAccount(user);
                     loaded.countDown();
                     try {
-                        if (!proceed.await(30, TimeUnit.SECONDS)) throw new IllegalStateException(
-                            "Admission test timed out"
-                        );
+                        if (!proceed.await(30, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Admission test timed out");
+                        }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(interrupted);
@@ -508,17 +508,19 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         var start = new CountDownLatch(1);
         try {
             var calls = new ArrayList<Future<ResponseEntity<DeviceResponse>>>();
-            for (int i = 0; i < 8; i++) calls.add(
-                pool.submit(() -> {
-                    start.await();
-                    return restTemplate.exchange(
-                        "/devices",
-                        HttpMethod.POST,
-                        new HttpEntity<>(body, owner),
-                        DeviceResponse.class
-                    );
-                })
-            );
+            for (int i = 0; i < 8; i++) {
+                calls.add(
+                    pool.submit(() -> {
+                        start.await();
+                        return restTemplate.exchange(
+                            "/devices",
+                            HttpMethod.POST,
+                            new HttpEntity<>(body, owner),
+                            DeviceResponse.class
+                        );
+                    })
+                );
+            }
             start.countDown();
             var ids = new HashSet<UUID>();
             for (var call : calls) {
@@ -884,8 +886,12 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         UUID last = null;
         for (int index = 1; index <= 120; index++) {
             UUID id = new UUID(prefix, index);
-            if (index == 1) first = id;
-            if (index == 120) last = id;
+            if (index == 1) {
+                first = id;
+            }
+            if (index == 120) {
+                last = id;
+            }
             jdbc.update(
                 "insert into devices (id,account_id,location_id,device_type_id,name,status,created_at,updated_at) values (?,?,?,?,?,'ACTIVE','2026-01-01','2026-01-01')",
                 id,
@@ -1073,7 +1079,9 @@ class DevicePostgresIntegrationTest extends SignedUserTest {
         UUID first = null;
         for (int index = 0; index < 250; index++) {
             UUID id = UUID.randomUUID();
-            if (index == 0) first = id;
+            if (index == 0) {
+                first = id;
+            }
             jdbc.update(
                 "INSERT INTO devices(id,account_id,location_id,device_type_id,name,status,created_at,updated_at) VALUES(?,?,?,?,?,'ACTIVE','2026-01-01','2026-01-01')",
                 id,

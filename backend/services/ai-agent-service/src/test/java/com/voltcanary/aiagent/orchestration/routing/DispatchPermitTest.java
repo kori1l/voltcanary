@@ -22,9 +22,9 @@ class DispatchPermitTest {
         var start = new CountDownLatch(1);
         try (var workers = Executors.newFixedThreadPool(2)) {
             Callable<String> dispatch = () -> {
-                if (!start.await(2, TimeUnit.SECONDS)) throw new IllegalStateException(
-                    "Test start timed out"
-                );
+                if (!start.await(2, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Test start timed out");
+                }
                 try {
                     permit.consume();
                     return "consumed";

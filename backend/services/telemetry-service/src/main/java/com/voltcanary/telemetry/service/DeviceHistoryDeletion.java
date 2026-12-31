@@ -23,7 +23,9 @@ public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
     @Override
     public void close(UUID device, boolean purge) {
         fence.close(device);
-        if (!purge) return;
+        if (!purge) {
+            return;
+        }
         history.delete(device);
     }
 }

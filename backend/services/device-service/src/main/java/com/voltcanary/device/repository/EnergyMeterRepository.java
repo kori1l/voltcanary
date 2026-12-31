@@ -57,7 +57,9 @@ public class EnergyMeterRepository {
         List<UUID> deviceIds
     ) {
         Map<UUID, List<EnergyMeterDefinition>> definitions = new HashMap<>();
-        if (deviceIds.isEmpty()) return definitions;
+        if (deviceIds.isEmpty()) {
+            return definitions;
+        }
         List<Object> args = new ArrayList<>();
         args.add(accountId);
         args.addAll(deviceIds);
@@ -82,7 +84,9 @@ public class EnergyMeterRepository {
                 UUID physical = row.getObject("physical_meter_id", UUID.class);
                 UUID parent = row.getObject("parent_physical_meter_id", UUID.class);
                 List<UUID> edges = parents.computeIfAbsent(physical, ignored -> new ArrayList<>());
-                if (parent != null) edges.add(parent);
+                if (parent != null) {
+                    edges.add(parent);
+                }
             },
             accountId
         );
@@ -179,12 +183,19 @@ public class EnergyMeterRepository {
         Set<UUID> ancestors,
         Set<UUID> done
     ) {
-        if (path.contains(id) || ancestors.size() >= 32 || !parents.containsKey(id)) return false;
+        if (path.contains(id) || ancestors.size() >= 32 || !parents.containsKey(id)) {
+            return false;
+        }
         ancestors.add(id);
-        if (done.contains(id)) return true;
+        if (done.contains(id)) {
+            return true;
+        }
         path.add(id);
-        for (UUID parent : parents.get(id))
-            if (!ancestorClosure(parent, parents, path, ancestors, done)) return false;
+        for (UUID parent : parents.get(id)) {
+            if (!ancestorClosure(parent, parents, path, ancestors, done)) {
+                return false;
+            }
+        }
         path.remove(id);
         done.add(id);
         return true;

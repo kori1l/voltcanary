@@ -40,7 +40,9 @@ public class DeviceAccountLifecycleClient {
                 IdentityMessages.TOO_MANY_USERS_IN_LIFECYCLE_LOOKUP
             );
         }
-        if (userIds.isEmpty()) return Map.of();
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
         try {
             var found = restClient
                 .post()

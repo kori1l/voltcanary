@@ -22,11 +22,9 @@ public class DashboardAccess {
     private final DashboardSharing sharing;
 
     public Dashboard owned(DashboardActor actor, UUID id) {
-        if (sharing != null && sharing.shared(id)) return sharing.require(
-            actor,
-            id,
-            DashboardCapability.VIEW
-        );
+        if (sharing != null && sharing.shared(id)) {
+            return sharing.require(actor, id, DashboardCapability.VIEW);
+        }
         return storage
             .findOwned(actor, id)
             .orElseThrow(() ->
@@ -46,7 +44,9 @@ public class DashboardAccess {
     }
 
     public Dashboard capability(DashboardActor actor, UUID id, DashboardCapability capability) {
-        if (sharing != null && sharing.shared(id)) return sharing.require(actor, id, capability);
+        if (sharing != null && sharing.shared(id)) {
+            return sharing.require(actor, id, capability);
+        }
         return owned(actor, id);
     }
 
@@ -62,7 +62,9 @@ public class DashboardAccess {
     }
 
     public void bindOrganization(DashboardActor actor, Dashboard dashboard) {
-        if (actor.organizationWorkspaceId() != null) sharing.attachOrganization(actor, dashboard);
+        if (actor.organizationWorkspaceId() != null) {
+            sharing.attachOrganization(actor, dashboard);
+        }
     }
 
     public void quota(DashboardActor actor) {

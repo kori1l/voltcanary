@@ -64,7 +64,9 @@ public class SourceRuntimeLifecycle {
     }
 
     private void refresh(UUID accountId, List<UUID> deviceIds, boolean repairOnly) {
-        if (deviceIds.isEmpty()) return;
+        if (deviceIds.isEmpty()) {
+            return;
+        }
         var changed = sources
             .lockForRuntimeByDeviceIds(deviceIds)
             .stream()

@@ -131,11 +131,12 @@ final class RuleSourceStartCheckpoints {
             .put("sequence", evidence.position().sequence())
             .put("coveredFrom", evidence.from().toString())
             .put("coveredUntil", evidence.until().toString());
-        if (covered.acceptedAt() != null) pin.put("acceptedAt", covered.acceptedAt().toString());
-        if (evidence.eventTimeBasis() != null) pin.put(
-            "eventTimeBasis",
-            evidence.eventTimeBasis().name()
-        );
+        if (covered.acceptedAt() != null) {
+            pin.put("acceptedAt", covered.acceptedAt().toString());
+        }
+        if (evidence.eventTimeBasis() != null) {
+            pin.put("eventTimeBasis", evidence.eventTimeBasis().name());
+        }
         if (!evidence.parts().isEmpty()) {
             var parts = pin.putArray("coverageParts");
             evidence.parts().forEach(id -> parts.add(id.toString()));
@@ -143,7 +144,9 @@ final class RuleSourceStartCheckpoints {
     }
 
     void verify(RuleStartCheckpoint.SourceCut expected) {
-        if (expected == null) throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+        if (expected == null) {
+            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+        }
         var proofs = expected
             .sources()
             .stream()

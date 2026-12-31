@@ -25,10 +25,12 @@ public class SourceObservationReads {
     public VclObservationPage read(AuthenticatedUser actor, UUID id, VclObservationRead request) {
         var source = verify(actor, id, request.pin());
         var page = journals.page(request);
-        if (
-            !source.equals(sources.describe(actor.id(), id, request.pin().schemaRevision()))
-        ) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
-        if (!request.equals(page.request())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        if (!source.equals(sources.describe(actor.id(), id, request.pin().schemaRevision()))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
+        if (!request.equals(page.request())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         page.requireSchema(source.definition());
         return page;
     }
@@ -41,9 +43,9 @@ public class SourceObservationReads {
     ) {
         var source = verify(actor, id, pin);
         var result = journals.coverage(pin, proof);
-        if (
-            !source.equals(sources.describe(actor.id(), id, pin.schemaRevision()))
-        ) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!source.equals(sources.describe(actor.id(), id, pin.schemaRevision()))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         if (!proof.equals(result.proofId()) || !pin.snapshotId().equals(result.snapshotId())) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
@@ -65,16 +67,16 @@ public class SourceObservationReads {
         UUID id,
         VclObservationReadiness.Pin requested
     ) {
-        if (!id.equals(requested.bindingId())) throw new VclException(
-            "OBSERVATION_READ_INVALID",
-            ""
-        );
+        if (!id.equals(requested.bindingId())) {
+            throw new VclException("OBSERVATION_READ_INVALID", "");
+        }
         var source = sources.describe(actor.id(), id, requested.schemaRevision());
-        if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
-        if (source.currentSchemaRevision() != source.schemaRevision()) throw new VclException(
-            "BINDING_REVISION_CHANGED",
-            ""
-        );
+        if (!source.sourceActive()) {
+            throw new VclException("SOURCE_NOT_ACTIVE", "");
+        }
+        if (source.currentSchemaRevision() != source.schemaRevision()) {
+            throw new VclException("BINDING_REVISION_CHANGED", "");
+        }
         var publication = sources
             .publication(source.accountId(), id)
             .orElseThrow(() -> new VclException("BINDING_METADATA_STALE", ""));
@@ -88,7 +90,9 @@ public class SourceObservationReads {
             value.snapshotId(),
             value.definitionDigest()
         );
-        if (!actual.equals(requested)) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!actual.equals(requested)) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         return source;
     }
 }

@@ -127,9 +127,11 @@ class VclReferenceTargetTest {
     }
 
     private static void collectResourceKinds(JsonNode node, Set<String> kinds) {
-        if (node.isObject() && node.has("resourceKind")) node.path("resourceKind")
-            .path("enum")
-            .forEach(value -> kinds.add(value.asText()));
+        if (node.isObject() && node.has("resourceKind")) {
+            node.path("resourceKind")
+                .path("enum")
+                .forEach(value -> kinds.add(value.asText()));
+        }
         node.forEach(child -> collectResourceKinds(child, kinds));
     }
 }

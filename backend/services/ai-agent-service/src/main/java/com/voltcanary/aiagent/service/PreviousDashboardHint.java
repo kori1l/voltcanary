@@ -48,7 +48,9 @@ final class PreviousDashboardHint {
     ) {
         Map<String, Object> hint = new LinkedHashMap<>();
         for (String key : RETAINED_FIELDS) {
-            if (previous.get(key) != null) hint.put(key, previous.get(key));
+            if (previous.get(key) != null) {
+                hint.put(key, previous.get(key));
+            }
         }
         refs.stream()
             .filter(
@@ -71,8 +73,11 @@ final class PreviousDashboardHint {
         );
         if (previous.get("widgets") instanceof List<?> widgets) {
             List<Map<String, Object>> renewed = new ArrayList<>();
-            for (Object item : widgets)
-                if (item instanceof Map<?, ?> widget) renewed.add(widget(widget, refs, deviceRefs));
+            for (Object item : widgets) {
+                if (item instanceof Map<?, ?> widget) {
+                    renewed.add(widget(widget, refs, deviceRefs));
+                }
+            }
             hint.put("widgets", renewed);
         }
         return Map.copyOf(hint);
@@ -85,16 +90,29 @@ final class PreviousDashboardHint {
     ) {
         var copy = new LinkedHashMap<String, Object>();
         for (String key : RETAINED_WIDGET_FIELDS) {
-            if (widget.get(key) != null) copy.put(key, widget.get(key));
+            if (widget.get(key) != null) {
+                copy.put(key, widget.get(key));
+            }
         }
-        if (widget.get("deviceIds") instanceof List<?> ids) copy.put(
-            "deviceRefs",
-            ids.stream().map(String::valueOf).map(deviceRefs::get).filter(Objects::nonNull).toList()
-        );
-        if (widget.get("sourceId") instanceof String id) refs.stream()
-            .filter(ref -> ref.kind() == PlanningResourceKind.SOURCE && ref.resourceId().equals(id))
-            .findFirst()
-            .ifPresent(ref -> copy.put("sourceRef", ref.ref()));
+        if (widget.get("deviceIds") instanceof List<?> ids) {
+            copy.put(
+                "deviceRefs",
+                ids
+                    .stream()
+                    .map(String::valueOf)
+                    .map(deviceRefs::get)
+                    .filter(Objects::nonNull)
+                    .toList()
+            );
+        }
+        if (widget.get("sourceId") instanceof String id) {
+            refs.stream()
+                .filter(
+                    ref -> ref.kind() == PlanningResourceKind.SOURCE && ref.resourceId().equals(id)
+                )
+                .findFirst()
+                .ifPresent(ref -> copy.put("sourceRef", ref.ref()));
+        }
         return copy;
     }
 }

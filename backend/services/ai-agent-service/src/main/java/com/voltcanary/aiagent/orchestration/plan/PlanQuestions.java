@@ -73,7 +73,9 @@ public final class PlanQuestions {
             )
             .sorted(Comparator.comparing(Consultations.Task::id))
             .toList();
-        if (waiting.isEmpty() || snapshot.requirements().question() != null) return null;
+        if (waiting.isEmpty() || snapshot.requirements().question() != null) {
+            return null;
+        }
         var eligibleSteps = state
             .steps()
             .stream()
@@ -85,7 +87,9 @@ public final class PlanQuestions {
                     step.receiptId() == null
             )
             .toList();
-        if (eligibleSteps.size() != UNAMBIGUOUS_STEP_COUNT) return null;
+        if (eligibleSteps.size() != UNAMBIGUOUS_STEP_COUNT) {
+            return null;
+        }
         var step = eligibleSteps.getFirst();
         String prefix = NameConsultation.pathPrefix(step.stepId());
         var changes = new RequirementChanges((type, value) ->
@@ -106,13 +110,17 @@ public final class PlanQuestions {
             expiry
         );
         var question = decision.requirements().question();
-        if (question == null || question.slots().size() != SINGLE_NAME_SLOT_COUNT) return null;
+        if (question == null || question.slots().size() != SINGLE_NAME_SLOT_COUNT) {
+            return null;
+        }
         var slot = decision.requirements().slots().get(question.slots().getFirst());
         if (
             !slot.path().startsWith(prefix) ||
             !slot.path().endsWith("/name") ||
             !"text-v1".equals(slot.schemaId())
-        ) return null;
+        ) {
+            return null;
+        }
         var pending = new PendingQuestion(
             questionId.toString(),
             stable(token.requestId(), "REPLY").toString(),
@@ -153,7 +161,9 @@ public final class PlanQuestions {
         IntentPlans.State current
     ) {
         var pending = state.pendingQuestion();
-        if (pending != null && Objects.equals(token.answeredQuestion(), pending)) return false;
+        if (pending != null && Objects.equals(token.answeredQuestion(), pending)) {
+            return false;
+        }
         return (
             supportsNameQuestion(state) ||
             current.pendingQuestion() != null ||
@@ -197,7 +207,9 @@ public final class PlanQuestions {
                 Set.of(token.messageId())
             );
             var expires = now.plus(QUESTION_TTL);
-            if (state.expiresAt().isBefore(expires)) expires = state.expiresAt();
+            if (state.expiresAt().isBefore(expires)) {
+                expires = state.expiresAt();
+            }
             requirements = changes.question(
                 requirements,
                 new Requirements.Question(
@@ -234,7 +246,9 @@ public final class PlanQuestions {
         Requirements.Snapshot requirements
     ) {
         var question = requirements.question();
-        if (question == null) return null;
+        if (question == null) {
+            return null;
+        }
         // Typed choices belong to the collaboration contract, not legacy assistant input bindings.
         var fields = question.slots().stream().map(UUID::toString).toList();
         return new PendingQuestion(

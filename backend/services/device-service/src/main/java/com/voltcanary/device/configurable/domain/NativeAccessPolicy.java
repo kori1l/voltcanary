@@ -64,11 +64,12 @@ public record NativeAccessPolicy(
             "NATIVE_SCOPE_INVALID"
         );
         var selected = new LinkedHashSet<NativeAccessAction>();
-        for (var action : actions)
+        for (var action : actions) {
             require(
                 action.isTextual() && selected.add(NativeAccessAction.fromWire(action.textValue())),
                 "NATIVE_SCOPE_INVALID"
             );
+        }
         return new NativeAccessPolicy(
             ids(value.path("readFieldIds"), MAX_FIELD_IDS),
             ids(value.path("writeFieldIds"), MAX_FIELD_IDS),
@@ -83,7 +84,9 @@ public record NativeAccessPolicy(
             !actions.contains(NativeAccessAction.HISTORY) || dataset.schema().history(),
             "NATIVE_SCOPE_INVALID"
         );
-        for (UUID id : readFields) dataset.schema().field(id);
+        for (UUID id : readFields) {
+            dataset.schema().field(id);
+        }
         if (actions.contains(NativeAccessAction.INSERT)) {
             require(writeFields.containsAll(dataset.schema().keys()), "NATIVE_SCOPE_INVALID");
             for (var field : dataset.schema().fields()) {
@@ -155,6 +158,8 @@ public record NativeAccessPolicy(
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

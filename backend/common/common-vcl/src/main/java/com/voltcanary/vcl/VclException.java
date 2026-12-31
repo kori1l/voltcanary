@@ -21,6 +21,8 @@ public final class VclException extends IllegalArgumentException {
     }
 
     static void require(boolean condition, String code, String path) {
-        if (!condition) throw new VclException(code, path);
+        if (!condition) {
+            throw new VclException(code, path);
+        }
     }
 }

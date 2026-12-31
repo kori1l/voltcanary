@@ -50,11 +50,14 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
         if (selected.modelConfig().isSupportsJson()) {
             if (
                 DashboardOperationProtocol.VERSION.equals(context.get("dashboardPlanningProtocol"))
-            ) schema = mapper.valueToTree(DashboardOperationSchema.response(context));
-            else if (
+            ) {
+                schema = mapper.valueToTree(DashboardOperationSchema.response(context));
+            } else if (
                 context.containsKey("originalDeviceRequest") &&
                 !context.containsKey("dashboardWidgetTypes")
-            ) schema = mapper.valueToTree(DeviceCreationSchema.response(context));
+            ) {
+                schema = mapper.valueToTree(DeviceCreationSchema.response(context));
+            }
         }
         long timeout =
             selected.modelConfig().getTimeoutMs() == null
@@ -68,10 +71,12 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
             false,
             timeout
         );
-        if (
-            "PROVIDER_RESPONSE_INCOMPLETE".equals(result.failure())
-        ) throw new IncompleteModelResponseException();
-        if (result.failure() != null) throw new IllegalArgumentException(result.failure());
+        if ("PROVIDER_RESPONSE_INCOMPLETE".equals(result.failure())) {
+            throw new IncompleteModelResponseException();
+        }
+        if (result.failure() != null) {
+            throw new IllegalArgumentException(result.failure());
+        }
         return parser.parse(
             selected.provider().getProviderType().name(),
             selected.modelConfig().getModelId(),

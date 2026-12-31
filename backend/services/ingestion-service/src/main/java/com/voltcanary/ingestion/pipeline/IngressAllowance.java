@@ -30,7 +30,9 @@ class IngressAllowance {
             if (
                 denied.decision().reason() != Commercial.Reason.UNAVAILABLE ||
                 !rateLimiter.continueLive(reading, source)
-            ) throw denied;
+            ) {
+                throw denied;
+            }
             meters.counter("voltcanary.ingestion.commercial.fallback").increment();
             return;
         }
@@ -38,14 +40,16 @@ class IngressAllowance {
             permit != null &&
             permit.oldestReading() != null &&
             reading.occurredAt().isBefore(permit.oldestReading())
-        ) throw new UsageDenied(
-            new Commercial.Decision(
-                Commercial.Reason.EXHAUSTED,
-                Commercial.Recovery.CONTACT_OPERATOR,
-                Commercial.Meter.RETENTION_DAYS,
-                0,
-                null
-            )
-        );
+        ) {
+            throw new UsageDenied(
+                new Commercial.Decision(
+                    Commercial.Reason.EXHAUSTED,
+                    Commercial.Recovery.CONTACT_OPERATOR,
+                    Commercial.Meter.RETENTION_DAYS,
+                    0,
+                    null
+                )
+            );
+        }
     }
 }

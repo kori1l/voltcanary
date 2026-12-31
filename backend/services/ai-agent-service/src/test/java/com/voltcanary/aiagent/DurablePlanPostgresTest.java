@@ -104,12 +104,16 @@ class DurablePlanPostgresTest {
             null
         );
         List<Callable<Boolean>> calls = new ArrayList<>();
-        for (int index = 0; index < 12; index++) calls.add(() ->
-            conversations.begin(user, id, request, "same-payload").claimed()
-        );
+        for (int index = 0; index < 12; index++) {
+            calls.add(() -> conversations.begin(user, id, request, "same-payload").claimed());
+        }
         try (var executor = Executors.newFixedThreadPool(6)) {
             int winners = 0;
-            for (var answer : executor.invokeAll(calls)) if (answer.get()) winners++;
+            for (var answer : executor.invokeAll(calls)) {
+                if (answer.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         conversations.finish(
@@ -171,7 +175,11 @@ class DurablePlanPostgresTest {
         }
         try (var executor = Executors.newFixedThreadPool(6)) {
             int winners = 0;
-            for (var answer : executor.invokeAll(calls)) if (answer.get()) winners++;
+            for (var answer : executor.invokeAll(calls)) {
+                if (answer.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         var action = plan.actions().getFirst();
@@ -373,12 +381,16 @@ class DurablePlanPostgresTest {
         var otherScope = new AuthorizedPlanningContext.Scope(UUID.randomUUID(), scope.accountId());
         assertThat(store.claimNativeReceiptInspection(unknown, otherScope)).isFalse();
         List<Callable<Boolean>> calls = new ArrayList<>();
-        for (int index = 0; index < 12; index++) calls.add(() ->
-            store.claimNativeReceiptInspection(unknown, scope)
-        );
+        for (int index = 0; index < 12; index++) {
+            calls.add(() -> store.claimNativeReceiptInspection(unknown, scope));
+        }
         try (var executor = Executors.newFixedThreadPool(6)) {
             int winners = 0;
-            for (var answer : executor.invokeAll(calls)) if (answer.get()) winners++;
+            for (var answer : executor.invokeAll(calls)) {
+                if (answer.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         assertThat(store.find(saved.plan().id(), scope).expiresAt()).isEqualTo(unknown.expiresAt());

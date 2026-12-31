@@ -52,18 +52,20 @@ public class EnergyMeterRegistry {
     ) {
         Account account = ownedAccount(actor, deviceId);
         validate(request);
-        if (!meters.lockAccount(account.getId())) throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because(
-            "Account access changed before saving"
-        );
+        if (!meters.lockAccount(account.getId())) {
+            throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because(
+                "Account access changed before saving"
+            );
+        }
         UUID source;
         try {
             source = UUID.fromString(request.sourceId());
         } catch (IllegalArgumentException invalid) {
             throw invalid("Select a canonical registered equipment source");
         }
-        if (!meters.sourceOwned(account.getId(), deviceId, source)) throw invalid(
-            "Select a source registered to this equipment"
-        );
+        if (!meters.sourceOwned(account.getId(), deviceId, source)) {
+            throw invalid("Select a source registered to this equipment");
+        }
         List<EnergyMeterDefinition> history = meters
             .definitions(account.getId(), List.of(deviceId))
             .getOrDefault(deviceId, List.of());
@@ -133,23 +135,25 @@ public class EnergyMeterRegistry {
             );
         }
         Set<Instant> times = new HashSet<>();
-        if (request.counterEvents() != null) for (var event : request.counterEvents()) {
-            if (
-                event == null ||
-                event.at() == null ||
-                event.at().isBefore(Instant.EPOCH) ||
-                event.at().isAfter(clock.instant()) ||
-                !times.add(event.at()) ||
-                event.kind() == null ||
-                (event.kind() == EventKind.ROLLOVER &&
-                    (event.rolloverWh() == null ||
-                        !Double.isFinite(event.rolloverWh()) ||
-                        event.rolloverWh() <= 0)) ||
-                (event.kind() != EventKind.ROLLOVER && event.rolloverWh() != null)
-            ) {
-                throw invalid(
-                    "Counter events require unique recorded times and an explicit rollover modulus"
-                );
+        if (request.counterEvents() != null) {
+            for (var event : request.counterEvents()) {
+                if (
+                    event == null ||
+                    event.at() == null ||
+                    event.at().isBefore(Instant.EPOCH) ||
+                    event.at().isAfter(clock.instant()) ||
+                    !times.add(event.at()) ||
+                    event.kind() == null ||
+                    (event.kind() == EventKind.ROLLOVER &&
+                        (event.rolloverWh() == null ||
+                            !Double.isFinite(event.rolloverWh()) ||
+                            event.rolloverWh() <= 0)) ||
+                    (event.kind() != EventKind.ROLLOVER && event.rolloverWh() != null)
+                ) {
+                    throw invalid(
+                        "Counter events require unique recorded times and an explicit rollover modulus"
+                    );
+                }
             }
         }
     }
@@ -194,9 +198,9 @@ public class EnergyMeterRegistry {
             Set<UUID> visited = new HashSet<>();
             UUID currentId = start;
             while (currentId != null) {
-                if (!visited.add(currentId) || visited.size() > 32) throw invalid(
-                    "Meter topology must be acyclic with at most32 levels"
-                );
+                if (!visited.add(currentId) || visited.size() > 32) {
+                    throw invalid("Meter topology must be acyclic with at most32 levels");
+                }
                 currentId = parents.get(currentId);
             }
         }

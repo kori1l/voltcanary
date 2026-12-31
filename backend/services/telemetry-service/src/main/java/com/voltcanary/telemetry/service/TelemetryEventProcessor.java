@@ -50,9 +50,9 @@ public class TelemetryEventProcessor {
 
     @Transactional
     public InputOutcome processInput(TelemetryReceivedEvent event) {
-        if (
-            event != null && event.deviceId() != null && !deletions.writable(event.deviceId())
-        ) return InputOutcome.NOTHING_STORED;
+        if (event != null && event.deviceId() != null && !deletions.writable(event.deviceId())) {
+            return InputOutcome.NOTHING_STORED;
+        }
         Timer.Sample sample = metrics.start();
         String outcome = ACCEPTED;
         try {

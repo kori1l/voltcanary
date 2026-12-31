@@ -212,7 +212,9 @@ class WorkerGrantReadsTest {
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             assertEquals(rule, scope.rule());
-            if (policyRead && revokePolicy.get()) registry.revoke(account, active.epoch());
+            if (policyRead && revokePolicy.get()) {
+                registry.revoke(account, active.epoch());
+            }
             byte[] answer = policyRead ? policyBody : body;
             exchange.sendResponseHeaders(200, answer.length);
             try (var output = exchange.getResponseBody()) {

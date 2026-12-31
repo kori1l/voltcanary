@@ -33,7 +33,9 @@ public final class PrimaryPlannerChecks {
                 }
             }
         }
-        if (decision != PlannerDecision.CONTINUE) return;
+        if (decision != PlannerDecision.CONTINUE) {
+            return;
+        }
         var target = input
             .state()
             .steps()
@@ -80,7 +82,9 @@ public final class PrimaryPlannerChecks {
         for (var step : proposal.path("steps")) {
             var unknown = new LinkedHashSet<String>();
             for (var goal : step.path("goalIds")) {
-                if (!available.contains(goal.asText())) unknown.add(goal.asText());
+                if (!available.contains(goal.asText())) {
+                    unknown.add(goal.asText());
+                }
             }
             if (step.path("goalIds").isEmpty() || !unknown.isEmpty()) {
                 reject(
@@ -136,7 +140,9 @@ public final class PrimaryPlannerChecks {
         for (var step : proposal.path("steps")) {
             var unavailable = new LinkedHashSet<String>();
             for (var dependency : step.path("dependsOn")) {
-                if (!available.contains(dependency.asText())) unavailable.add(dependency.asText());
+                if (!available.contains(dependency.asText())) {
+                    unavailable.add(dependency.asText());
+                }
             }
             if (!unavailable.isEmpty()) {
                 reject(

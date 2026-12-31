@@ -77,7 +77,9 @@ public class DeviceStatusTransitions {
         device.setUpdatedAt(clock.instant());
         Device saved = devices.saveAndFlush(device);
         changes.trail(user, saved, Action.DEVICE_STATUS, previous);
-        if (previousStatus != targetStatus) sourceRuntime.deviceChanged(saved);
+        if (previousStatus != targetStatus) {
+            sourceRuntime.deviceChanged(saved);
+        }
         changes.announce(
             user,
             saved,

@@ -201,7 +201,9 @@ class PrimaryStrictOutputTest {
             schema.forEach(this::checkSubset);
             return;
         }
-        if (!schema.isObject()) return;
+        if (!schema.isObject()) {
+            return;
+        }
         assertFalse(schema.has("oneOf"));
         assertFalse(schema.has("allOf"));
         assertFalse(schema.has("if"));

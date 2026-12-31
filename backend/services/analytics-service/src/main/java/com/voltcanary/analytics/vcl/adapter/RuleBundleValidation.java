@@ -52,10 +52,9 @@ final class RuleBundleValidation {
         var intervals = plans.nodes(VclGraphMethod.INTERVAL_UNION_WINDOW);
         var sessions = plans.nodes(VclGraphMethod.WINDOW_SESSION);
         var zones = plans.nodes(VclGraphMethod.ZONE_SESSION);
-        if (zones.isEmpty() != circles.isEmpty()) throw new VclException(
-            "SPATIAL_REVISION_UNAVAILABLE",
-            ""
-        );
+        if (zones.isEmpty() != circles.isEmpty()) {
+            throw new VclException("SPATIAL_REVISION_UNAVAILABLE", "");
+        }
         if (
             sustained.size() + windows.size() + intervals.size() + sessions.size() + zones.size() !=
                 1 ||

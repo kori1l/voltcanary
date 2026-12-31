@@ -23,13 +23,17 @@ public class VariableAnomalyAdmission {
 
     public boolean accepts(AnomalyDetectedEvent event) {
         var evidence = event.variableEvidence();
-        if (evidence == null) return true;
+        if (evidence == null) {
+            return true;
+        }
         if (
             event.ruleId() == null ||
             event.windowStart() == null ||
             evidence.maxLiveAgeSeconds() < 1 ||
             event.windowStart().isBefore(clock.instant().minusSeconds(evidence.maxLiveAgeSeconds()))
-        ) return false;
+        ) {
+            return false;
+        }
         UUID ruleId;
         try {
             ruleId = UUID.fromString(event.ruleId());
@@ -44,7 +48,9 @@ public class VariableAnomalyAdmission {
             !rule.getAccountId().equals(event.accountId()) ||
             !event.deviceId().equals(rule.getScopeId()) ||
             rule.getCreatedBy() == null
-        ) return false;
+        ) {
+            return false;
+        }
         var selector = mapper.convertValue(
             validation.config(rule).get("variable"),
             VariableRuleSelector.class
@@ -54,13 +60,17 @@ public class VariableAnomalyAdmission {
             !evidence.variableId().equals(selector.variableId()) ||
             !evidence.dataSourceId().equals(selector.dataSourceId()) ||
             !evidence.unit().equals(selector.unit())
-        ) return false;
+        ) {
+            return false;
+        }
         try {
             validation.validate(rule, rule.getCreatedBy().toString(), null);
             return true;
         } catch (ApplicationFailure failure) {
             // An owner that cannot answer must not drop the anomaly: the inbox delivers it again.
-            if (failure.kind() == FailureKind.UNAVAILABLE) throw failure;
+            if (failure.kind() == FailureKind.UNAVAILABLE) {
+                throw failure;
+            }
             return false;
         }
     }

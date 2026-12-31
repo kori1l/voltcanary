@@ -45,7 +45,9 @@ public class TelemetryNormalizer {
             // Context is projected with GPS and is not numeric analytics.
             if (
                 TRANSPORT_KEY.equals(entry.getKey()) || ConfiguredFields.KEY.equals(entry.getKey())
-            ) continue;
+            ) {
+                continue;
+            }
             var definition = metricCatalog.find(entry.getKey()).orElse(null);
             if (accepted(definition, entry.getValue(), flags)) {
                 measurements.add(
@@ -68,7 +70,9 @@ public class TelemetryNormalizer {
             boolean number = TelemetryFieldType.NUMBER.wireValue().equals(
                 field.get(ConfiguredFields.TYPE)
             );
-            if ((!state && !number) || event.metrics().containsKey(entry.getKey())) continue;
+            if ((!state && !number) || event.metrics().containsKey(entry.getKey())) {
+                continue;
+            }
             Object value = field.get(ConfiguredFields.VALUE);
             measurements.add(
                 measurement(

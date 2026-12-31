@@ -60,7 +60,9 @@ public final class MeasurementFreshness {
     }
 
     private static State periodic(Instant measuredAt, Instant asOf, long thresholdSeconds) {
-        if (measuredAt == null) return State.UNKNOWN;
+        if (measuredAt == null) {
+            return State.UNKNOWN;
+        }
         long age = Duration.between(measuredAt, asOf).getSeconds();
         return age <= thresholdSeconds ? State.FRESH : State.STALE;
     }

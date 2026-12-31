@@ -31,7 +31,9 @@ public class NativeDatasetSnapshots {
     public record Target(UUID id, long revision) {
         public Target {
             Objects.requireNonNull(id);
-            if (revision < 1) throw new IllegalArgumentException("Invalid schema revision");
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid schema revision");
+            }
         }
     }
 
@@ -79,7 +81,9 @@ public class NativeDatasetSnapshots {
     }
 
     private VclDatasetDescription describe(String authorization, Target target, long deadline) {
-        if (System.nanoTime() - deadline >= 0) throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        if (System.nanoTime() - deadline >= 0) {
+            throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        }
         try {
             return client
                 .get()
@@ -91,12 +95,15 @@ public class NativeDatasetSnapshots {
                 .header("Authorization", authorization)
                 .exchange((request, response) -> {
                     int status = response.getStatusCode().value();
-                    if (status == 401 || status == 403) throw new VclException(
-                        "OWNER_ACCESS_REVOKED",
-                        ""
-                    );
-                    if (status == 404) throw new VclException("DATASET_UNAVAILABLE", "");
-                    if (status != 200) throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
+                    if (status == 401 || status == 403) {
+                        throw new VclException("OWNER_ACCESS_REVOKED", "");
+                    }
+                    if (status == 404) {
+                        throw new VclException("DATASET_UNAVAILABLE", "");
+                    }
+                    if (status != 200) {
+                        throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
+                    }
                     byte[] bytes = readBounded(response.getBody(), deadline);
                     return description(target, bytes);
                 });
@@ -109,7 +116,9 @@ public class NativeDatasetSnapshots {
                     "OWNER_SNAPSHOT_INVALID",
                     "OWNER_SNAPSHOT_EXPIRED"
                 ).contains(failure.code())
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         } catch (RuntimeException failure) {
             // Do not expose upstream response bodies, URLs, labels, credentials or codec diagnostics.
@@ -181,16 +190,17 @@ public class NativeDatasetSnapshots {
         var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         while (output.size() <= VclParser.MAX_BYTES) {
-            if (System.nanoTime() - deadline >= 0) throw new VclException(
-                "OWNER_SNAPSHOT_EXPIRED",
-                ""
-            );
+            if (System.nanoTime() - deadline >= 0) {
+                throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+            }
             int count = input.read(
                 buffer,
                 0,
                 Math.min(buffer.length, VclParser.MAX_BYTES + 1 - output.size())
             );
-            if (count == -1) break;
+            if (count == -1) {
+                break;
+            }
             output.write(buffer, 0, count);
         }
         return output.toByteArray();

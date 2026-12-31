@@ -62,10 +62,14 @@ public class VariableRuleValidation {
 
     public void validate(AlertRule rule, String userId, Integer expectedVersion) {
         Map<String, Object> config = config(rule);
-        if (!applies(rule.getMetric(), config)) return;
+        if (!applies(rule.getMetric(), config)) {
+            return;
+        }
         var selector = mapper.convertValue(config.get("variable"), VariableRuleSelector.class);
         requireSelector(rule, selector);
-        if (expectedVersion != null) requireVersion(config, expectedVersion);
+        if (expectedVersion != null) {
+            requireVersion(config, expectedVersion);
+        }
         requireOwnedDevice(rule, userId);
         requireAvailableSource(rule, selector);
     }
@@ -146,7 +150,9 @@ public class VariableRuleValidation {
                             .equals(descriptor.path("dataSourceId").asText()) &&
                         selector.unit().equals(descriptor.path("unit").asText()) &&
                         (!rule.isEnabled() || descriptor.path("enabled").asBoolean())
-                    ) return;
+                    ) {
+                        return;
+                    }
                 }
             }
             throw new ApplicationFailure(

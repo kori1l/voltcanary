@@ -48,7 +48,9 @@ public class SourceRegistryCache {
             return;
         }
         Entry existing = byDataSourceId.get(source.dataSourceId());
-        if (existing != null && existing.configVersion() > configVersion) return;
+        if (existing != null && existing.configVersion() > configVersion) {
+            return;
+        }
         remove(source.dataSourceId());
         Entry entry = new Entry(source, configVersion);
         byDataSourceId.put(source.dataSourceId(), entry);

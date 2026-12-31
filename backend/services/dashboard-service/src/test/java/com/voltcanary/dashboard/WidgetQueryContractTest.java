@@ -75,7 +75,9 @@ class WidgetQueryContractTest {
         assertThat(decode(null).columns()).isEmpty();
         var query = mapper.createObjectNode();
         var columns = query.putArray("columns");
-        for (int i = 0; i < 8; i++) columns.add("risk");
+        for (int i = 0; i < 8; i++) {
+            columns.add("risk");
+        }
         assertThat(decode(query).columns()).hasSize(8);
         columns.add("risk");
         assertThatThrownBy(() -> decode(query)).isInstanceOf(DashboardFailure.class);

@@ -84,7 +84,9 @@ class ReviewedMappingNormalizationTest {
                 )
             )
         );
-        if (!reviewed) return Map.of("telemetryPolicy", policy);
+        if (!reviewed) {
+            return Map.of("telemetryPolicy", policy);
+        }
         return Map.of(
             "telemetryPolicy",
             policy,

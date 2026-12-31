@@ -30,7 +30,9 @@ public final class ConsultationPrompt {
             task.status() != Consultations.Status.RUNNING ||
             assignment == null ||
             !inputs.keySet().containsAll(assignment.reads().artifacts().keySet())
-        ) throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+        ) {
+            throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+        }
         var request = mapper
             .createObjectNode()
             .put("version", Requirements.VERSION)
@@ -55,9 +57,9 @@ public final class ConsultationPrompt {
             .sorted(Map.Entry.comparingByKey())
             .forEach(entry -> {
                 var slot = requirements.slots().get(entry.getKey());
-                if (slot == null || slot.revision() != entry.getValue()) throw Requirements.invalid(
-                    "CONSULTATION_PROMPT_SCOPE_CHANGED"
-                );
+                if (slot == null || slot.revision() != entry.getValue()) {
+                    throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+                }
                 var projected = mapper.valueToTree(slot);
                 var object = (ObjectNode) projected;
                 for (String field : List.of("sourceMessages", "evidence", "dependsOn")) {
@@ -126,7 +128,9 @@ public final class ConsultationPrompt {
             evidence
         );
         boolean parent = NameConsultation.ROLE.equals(role.id());
-        if (!parent && !NameConsultation.CHILD_ROLE.equals(role.id())) return schema;
+        if (!parent && !NameConsultation.CHILD_ROLE.equals(role.id())) {
+            return schema;
+        }
         boolean unresolved = nameUnresolved(task, requirements);
         var expected = unresolved ? ConsultationOutcome.NEED_USER : ConsultationOutcome.ANSWER;
         var branches = (ArrayNode) schema.at("/$defs/collab.WorkerResponse/oneOf");
@@ -136,9 +140,13 @@ public final class ConsultationPrompt {
             );
             boolean mayExtend =
                 parent && !unresolved && task.exchanges() == 1 && outcome.extendsTask();
-            if (expected != outcome && !mayExtend) branches.remove(index);
+            if (expected != outcome && !mayExtend) {
+                branches.remove(index);
+            }
         }
-        if (!unresolved) return schema;
+        if (!unresolved) {
+            return schema;
+        }
         var properties = (ObjectNode) schema.at("/$defs/collab.QuestionCandidate/properties");
         ((ObjectNode) properties.path("choices")).put("maxItems", 0);
         ((ObjectNode) properties.path("evidenceRefs")).put("maxItems", 0);
@@ -147,7 +155,9 @@ public final class ConsultationPrompt {
     }
 
     private static void restrictEvidence(JsonNode schema, Set<UUID> evidence) {
-        if (!(schema instanceof ObjectNode array)) return;
+        if (!(schema instanceof ObjectNode array)) {
+            return;
+        }
         if (evidence.isEmpty()) {
             array.put("maxItems", 0);
             return;
@@ -172,12 +182,14 @@ public final class ConsultationPrompt {
             object.remove("$id");
             if (object.has("$ref")) {
                 String reference = object.path("$ref").asText();
-                if (
-                    !reference.equals("#") && !reference.startsWith("#/")
-                ) throw Requirements.invalid("EXTERNAL_CONSULTATION_SCHEMA_REFERENCE");
+                if (!reference.equals("#") && !reference.startsWith("#/")) {
+                    throw Requirements.invalid("EXTERNAL_CONSULTATION_SCHEMA_REFERENCE");
+                }
                 object.put("$ref", "#/$defs/collab.roleResult" + reference.substring(1));
             }
         }
-        if (value.isContainerNode()) value.forEach(ConsultationPrompt::namespaceResult);
+        if (value.isContainerNode()) {
+            value.forEach(ConsultationPrompt::namespaceResult);
+        }
     }
 }

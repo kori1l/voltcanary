@@ -9,9 +9,9 @@ public enum SourceStatus {
     REVOKED;
 
     public static SourceStatus parse(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException(
-            "Source status is required"
-        );
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Source status is required");
+        }
         return valueOf(value.trim().toUpperCase(Locale.ROOT));
     }
 }

@@ -100,9 +100,9 @@ class RedisIdempotencyService implements IdempotencyService {
                     Long.toString(lease.toMillis()),
                     Long.toString(retention.toMillis())
                 );
-                if (result == null || result.size() != 2) throw new IllegalStateException(
-                    "Delivery reservation unavailable"
-                );
+                if (result == null || result.size() != 2) {
+                    throw new IllegalStateException("Delivery reservation unavailable");
+                }
                 var retained = mapper.readValue(
                     (String) result.get(1),
                     TelemetryReceivedEvent.class
@@ -131,9 +131,9 @@ class RedisIdempotencyService implements IdempotencyService {
                 reservation.owner().toString(),
                 Long.toString(retention.toMillis())
             );
-            if (!Long.valueOf(1).equals(completed)) throw new IllegalStateException(
-                "Delivery reservation expired or changed"
-            );
+            if (!Long.valueOf(1).equals(completed)) {
+                throw new IllegalStateException("Delivery reservation expired or changed");
+            }
             return completed;
         });
     }

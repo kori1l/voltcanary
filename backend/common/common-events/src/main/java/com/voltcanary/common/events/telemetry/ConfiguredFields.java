@@ -41,24 +41,32 @@ public final class ConfiguredFields {
     private ConfiguredFields() {}
 
     public static boolean valid(Map<String, Object> metrics) {
-        if (metrics == null || !metrics.containsKey(KEY)) return true;
-        if (
-            !(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > MAX_FIELDS
-        ) return false;
+        if (metrics == null || !metrics.containsKey(KEY)) {
+            return true;
+        }
+        if (!(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > MAX_FIELDS) {
+            return false;
+        }
         for (var entry : fields.entrySet()) {
-            if (
-                !(entry.getKey() instanceof String key) || !FIELD_KEY.matcher(key).matches()
-            ) return false;
+            if (!(entry.getKey() instanceof String key) || !FIELD_KEY.matcher(key).matches()) {
+                return false;
+            }
             if (
                 !(entry.getValue() instanceof Map<?, ?> field) ||
                 !field.keySet().equals(DESCRIPTOR_KEYS)
-            ) return false;
+            ) {
+                return false;
+            }
             if (
                 !text(field.get(LABEL), MAX_LABEL_LENGTH) ||
                 !text(field.get(UNIT), MAX_UNIT_LENGTH) ||
                 !(field.get(DISPLAY) instanceof Boolean)
-            ) return false;
-            if (!(field.get(TYPE) instanceof String wireType)) return false;
+            ) {
+                return false;
+            }
+            if (!(field.get(TYPE) instanceof String wireType)) {
+                return false;
+            }
             try {
                 if (
                     !validValue(
@@ -66,7 +74,9 @@ public final class ConfiguredFields {
                         field.get(VALUE),
                         field.get(UNIT)
                     )
-                ) return false;
+                ) {
+                    return false;
+                }
             } catch (IllegalArgumentException invalid) {
                 return false;
             }
@@ -108,9 +118,9 @@ public final class ConfiguredFields {
             throw new IllegalArgumentException("Invalid exact decimal");
         }
         var number = new BigDecimal(text);
-        if (number.precision() > MAX_DECIMAL_PRECISION) throw new IllegalArgumentException(
-            "Invalid exact decimal"
-        );
+        if (number.precision() > MAX_DECIMAL_PRECISION) {
+            throw new IllegalArgumentException("Invalid exact decimal");
+        }
         return number.signum() == 0 ? "0" : number.stripTrailingZeros().toPlainString();
     }
 
@@ -134,7 +144,9 @@ public final class ConfiguredFields {
             !(value instanceof Number number) ||
             !Double.isFinite(number.doubleValue()) ||
             Math.abs(number.doubleValue()) > bound
-        ) throw new IllegalArgumentException("Invalid WGS84 coordinate");
+        ) {
+            throw new IllegalArgumentException("Invalid WGS84 coordinate");
+        }
         // Reject an out-of-range exact decimal even when conversion rounds it to the boundary.
         if (
             number instanceof BigDecimal decimal &&
@@ -146,13 +158,13 @@ public final class ConfiguredFields {
     }
 
     public static String canonicalSpatialRef(Object value) {
-        if (
-            !(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH
-        ) throw new IllegalArgumentException("Invalid spatial ref");
+        if (!(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH) {
+            throw new IllegalArgumentException("Invalid spatial ref");
+        }
         var uuid = UUID.fromString(text);
-        if (!uuid.toString().equals(text)) throw new IllegalArgumentException(
-            "Invalid spatial ref"
-        );
+        if (!uuid.toString().equals(text)) {
+            throw new IllegalArgumentException("Invalid spatial ref");
+        }
         return text;
     }
 
@@ -191,9 +203,9 @@ public final class ConfiguredFields {
 
     @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> values(Map<String, Object> metrics) {
-        if (!valid(metrics)) throw new IllegalArgumentException(
-            "Invalid configured telemetry fields"
-        );
+        if (!valid(metrics)) {
+            throw new IllegalArgumentException("Invalid configured telemetry fields");
+        }
         Object value = metrics == null ? null : metrics.get(KEY);
         return value == null ? Map.of() : (Map<String, Map<String, Object>>) value;
     }

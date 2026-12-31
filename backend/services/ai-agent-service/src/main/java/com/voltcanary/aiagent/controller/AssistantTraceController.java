@@ -62,7 +62,9 @@ public class AssistantTraceController {
         do {
             page = traces.read(owner, conversationId, turnId, after, TRACE_PAGE_SIZE);
             events.addAll(page.items());
-            if (page.nextCursor() != null) after = Long.parseLong(page.nextCursor());
+            if (page.nextCursor() != null) {
+                after = Long.parseLong(page.nextCursor());
+            }
         } while (page.nextCursor() != null);
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_JSON)

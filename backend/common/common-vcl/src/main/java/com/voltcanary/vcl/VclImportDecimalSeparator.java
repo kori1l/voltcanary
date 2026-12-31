@@ -32,9 +32,9 @@ public enum VclImportDecimalSeparator {
     @JsonCreator
     public static VclImportDecimalSeparator fromWire(String value) {
         var method = value == null ? null : BY_WIRE.get(value);
-        if (method == null) throw new IllegalArgumentException(
-            "Unsupported import decimal separator"
-        );
+        if (method == null) {
+            throw new IllegalArgumentException("Unsupported import decimal separator");
+        }
         return method;
     }
 
@@ -43,7 +43,9 @@ public enum VclImportDecimalSeparator {
     }
 
     public static VclImportDecimalSeparator parse(JsonNode value, String path) {
-        if (value == null || !value.isTextual()) throw new VclException("FORMAT_INVALID", path);
+        if (value == null || !value.isTextual()) {
+            throw new VclException("FORMAT_INVALID", path);
+        }
         try {
             return fromWire(value.textValue());
         } catch (IllegalArgumentException failure) {

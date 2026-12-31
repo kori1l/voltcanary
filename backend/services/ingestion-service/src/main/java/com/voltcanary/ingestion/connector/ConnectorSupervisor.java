@@ -100,7 +100,9 @@ public class ConnectorSupervisor {
         }
 
         private void dispatch() {
-            if (stopped || !heartbeatPending.compareAndSet(false, true)) return;
+            if (stopped || !heartbeatPending.compareAndSet(false, true)) {
+                return;
+            }
             if (
                 !tasks.heartbeat(() -> {
                     try {
@@ -110,11 +112,15 @@ public class ConnectorSupervisor {
                             !heartbeat(now) ||
                             nextAttemptAt.isAfter(now) ||
                             activeWork.putIfAbsent(config.dataSourceId(), this) != null
-                        ) return;
+                        ) {
+                            return;
+                        }
                         if (
                             !tasks.work(() -> {
                                 try {
-                                    if (!stopped) tick(clock.instant());
+                                    if (!stopped) {
+                                        tick(clock.instant());
+                                    }
                                 } catch (RuntimeException unavailable) {
                                     logDropped("connectorTickFailed", unavailable);
                                     leaseLost(clock.instant());
@@ -122,7 +128,9 @@ public class ConnectorSupervisor {
                                     activeWork.remove(config.dataSourceId(), this);
                                 }
                             })
-                        ) activeWork.remove(config.dataSourceId(), this);
+                        ) {
+                            activeWork.remove(config.dataSourceId(), this);
+                        }
                     } catch (RuntimeException unavailable) {
                         logDropped("connectorHeartbeatFailed", unavailable);
                         leaseLost(clock.instant());
@@ -130,11 +138,15 @@ public class ConnectorSupervisor {
                         heartbeatPending.set(false);
                     }
                 })
-            ) heartbeatPending.set(false);
+            ) {
+                heartbeatPending.set(false);
+            }
         }
 
         private synchronized boolean heartbeat(Instant now) {
-            if (stopped) return false;
+            if (stopped) {
+                return false;
+            }
             // Ownership must be serviced even when polling/backoff has a longer cadence.
             if (lease != null) {
                 var heartbeat = leaseManager.renew(lease);
@@ -151,7 +163,9 @@ public class ConnectorSupervisor {
             if (nextAttemptAt.isAfter(now)) {
                 return;
             }
-            if (!acquireOwnership(now)) return;
+            if (!acquireOwnership(now)) {
+                return;
+            }
             Optional<TelemetryAdapter> resolved = adapterResolver.resolve(config);
             if (resolved.isEmpty()) {
                 fail(
@@ -179,7 +193,9 @@ public class ConnectorSupervisor {
         }
 
         private synchronized boolean acquireOwnership(Instant now) {
-            if (stopped) return false;
+            if (stopped) {
+                return false;
+            }
             Optional<ConnectorLease> acquired =
                 lease == null
                     ? leaseManager.acquire(config.dataSourceId())
@@ -193,7 +209,9 @@ public class ConnectorSupervisor {
         }
 
         private synchronized boolean renewOwnership(ConnectorLease expected) {
-            if (stopped || expected == null || !expected.equals(lease)) return false;
+            if (stopped || expected == null || !expected.equals(lease)) {
+                return false;
+            }
             Optional<ConnectorLease> renewed = leaseManager.renew(expected);
             if (renewed.isEmpty()) {
                 leaseLost(clock.instant());
@@ -204,7 +222,9 @@ public class ConnectorSupervisor {
         }
 
         private synchronized void running(ConnectorLease expected, Instant now, Duration interval) {
-            if (stopped || expected == null || !expected.equals(lease)) return;
+            if (stopped || expected == null || !expected.equals(lease)) {
+                return;
+            }
             state = ConnectorRuntimeState.RUNNING;
             consecutiveFailures.set(0);
             nextAttemptAt = now.plus(interval);
@@ -222,7 +242,9 @@ public class ConnectorSupervisor {
                 )
             );
             List<IncomingTelemetryMessage> messages = adapter.poll(config);
-            if (!renewOwnership(ownership)) return;
+            if (!renewOwnership(ownership)) {
+                return;
+            }
             for (IncomingTelemetryMessage message : messages) {
                 if (
                     stopped ||
@@ -268,12 +290,16 @@ public class ConnectorSupervisor {
 
                         @Override
                         public void accept(IncomingTelemetryMessage message) {
-                            if (current()) ConnectorWorker.this.accept(message);
+                            if (current()) {
+                                ConnectorWorker.this.accept(message);
+                            }
                         }
 
                         @Override
                         public void reject(SourceRuntimeConfig source, RuntimeException failure) {
-                            if (current()) ConnectorWorker.this.reject(source, failure);
+                            if (current()) {
+                                ConnectorWorker.this.reject(source, failure);
+                            }
                         }
                     }
                 );
@@ -291,7 +317,9 @@ public class ConnectorSupervisor {
         }
 
         private synchronized void fail(Instant now, RuntimeException exception) {
-            if (stopped || lease == null) return;
+            if (stopped || lease == null) {
+                return;
+            }
             int failures = consecutiveFailures.incrementAndGet();
             state =
                 failures >= FAILURES_BEFORE_FAILED_STATE
@@ -318,7 +346,9 @@ public class ConnectorSupervisor {
         }
 
         private synchronized void leaseLost(Instant now) {
-            if (stopped) return;
+            if (stopped) {
+                return;
+            }
             state = ConnectorRuntimeState.LEASE_LOST;
             nextAttemptAt = now.plus(scheduler.pollingInterval(config));
             healthManager.leaseLost(config.sourceId(), now);

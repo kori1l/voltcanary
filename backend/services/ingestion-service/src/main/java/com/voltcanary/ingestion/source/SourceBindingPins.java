@@ -16,7 +16,9 @@ public final class SourceBindingPins {
     private SourceBindingPins() {}
 
     public static SourceBindingSchemaPin pin(ResolvedSource source) {
-        if (!source.mapping().containsKey("bindingSchemaPin")) return null;
+        if (!source.mapping().containsKey("bindingSchemaPin")) {
+            return null;
+        }
         try {
             Object raw = source.mapping().get("bindingSchemaPin");
             if (
@@ -34,7 +36,9 @@ public final class SourceBindingPins {
                             "definitionDigest"
                         )
                     )
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             Object revision = map.get("schemaRevision");
             if (
                 !(
@@ -43,14 +47,18 @@ public final class SourceBindingPins {
                     revision instanceof Integer ||
                     revision instanceof Long
                 )
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var pin = STRICT_PIN_MAPPER.convertValue(raw, SourceBindingSchemaPin.class);
             if (
                 !pin.bindingId().equals(source.dataSourceId()) ||
                 !pin.accountId().equals(source.accountId()) ||
                 !pin.deviceId().equals(source.deviceId()) ||
                 !pin.externalSourceId().equals(source.externalId())
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             return pin;
         } catch (IllegalArgumentException failure) {
             throw new ApplicationFailure(

@@ -98,7 +98,9 @@ public class DashboardIncidentRepository {
             rowArgs.add(AlertStatus.ACKNOWLEDGED.name());
         }
         rowArgs.add(Timestamp.from(interval ? request.time().from() : request.time().asOf()));
-        if (interval) rowArgs.add(Timestamp.from(request.time().to()));
+        if (interval) {
+            rowArgs.add(Timestamp.from(request.time().to()));
+        }
         rowArgs.add(request.rows());
         rowArgs.add(request.offset());
         jdbc.query(
@@ -154,8 +156,11 @@ public class DashboardIncidentRepository {
         String field
     ) throws SQLException {
         Timestamp value = row.getTimestamp(column);
-        if (value == null) node.putNull(field);
-        else node.put(field, value.toInstant().toString());
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value.toInstant().toString());
+        }
     }
 
     private String placeholders(int count) {

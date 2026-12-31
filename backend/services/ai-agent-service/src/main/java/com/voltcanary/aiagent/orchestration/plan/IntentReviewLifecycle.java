@@ -45,7 +45,9 @@ public final class IntentReviewLifecycle {
             !actual.review().equals(prepared.review()) ||
             actual.status() != ReviewedPlanStatus.READY ||
             actual.review().actions().isEmpty()
-        ) throw reject("REVIEW_NOT_READY");
+        ) {
+            throw reject("REVIEW_NOT_READY");
+        }
         var keys = new HashSet<String>();
         for (var output : prepared.outputs()) {
             if (
@@ -55,7 +57,9 @@ public final class IntentReviewLifecycle {
                 output.pointer() == null ||
                 !output.pointer().startsWith("/") ||
                 output.pointer().length() > MAX_OUTPUT_POINTER_CHARACTERS
-            ) throw reject("OUTPUT_RECEIPT_BINDING_INVALID");
+            ) {
+                throw reject("OUTPUT_RECEIPT_BINDING_INVALID");
+            }
             if (
                 skill
                     .outputs()
@@ -63,7 +67,9 @@ public final class IntentReviewLifecycle {
                     .noneMatch(
                         item -> item.key().equals(output.key()) && item.type().equals(output.type())
                     )
-            ) throw reject("OUTPUT_CONTRACT_MISMATCH");
+            ) {
+                throw reject("OUTPUT_CONTRACT_MISMATCH");
+            }
         }
         var reviews = new HashMap<>(state.reviews());
         reviews.put(stepId, actual.review());
@@ -103,9 +109,13 @@ public final class IntentReviewLifecycle {
         OrchestrationPorts.Session session
     ) {
         var review = state.reviews().get(stepId);
-        if (review == null) throw reject("REVIEW_BINDING_MISSING");
+        if (review == null) {
+            throw reject("REVIEW_BINDING_MISSING");
+        }
         var receipt = receipts.inspect(review, session);
-        if (!receipt.review().equals(review)) throw reject("REVIEW_CHANGED");
+        if (!receipt.review().equals(review)) {
+            throw reject("REVIEW_CHANGED");
+        }
         boolean complete =
             !review.actions().isEmpty() &&
             review
@@ -132,7 +142,9 @@ public final class IntentReviewLifecycle {
                         ).contains(receipt.actions().get(id).status())
                 );
         StepStatus status = uncertain ? StepStatus.UNKNOWN : StepStatus.FAILED;
-        if (complete) status = StepStatus.SUCCEEDED;
+        if (complete) {
+            status = StepStatus.SUCCEEDED;
+        }
         var facts = new ArrayList<>(state.facts());
         String source = state
             .goals()
@@ -145,15 +157,21 @@ public final class IntentReviewLifecycle {
         String dashboard = state.focus().dashboardRef();
         for (var output : state.outputs().getOrDefault(stepId, List.of())) {
             var action = receipt.actions().get(output.actionId());
-            if (action == null || action.status() != ActionExecutionStatus.SUCCESS) continue;
+            if (action == null || action.status() != ActionExecutionStatus.SUCCESS) {
+                continue;
+            }
             String factId = state.planId() + ":" + stepId + ":" + output.key();
             if (facts.stream().noneMatch(item -> item.fact().factId().equals(factId))) {
                 // Current resource access failure is distinct from a failed mutation receipt.
                 // Leave the receipt for later explicit reconciliation; never execute again here.
                 var confirmed = inputs.fact(output, factId, source, session);
                 facts.add(confirmed);
-                if (output.resourceKind() == PlanningResourceKind.DEVICE) device = factId;
-                if (output.resourceKind() == PlanningResourceKind.DASHBOARD) dashboard = factId;
+                if (output.resourceKind() == PlanningResourceKind.DEVICE) {
+                    device = factId;
+                }
+                if (output.resourceKind() == PlanningResourceKind.DASHBOARD) {
+                    dashboard = factId;
+                }
             }
         }
         var old = state.step(stepId);
@@ -186,8 +204,11 @@ public final class IntentReviewLifecycle {
                 Set.of(StepStatus.FAILED, StepStatus.UNKNOWN).contains(item.status())
             );
         PlanStatus planStatus = stopped ? PlanStatus.FAILED : PlanStatus.ACTIVE;
-        if (state.status() == PlanStatus.CANCELLED) planStatus = PlanStatus.CANCELLED;
-        else if (allSucceeded) planStatus = PlanStatus.SUCCEEDED;
+        if (state.status() == PlanStatus.CANCELLED) {
+            planStatus = PlanStatus.CANCELLED;
+        } else if (allSucceeded) {
+            planStatus = PlanStatus.SUCCEEDED;
+        }
         var goals = next
             .goals()
             .stream()
@@ -249,33 +270,34 @@ public final class IntentReviewLifecycle {
         OrchestrationPorts.Session session
     ) {
         var step = state.step(stepId);
-        if (!Set.of(StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(step.status())) throw reject(
-            "RECONCILIATION_NOT_REQUIRED"
-        );
+        if (!Set.of(StepStatus.EXECUTING, StepStatus.UNKNOWN).contains(step.status())) {
+            throw reject("RECONCILIATION_NOT_REQUIRED");
+        }
         var before = receipts.inspect(state.reviews().get(stepId), session);
         // READY after an interrupted execution claim means no durable execution receipt: do not dispatch it.
-        if (before.status() == ReviewedPlanStatus.READY) return IntentPlans.replace(
-            state,
-            IntentPlans.step(
-                step,
-                StepStatus.UNKNOWN,
-                step.reviewId(),
-                step.receiptId(),
-                new Diagnostic(
-                    "EXECUTION",
-                    "EXECUTION_NOT_DISPATCHED_OR_UNKNOWN",
-                    AssistantMessages.CONFIRM_THE_NEW_REVIEW_AFTER_CHECKING_IT.text(),
-                    List.of(),
-                    false
-                )
-            ),
-            PlanStatus.FAILED,
-            null
-        );
-        if (before.status() == ReviewedPlanStatus.UNKNOWN) receipts.reconcile(
-            state.reviews().get(stepId),
-            session
-        );
+        if (before.status() == ReviewedPlanStatus.READY) {
+            return IntentPlans.replace(
+                state,
+                IntentPlans.step(
+                    step,
+                    StepStatus.UNKNOWN,
+                    step.reviewId(),
+                    step.receiptId(),
+                    new Diagnostic(
+                        "EXECUTION",
+                        "EXECUTION_NOT_DISPATCHED_OR_UNKNOWN",
+                        AssistantMessages.CONFIRM_THE_NEW_REVIEW_AFTER_CHECKING_IT.text(),
+                        List.of(),
+                        false
+                    )
+                ),
+                PlanStatus.FAILED,
+                null
+            );
+        }
+        if (before.status() == ReviewedPlanStatus.UNKNOWN) {
+            receipts.reconcile(state.reviews().get(stepId), session);
+        }
         return collect(state, stepId, session);
     }
 }

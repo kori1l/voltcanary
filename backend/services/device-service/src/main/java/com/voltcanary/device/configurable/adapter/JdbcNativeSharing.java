@@ -57,12 +57,16 @@ public final class JdbcNativeSharing implements NativeSharing {
             );
             return reviewedBefore(connection, account, actor, dataset, key, canonical);
         });
-        if (existing != null) return existing;
+        if (existing != null) {
+            return existing;
+        }
         String membership = subjects(actor, normalized);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             // The account fence serializes same-key retries as well as grant quota and consent changes.
             var saved = reservedMeanwhile(connection, account, actor, dataset, key, canonical);
-            if (saved != null) return saved;
+            if (saved != null) {
+                return saved;
+            }
             var current = NativeRowTransactions.head(
                 connection,
                 account,
@@ -137,7 +141,9 @@ public final class JdbcNativeSharing implements NativeSharing {
             query.setObject(1, account);
             query.setString(2, key);
             try (var row = query.executeQuery()) {
-                if (!row.next()) return null;
+                if (!row.next()) {
+                    return null;
+                }
                 require(
                     actor.equals(row.getObject(2, UUID.class)) &&
                         dataset.equals(row.getObject(3, UUID.class)) &&
@@ -225,13 +231,17 @@ public final class JdbcNativeSharing implements NativeSharing {
             confirmation(saved, revision, digest, key);
             return saved;
         });
-        if (initial.status() == NativeAccessReviewStatus.SUCCEEDED) return view(initial);
+        if (initial.status() == NativeAccessReviewStatus.SUCCEEDED) {
+            return view(initial);
+        }
         var definition = NativeImportPlans.payload(initial.canonicalDefinition(), false);
         String membership = subjects(actor, definition);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = load(connection, account, actor, dataset, review);
             confirmation(saved, revision, digest, key);
-            if (saved.status() == NativeAccessReviewStatus.SUCCEEDED) return view(saved);
+            if (saved.status() == NativeAccessReviewStatus.SUCCEEDED) {
+                return view(saved);
+            }
             requireApplicable(saved, scope, membership);
             var current = reviewedHead(connection, saved);
             UUID workspace = saved.workspaceId();
@@ -514,7 +524,9 @@ public final class JdbcNativeSharing implements NativeSharing {
         NativeDataset dataset,
         NativeAccessPolicy policy
     ) throws SQLException {
-        if (policy.allRows() || policy.recordIds().isEmpty()) return;
+        if (policy.allRows() || policy.recordIds().isEmpty()) {
+            return;
+        }
         try (
             var query = connection.prepareStatement(
                 "SELECT COUNT(*) FROM " +
@@ -525,7 +537,9 @@ public final class JdbcNativeSharing implements NativeSharing {
             )
         ) {
             int parameter = 1;
-            for (UUID id : policy.recordIds()) query.setObject(parameter++, id);
+            for (UUID id : policy.recordIds()) {
+                query.setObject(parameter++, id);
+            }
             try (var row = query.executeQuery()) {
                 row.next();
                 require(row.getLong(1) == policy.recordIds().size(), "ROW_UNAVAILABLE");
@@ -682,7 +696,9 @@ public final class JdbcNativeSharing implements NativeSharing {
     }
 
     private static boolean validSubject(JsonNode value) {
-        if (!value.isTextual()) return false;
+        if (!value.isTextual()) {
+            return false;
+        }
         try {
             ResourceSubjectKind.fromWire(value.textValue());
             return true;
@@ -713,6 +729,8 @@ public final class JdbcNativeSharing implements NativeSharing {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

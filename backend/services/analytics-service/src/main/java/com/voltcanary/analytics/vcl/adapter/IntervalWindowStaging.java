@@ -81,7 +81,9 @@ final class IntervalWindowStaging {
         if (
             timing.classify(eventTime, Instant.parse(event.path("recordedAt").textValue())) ==
             VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return;
+        ) {
+            return;
+        }
         var operator = RuleIntervalPreparation.intervalOperator(compilation, nodeId);
         var input = JournalInputRows.read(compilation, operator, prepared);
         int firstPrefix = VclWindowEmission.LOWER_BOUND_PROVEN.matches(
@@ -185,24 +187,23 @@ final class IntervalWindowStaging {
             var subjectValue = row.fields().get(recipes.plan().subjectField());
             var start = intervalBound(row, recipes.contract().start());
             var end = intervalBound(row, recipes.contract().end());
-            if (subjectValue != null && subjectValue.isFailure()) throw new VclException(
-                subjectValue.reason(),
-                ""
-            );
+            if (subjectValue != null && subjectValue.isFailure()) {
+                throw new VclException(subjectValue.reason(), "");
+            }
             boolean unresolved =
                 subjectValue == null ||
                 subjectValue.status() != ScalarValue.Status.OK ||
                 subjectValue.isNull();
-            if (start == null || end == null) throw new VclException(
-                "INTERVAL_REPORT_BOUNDS_CHANGED",
-                ""
-            );
+            if (start == null || end == null) {
+                throw new VclException("INTERVAL_REPORT_BOUNDS_CHANGED", "");
+            }
             for (var window : recipes.plan().overlappingWindows(start, end)) {
-                if (!deployment.includesWindow(window.startInclusive())) continue;
-                if (++memberships > VclIntervalUnionKernel.MAX_INPUTS) throw new VclException(
-                    "WINDOW_FANOUT_LIMIT",
-                    ""
-                );
+                if (!deployment.includesWindow(window.startInclusive())) {
+                    continue;
+                }
+                if (++memberships > VclIntervalUnionKernel.MAX_INPUTS) {
+                    throw new VclException("WINDOW_FANOUT_LIMIT", "");
+                }
                 if (unresolved) {
                     unresolvedWindows.add(IntervalWindowSchedule.occurrence(window));
                     continue;
@@ -228,7 +229,9 @@ final class IntervalWindowStaging {
         boolean interval
     ) {
         var at = Instant.parse(event.path("eventTime").textValue());
-        if (!interval) return new VclWindowPlan.Window(at, at.plus(1, ChronoUnit.MICROS));
+        if (!interval) {
+            return new VclWindowPlan.Window(at, at.plus(1, ChronoUnit.MICROS));
+        }
         var definition = journal
             .binding(target.id(), target.revision())
             .orElseThrow(() -> new VclException("SOURCE_CAPTURE_UNAVAILABLE", ""))

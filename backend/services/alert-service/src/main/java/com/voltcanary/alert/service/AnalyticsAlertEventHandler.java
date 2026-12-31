@@ -45,7 +45,9 @@ public class AnalyticsAlertEventHandler {
 
     public boolean replayAnomaly(UUID inboxEntryId, AnomalyDetectedEvent event) {
         var claim = inboxService.markProcessing(inboxEntryId);
-        if (claim == null) return false;
+        if (claim == null) {
+            return false;
+        }
         try {
             Alert alert = variableAdmission.accepts(event)
                 ? alertService.handleAnomaly(event)
@@ -63,7 +65,9 @@ public class AnalyticsAlertEventHandler {
 
     public boolean replayRiskScoreChanged(UUID inboxEntryId, RiskScoreChangedEvent event) {
         var claim = inboxService.markProcessing(inboxEntryId);
-        if (claim == null) return false;
+        if (claim == null) {
+            return false;
+        }
         try {
             Alert alert = alertService.handleRiskScoreChanged(event);
             boolean firstProcessing = processedEventService.markIfNew(RISK_TOPIC, event.eventId());

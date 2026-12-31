@@ -76,10 +76,12 @@ public class DashboardPublication {
         UUID draftEtag
     ) {
         UUID id = dashboard.id();
-        if (dashboard.status() != DashboardStatus.ACTIVE) throw new DashboardFailure(
-            DashboardFailureCode.CONFLICT,
-            "Restore dashboard before publication"
-        );
+        if (dashboard.status() != DashboardStatus.ACTIVE) {
+            throw new DashboardFailure(
+                DashboardFailureCode.CONFLICT,
+                "Restore dashboard before publication"
+            );
+        }
         Draft draft = storage.draft(id, actor.userId());
         access.match(ifMatch, draft.etag());
         if (

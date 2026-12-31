@@ -31,9 +31,9 @@ class RequirementChangesTest {
     private final Instant now = Instant.parse("2026-11-12T00:00:00Z");
     private final RequirementChanges changes = new RequirementChanges((schema, value) -> {
         validator.validate("collab.VclLiteral", value);
-        if (
-            !schema.equals("text-v1") || !value.path("type").asText().equals("TEXT")
-        ) throw Requirements.invalid("SLOT_TYPE_MISMATCH");
+        if (!schema.equals("text-v1") || !value.path("type").asText().equals("TEXT")) {
+            throw Requirements.invalid("SLOT_TYPE_MISMATCH");
+        }
     });
 
     private JsonNode text(String value) {

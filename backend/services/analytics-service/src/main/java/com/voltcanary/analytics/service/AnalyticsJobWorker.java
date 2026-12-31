@@ -37,7 +37,9 @@ public class AnalyticsJobWorker {
         }
         for (int processed = 0; processed < BATCH_SIZE; processed++) {
             var claimed = claimJob();
-            if (claimed.isEmpty()) break;
+            if (claimed.isEmpty()) {
+                break;
+            }
             Claim claim = claimed.get();
             try {
                 jobRunner.run(claim.id(), claim.owner());
@@ -56,7 +58,9 @@ public class AnalyticsJobWorker {
         return transactionTemplate.execute(status -> {
             Instant now = clock.instant();
             var id = jobs.lockNext(properties.isAsync(), now.minus(AnalyticsJobLease.TTL));
-            if (id.isEmpty()) return Optional.empty();
+            if (id.isEmpty()) {
+                return Optional.empty();
+            }
             var claim = new Claim(id.get(), workerId + ":" + UUID.randomUUID());
             jobs.markRunning(claim.id(), claim.owner(), now);
             return Optional.of(claim);

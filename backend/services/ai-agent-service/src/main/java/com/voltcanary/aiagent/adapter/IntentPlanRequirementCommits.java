@@ -92,9 +92,9 @@ final class IntentPlanRequirementCommits {
             )
         );
         if (!claim.claimed()) {
-            if (claim.requestStatus() != OrchestrationRequestStatus.COMPLETED) throw conflict(
-                "REQUIREMENT_ANSWER_NOT_COMPLETED"
-            );
+            if (claim.requestStatus() != OrchestrationRequestStatus.COMPLETED) {
+                throw conflict("REQUIREMENT_ANSWER_NOT_COMPLETED");
+            }
             return claim.state();
         }
         var snapshot = collaboration.readInTransaction(owner, planId);
@@ -147,9 +147,9 @@ final class IntentPlanRequirementCommits {
             ConversationMessageRole.USER.wireValue(),
             ConversationMessageKind.INPUT.name()
         );
-        if (input == null || !inputDigest.equals(input.digest())) throw conflict(
-            "REQUIREMENT_ANSWER_INPUT_CHANGED"
-        );
+        if (input == null || !inputDigest.equals(input.digest())) {
+            throw conflict("REQUIREMENT_ANSWER_INPUT_CHANGED");
+        }
         if (
             input.questionJson() == null ||
             !Objects.equals(
@@ -172,14 +172,14 @@ final class IntentPlanRequirementCommits {
         String boundDigest = boundDigest(token, expectedCollaboration, change);
         rows.lockConversation(token.owner(), token.conversationId());
         var current = rows.read(token.owner(), token.planId());
-        if (!current.conversationId().equals(token.conversationId())) throw conflict(
-            "REQUIREMENT_PLAN_CHANGED"
-        );
+        if (!current.conversationId().equals(token.conversationId())) {
+            throw conflict("REQUIREMENT_PLAN_CHANGED");
+        }
         var completed = completedDigests(token, key);
         if (!completed.isEmpty()) {
-            if (!boundDigest.equals(completed.getFirst())) throw conflict(
-                "COLLABORATION_REQUEST_KEY_CONFLICT"
-            );
+            if (!boundDigest.equals(completed.getFirst())) {
+                throw conflict("COLLABORATION_REQUEST_KEY_CONFLICT");
+            }
             rows.requireNotExpired(current);
             return current;
         }
@@ -189,7 +189,9 @@ final class IntentPlanRequirementCommits {
             token.planId(),
             token.requestId()
         );
-        if (!kinds.equals(List.of(kind))) throw conflict("REQUIREMENT_TURN_REQUIRED");
+        if (!kinds.equals(List.of(kind))) {
+            throw conflict("REQUIREMENT_TURN_REQUIRED");
+        }
         collaboration.updateInTransaction(
             token,
             expectedCollaboration,
@@ -231,7 +233,9 @@ final class IntentPlanRequirementCommits {
             token.owner().accountId(),
             ReviewedPlanStatus.READY.name()
         );
-        if (updated != EXPECTED_CHANGED_ROWS) throw conflict("REQUIREMENT_REVIEW_NOT_READY");
+        if (updated != EXPECTED_CHANGED_ROWS) {
+            throw conflict("REQUIREMENT_REVIEW_NOT_READY");
+        }
     }
 
     private String boundDigest(IntentPlans.Token token, long expectedCollaboration, Change change) {

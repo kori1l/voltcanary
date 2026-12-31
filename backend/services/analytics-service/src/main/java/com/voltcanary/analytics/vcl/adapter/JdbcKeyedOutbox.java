@@ -31,18 +31,22 @@ final class JdbcKeyedOutbox {
         long revision,
         List<Output> outputs
     ) throws SQLException {
-        if (outputs.isEmpty()) return;
+        if (outputs.isEmpty()) {
+            return;
+        }
         var fresh = new ArrayList<Output>();
         for (var output : outputs) {
             target(key, output);
             var existing = find(connection, key, revision - 1, output.id());
-            if (existing.isPresent()) require(
-                existing.get().output().equals(output),
-                "KEY_OUTPUT_CONFLICT"
-            );
-            else fresh.add(output);
+            if (existing.isPresent()) {
+                require(existing.get().output().equals(output), "KEY_OUTPUT_CONFLICT");
+            } else {
+                fresh.add(output);
+            }
         }
-        if (fresh.isEmpty()) return;
+        if (fresh.isEmpty()) {
+            return;
+        }
         int count;
         try (
             var query = prepare(
@@ -117,7 +121,9 @@ final class JdbcKeyedOutbox {
             query.setInt(3, limit);
             try (var rows = query.executeQuery()) {
                 var result = new ArrayList<OutputStatus>();
-                while (rows.next()) result.add(restore(rows, key, revision));
+                while (rows.next()) {
+                    result.add(restore(rows, key, revision));
+                }
                 return List.copyOf(result);
             }
         }
@@ -255,15 +261,19 @@ final class JdbcKeyedOutbox {
     }
 
     private static void target(Key source, Output output) {
-        if (output.target() != null) require(
-            source.accountId().equals(output.target().accountId()) &&
-                source.ruleId().equals(output.target().ruleId()) &&
-                source.deploymentEpoch().equals(output.target().deploymentEpoch()),
-            "KEY_OUTPUT_TARGET_CHANGED"
-        );
+        if (output.target() != null) {
+            require(
+                source.accountId().equals(output.target().accountId()) &&
+                    source.ruleId().equals(output.target().ruleId()) &&
+                    source.deploymentEpoch().equals(output.target().deploymentEpoch()),
+                "KEY_OUTPUT_TARGET_CHANGED"
+            );
+        }
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

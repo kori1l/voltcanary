@@ -40,13 +40,17 @@ final class RuleOwnerMetadata implements VclMetadata {
         if (
             owners.datasets == null ||
             !owners.datasetTargets.contains(new NativeDatasetSnapshots.Target(id, revision))
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         reauthorizeInputs();
         var value = preparedDatasets.contains(id)
             ? owners.datasets.sealedSchema(id, revision)
             : owners.datasets.dataset(id, revision);
         value.ifPresent(snapshot -> requireFields(Resource.DATASET, snapshot));
-        if (!preparedDatasets.contains(id)) return value;
+        if (!preparedDatasets.contains(id)) {
+            return value;
+        }
         return value.map(snapshot -> {
             var definition = (ObjectNode) snapshot.definition();
             definition.remove(List.of("generation", "dataVersion"));
@@ -58,7 +62,9 @@ final class RuleOwnerMetadata implements VclMetadata {
     @Override
     public Optional<Snapshot> binding(UUID id, long revision) {
         var target = new SourceBindingSnapshots.Target(id, revision);
-        if (!owners.bindingTargets.contains(target)) return Optional.empty();
+        if (!owners.bindingTargets.contains(target)) {
+            return Optional.empty();
+        }
         reauthorizeInputs();
         var owner = owners.journals.isEmpty() ? owners.bindings : owners.journals.get(target);
         var value = owner.binding(id, revision);
@@ -81,8 +87,9 @@ final class RuleOwnerMetadata implements VclMetadata {
         // This initial profile requires all exposed schema fields, including lookup schema
         // fields.
         var fields = new ArrayList<UUID>();
-        for (var field : snapshot.definition().path("fields"))
+        for (var field : snapshot.definition().path("fields")) {
             fields.add(UUID.fromString(field.path("id").asText()));
+        }
         owners.grant.requireFields(kind, snapshot.id(), snapshot.revision(), fields);
     }
 }

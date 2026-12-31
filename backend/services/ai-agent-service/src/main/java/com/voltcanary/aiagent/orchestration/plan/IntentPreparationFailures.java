@@ -44,7 +44,9 @@ final class IntentPreparationFailures {
             failure instanceof IllegalArgumentException &&
             failure.getMessage() != null &&
             FAILURE_CODE.matcher(failure.getMessage()).matches()
-        ) code = failure.getMessage();
+        ) {
+            code = failure.getMessage();
+        }
         try {
             traces.append(
                 correlation,
@@ -84,30 +86,33 @@ final class IntentPreparationFailures {
                       List.of(),
                       false
                   );
-        if (selectedStep != null) state = IntentPlans.replace(
-            state,
-            IntentPlans.step(
-                state.step(selectedStep),
-                StepStatus.FAILED,
-                state.step(selectedStep).reviewId(),
-                state.step(selectedStep).receiptId(),
-                diagnostic
-            ),
-            PlanStatus.FAILED,
-            state.pendingQuestion()
-        );
-        else state = state.revise(
-            state.revision(),
-            PlanStatus.FAILED,
-            state.steps(),
-            state.goals(),
-            state.facts(),
-            state.pendingQuestion(),
-            state.focus(),
-            state.skills(),
-            state.reviews(),
-            state.outputs()
-        );
+        if (selectedStep != null) {
+            state = IntentPlans.replace(
+                state,
+                IntentPlans.step(
+                    state.step(selectedStep),
+                    StepStatus.FAILED,
+                    state.step(selectedStep).reviewId(),
+                    state.step(selectedStep).receiptId(),
+                    diagnostic
+                ),
+                PlanStatus.FAILED,
+                state.pendingQuestion()
+            );
+        } else {
+            state = state.revise(
+                state.revision(),
+                PlanStatus.FAILED,
+                state.steps(),
+                state.goals(),
+                state.facts(),
+                state.pendingQuestion(),
+                state.focus(),
+                state.skills(),
+                state.reviews(),
+                state.outputs()
+            );
+        }
         return new Result(state, diagnostic.message() + " (" + code + ")");
     }
 
@@ -116,10 +121,18 @@ final class IntentPreparationFailures {
         String code,
         boolean budgetStop
     ) {
-        if (code.startsWith("PROVIDER_")) return DiagnosticCategory.PROVIDER;
-        if (failure instanceof ModelProposalRejected) return DiagnosticCategory.MODEL_FORMAT;
-        if (budgetStop) return DiagnosticCategory.BUDGET;
-        if (code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")) return DiagnosticCategory.DEPENDENCY;
+        if (code.startsWith("PROVIDER_")) {
+            return DiagnosticCategory.PROVIDER;
+        }
+        if (failure instanceof ModelProposalRejected) {
+            return DiagnosticCategory.MODEL_FORMAT;
+        }
+        if (budgetStop) {
+            return DiagnosticCategory.BUDGET;
+        }
+        if (code.equals("CONTEXT_DEPENDENCY_UNAVAILABLE")) {
+            return DiagnosticCategory.DEPENDENCY;
+        }
         return code.startsWith("CONTEXT_")
             ? DiagnosticCategory.CONTEXT
             : DiagnosticCategory.INVALID_PLAN;

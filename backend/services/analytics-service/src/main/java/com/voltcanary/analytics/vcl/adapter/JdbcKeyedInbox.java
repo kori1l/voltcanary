@@ -38,7 +38,9 @@ final class JdbcKeyedInbox {
             query.setLong(4, inputRevision);
             query.setString(5, kind);
             try (var row = query.executeQuery()) {
-                if (!row.next()) return Optional.empty();
+                if (!row.next()) {
+                    return Optional.empty();
+                }
                 String input = row.getString("input_digest");
                 String transition = row.getString("transition_digest");
                 String receipt = row.getString("receipt_digest");
@@ -147,6 +149,8 @@ final class JdbcKeyedInbox {
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new VclException("KEY_RECEIPT_CORRUPT", "");
+        if (!condition) {
+            throw new VclException("KEY_RECEIPT_CORRUPT", "");
+        }
     }
 }

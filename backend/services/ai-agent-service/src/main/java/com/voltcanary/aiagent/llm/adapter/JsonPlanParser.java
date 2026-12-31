@@ -91,7 +91,9 @@ public class JsonPlanParser {
         if (root.path("clarification").path("suggestedValues") instanceof ObjectNode suggestions) {
             var empty = new ArrayList<String>();
             suggestions.fields().forEachRemaining(entry -> {
-                if (entry.getValue().isNull()) empty.add(entry.getKey());
+                if (entry.getValue().isNull()) {
+                    empty.add(entry.getKey());
+                }
             });
             suggestions.remove(empty);
         }

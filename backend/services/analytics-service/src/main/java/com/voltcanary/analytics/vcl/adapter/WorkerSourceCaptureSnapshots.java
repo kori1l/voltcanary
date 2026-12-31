@@ -25,10 +25,9 @@ public final class WorkerSourceCaptureSnapshots {
             throw new VclException("WORKER_TARGET_INVALID", "");
         }
         var initial = reads.capture(account, epoch, binding, revision);
-        if (!initial.capture().journalReady()) throw new VclException(
-            "SOURCE_CAPTURE_UNAVAILABLE",
-            ""
-        );
+        if (!initial.capture().journalReady()) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         return new SourceCaptureSnapshot(
             initial,
             cut,

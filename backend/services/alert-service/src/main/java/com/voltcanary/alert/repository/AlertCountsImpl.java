@@ -22,8 +22,9 @@ class AlertCountsImpl implements AlertCounts {
             .where(filter.toPredicate(root, query, cb))
             .groupBy(root.get(field));
         Map<String, Long> result = new LinkedHashMap<>();
-        for (var row : entityManager.createQuery(query).getResultList())
+        for (var row : entityManager.createQuery(query).getResultList()) {
             result.put(row[0].toString(), ((Number) row[1]).longValue());
+        }
         return result;
     }
 }

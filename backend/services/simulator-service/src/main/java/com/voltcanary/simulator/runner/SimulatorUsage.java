@@ -36,7 +36,9 @@ public class SimulatorUsage {
                     .toList()
             )
             .forEach((runId, decision) -> {
-                if (!decision.allowed()) refusals.put(runId, decision.reason());
+                if (!decision.allowed()) {
+                    refusals.put(runId, decision.reason());
+                }
             });
         return refusals;
     }

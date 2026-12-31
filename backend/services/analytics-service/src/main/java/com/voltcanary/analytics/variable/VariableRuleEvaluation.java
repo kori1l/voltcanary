@@ -27,8 +27,12 @@ public class VariableRuleEvaluation {
     private final ObjectMapper mapper;
 
     public void evaluate(MeasurementsAcceptedEvent event) {
-        if (!results.accepts(event.deviceId())) return;
-        if (event.eligibility() != MeasurementEligibility.LIVE) return;
+        if (!results.accepts(event.deviceId())) {
+            return;
+        }
+        if (event.eligibility() != MeasurementEligibility.LIVE) {
+            return;
+        }
         requireComplete(event);
         List<VariableRule> candidates = rules
             .effectiveRulesStrict(event.deviceId())
@@ -37,13 +41,17 @@ public class VariableRuleEvaluation {
             .filter(Objects::nonNull)
             .filter(rule -> rule.selector().dataSourceId().equals(event.dataSourceId()))
             .toList();
-        if (candidates.isEmpty()) return;
+        if (candidates.isEmpty()) {
+            return;
+        }
         var variables = telemetry.variables(event.deviceId());
         List<VariableRule> active = candidates
             .stream()
             .filter(rule -> variables.active(rule.selector()))
             .toList();
-        if (!active.isEmpty()) results.record(event, active);
+        if (!active.isEmpty()) {
+            results.record(event, active);
+        }
     }
 
     private static void requireComplete(MeasurementsAcceptedEvent event) {
@@ -66,7 +74,9 @@ public class VariableRuleEvaluation {
             !rule.enabled() ||
             rule.config() == null ||
             !rule.config().containsKey(VARIABLE_CONFIG_KEY)
-        ) return null;
+        ) {
+            return null;
+        }
         var selector = mapper.convertValue(
             rule.config().get(VARIABLE_CONFIG_KEY),
             VariableRuleSelector.class

@@ -73,7 +73,9 @@ record RuleAlertRows(
             .put("calculationWindowStart", proposal.start().toString())
             .put("calculationWindowEnd", proposal.end().toString())
             .putObject("details");
-        if (proposal.prefix()) details.put("measuredThrough", proposal.effectEnd().toString());
+        if (proposal.prefix()) {
+            details.put("measuredThrough", proposal.effectEnd().toString());
+        }
         try (
             var insert = connection.prepareStatement(
                 """
@@ -108,7 +110,9 @@ record RuleAlertRows(
             update.setString(6, worker.rule().toString());
             update.setString(7, AlertStatus.OPEN.name());
             update.setString(8, AlertStatus.ACKNOWLEDGED.name());
-            if (update.executeUpdate() == 0) return;
+            if (update.executeUpdate() == 0) {
+                return;
+            }
         }
         appendCorrection(
             alert,
@@ -156,7 +160,9 @@ record RuleAlertRows(
             update.setString(5, worker.rule().toString());
             update.setString(6, AlertStatus.RESOLVED.name());
             update.setString(7, AlertEventType.CONFIGURABLE_RULE_RETRACTED.name());
-            if (update.executeUpdate() == 0) return;
+            if (update.executeUpdate() == 0) {
+                return;
+            }
         }
         appendCorrection(
             alert,

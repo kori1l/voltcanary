@@ -142,7 +142,9 @@ class SecureMqttIT {
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DELIVERY_SECONDS);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) Thread.sleep(PROBE);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(PROBE);
+        }
         assertThat(condition.getAsBoolean()).isTrue();
     }
 

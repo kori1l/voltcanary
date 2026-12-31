@@ -106,10 +106,12 @@ public class AlertRuleWrites {
             .orElseThrow(() ->
                 new ApplicationFailure(AlertFailure.ALERT_RULE_NOT_FOUND, "Alert rule not found")
             );
-        if (actual.getVersion() != version) throw new ApplicationFailure(
-            AlertFailure.ALERT_RULE_CHANGED,
-            "Alert rule changed; reload"
-        );
+        if (actual.getVersion() != version) {
+            throw new ApplicationFailure(
+                AlertFailure.ALERT_RULE_CHANGED,
+                "Alert rule changed; reload"
+            );
+        }
         return actual;
     }
 }

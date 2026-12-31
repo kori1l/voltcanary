@@ -59,7 +59,9 @@ public final class JdbcWorkflowContextStore implements WorkflowContextStore {
             request,
             step
         );
-        if (rows.isEmpty()) return Optional.empty();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(mapper.readValue(rows.getFirst(), Prepared.class));
         } catch (IOException invalid) {
@@ -82,12 +84,14 @@ public final class JdbcWorkflowContextStore implements WorkflowContextStore {
             request,
             step
         );
-        if (count == 0) jdbc.update(
-            "insert into ai_orchestration_contexts(plan_id,request_id,step_id,context_json) values(?,?,?,?)",
-            plan,
-            request,
-            step,
-            json
-        );
+        if (count == 0) {
+            jdbc.update(
+                "insert into ai_orchestration_contexts(plan_id,request_id,step_id,context_json) values(?,?,?,?)",
+                plan,
+                request,
+                step,
+                json
+            );
+        }
     }
 }

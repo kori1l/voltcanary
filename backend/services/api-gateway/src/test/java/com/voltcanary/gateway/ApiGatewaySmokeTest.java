@@ -462,9 +462,11 @@ class ApiGatewaySmokeTest {
                     .header("X-Forwarded-For", "192.0.2." + (i + 1) + ", 198.51.100.1")
             );
             filter.filter(request, exchange -> Mono.empty()).block();
-            if (i == 1) assertThat(request.getResponse().getStatusCode()).isEqualTo(
-                HttpStatus.TOO_MANY_REQUESTS
-            );
+            if (i == 1) {
+                assertThat(request.getResponse().getStatusCode()).isEqualTo(
+                    HttpStatus.TOO_MANY_REQUESTS
+                );
+            }
         }
     }
 

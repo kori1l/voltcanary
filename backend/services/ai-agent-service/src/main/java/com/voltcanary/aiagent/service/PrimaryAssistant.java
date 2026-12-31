@@ -99,10 +99,12 @@ public class PrimaryAssistant {
     }
 
     private void requireEnabled() {
-        if (!enabled()) throw new IntentPlans.Rejected(
-            FailureKind.UNAVAILABLE,
-            "ASSISTANT_GENERATION_DISABLED"
-        );
+        if (!enabled()) {
+            throw new IntentPlans.Rejected(
+                FailureKind.UNAVAILABLE,
+                "ASSISTANT_GENERATION_DISABLED"
+            );
+        }
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.PREPARE)
@@ -144,12 +146,15 @@ public class PrimaryAssistant {
         var session = session(user, authorization);
         var binding = journal.review(session.owner(), parent);
         IntentPlans.State state;
-        if (binding.isPresent()) state = plans.read(session.owner(), binding.get().planId());
-        else {
+        if (binding.isPresent()) {
+            state = plans.read(session.owner(), binding.get().planId());
+        } else {
             try {
                 state = plans.read(session.owner(), parent);
             } catch (IntentPlans.Rejected missing) {
-                if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
+                if (missing.kind() != FailureKind.NOT_FOUND) {
+                    throw missing;
+                }
                 var review = reviews.getPlan(user, parent, authorization);
                 requireEnabled();
                 UUID conversation = legacy.prepare(session.owner(), parent);
@@ -216,7 +221,9 @@ public class PrimaryAssistant {
                 detail(user, plans.read(session.owner(), id).conversationId(), authorization).plan()
             );
         } catch (IntentPlans.Rejected missing) {
-            if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
+            if (missing.kind() != FailureKind.NOT_FOUND) {
+                throw missing;
+            }
             return Optional.empty();
         }
     }
@@ -251,18 +258,20 @@ public class PrimaryAssistant {
             ConversationContracts.Submit.class,
             mapper
         );
-        if (request.automatic()) throw IntentPlans.conflict("V2_REQUIRES_EXPLICIT_USER_INPUT");
+        if (request.automatic()) {
+            throw IntentPlans.conflict("V2_REQUIRES_EXPLICIT_USER_INPUT");
+        }
         var old = journal.turn(session.owner(), conversation, request.requestId());
-        if (
-            old.isEmpty() && !user.expiresAfter(clock.instant().plus(MIN_SESSION_REMAINING))
-        ) throw new IntentPlans.Rejected(
-            FailureKind.UNAUTHENTICATED,
-            "ASSISTANT_SESSION_REFRESH_REQUIRED"
-        );
+        if (old.isEmpty() && !user.expiresAfter(clock.instant().plus(MIN_SESSION_REMAINING))) {
+            throw new IntentPlans.Rejected(
+                FailureKind.UNAUTHENTICATED,
+                "ASSISTANT_SESSION_REFRESH_REQUIRED"
+            );
+        }
         var selectedReview = request.parentPlanId();
-        if (
-            request.metadata() != null && request.metadata().baseReviewId() != null
-        ) selectedReview = request.metadata().baseReviewId();
+        if (request.metadata() != null && request.metadata().baseReviewId() != null) {
+            selectedReview = request.metadata().baseReviewId();
+        }
         var state = old.isPresent()
             ? plans.read(session.owner(), old.get().planId())
             : journal.current(session.owner(), conversation).orElse(null);
@@ -272,14 +281,18 @@ public class PrimaryAssistant {
                 : state.focus().reviewId();
             selectedReview = acceptedId == null ? null : UUID.fromString(acceptedId);
         }
-        if (selectedReview != null) reviews.getPlan(user, selectedReview, authorization);
+        if (selectedReview != null) {
+            reviews.getPlan(user, selectedReview, authorization);
+        }
         if (
             old.isEmpty() &&
             state != null &&
             List.of(PlanStatus.SUCCEEDED, PlanStatus.CANCELLED, PlanStatus.EXPIRED).contains(
                 state.status()
             )
-        ) state = null;
+        ) {
+            state = null;
+        }
         var selected = resolve(
             user,
             request.providerId(),
@@ -317,7 +330,9 @@ public class PrimaryAssistant {
             old.isPresent() &&
             old.get().clientRevision() != null &&
             old.get().clientRevision() != request.expectedRevision()
-        ) throw IntentPlans.conflict("REQUEST_ID_CONVERSATION_REVISION_CHANGED");
+        ) {
+            throw IntentPlans.conflict("REQUEST_ID_CONVERSATION_REVISION_CHANGED");
+        }
         engine
             .turns()
             .submit(
@@ -335,11 +350,13 @@ public class PrimaryAssistant {
 
     /** A plan keeps the model it was started with. */
     private static UUID pinnedModel(IntentPlans.State state, UUID requested) {
-        if (state == null || !state.policyId().startsWith(PRIMARY_POLICY_PREFIX)) return requested;
+        if (state == null || !state.policyId().startsWith(PRIMARY_POLICY_PREFIX)) {
+            return requested;
+        }
         UUID pinned = UUID.fromString(state.policyId().substring(PRIMARY_POLICY_PREFIX.length()));
-        if (requested != null && !requested.equals(pinned)) throw IntentPlans.conflict(
-            "MODEL_CHANGE_REQUIRES_NEW_PLAN"
-        );
+        if (requested != null && !requested.equals(pinned)) {
+            throw IntentPlans.conflict("MODEL_CHANGE_REQUIRES_NEW_PLAN");
+        }
         return pinned;
     }
 
@@ -348,12 +365,14 @@ public class PrimaryAssistant {
         Map<String, Object> supplied
     ) {
         var selection = new ArrayList<AssistantProtocol.TurnSubmitSelectionItem>();
-        if (supplied.containsKey("vehiclePoint")) selection.add(
-            new AssistantProtocol.TurnSubmitSelectionItem(
-                "vehiclePoint",
-                VehicleMonitoringPoint.selection(supplied.get("vehiclePoint"))
-            )
-        );
+        if (supplied.containsKey("vehiclePoint")) {
+            selection.add(
+                new AssistantProtocol.TurnSubmitSelectionItem(
+                    "vehiclePoint",
+                    VehicleMonitoringPoint.selection(supplied.get("vehiclePoint"))
+                )
+            );
+        }
         if (supplied.containsKey("sourceBinding")) {
             selection.add(
                 new AssistantProtocol.TurnSubmitSelectionItem(
@@ -362,19 +381,24 @@ public class PrimaryAssistant {
                 )
             );
         }
-        if (supplied.get("deviceId") instanceof String id) selection.add(
-            new AssistantProtocol.TurnSubmitSelectionItem(
-                "deviceId",
-                UUID.fromString(id).toString()
-            )
-        );
-        if (supplied.get("deviceIds") instanceof List<?> ids) for (var id : ids)
+        if (supplied.get("deviceId") instanceof String id) {
             selection.add(
                 new AssistantProtocol.TurnSubmitSelectionItem(
                     "deviceId",
-                    UUID.fromString(id.toString()).toString()
+                    UUID.fromString(id).toString()
                 )
             );
+        }
+        if (supplied.get("deviceIds") instanceof List<?> ids) {
+            for (var id : ids) {
+                selection.add(
+                    new AssistantProtocol.TurnSubmitSelectionItem(
+                        "deviceId",
+                        UUID.fromString(id.toString()).toString()
+                    )
+                );
+            }
+        }
         if (supplied.containsKey("knowledgeCorpusRefs")) {
             if (
                 !(supplied.get("knowledgeCorpusRefs") instanceof List<?> refs) ||
@@ -383,12 +407,14 @@ public class PrimaryAssistant {
                 throw IntentPlans.reject("INVALID_KNOWLEDGE_CORPUS_SCOPE");
             }
             try {
-                if (refs.isEmpty()) selection.add(
-                    new AssistantProtocol.TurnSubmitSelectionItem(
-                        KnowledgeSelection.CORPUS_SCOPE.wireValue(),
-                        KnowledgeSelection.Scope.CLEAR.name()
-                    )
-                );
+                if (refs.isEmpty()) {
+                    selection.add(
+                        new AssistantProtocol.TurnSubmitSelectionItem(
+                            KnowledgeSelection.CORPUS_SCOPE.wireValue(),
+                            KnowledgeSelection.Scope.CLEAR.name()
+                        )
+                    );
+                }
                 refs.stream()
                     .map(ref -> UUID.fromString(String.valueOf(ref)).toString())
                     .distinct()
@@ -404,10 +430,11 @@ public class PrimaryAssistant {
                 throw IntentPlans.reject("INVALID_KNOWLEDGE_CORPUS_SCOPE");
             }
         }
-        for (String field : List.of("locationId", "sourceId", "name"))
-            if (supplied.get(field) instanceof String value) selection.add(
-                new AssistantProtocol.TurnSubmitSelectionItem(field, value)
-            );
+        for (String field : List.of("locationId", "sourceId", "name")) {
+            if (supplied.get(field) instanceof String value) {
+                selection.add(new AssistantProtocol.TurnSubmitSelectionItem(field, value));
+            }
+        }
         selection.sort(
             Comparator.comparing(AssistantProtocol.TurnSubmitSelectionItem::field).thenComparing(
                 AssistantProtocol.TurnSubmitSelectionItem::ref
@@ -445,10 +472,12 @@ public class PrimaryAssistant {
     }
 
     private AiResolvedModel resolve(AuthenticatedUser user, UUID provider, UUID model) {
-        if (provider == null && model != null) provider = configs
-            .findById(model)
-            .orElseThrow(() -> IntentPlans.reject("MODEL_UNAVAILABLE"))
-            .getProviderId();
+        if (provider == null && model != null) {
+            provider = configs
+                .findById(model)
+                .orElseThrow(() -> IntentPlans.reject("MODEL_UNAVAILABLE"))
+                .getProviderId();
+        }
         return models
             .resolve(user, provider, model)
             .orElseThrow(() -> IntentPlans.reject("CONFIGURED_MODEL_REQUIRED"));
@@ -466,11 +495,13 @@ public class PrimaryAssistant {
                 new IntentPlans.Rejected(FailureKind.NOT_FOUND, "ORCHESTRATION_UNAVAILABLE")
             );
         PlanResponse response = null;
-        if (state.focus().reviewId() != null) response = reviews.getPlan(
-            user,
-            UUID.fromString(state.focus().reviewId()),
-            authorization
-        );
+        if (state.focus().reviewId() != null) {
+            response = reviews.getPlan(
+                user,
+                UUID.fromString(state.focus().reviewId()),
+                authorization
+            );
+        }
         var accepted = response;
         ConversationRequestStatus requestStatus = conversations.pending(
             session.owner(),
@@ -490,13 +521,15 @@ public class PrimaryAssistant {
                 .steps()
                 .stream()
                 .anyMatch(step -> !step.existingDevices().isEmpty());
-        if (interruptedOrPending || completedWithoutPlan || offeringExistingDevice) response = null;
-        else if (
+        if (interruptedOrPending || completedWithoutPlan || offeringExistingDevice) {
+            response = null;
+        } else if (
             state.pendingQuestion() != null ||
             state.status() == PlanStatus.FAILED ||
             response == null
-        ) response = question(state);
-        else {
+        ) {
+            response = question(state);
+        } else {
             var value = response;
             var history = journal
                 .history(session.owner(), state.planId())
@@ -518,7 +551,9 @@ public class PrimaryAssistant {
             state.status() == PlanStatus.FAILED
                 ? ConversationRequestStatus.FAILED
                 : ConversationRequestStatus.COMPLETED;
-        if (interruptedOrPending) status = requestStatus;
+        if (interruptedOrPending) {
+            status = requestStatus;
+        }
         return new ConversationContracts.Detail(
             conversations.get(session.owner(), conversation),
             response,
@@ -538,8 +573,10 @@ public class PrimaryAssistant {
             state.pendingQuestion() == null
                 ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
                 : state.pendingQuestion().question().text();
-        if (state.status() == PlanStatus.FAILED) text =
-            AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text();
+        if (state.status() == PlanStatus.FAILED) {
+            text =
+                AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text();
+        }
         var question =
             state.pendingQuestion() == null || state.status() == PlanStatus.FAILED
                 ? null
@@ -610,9 +647,9 @@ public class PrimaryAssistant {
         var binding = journal
             .review(session.owner(), review)
             .orElseThrow(() -> IntentPlans.reject("REVIEW_UNAVAILABLE"));
-        if (
-            !confirmed && reviews.getPlan(user, review, authorization).confirmationRequired()
-        ) throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
+        if (!confirmed && reviews.getPlan(user, review, authorization).confirmationRequired()) {
+            throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
+        }
         var state = plans.read(session.owner(), binding.planId());
         UUID requestId = UUID.nameUUIDFromBytes(
             ("confirm:" + review + ":" + version + ":" + digest).getBytes(StandardCharsets.UTF_8)
@@ -624,7 +661,9 @@ public class PrimaryAssistant {
                 .path("expectedRevision")
                 .asLong();
         } catch (IntentPlans.Rejected missing) {
-            if (missing.kind() != FailureKind.NOT_FOUND) throw missing;
+            if (missing.kind() != FailureKind.NOT_FOUND) {
+                throw missing;
+            }
         } catch (IOException invalid) {
             throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");
         }
@@ -657,9 +696,9 @@ public class PrimaryAssistant {
     }
 
     private static String checkedSourceBinding(Object value) {
-        if (!(value instanceof String binding)) throw IntentPlans.reject(
-            "SOURCE_CAPTURE_SELECTION_INVALID"
-        );
+        if (!(value instanceof String binding)) {
+            throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+        }
         var parsed = SOURCE_BINDING_FORMAT.matcher(binding);
         if (
             !parsed.matches() ||

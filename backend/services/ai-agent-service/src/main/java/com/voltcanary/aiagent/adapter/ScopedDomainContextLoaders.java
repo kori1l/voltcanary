@@ -139,12 +139,16 @@ public final class ScopedDomainContextLoaders {
                 JsonNode arguments,
                 ContextSources.Position position
             ) {
-                if (position != null) throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
+                if (position != null) {
+                    throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
+                }
                 if (
                     !session
                         .owner()
                         .equals(authority.scope(session.user(), session.authorization()))
-                ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
+                ) {
+                    throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
+                }
                 validator.validateRegistered(argumentsSchema, arguments);
                 var data = fetch(id, arguments, session);
                 validator.validateRegistered(resultSchema, data);
@@ -168,18 +172,26 @@ public final class ScopedDomainContextLoaders {
         if (id == ScopedDomainLoaderId.DASHBOARD_CAPABILITIES) {
             if (
                 !response.path("snapshotId").isTextual() || !response.path("diagnostics").isArray()
-            ) throw unavailable();
+            ) {
+                throw unavailable();
+            }
             values = response.path("choices");
-            for (var diagnostic : response.path("diagnostics"))
+            for (var diagnostic : response.path("diagnostics")) {
                 diagnostics.add(
                     select(diagnostic, List.of("code", "message", "deviceId", "key", "choiceIds"))
                 );
-        } else if (id.readsSingleResource()) values = mapper.createArrayNode().add(response);
-        else values = response;
-        if (!values.isArray()) throw unavailable();
-        if (values.size() > ScopedDomainLoaderLimits.MAX_CHOICES) throw IntentPlans.reject(
-            "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
-        );
+            }
+        } else if (id.readsSingleResource()) {
+            values = mapper.createArrayNode().add(response);
+        } else {
+            values = response;
+        }
+        if (!values.isArray()) {
+            throw unavailable();
+        }
+        if (values.size() > ScopedDomainLoaderLimits.MAX_CHOICES) {
+            throw IntentPlans.reject("CONTEXT_CANDIDATES_REQUIRE_NARROWING");
+        }
         for (var value : values) {
             addChoice(items, id, value);
         }
@@ -248,11 +260,15 @@ public final class ScopedDomainContextLoaders {
             id == ScopedDomainLoaderId.DASHBOARD_READ
                 ? value.at("/dashboard/id").asText()
                 : value.path(identityField(id)).asText();
-        if (identity.isBlank()) throw unavailable();
+        if (identity.isBlank()) {
+            throw unavailable();
+        }
         String label = value
             .path("name")
             .asText(value.path("label").asText(value.path("title").asText(identity)));
-        if (label.isBlank()) label = identity;
+        if (label.isBlank()) {
+            label = identity;
+        }
         // Reference is an identity hint, never access authority. Every use must reauthorize.
         var choice = items
             .addObject()
@@ -279,7 +295,9 @@ public final class ScopedDomainContextLoaders {
                           .body(body)
                           .retrieve()
                           .body(JsonNode.class);
-            if (response == null) throw unavailable();
+            if (response == null) {
+                throw unavailable();
+            }
             validator.parse(response.toString());
             return response;
         } catch (RestClientResponseException failure) {
@@ -287,10 +305,15 @@ public final class ScopedDomainContextLoaders {
             if (
                 status.isSameCodeAs(HttpStatus.NOT_FOUND) ||
                 status.isSameCodeAs(HttpStatus.FORBIDDEN)
-            ) throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "CONTEXT_RESOURCE_UNAVAILABLE");
-            if (status.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) throw IntentPlans.reject(
-                "CONTEXT_CANDIDATES_REQUIRE_NARROWING"
-            );
+            ) {
+                throw new IntentPlans.Rejected(
+                    FailureKind.NOT_FOUND,
+                    "CONTEXT_RESOURCE_UNAVAILABLE"
+                );
+            }
+            if (status.isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) {
+                throw IntentPlans.reject("CONTEXT_CANDIDATES_REQUIRE_NARROWING");
+            }
             throw unavailable();
         } catch (RestClientException failure) {
             throw unavailable();
@@ -368,17 +391,23 @@ public final class ScopedDomainContextLoaders {
     }
 
     private ObjectNode select(JsonNode value, List<String> fields) {
-        if (!value.isObject()) throw unavailable();
+        if (!value.isObject()) {
+            throw unavailable();
+        }
         var result = mapper.createObjectNode();
         fields.forEach(field -> {
-            if (value.has(field)) result.set(field, value.get(field));
+            if (value.has(field)) {
+                result.set(field, value.get(field));
+            }
         });
         return result;
     }
 
     private JsonNode resultSchema(ScopedDomainLoaderId id) {
         var properties = new LinkedHashMap<String, JsonNode>();
-        for (String field : fields(id)) properties.put(field, mapper.createObjectNode());
+        for (String field : fields(id)) {
+            properties.put(field, mapper.createObjectNode());
+        }
         var choice = object(
             Map.of(
                 "ref",
@@ -454,7 +483,9 @@ public final class ScopedDomainContextLoaders {
     private JsonNode enumeration(String... values) {
         var result = mapper.createObjectNode().put("type", "string");
         var allowed = result.putArray("enum");
-        for (String value : values) allowed.add(value);
+        for (String value : values) {
+            allowed.add(value);
+        }
         return result;
     }
 

@@ -51,8 +51,9 @@ class VclWindowAggregateKernelTest {
         var plan = plan(reducer, reducer.equals("COUNT") ? null : INT, EXACT);
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
         int i = 0;
-        for (int value : new int[] { -2, 5, 9 })
+        for (int value : new int[] { -2, 5, 9 }) {
             inputs.add(input(++i, i, reducer.equals("COUNT") ? null : number(INT, "" + value)));
+        }
         var actual = evaluate(plan, inputs);
         assertEquals(ScalarValue.Status.OK, actual.status());
         assertEquals(expected, actual.literal().path("value").asText());
@@ -293,7 +294,9 @@ class VclWindowAggregateKernelTest {
             evaluate(plan, Collections.nCopies(4097, input)).reason()
         );
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
-        for (int i = 1; i <= 4096; i++) inputs.add(input(i, 1, input.value()));
+        for (int i = 1; i <= 4096; i++) {
+            inputs.add(input(i, 1, input.value()));
+        }
         assertEquals(ScalarValue.Status.OK, evaluate(plan, inputs).status());
     }
 
@@ -356,9 +359,9 @@ class VclWindowAggregateKernelTest {
     @Test
     void evidenceOverflowDoesNotPublishPartialResult() {
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
-        for (int i = 1; i <= 129; i++) inputs.add(
-            input(i, 1, ScalarValue.unknown("MISSING", List.of()))
-        );
+        for (int i = 1; i <= 129; i++) {
+            inputs.add(input(i, 1, ScalarValue.unknown("MISSING", List.of())));
+        }
         assertEquals("EVIDENCE_LIMIT", evaluate(plan("SUM", INT, EXACT), inputs).reason());
     }
 
@@ -612,8 +615,11 @@ class VclWindowAggregateKernelTest {
             .put("reducer", reducer)
             .put("measureFieldId", "00000000-0000-4000-8000-000000000099")
             .put("emit", "ON_CLOSE");
-        if (reducer.equals("COUNT")) config.putNull("valueFieldId");
-        else config.put("valueFieldId", "00000000-0000-4000-8000-000000000035");
+        if (reducer.equals("COUNT")) {
+            config.putNull("valueFieldId");
+        } else {
+            config.put("valueFieldId", "00000000-0000-4000-8000-000000000035");
+        }
         config.set("window", window);
         var compare = nodes.addObject().put("id", "compare").put("method", "compare");
         compare.putObject("inputs").put("measures", "aggregate");
@@ -630,7 +636,9 @@ class VclWindowAggregateKernelTest {
             .putObject("literal")
             .put("type", reducer.equals("COUNT") ? "INT64" : "DECIMAL")
             .put("value", "0");
-        if (!reducer.equals("COUNT")) literal.put("unit", "m/s");
+        if (!reducer.equals("COUNT")) {
+            literal.put("unit", "m/s");
+        }
         nodes.add(alert);
         return BundleFixtures.COMPILER.compile(
             PARSER.parse(wire.toString()),
@@ -646,8 +654,11 @@ class VclWindowAggregateKernelTest {
         ObjectNode config = JSON.createObjectNode()
             .put("reducer", reducer)
             .put("measureFieldId", "result");
-        if (reducer.equals("COUNT")) config.putNull("valueFieldId");
-        else config.put("valueFieldId", "value");
+        if (reducer.equals("COUNT")) {
+            config.putNull("valueFieldId");
+        } else {
+            config.put("valueFieldId", "value");
+        }
         config
             .putObject("window")
             .put("kind", "FIXED")
@@ -738,7 +749,9 @@ class VclWindowAggregateKernelTest {
 
     private static ScalarValue number(VclType type, String value) {
         var literal = JSON.createObjectNode().put("type", type.kind().name()).put("value", value);
-        if (type.numeric() && !type.unit().equals("1")) literal.put("unit", type.unit());
+        if (type.numeric() && !type.unit().equals("1")) {
+            literal.put("unit", type.unit());
+        }
         return known(literal.toString());
     }
 

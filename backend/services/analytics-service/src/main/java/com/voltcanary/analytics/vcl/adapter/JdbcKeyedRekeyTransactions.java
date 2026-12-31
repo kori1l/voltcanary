@@ -110,7 +110,9 @@ final class JdbcKeyedRekeyTransactions {
                 target.snapshot().revision(),
                 origin.pins()
             );
-            if (existing.isPresent()) return existing.get();
+            if (existing.isPresent()) {
+                return existing.get();
+            }
             JdbcKeyedStateStore.require(output.receiptId() == null, "KEY_OUTPUT_ACK_CONFLICT");
             Instant now = JdbcKeyedStateStore.now(connection);
             JdbcKeyedStateStore.requireLease(origin, sourceLease, now);

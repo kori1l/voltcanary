@@ -93,7 +93,9 @@ public final class OrganizationAudit {
         Snapshot before,
         Snapshot after
     ) {
-        if (workspace == null) return;
+        if (workspace == null) {
+            return;
+        }
         jdbc.update(
             """
             INSERT INTO organization_change_audit
@@ -138,7 +140,9 @@ public final class OrganizationAudit {
     }
 
     private String encode(Snapshot snapshot) {
-        if (snapshot == null) return null;
+        if (snapshot == null) {
+            return null;
+        }
         try {
             return mapper.writeValueAsString(snapshot);
         } catch (JsonProcessingException invalid) {
@@ -147,7 +151,9 @@ public final class OrganizationAudit {
     }
 
     private Snapshot decode(String value) {
-        if (value == null) return null;
+        if (value == null) {
+            return null;
+        }
         try {
             return mapper.readValue(value, Snapshot.class);
         } catch (JsonProcessingException invalid) {

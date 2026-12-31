@@ -93,8 +93,11 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
             consentReviewed && grants.owner(account, actor),
             DeviceFailure.RESOURCE_ACCESS_DENIED
         );
-        if (active) memberships.require(workspace, actor);
-        else require(grants.associated(workspace, account), DeviceFailure.RESOURCE_ACCESS_DENIED);
+        if (active) {
+            memberships.require(workspace, actor);
+        } else {
+            require(grants.associated(workspace, account), DeviceFailure.RESOURCE_ACCESS_DENIED);
+        }
         grants.associate(workspace, account, actor, active);
         grants.changed(
             workspace,
@@ -190,6 +193,8 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     }
 
     private void require(boolean valid, DeviceFailure failure) {
-        if (!valid) throw failure.because("Resource access operation unavailable");
+        if (!valid) {
+            throw failure.because("Resource access operation unavailable");
+        }
     }
 }

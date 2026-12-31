@@ -41,7 +41,9 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
                     System.nanoTime() + Duration.ofSeconds(10).toNanos()
                 )
             );
-            if (!pin.equals(value.pin())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+            if (!pin.equals(value.pin())) {
+                throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+            }
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");
@@ -60,10 +62,9 @@ public class HttpSourceCaptureJournal implements SourceCaptureJournal {
                     System.nanoTime() + Duration.ofSeconds(10).toNanos()
                 )
             );
-            if (!request.equals(value.request())) throw new VclException(
-                "OWNER_SNAPSHOT_INVALID",
-                ""
-            );
+            if (!request.equals(value.request())) {
+                throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+            }
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");

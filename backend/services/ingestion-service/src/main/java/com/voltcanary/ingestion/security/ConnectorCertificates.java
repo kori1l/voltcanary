@@ -31,8 +31,12 @@ public final class ConnectorCertificates {
                 .stream()
                 .map(X509Certificate.class::cast)
                 .toList();
-            if (chain.isEmpty()) throw new SecurityException();
-            for (var cert : chain) cert.checkValidity();
+            if (chain.isEmpty()) {
+                throw new SecurityException();
+            }
+            for (var cert : chain) {
+                cert.checkValidity();
+            }
             return chain;
         } catch (GeneralSecurityException failure) {
             throw new SecurityException(failure);
@@ -41,7 +45,9 @@ public final class ConnectorCertificates {
 
     public static KeyPair keyPair(X509Certificate certificate, String pem) {
         var text = pem.strip();
-        if (!text.startsWith(KEY_BEGIN) || !text.endsWith(KEY_END)) throw new SecurityException();
+        if (!text.startsWith(KEY_BEGIN) || !text.endsWith(KEY_END)) {
+            throw new SecurityException();
+        }
         byte[] bytes = Base64.getDecoder().decode(
             text
                 .substring(KEY_BEGIN.length(), text.length() - KEY_END.length())

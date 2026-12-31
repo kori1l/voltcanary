@@ -32,8 +32,8 @@ public enum BindingKind {
     }
 
     public void require(BindingKind expected) {
-        if (this != expected) throw new IllegalArgumentException(
-            "Binding kind does not match its variant"
-        );
+        if (this != expected) {
+            throw new IllegalArgumentException("Binding kind does not match its variant");
+        }
     }
 }

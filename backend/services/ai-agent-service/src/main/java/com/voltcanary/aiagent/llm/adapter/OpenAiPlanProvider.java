@@ -136,7 +136,9 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
                     false,
                     settings.getTimeoutMs()
                 );
-                if (result.failure() != null) throw new IllegalArgumentException(result.failure());
+                if (result.failure() != null) {
+                    throw new IllegalArgumentException(result.failure());
+                }
                 trace.success(Map.of());
                 return result.text();
             } catch (Exception failure) {

@@ -262,9 +262,9 @@ class LangGraphAgentIntegrationTest {
             ) {
                 entered.countDown();
                 try {
-                    if (!release.await(20, TimeUnit.SECONDS)) throw new IllegalStateException(
-                        "FIXTURE_TIMEOUT"
-                    );
+                    if (!release.await(20, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(interrupted);

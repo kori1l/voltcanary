@@ -45,9 +45,9 @@ public record ConnectorProfile(
         CONFIGURED;
 
         public void requireConfigured() {
-            if (this != CONFIGURED) throw new IllegalArgumentException(
-                "Incomplete connector profile"
-            );
+            if (this != CONFIGURED) {
+                throw new IllegalArgumentException("Incomplete connector profile");
+            }
         }
     }
 
@@ -134,13 +134,17 @@ public record ConnectorProfile(
     }
 
     public Readiness mqtt() {
-        if (!config.isEmpty() || !references.isEmpty()) invalid("MQTT deployment settings");
+        if (!config.isEmpty() || !references.isEmpty()) {
+            invalid("MQTT deployment settings");
+        }
         return Readiness.CONFIGURED;
     }
 
     public Readiness modbus() {
         settings(MODBUS_SETTINGS);
-        if (!references.isEmpty()) invalid("credentialReferences");
+        if (!references.isEmpty()) {
+            invalid("credentialReferences");
+        }
         var host = required(config, "host");
         if (
             host.matches(".*[\\s/@?#].*") ||
@@ -153,12 +157,18 @@ public record ConnectorProfile(
         integer(config, "port", 1, MAX_PORT);
         integer(config, "unitId", 0, MAX_UNIT);
         option(config, "timestampPolicy", ModbusTimestampPolicy.POLL_TIME);
-        if (endpointOnly(Set.of("host", "port", "unitId"))) return Readiness.ENDPOINT_ONLY;
+        if (endpointOnly(Set.of("host", "port", "unitId"))) {
+            return Readiness.ENDPOINT_ONLY;
+        }
         requireInterval();
         for (var row : rows("registers")) {
-            if (!REGISTER_FIELDS.containsAll(row.keySet())) invalid("registers");
+            if (!REGISTER_FIELDS.containsAll(row.keySet())) {
+                invalid("registers");
+            }
             var type = option(row, "dataType", ModbusDataType.UINT16);
-            if (!row.containsKey("address")) invalid("address");
+            if (!row.containsKey("address")) {
+                invalid("address");
+            }
             integer(row, "address", 0, REGISTER_COUNT - type.registerCount());
             option(row, "function", ModbusRegisterFunction.HOLDING_REGISTER);
             option(row, "byteOrder", ModbusByteOrder.BIG_ENDIAN);
@@ -177,14 +187,18 @@ public record ConnectorProfile(
             invalid("HTTP polling endpoint must use http or https");
         }
         var method = option(config, "method", Method.GET);
-        if (endpointOnly(Set.of("url", "endpoint", "method"))) return Readiness.ENDPOINT_ONLY;
+        if (endpointOnly(Set.of("url", "endpoint", "method"))) {
+            return Readiness.ENDPOINT_ONLY;
+        }
         requireInterval();
         if (config.containsKey("requestBody")) {
             if (
                 !(config.get("requestBody") instanceof String body) ||
                 method != Method.POST ||
                 body.getBytes(StandardCharsets.UTF_8).length > MAX_REQUEST_BYTES
-            ) invalid("requestBody");
+            ) {
+                invalid("requestBody");
+            }
         }
         var names = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         var used = new HashSet<String>();
@@ -194,21 +208,31 @@ public record ConnectorProfile(
             if (
                 name.matches("(?i).*(authorization|cookie|api.?key|token|secret).*") ||
                 !names.add(name)
-            ) invalid("headers");
+            ) {
+                invalid("headers");
+            }
             request.header(name, text(entry.getValue(), "headers"));
         }
         for (var entry : object(config, "credentialHeaders").entrySet()) {
             String name = text(entry.getKey(), "credentialHeaders");
-            if (!names.add(name)) invalid("credentialHeaders");
+            if (!names.add(name)) {
+                invalid("credentialHeaders");
+            }
             request.header(name, "reference");
             used.add(text(entry.getValue(), "credentialHeaders"));
         }
-        if (names.size() > MAX_HEADERS) invalid("headers");
+        if (names.size() > MAX_HEADERS) {
+            invalid("headers");
+        }
         requireReferences(used);
-        if (mapping.containsKey("timestampPath")) path(mapping.get("timestampPath"));
+        if (mapping.containsKey("timestampPath")) {
+            path(mapping.get("timestampPath"));
+        }
         if (mapping.containsKey("metrics")) {
             var metrics = object(mapping, "metrics");
-            if (metrics.isEmpty()) invalid("metrics");
+            if (metrics.isEmpty()) {
+                invalid("metrics");
+            }
             metrics.forEach((metric, value) -> {
                 text(metric, "metric");
                 path(value);
@@ -221,15 +245,15 @@ public record ConnectorProfile(
         settings(OPC_SETTINGS);
         if (config.containsKey("endpointReference")) {
             required(config, "endpointReference");
-            if (config.containsKey("endpointUrl") || config.containsKey("endpoint")) invalid(
-                "endpointReference"
-            );
+            if (config.containsKey("endpointUrl") || config.containsKey("endpoint")) {
+                invalid("endpointReference");
+            }
         } else if (!"opc.tcp".equalsIgnoreCase(endpoint("endpointUrl").getScheme())) {
             invalid("endpointUrl");
         }
-        if (
-            endpointOnly(Set.of("endpointUrl", "endpoint", "endpointReference"))
-        ) return Readiness.ENDPOINT_ONLY;
+        if (endpointOnly(Set.of("endpointUrl", "endpoint", "endpointReference"))) {
+            return Readiness.ENDPOINT_ONLY;
+        }
         var policy = config.containsKey("securityPolicy")
             ? Policy.valueOf(required(config, "securityPolicy"))
             : Policy.None;
@@ -242,11 +266,13 @@ public record ConnectorProfile(
         if (
             (policy == Policy.None) != (mode == Mode.None) ||
             (policy == Policy.None && auth != OpcUaAuthenticationMode.ANONYMOUS)
-        ) invalid("securityMode");
+        ) {
+            invalid("securityMode");
+        }
         var refs = new HashSet<String>();
-        if (policy != Policy.None) refs.addAll(
-            Set.of("trustList", "applicationCertificate", "applicationPrivateKey")
-        );
+        if (policy != Policy.None) {
+            refs.addAll(Set.of("trustList", "applicationCertificate", "applicationPrivateKey"));
+        }
         switch (auth) {
             case USERNAME -> refs.addAll(Set.of("username", "password"));
             case CERTIFICATE -> refs.addAll(Set.of("clientCertificate", "privateKey"));
@@ -257,42 +283,58 @@ public record ConnectorProfile(
         integer(config, "queueSize", 1, MAX_QUEUE);
         option(config, "timestampPolicy", OpcUaTimestampPolicy.SOURCE_TIME);
         for (var row : rows("nodes")) {
-            if (!NODE_FIELDS.containsAll(row.keySet())) invalid("nodes");
+            if (!NODE_FIELDS.containsAll(row.keySet())) {
+                invalid("nodes");
+            }
             var type = option(row, "dataType", OpcValue.AUTO);
             if (
                 (type == OpcValue.BOOLEAN || type == OpcValue.STRING) &&
                 (row.containsKey("scale") || row.containsKey("offset"))
-            ) invalid("scale");
-            if (row.containsKey("nodeId") == row.containsKey("browsePath")) invalid(
-                "nodeId or browsePath"
-            );
+            ) {
+                invalid("scale");
+            }
+            if (row.containsKey("nodeId") == row.containsKey("browsePath")) {
+                invalid("nodeId or browsePath");
+            }
             if (row.containsKey("nodeId")) {
                 String id = required(row, "nodeId");
-                if (!id.matches("(?:ns=\\d+;)?(?:i=\\d+|[gsb]=.+)")) invalid("nodeId");
+                if (!id.matches("(?:ns=\\d+;)?(?:i=\\d+|[gsb]=.+)")) {
+                    invalid("nodeId");
+                }
             } else {
                 for (String part : required(row, "browsePath").split("/", -1)) {
-                    if (part.isBlank()) invalid("browsePath");
+                    if (part.isBlank()) {
+                        invalid("browsePath");
+                    }
                 }
             }
-            if (row.containsKey("namespaceUri")) required(row, "namespaceUri");
+            if (row.containsKey("namespaceUri")) {
+                required(row, "namespaceUri");
+            }
         }
         return Readiness.CONFIGURED;
     }
 
     private void settings(Set<String> allowed) {
-        if (references.containsKey("ingestionToken")) invalid("credentialReferences");
+        if (references.containsKey("ingestionToken")) {
+            invalid("credentialReferences");
+        }
         for (String reference : references.values()) {
             if (
                 reference == null ||
                 reference.isBlank() ||
                 reference.chars().anyMatch(Character::isWhitespace) ||
                 reference.contains("-----BEGIN")
-            ) invalid("credentialReferences");
+            ) {
+                invalid("credentialReferences");
+            }
         }
-        if (!allowed.containsAll(config.keySet())) invalid("adapterConfig");
-        if (config.containsKey("pollInterval") && config.containsKey("pollingInterval")) invalid(
-            "pollInterval"
-        );
+        if (!allowed.containsAll(config.keySet())) {
+            invalid("adapterConfig");
+        }
+        if (config.containsKey("pollInterval") && config.containsKey("pollingInterval")) {
+            invalid("pollInterval");
+        }
         for (var key : List.of(
             "pollInterval",
             "pollingInterval",
@@ -301,16 +343,18 @@ public record ConnectorProfile(
             "publishingInterval",
             "samplingInterval"
         )) {
-            if (!config.containsKey(key)) continue;
+            if (!config.containsKey(key)) {
+                continue;
+            }
             Object raw = config.get(key);
             try {
                 var duration =
                     raw instanceof Number number
                         ? Duration.ofMillis(new BigDecimal(number.toString()).longValueExact())
                         : parseDuration.apply(text(raw, key));
-                if (
-                    duration.compareTo(MIN_INTERVAL) < 0 || duration.compareTo(MAX_INTERVAL) > 0
-                ) invalid(key);
+                if (duration.compareTo(MIN_INTERVAL) < 0 || duration.compareTo(MAX_INTERVAL) > 0) {
+                    invalid(key);
+                }
             } catch (RuntimeException failure) {
                 throw new IllegalArgumentException(key);
             }
@@ -322,18 +366,22 @@ public record ConnectorProfile(
     }
 
     private void requireReferences(Set<String> expected) {
-        if (!expected.equals(references.keySet())) invalid("credentialReferences");
+        if (!expected.equals(references.keySet())) {
+            invalid("credentialReferences");
+        }
         expected.forEach(key -> required(references, key));
     }
 
     private void requireInterval() {
-        if (!config.containsKey("pollInterval") && !config.containsKey("pollingInterval")) invalid(
-            "pollingInterval"
-        );
+        if (!config.containsKey("pollInterval") && !config.containsKey("pollingInterval")) {
+            invalid("pollingInterval");
+        }
     }
 
     private URI endpoint(String field) {
-        if (config.containsKey(field) && config.containsKey("endpoint")) invalid(field);
+        if (config.containsKey(field) && config.containsKey("endpoint")) {
+            invalid(field);
+        }
         var uri = URI.create(required(config, config.containsKey(field) ? field : "endpoint"));
         if (
             uri.getHost() == null ||
@@ -341,37 +389,53 @@ public record ConnectorProfile(
             uri.getFragment() != null ||
             uri.getPort() == 0 ||
             uri.getPort() > MAX_PORT
-        ) invalid(field);
+        ) {
+            invalid(field);
+        }
         return uri;
     }
 
     private List<Map<?, ?>> rows(String field) {
-        if (
-            !(mapping.get(field) instanceof List<?> rows) || rows.isEmpty()
-        ) throw new IllegalArgumentException(field);
+        if (!(mapping.get(field) instanceof List<?> rows) || rows.isEmpty()) {
+            throw new IllegalArgumentException(field);
+        }
         var names = new HashSet<String>();
         var result = new ArrayList<Map<?, ?>>();
         for (var element : rows) {
-            if (!(element instanceof Map<?, ?> row)) throw new IllegalArgumentException(field);
-            if (!names.add(required(row, "metric"))) invalid("metric");
+            if (!(element instanceof Map<?, ?> row)) {
+                throw new IllegalArgumentException(field);
+            }
+            if (!names.add(required(row, "metric"))) {
+                invalid("metric");
+            }
             for (String key : List.of("scale", "offset")) {
                 if (
                     row.containsKey(key) &&
                     (!(row.get(key) instanceof Number n) || !Double.isFinite(n.doubleValue()))
-                ) invalid(key);
+                ) {
+                    invalid(key);
+                }
             }
-            if (row.containsKey("unit")) required(row, "unit");
+            if (row.containsKey("unit")) {
+                required(row, "unit");
+            }
             result.add(row);
         }
         return result;
     }
 
     private static void integer(Map<?, ?> input, String key, int min, int max) {
-        if (!input.containsKey(key)) return;
-        if (!(input.get(key) instanceof Number n)) throw new IllegalArgumentException(key);
+        if (!input.containsKey(key)) {
+            return;
+        }
+        if (!(input.get(key) instanceof Number n)) {
+            throw new IllegalArgumentException(key);
+        }
         try {
             int value = new BigDecimal(n.toString()).intValueExact();
-            if (value < min || value > max) invalid(key);
+            if (value < min || value > max) {
+                invalid(key);
+            }
         } catch (ArithmeticException failure) {
             invalid(key);
         }
@@ -387,13 +451,21 @@ public record ConnectorProfile(
     }
 
     private static Map<?, ?> object(Map<?, ?> input, String key) {
-        if (!input.containsKey(key)) return Map.of();
-        if (!(input.get(key) instanceof Map<?, ?> object)) throw new IllegalArgumentException(key);
+        if (!input.containsKey(key)) {
+            return Map.of();
+        }
+        if (!(input.get(key) instanceof Map<?, ?> object)) {
+            throw new IllegalArgumentException(key);
+        }
         return object;
     }
 
     private static void path(Object value) {
-        for (var part : text(value, "path").split("\\.", -1)) if (part.isBlank()) invalid("path");
+        for (var part : text(value, "path").split("\\.", -1)) {
+            if (part.isBlank()) {
+                invalid("path");
+            }
+        }
     }
 
     private static String required(Map<?, ?> input, String key) {

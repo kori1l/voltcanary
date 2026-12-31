@@ -167,7 +167,9 @@ public class MlHorizonLabelGenerationService {
             List.of(MlHorizonLabelGenerationStatus.QUEUED, MlHorizonLabelGenerationStatus.RUNNING),
             PageRequest.of(0, 10)
         );
-        for (var job : due) runJob(job.getId());
+        for (var job : due) {
+            runJob(job.getId());
+        }
     }
 
     public void runJob(UUID jobId) {
@@ -178,7 +180,9 @@ public class MlHorizonLabelGenerationService {
                     job == null ||
                     (job.getStatus() != MlHorizonLabelGenerationStatus.QUEUED &&
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING)
-                ) return;
+                ) {
+                    return;
+                }
                 job.setStatus(MlHorizonLabelGenerationStatus.RUNNING);
                 job.setStartedAt(clock.instant());
                 job.setProgressPercent(10);
@@ -206,7 +210,9 @@ public class MlHorizonLabelGenerationService {
                     if (
                         job.getStatus() != MlHorizonLabelGenerationStatus.QUEUED &&
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING
-                    ) return;
+                    ) {
+                        return;
+                    }
                     job.setStatus(MlHorizonLabelGenerationStatus.FAILED);
                     job.setCompletedAt(clock.instant());
                     job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);

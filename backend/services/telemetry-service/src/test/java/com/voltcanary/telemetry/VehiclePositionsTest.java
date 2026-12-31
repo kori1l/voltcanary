@@ -215,25 +215,27 @@ class VehiclePositionsTest {
     void recordingsCursorKeepsAtomicVehicleValuesAndDoesNotSkipBoundarySamples() {
         UUID device = UUID.randomUUID();
         Instant at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MILLIS);
-        for (int i = 0; i < 5; i++) processor.process(
-            event(
-                device,
-                "gps",
-                at.plusSeconds(i * 5),
-                Map.of(
-                    "latitude",
-                    44.8,
-                    "longitude",
-                    20.4,
-                    "ignition",
-                    0,
-                    "fuelPercent",
-                    0,
-                    "odometerKm",
-                    123.0
+        for (int i = 0; i < 5; i++) {
+            processor.process(
+                event(
+                    device,
+                    "gps",
+                    at.plusSeconds(i * 5),
+                    Map.of(
+                        "latitude",
+                        44.8,
+                        "longitude",
+                        20.4,
+                        "ignition",
+                        0,
+                        "fuelPercent",
+                        0,
+                        "odometerKm",
+                        123.0
+                    )
                 )
-            )
-        );
+            );
+        }
         var first = reads.recordings(
             device,
             "gps",

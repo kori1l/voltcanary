@@ -51,9 +51,9 @@ public class MlExternalImportParser {
         for (var record : table.records()) {
             long rowNumber = record.getRecordNumber() + 1;
             try {
-                if (record.size() != table.headers().size()) throw new IllegalArgumentException(
-                    "CSV_COLUMN_COUNT_MISMATCH"
-                );
+                if (record.size() != table.headers().size()) {
+                    throw new IllegalArgumentException("CSV_COLUMN_COUNT_MISMATCH");
+                }
                 var row = toImportedRow(
                     accountId,
                     importedFileId,
@@ -351,9 +351,9 @@ public class MlExternalImportParser {
         UUID ownerAccountId = owners.computeIfAbsent(matchedDeviceId, id ->
             accessService.accountIdForDevice(id, null)
         );
-        if (!accountId.equals(ownerAccountId)) throw new IllegalArgumentException(
-            "DEVICE_OWNERSHIP_MISMATCH"
-        );
+        if (!accountId.equals(ownerAccountId)) {
+            throw new IllegalArgumentException("DEVICE_OWNERSHIP_MISMATCH");
+        }
         row.setMatchedDeviceId(matchedDeviceId);
     }
 

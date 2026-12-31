@@ -47,9 +47,9 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
         this.qualifications = Set.copyOf(qualifications);
         prices.forEach((id, price) -> {
             validator.validate("priceSnapshot", validator.tree(price));
-            if (!id.equals(price.priceSnapshotId())) throw new ModelRouting.Stop(
-                "PRICE_ID_MISMATCH"
-            );
+            if (!id.equals(price.priceSnapshotId())) {
+                throw new ModelRouting.Stop("PRICE_ID_MISMATCH");
+            }
         });
         this.prices = Map.copyOf(prices);
     }
@@ -61,7 +61,9 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
                 .resolve(user, UUID.fromString(providerId), UUID.fromString(modelConfigId))
                 .isPresent();
         } catch (ApplicationFailure unavailable) {
-            if (unavailable.kind() == FailureKind.NOT_FOUND) return false;
+            if (unavailable.kind() == FailureKind.NOT_FOUND) {
+                return false;
+            }
             throw unavailable;
         } catch (IllegalArgumentException invalidId) {
             return false;

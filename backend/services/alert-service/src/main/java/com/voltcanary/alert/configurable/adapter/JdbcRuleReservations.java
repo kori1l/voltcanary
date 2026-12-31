@@ -57,7 +57,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
                             !actor.equals(rows.getObject("actor_id", UUID.class)) ||
                             !key.equals(rows.getString("reservation_key")) ||
                             !digest.equals(rows.getString("request_digest"))
-                        ) throw new VclException("IDEMPOTENCY_KEY_REUSED", "");
+                        ) {
+                            throw new VclException("IDEMPOTENCY_KEY_REUSED", "");
+                        }
                         return read(rows);
                     }
                 }
@@ -71,9 +73,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
                 query.setString(2, RuleReservationStatus.RESERVED.name());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    if (
-                        rows.getLong(1) >= RuleReservationLimits.MAX_ACTIVE_RESERVATIONS
-                    ) throw new VclException("REVIEW_QUOTA", "");
+                    if (rows.getLong(1) >= RuleReservationLimits.MAX_ACTIVE_RESERVATIONS) {
+                        throw new VclException("REVIEW_QUOTA", "");
+                    }
                 }
             }
             OffsetDateTime now = OffsetDateTime.ofInstant(
@@ -124,7 +126,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
                     account
                 );
             } catch (SQLException failure) {
-                if (!"23505".equals(failure.getSQLState())) throw failure;
+                if (!"23505".equals(failure.getSQLState())) {
+                    throw failure;
+                }
             }
         } catch (SQLException failure) {
             throw new VclException("RULE_STORAGE_UNAVAILABLE", "");
@@ -146,7 +150,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
             query.setObject(2, account);
             query.setObject(3, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("REVIEW_UNAVAILABLE", "");
+                }
                 return read(rows);
             }
         }
@@ -189,7 +195,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
                 ) {
                     query.setObject(1, account);
                     try (var rows = query.executeQuery()) {
-                        if (!rows.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                        if (!rows.next()) {
+                            throw new VclException("REVIEW_UNAVAILABLE", "");
+                        }
                     }
                 }
                 execute(
@@ -218,10 +226,9 @@ public class JdbcRuleReservations implements RuleReservationStore {
         Object... arguments
     ) throws SQLException {
         try (var query = connection.prepareStatement(sql)) {
-            for (int index = 0; index < arguments.length; index++) query.setObject(
-                index + 1,
-                arguments[index]
-            );
+            for (int index = 0; index < arguments.length; index++) {
+                query.setObject(index + 1, arguments[index]);
+            }
             query.executeUpdate();
         }
     }

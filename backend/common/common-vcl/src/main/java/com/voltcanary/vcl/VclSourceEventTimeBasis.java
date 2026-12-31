@@ -7,9 +7,9 @@ public enum VclSourceEventTimeBasis {
 
     @JsonCreator
     public static VclSourceEventTimeBasis fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException(
-            "Source event-time basis is required"
-        );
+        if (value == null) {
+            throw new IllegalArgumentException("Source event-time basis is required");
+        }
         return valueOf(value);
     }
 }

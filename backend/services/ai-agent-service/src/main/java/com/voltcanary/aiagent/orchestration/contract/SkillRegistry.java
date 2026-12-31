@@ -50,7 +50,9 @@ public final class SkillRegistry {
                     .path("parameterRules")
                     .forEach(rule -> fields.add(rule.path("field").asText()));
                 plannerFields = Set.copyOf(fields);
-            } else plannerFields = Set.copyOf(plannerFields);
+            } else {
+                plannerFields = Set.copyOf(plannerFields);
+            }
         }
     }
 
@@ -70,24 +72,28 @@ public final class SkillRegistry {
         var registered = new LinkedHashMap<String, Entry>();
         for (var pkg : packages) {
             var manifest = validator.read("manifest", pkg.manifest(), Manifest.class);
-            if (
-                !manifest.instructions().digest().equals(digest(manifest.instructions().text()))
-            ) reject("SKILL_DIGEST");
+            if (!manifest.instructions().digest().equals(digest(manifest.instructions().text()))) {
+                reject("SKILL_DIGEST");
+            }
             for (String id : List.of(
                 manifest.inputSchemaId(),
                 manifest.outputSchemaId(),
                 manifest.commandSchemaId()
             )) {
-                if (!pkg.schemas().containsKey(id)) reject("UNKNOWN_SCHEMA");
+                if (!pkg.schemas().containsKey(id)) {
+                    reject("UNKNOWN_SCHEMA");
+                }
             }
-            if (!manifest.protocolVersions().contains(AssistantProtocol.VERSION)) reject(
-                "PROTOCOL_VERSION"
-            );
+            if (!manifest.protocolVersions().contains(AssistantProtocol.VERSION)) {
+                reject("PROTOCOL_VERSION");
+            }
             for (String loader : manifest.loaderIds()) {
                 if (
                     !pkg.loaderSchemas().containsKey(loader) ||
                     !pkg.schemas().containsKey(pkg.loaderSchemas().get(loader))
-                ) reject("UNKNOWN_LOADER_SCHEMA");
+                ) {
+                    reject("UNKNOWN_LOADER_SCHEMA");
+                }
             }
             if (
                 manifest
@@ -96,7 +102,9 @@ public final class SkillRegistry {
                     .map(rule -> rule.field())
                     .distinct()
                     .count() != manifest.parameterRules().size()
-            ) reject("DUPLICATE_FIELD");
+            ) {
+                reject("DUPLICATE_FIELD");
+            }
             if (
                 !manifest
                     .parameterRules()
@@ -104,7 +112,9 @@ public final class SkillRegistry {
                     .map(rule -> rule.field())
                     .collect(Collectors.toSet())
                     .containsAll(pkg.plannerFields())
-            ) reject("UNKNOWN_PLANNER_FIELD");
+            ) {
+                reject("UNKNOWN_PLANNER_FIELD");
+            }
             if (
                 registered.putIfAbsent(
                     manifest.intentId(),
@@ -116,7 +126,9 @@ public final class SkillRegistry {
                         pkg.plannerFields()
                     )
                 ) != null
-            ) reject("DUPLICATE_INTENT");
+            ) {
+                reject("DUPLICATE_INTENT");
+            }
         }
         entries = Map.copyOf(registered);
     }
@@ -151,9 +163,9 @@ public final class SkillRegistry {
                 )
             )
             .toList();
-        if (summaries.size() > SkillRegistryLimits.MAX_CATALOGUE_INTENTS) reject(
-            "CATALOGUE_REQUIRES_PAGING"
-        );
+        if (summaries.size() > SkillRegistryLimits.MAX_CATALOGUE_INTENTS) {
+            reject("CATALOGUE_REQUIRES_PAGING");
+        }
         return summaries;
     }
 
@@ -165,20 +177,23 @@ public final class SkillRegistry {
             .path("properties")
             .fields()
             .forEachRemaining(field -> {
-                if (!entry.plannerFields().contains(field.getKey())) return;
-                if (field.getValue().has("enum")) constraints.add(
-                    field.getKey() + "=" + field.getValue().path("enum")
-                );
-                else if (field.getValue().has("maxLength")) constraints.add(
-                    field.getKey() + ".maxLength=" + field.getValue().path("maxLength")
-                );
+                if (!entry.plannerFields().contains(field.getKey())) {
+                    return;
+                }
+                if (field.getValue().has("enum")) {
+                    constraints.add(field.getKey() + "=" + field.getValue().path("enum"));
+                } else if (field.getValue().has("maxLength")) {
+                    constraints.add(
+                        field.getKey() + ".maxLength=" + field.getValue().path("maxLength")
+                    );
+                }
             });
         String description =
             entry.manifest().description() +
             (constraints.isEmpty() ? "" : " Input constraints: " + String.join("; ", constraints));
-        if (description.length() > SkillRegistryLimits.MAX_CATALOGUE_DESCRIPTION_CHARACTERS) reject(
-            "CATALOGUE_CONSTRAINTS_REQUIRE_NARROWING"
-        );
+        if (description.length() > SkillRegistryLimits.MAX_CATALOGUE_DESCRIPTION_CHARACTERS) {
+            reject("CATALOGUE_CONSTRAINTS_REQUIRE_NARROWING");
+        }
         return description;
     }
 
@@ -193,7 +208,9 @@ public final class SkillRegistry {
         if (
             !entry.manifest().skillId().equals(skill) ||
             !entry.manifest().skillVersion().equals(version)
-        ) reject("UNKNOWN_SKILL_VERSION");
+        ) {
+            reject("UNKNOWN_SKILL_VERSION");
+        }
         return entry.manifest();
     }
 
@@ -219,17 +236,19 @@ public final class SkillRegistry {
             var entry = entry(step.intentId(), authorizedIntents, capabilities);
             for (var input : step.inputs()) {
                 String field = input.field();
-                if (!entry.plannerFields().contains(field)) reject("PLANNER_PARAMETER_NOT_ALLOWED");
-                if (
-                    input.binding() instanceof AssistantProtocol.BindingLiteral literal
-                ) validator.validateRegistered(
-                    entry
-                        .schemas()
-                        .get(entry.manifest().inputSchemaId())
-                        .path("properties")
-                        .path(field),
-                    literal.value()
-                );
+                if (!entry.plannerFields().contains(field)) {
+                    reject("PLANNER_PARAMETER_NOT_ALLOWED");
+                }
+                if (input.binding() instanceof AssistantProtocol.BindingLiteral literal) {
+                    validator.validateRegistered(
+                        entry
+                            .schemas()
+                            .get(entry.manifest().inputSchemaId())
+                            .path("properties")
+                            .path(field),
+                        literal.value()
+                    );
+                }
             }
         }
     }
@@ -297,28 +316,41 @@ public final class SkillRegistry {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("UNKNOWN_PARAMETER"));
             var value = values.get(field);
-            if (value.isNull() && !rule.nullable()) reject("NULL_PARAMETER");
+            if (value.isNull() && !rule.nullable()) {
+                reject("NULL_PARAMETER");
+            }
             if (
                 value.isTextual() &&
                 rule.maxLength() != null &&
                 value.asText().length() > rule.maxLength()
-            ) reject("PARAMETER_LENGTH");
+            ) {
+                reject("PARAMETER_LENGTH");
+            }
             if (
                 !value.isNull() &&
                 !rule.allowedValues().isEmpty() &&
                 !rule.allowedValues().contains(value)
-            ) reject("PARAMETER_VALUE");
+            ) {
+                reject("PARAMETER_VALUE");
+            }
             if (
                 typedOrigin == ParameterOrigin.MODEL_PROPOSED &&
                 rule.proposalPolicy() != ParameterProposalPolicy.MODEL_MAY_PROPOSE
-            ) reject("PARAMETER_ORIGIN");
+            ) {
+                reject("PARAMETER_ORIGIN");
+            }
             if (
                 rule.proposalPolicy() == ParameterProposalPolicy.DOMAIN_ONLY &&
                 typedOrigin != ParameterOrigin.DOMAIN_RECEIPT
-            ) reject("PARAMETER_ORIGIN");
+            ) {
+                reject("PARAMETER_ORIGIN");
+            }
         });
-        for (var rule : rules)
-            if (rule.required() && !values.has(rule.field())) reject("MISSING_PARAMETER");
+        for (var rule : rules) {
+            if (rule.required() && !values.has(rule.field())) {
+                reject("MISSING_PARAMETER");
+            }
+        }
     }
 
     public void validateStep(
@@ -346,24 +378,31 @@ public final class SkillRegistry {
                         .parameterRules()
                         .stream()
                         .noneMatch(rule -> rule.field().equals(field.asText()))
-                ) reject("UNKNOWN_QUESTION_FIELD");
+                ) {
+                    reject("UNKNOWN_QUESTION_FIELD");
+                }
             }
-            for (var choice : response.path("question").path("choices"))
+            for (var choice : response.path("question").path("choices")) {
                 for (var binding : choice.path("bindings")) {
                     if (
                         manifest
                             .parameterRules()
                             .stream()
                             .noneMatch(rule -> rule.field().equals(binding.path("field").asText()))
-                    ) reject("UNKNOWN_QUESTION_FIELD");
+                    ) {
+                        reject("UNKNOWN_QUESTION_FIELD");
+                    }
                 }
+            }
         }
         if (outcome == StepOutcome.PREPARED) {
             var command = response.path("command");
             if (
                 !command.path("schemaId").asText().equals(manifest.commandSchemaId()) ||
                 !command.path("schemaVersion").asText().equals(manifest.skillVersion())
-            ) reject("UNKNOWN_COMMAND_SCHEMA");
+            ) {
+                reject("UNKNOWN_COMMAND_SCHEMA");
+            }
             validator.validateRegistered(
                 entry.schemas().get(manifest.commandSchemaId()),
                 command.path("payload")
@@ -375,7 +414,9 @@ public final class SkillRegistry {
                 if (
                     !manifest.loaderIds().contains(load.path("loaderId").asText()) ||
                     !id.equals(entry.loaderSchemas().get(load.path("loaderId").asText()))
-                ) reject("UNKNOWN_LOADER");
+                ) {
+                    reject("UNKNOWN_LOADER");
+                }
                 validator.validateRegistered(entry.schemas().get(id), load.path("arguments"));
             }
         }
@@ -398,11 +439,15 @@ public final class SkillRegistry {
             !request.path("responseSchemaId").asText().equals(manifest.outputSchemaId()) ||
             !request.at("/instructions/digest").asText().equals(manifest.instructions().digest()) ||
             !request.at("/instructions/text").asText().equals(manifest.instructions().text())
-        ) reject("SKILL_CONTRACT_MISMATCH");
+        ) {
+            reject("SKILL_CONTRACT_MISMATCH");
+        }
         if (
             request.path("context").toString().getBytes(StandardCharsets.UTF_8).length >
             manifest.maxContextBytes()
-        ) reject("CONTEXT_INSUFFICIENT");
+        ) {
+            reject("CONTEXT_INSUFFICIENT");
+        }
         if (request.hasNonNull("contract")) {
             var contract = request.path("contract");
             if (
@@ -417,7 +462,9 @@ public final class SkillRegistry {
                 !contract
                     .path("commandSchema")
                     .equals(commandSchema(manifest.intentId(), authorizedIntents, capabilities))
-            ) reject("SKILL_PARAMETER_CONTRACT_MISMATCH");
+            ) {
+                reject("SKILL_PARAMETER_CONTRACT_MISMATCH");
+            }
             var seen = new HashSet<String>();
             for (var loader : contract.path("loaders")) {
                 String id = loader.path("loaderId").asText();
@@ -435,15 +482,19 @@ public final class SkillRegistry {
                                 capabilities
                             )
                         )
-                ) reject("SKILL_LOADER_CONTRACT_MISMATCH");
+                ) {
+                    reject("SKILL_LOADER_CONTRACT_MISMATCH");
+                }
             }
-            if (!seen.equals(Set.copyOf(manifest.loaderIds()))) reject(
-                "SKILL_LOADER_CONTRACT_MISMATCH"
-            );
+            if (!seen.equals(Set.copyOf(manifest.loaderIds()))) {
+                reject("SKILL_LOADER_CONTRACT_MISMATCH");
+            }
             if (
                 request.toString().getBytes(StandardCharsets.UTF_8).length >
                 manifest.maxContextBytes()
-            ) reject("CONTEXT_INSUFFICIENT");
+            ) {
+                reject("CONTEXT_INSUFFICIENT");
+            }
         }
         return manifest;
     }
@@ -478,7 +529,9 @@ public final class SkillRegistry {
         if (
             !entry.manifest().loaderIds().contains(loader) ||
             !schemaId.equals(entry.loaderSchemas().get(loader))
-        ) reject("UNKNOWN_LOADER");
+        ) {
+            reject("UNKNOWN_LOADER");
+        }
         return entry.schemas().get(schemaId).deepCopy();
     }
 
@@ -489,7 +542,9 @@ public final class SkillRegistry {
         Set<String> capabilities
     ) {
         var entry = entry(intent, authorized, capabilities);
-        if (!entry.manifest().loaderIds().contains(loader)) reject("UNKNOWN_LOADER");
+        if (!entry.manifest().loaderIds().contains(loader)) {
+            reject("UNKNOWN_LOADER");
+        }
         return entry.loaderSchemas().get(loader);
     }
 
@@ -504,7 +559,9 @@ public final class SkillRegistry {
         if (
             !command.path("schemaId").asText().equals(entry.manifest().commandSchemaId()) ||
             !command.path("schemaVersion").asText().equals(entry.manifest().skillVersion())
-        ) reject("UNKNOWN_COMMAND_SCHEMA");
+        ) {
+            reject("UNKNOWN_COMMAND_SCHEMA");
+        }
         var payload = command.path("payload");
         var commandSchema = entry.schemas().get(entry.manifest().commandSchemaId());
         validator.validateOperationDocument(
@@ -521,7 +578,9 @@ public final class SkillRegistry {
             result == null ||
             !authorized.contains(intent) ||
             !capabilities.containsAll(result.requires())
-        ) reject("UNKNOWN_OR_UNAVAILABLE_INTENT");
+        ) {
+            reject("UNKNOWN_OR_UNAVAILABLE_INTENT");
+        }
         return result;
     }
 

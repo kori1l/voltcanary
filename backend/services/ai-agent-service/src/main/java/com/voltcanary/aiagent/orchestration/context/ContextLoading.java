@@ -45,10 +45,11 @@ public final class ContextLoading {
         this.cursors = cursors;
         this.clock = clock;
         var registered = new LinkedHashMap<String, ContextSources.Loader>();
-        for (var loader : loaders)
-            if (
-                registered.putIfAbsent(loader.id(), loader) != null
-            ) throw new IllegalArgumentException("DUPLICATE_CONTEXT_LOADER");
+        for (var loader : loaders) {
+            if (registered.putIfAbsent(loader.id(), loader) != null) {
+                throw new IllegalArgumentException("DUPLICATE_CONTEXT_LOADER");
+            }
+        }
         this.loaders = Map.copyOf(registered);
     }
 
@@ -64,7 +65,9 @@ public final class ContextLoading {
     ) {
         var registered = loader(id);
         var page = registered.initial(input, session, submitted);
-        if (page == null) return null;
+        if (page == null) {
+            return null;
+        }
         var schema = registered.initialSchema();
         if (
             schema == null ||
@@ -90,12 +93,9 @@ public final class ContextLoading {
         for (var result : results) {
             String id = result.path("loaderId").asText();
             var registered = loaders.get(id);
-            if (registered != null) registered.verifyForDispatch(
-                input,
-                session,
-                result.path("data")
-            );
-            else if (id.endsWith(".scope")) {
+            if (registered != null) {
+                registered.verifyForDispatch(input, session, result.path("data"));
+            } else if (id.endsWith(".scope")) {
                 loader(id.substring(0, id.length() - ".scope".length())).verifyInitialForDispatch(
                     input,
                     session,
@@ -166,10 +166,12 @@ public final class ContextLoading {
             );
             validator.validateRegistered(loader.resultSchema(), page.data());
             var safe = ConversationRedaction.value(page.data(), JsonNode.class, mapper);
-            if (!safe.equals(page.data())) throw IntentPlans.reject("CONTEXT_CONTAINS_CREDENTIALS");
-            if (page.asOf().isAfter(clock.instant().plusSeconds(5))) throw IntentPlans.reject(
-                "CONTEXT_SNAPSHOT_INVALID"
-            );
+            if (!safe.equals(page.data())) {
+                throw IntentPlans.reject("CONTEXT_CONTAINS_CREDENTIALS");
+            }
+            if (page.asOf().isAfter(clock.instant().plusSeconds(5))) {
+                throw IntentPlans.reject("CONTEXT_SNAPSHOT_INVALID");
+            }
             String cursor =
                 page.next() == null ? null : cursors.issue(binding, page.next(), expiry(input));
             var result = new LoadedContext(
@@ -263,7 +265,9 @@ public final class ContextLoading {
 
     private ContextSources.Loader loader(String id) {
         var result = loaders.get(id);
-        if (result == null) throw IntentPlans.reject("LOADER_UNAVAILABLE");
+        if (result == null) {
+            throw IntentPlans.reject("LOADER_UNAVAILABLE");
+        }
         return result;
     }
 }

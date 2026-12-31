@@ -155,22 +155,18 @@ public final class VclTimingPlan {
         String expectedDigest,
         String authorizedScopeDigest
     ) {
-        if (!scopeDigest.equals(authorizedScopeDigest)) return failure(
-            ScalarValue.Status.ACCESS_REVOKED,
-            "ACCESS_SCOPE_CHANGED"
-        );
-        if (!digest.equals(expectedDigest)) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "TIMING_PLAN_CHANGED"
-        );
-        if (progress == null) return failure(
-            ScalarValue.Status.INVALID_INPUT,
-            "TIMING_PROGRESS_REQUIRED"
-        );
-        if (progress.size() > 128) return failure(
-            ScalarValue.Status.STATE_LIMIT,
-            "TIMING_INPUT_LIMIT"
-        );
+        if (!scopeDigest.equals(authorizedScopeDigest)) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
+        if (!digest.equals(expectedDigest)) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "TIMING_PLAN_CHANGED");
+        }
+        if (progress == null) {
+            return failure(ScalarValue.Status.INVALID_INPUT, "TIMING_PROGRESS_REQUIRED");
+        }
+        if (progress.size() > 128) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "TIMING_INPUT_LIMIT");
+        }
         var seen = new HashSet<VclCompilation.Dependency>();
         long minimum = MAX_US;
         boolean unknown = false;
@@ -197,12 +193,13 @@ public final class VclTimingPlan {
         } catch (VclException error) {
             return failure(ScalarValue.Status.INVALID_INPUT, error.code());
         }
-        if (unknown) return ScalarValue.unknown("TIMING_PROGRESS_UNKNOWN", List.of());
+        if (unknown) {
+            return ScalarValue.unknown("TIMING_PROGRESS_UNKNOWN", List.of());
+        }
         var frontier = BigInteger.valueOf(minimum).subtract(BigInteger.valueOf(allowedLatenessUs));
-        if (frontier.compareTo(BigInteger.valueOf(MIN_US)) < 0) return ScalarValue.unknown(
-            "TIMING_BEFORE_RANGE",
-            List.of()
-        );
+        if (frontier.compareTo(BigInteger.valueOf(MIN_US)) < 0) {
+            return ScalarValue.unknown("TIMING_BEFORE_RANGE", List.of());
+        }
         long micros = frontier.longValueExact();
         var instant = Instant.ofEpochSecond(
             Math.floorDiv(micros, 1_000_000L),
@@ -242,7 +239,9 @@ public final class VclTimingPlan {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     @Override

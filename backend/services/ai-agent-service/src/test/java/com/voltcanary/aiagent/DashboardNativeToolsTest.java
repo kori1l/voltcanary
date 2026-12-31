@@ -47,7 +47,9 @@ class DashboardNativeToolsTest {
         );
         for (var skill : PrimarySkillPackages.build(mapper, validator, List.of())) {
             String intent = skill.manifest().path("intentId").asText();
-            if (!names.containsKey(intent)) continue;
+            if (!names.containsKey(intent)) {
+                continue;
+            }
             var schema = skill.schemas().get(skill.manifest().path("outputSchemaId").asText());
             var request = mapper
                 .createObjectNode()
@@ -65,9 +67,9 @@ class DashboardNativeToolsTest {
             var refs = new LinkedHashSet<String>();
             for (var example : DashboardSkillGuide.examples(mapper, intent)) {
                 for (var operation : example.at("/response/command/payload/operations")) {
-                    if (operation.hasNonNull("dataRef")) refs.add(
-                        operation.path("dataRef").asText()
-                    );
+                    if (operation.hasNonNull("dataRef")) {
+                        refs.add(operation.path("dataRef").asText());
+                    }
                 }
             }
             refs.forEach(ref -> choices.addObject().put("dataRef", ref));

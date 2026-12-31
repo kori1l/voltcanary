@@ -17,26 +17,30 @@ class WidgetCatalogueInputGuardTest {
 
     private List<Map<String, Object>> catalogue() {
         var properties = new LinkedHashMap<String, Object>();
-        for (int i = 0; i < 24; i++) properties.put(
-            "option" + i,
-            Map.of(
-                "type",
-                List.of("boolean", "null"),
-                "description",
-                "A supported presentation option",
-                "default",
-                false
-            )
-        );
+        for (int i = 0; i < 24; i++) {
+            properties.put(
+                "option" + i,
+                Map.of(
+                    "type",
+                    List.of("boolean", "null"),
+                    "description",
+                    "A supported presentation option",
+                    "default",
+                    false
+                )
+            );
+        }
         var widgets = new ArrayList<Map<String, Object>>();
-        for (int i = 0; i < 18; i++) widgets.add(
-            Map.of(
-                "type",
-                "widget-" + i,
-                "capabilities",
-                Map.of("settingsSchema", Map.of("type", "object", "properties", properties))
-            )
-        );
+        for (int i = 0; i < 18; i++) {
+            widgets.add(
+                Map.of(
+                    "type",
+                    "widget-" + i,
+                    "capabilities",
+                    Map.of("settingsSchema", Map.of("type", "object", "properties", properties))
+                )
+            );
+        }
         return widgets;
     }
 

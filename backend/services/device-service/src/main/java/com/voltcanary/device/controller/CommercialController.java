@@ -130,8 +130,8 @@ public class CommercialController {
     }
 
     private void operator(String token) {
-        if (
-            !InternalServiceToken.matches(policy.getOperatorToken(), token)
-        ) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!InternalServiceToken.matches(policy.getOperatorToken(), token)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
     }
 }

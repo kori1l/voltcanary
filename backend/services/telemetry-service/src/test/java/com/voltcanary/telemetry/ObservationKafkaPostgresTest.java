@@ -331,7 +331,9 @@ class ObservationKafkaPostgresTest {
     private void awaitCount(String sql, int expected) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(25).toNanos();
         while (System.nanoTime() < deadline) {
-            if (jdbc.queryForObject(sql, Integer.class) == expected) return;
+            if (jdbc.queryForObject(sql, Integer.class) == expected) {
+                return;
+            }
             Thread.sleep(100);
         }
         assertEquals(expected, jdbc.queryForObject(sql, Integer.class));

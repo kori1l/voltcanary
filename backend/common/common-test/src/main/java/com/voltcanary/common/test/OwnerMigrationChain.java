@@ -30,9 +30,9 @@ public final class OwnerMigrationChain {
                     )
                 )
                 .toList();
-            if (selected.isEmpty()) throw new IllegalStateException(
-                "Owner migration chain is empty"
-            );
+            if (selected.isEmpty()) {
+                throw new IllegalStateException("Owner migration chain is empty");
+            }
             var migrations = new ResourceDatabasePopulator();
             selected.forEach(migrations::addScript);
             migrations.execute(source);

@@ -51,10 +51,9 @@ public final class VclSourceMappingReview {
         ) {
             return result.put("type", type.name()).set("value", sample.deepCopy());
         }
-        if (type != VclSourceFieldType.TEXT) throw new VclException(
-            "CONVERSION_TYPE_MISMATCH",
-            "/conversion"
-        );
+        if (type != VclSourceFieldType.TEXT) {
+            throw new VclException("CONVERSION_TYPE_MISMATCH", "/conversion");
+        }
         var tokens = VclBooleanTokens.parse(conversion, "/conversion");
         return result
             .put("type", VclSourceFieldType.BOOLEAN.name())

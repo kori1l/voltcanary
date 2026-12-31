@@ -490,8 +490,12 @@ class DeviceManagementTest extends SignedUserTest {
                 second.getTransaction().commit()
             ).hasRootCauseInstanceOf(StaleStateException.class);
         } finally {
-            if (first.getTransaction().isActive()) first.getTransaction().rollback();
-            if (second.getTransaction().isActive()) second.getTransaction().rollback();
+            if (first.getTransaction().isActive()) {
+                first.getTransaction().rollback();
+            }
+            if (second.getTransaction().isActive()) {
+                second.getTransaction().rollback();
+            }
             first.close();
             second.close();
         }

@@ -28,7 +28,9 @@ final class OwnerResponsePolicy implements Consumer<HttpStatusCode> {
 
     @Override
     public void accept(HttpStatusCode status) {
-        if (status.isSameCodeAs(HttpStatus.OK)) return;
+        if (status.isSameCodeAs(HttpStatus.OK)) {
+            return;
+        }
         throw new ConfigurableOwnerReads.Failure(failures.getOrDefault(status.value(), fallback));
     }
 }

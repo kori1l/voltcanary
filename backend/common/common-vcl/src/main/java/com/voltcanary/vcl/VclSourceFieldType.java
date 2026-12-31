@@ -22,7 +22,9 @@ public enum VclSourceFieldType {
     }
 
     public static VclSourceFieldType fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Source field type is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Source field type is required");
+        }
         return valueOf(value);
     }
 

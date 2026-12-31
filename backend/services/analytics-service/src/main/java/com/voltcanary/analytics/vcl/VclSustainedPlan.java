@@ -70,10 +70,9 @@ public final class VclSustainedPlan {
         VclMetadata owner
     ) {
         String scope = compilation.accessScopeDigest();
-        if (!scope.equals(owner.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
+        if (!scope.equals(owner.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         var node = node(compilation, nodeId, VclGraphMethod.SUSTAINED);
         var input = VclJournalInputPlan.compile(compilation, node, owner);
         var source = input.source();
@@ -158,7 +157,9 @@ public final class VclSustainedPlan {
     record Advance(Cursor cursor, VclDurationWitnessKernel.Episode episode) {}
 
     Point point(KeyedStateStore.Key key, Sample row, String authorizedScope) {
-        if (!scope.equals(authorizedScope)) throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        if (!scope.equals(authorizedScope)) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         if (
             !witness.ruleId().equals(key.ruleId()) ||
             !key
@@ -171,11 +172,17 @@ public final class VclSustainedPlan {
         if (
             timing.classify(row.at(), row.recordedAt()) ==
             VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return null;
+        ) {
+            return null;
+        }
         var selection = input.select(row.fields());
-        if (selection == VclJournalInputPlan.Selection.EXCLUDED) return null;
+        if (selection == VclJournalInputPlan.Selection.EXCLUDED) {
+            return null;
+        }
         var value = evaluatePredicate(row, authorizedScope, selection);
-        if (value.isFailure()) throw new VclException(value.reason(), "");
+        if (value.isFailure()) {
+            throw new VclException(value.reason(), "");
+        }
         var truth =
             value.status() == ScalarValue.Status.UNKNOWN || value.isNull()
                 ? Truth.UNKNOWN
@@ -196,11 +203,17 @@ public final class VclSustainedPlan {
     }
 
     Advance advance(KeyedStateStore.Key key, Cursor before, Point next) {
-        if (next == null) return new Advance(before, null);
+        if (next == null) {
+            return new Advance(before, null);
+        }
         var previous = before.pending();
-        if (previous == null) return new Advance(new Cursor(next, null, null, false), null);
+        if (previous == null) {
+            return new Advance(new Cursor(next, null, null, false), null);
+        }
         long gap = VclWindowPlan.micros(next.at()) - VclWindowPlan.micros(previous.at());
-        if (gap < 0) throw new VclException("SUSTAINED_CORRECTION_REQUIRED", "");
+        if (gap < 0) {
+            throw new VclException("SUSTAINED_CORRECTION_REQUIRED", "");
+        }
         if (gap == 0) {
             var first =
                 next.id().toString().compareTo(previous.id().toString()) < 0
@@ -261,11 +274,12 @@ public final class VclSustainedPlan {
         List<Sample> observations,
         String authorizedScope
     ) {
-        if (!scope.equals(authorizedScope)) throw new VclException("ACCESS_SCOPE_CHANGED", "");
-        if (observations.size() > VclDurationWitnessKernel.MAX_INPUTS) throw new VclException(
-            "WITNESS_INPUT_LIMIT",
-            ""
-        );
+        if (!scope.equals(authorizedScope)) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
+        if (observations.size() > VclDurationWitnessKernel.MAX_INPUTS) {
+            throw new VclException("WITNESS_INPUT_LIMIT", "");
+        }
         var inputs = new ArrayList<VclDurationWitnessKernel.Input>(observations.size());
         for (var row : observations) {
             if (
@@ -276,7 +290,9 @@ public final class VclSustainedPlan {
                 throw new VclException("WITNESS_PARTITION_CHANGED", "");
             }
             var selection = input.select(row.fields());
-            if (selection == VclJournalInputPlan.Selection.EXCLUDED) continue;
+            if (selection == VclJournalInputPlan.Selection.EXCLUDED) {
+                continue;
+            }
             if (
                 timing.classify(row.at(), row.recordedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE

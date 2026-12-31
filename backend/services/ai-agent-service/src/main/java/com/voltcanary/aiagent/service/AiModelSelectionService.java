@@ -81,16 +81,36 @@ public class AiModelSelectionService {
             .orElseThrow(() ->
                 AiAgentFailure.MODEL_CONFIG_NOT_FOUND.because("Model config not found")
             );
-        if (request.displayName() != null) model.setDisplayName(request.displayName());
-        if (request.modelId() != null) model.setModelId(request.modelId());
-        if (request.enabled() != null) model.setEnabled(request.enabled());
-        if (request.temperature() != null) model.setTemperature(request.temperature());
-        if (request.topP() != null) model.setTopP(request.topP());
-        if (request.maxOutputTokens() != null) model.setMaxOutputTokens(request.maxOutputTokens());
-        if (request.timeoutMs() != null) model.setTimeoutMs(request.timeoutMs());
-        if (request.supportsTools() != null) model.setSupportsTools(request.supportsTools());
-        if (request.supportsJson() != null) model.setSupportsJson(request.supportsJson());
-        if (request.responseFormat() != null) model.setResponseFormat(request.responseFormat());
+        if (request.displayName() != null) {
+            model.setDisplayName(request.displayName());
+        }
+        if (request.modelId() != null) {
+            model.setModelId(request.modelId());
+        }
+        if (request.enabled() != null) {
+            model.setEnabled(request.enabled());
+        }
+        if (request.temperature() != null) {
+            model.setTemperature(request.temperature());
+        }
+        if (request.topP() != null) {
+            model.setTopP(request.topP());
+        }
+        if (request.maxOutputTokens() != null) {
+            model.setMaxOutputTokens(request.maxOutputTokens());
+        }
+        if (request.timeoutMs() != null) {
+            model.setTimeoutMs(request.timeoutMs());
+        }
+        if (request.supportsTools() != null) {
+            model.setSupportsTools(request.supportsTools());
+        }
+        if (request.supportsJson() != null) {
+            model.setSupportsJson(request.supportsJson());
+        }
+        if (request.responseFormat() != null) {
+            model.setResponseFormat(request.responseFormat());
+        }
         model.setUpdatedAt(clock.instant());
         return AiProviderMapper.model(modelRepository.save(model));
     }

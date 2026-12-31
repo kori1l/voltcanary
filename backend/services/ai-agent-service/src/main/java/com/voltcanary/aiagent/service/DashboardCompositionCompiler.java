@@ -69,22 +69,28 @@ public final class DashboardCompositionCompiler {
         String authorization
     ) {
         var values = proposed.parameters();
-        if (!FIELDS.containsAll(values.keySet())) throw rejected(
-            AssistantMessages.SPECIFY_THE_WIDGETS_WITHOUT_A_TEMPLATE_OR_TECHNICAL_FIELDS.text()
-        );
+        if (!FIELDS.containsAll(values.keySet())) {
+            throw rejected(
+                AssistantMessages.SPECIFY_THE_WIDGETS_WITHOUT_A_TEMPLATE_OR_TECHNICAL_FIELDS.text()
+            );
+        }
         List<ResourceRef> devices = resolve(
             context,
             PlanningResourceKind.DEVICE,
             values.get("deviceRefs")
         );
-        if (devices == null) throw rejected(
-            AssistantMessages.SELECT_SPECIFIC_AVAILABLE_DEVICES_FOR_THE_DASHBOARD.text()
-        );
+        if (devices == null) {
+            throw rejected(
+                AssistantMessages.SELECT_SPECIFIC_AVAILABLE_DEVICES_FOR_THE_DASHBOARD.text()
+            );
+        }
         if (
             !(values.get("widgets") instanceof List<?> panels) ||
             panels.isEmpty() ||
             panels.size() > DashboardCompositionLimits.MAX_WIDGETS
-        ) throw rejected(AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
+        ) {
+            throw rejected(AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
+        }
         var widgets = new ArrayList<Map<String, Object>>();
         for (Object item : panels) {
             widgets.add(widget(context, devices, item));
@@ -94,9 +100,9 @@ public final class DashboardCompositionCompiler {
         request.put("deviceIds", devices.stream().map(ResourceRef::resourceId).toList());
         // Per-widget intervals may differ. Do not collapse all periods in the conversation into one regex match.
         Object period = values.get("period");
-        if (period != null && !(period instanceof String)) throw rejected(
-            AssistantMessages.SPECIFY_THE_DASHBOARD_PERIOD.text()
-        );
+        if (period != null && !(period instanceof String)) {
+            throw rejected(AssistantMessages.SPECIFY_THE_DASHBOARD_PERIOD.text());
+        }
         request.put("period", period == null ? "LAST_24_HOURS" : period);
         request.put("widgets", widgets);
         var response = prepared(request, authorization);
@@ -114,11 +120,11 @@ public final class DashboardCompositionCompiler {
     }
 
     private Map<String, Object> widget(Prepared context, List<ResourceRef> devices, Object item) {
-        if (
-            !(item instanceof Map<?, ?> original) || !PANEL_FIELDS.containsAll(original.keySet())
-        ) throw rejected(
-            AssistantMessages.THE_MODEL_COULD_NOT_PREPARE_VALID_WIDGET_SETTINGS_RETRY.text()
-        );
+        if (!(item instanceof Map<?, ?> original) || !PANEL_FIELDS.containsAll(original.keySet())) {
+            throw rejected(
+                AssistantMessages.THE_MODEL_COULD_NOT_PREPARE_VALID_WIDGET_SETTINGS_RETRY.text()
+            );
+        }
         Map<?, ?> panel = DashboardDataReferences.resolve(original, context);
         for (String flag : List.of("showTitle", "showMapDetails", "showMapNotices", "compact")) {
             if (panel.get(flag) != null && !(panel.get(flag) instanceof Boolean)) {
@@ -128,15 +134,17 @@ public final class DashboardCompositionCompiler {
             }
         }
         var widget = new LinkedHashMap<String, Object>();
-        for (String key : PANEL_FIELDS)
+        for (String key : PANEL_FIELDS) {
             if (
                 !Set.of("deviceRefs", "sourceRef", "dataRef").contains(key) &&
                 panel.get(key) != null
-            ) widget.put(key, panel.get(key));
-        if (panel.get("_resolvedDataChoiceId") != null) widget.put(
-            "dataChoiceId",
-            panel.get("_resolvedDataChoiceId")
-        );
+            ) {
+                widget.put(key, panel.get(key));
+            }
+        }
+        if (panel.get("_resolvedDataChoiceId") != null) {
+            widget.put("dataChoiceId", panel.get("_resolvedDataChoiceId"));
+        }
         if (panel.get("deviceRefs") != null) {
             var selection = resolve(context, PlanningResourceKind.DEVICE, panel.get("deviceRefs"));
             if (
@@ -146,9 +154,11 @@ public final class DashboardCompositionCompiler {
                     .map(ResourceRef::resourceId)
                     .toList()
                     .containsAll(selection.stream().map(ResourceRef::resourceId).toList())
-            ) throw rejected(
-                AssistantMessages.A_WIDGET_DEVICE_MUST_BELONG_TO_THE_SELECTED_DASHBOARD.text()
-            );
+            ) {
+                throw rejected(
+                    AssistantMessages.A_WIDGET_DEVICE_MUST_BELONG_TO_THE_SELECTED_DASHBOARD.text()
+                );
+            }
             widget.put("deviceIds", selection.stream().map(ResourceRef::resourceId).toList());
         }
         if (panel.get("sourceRef") != null) {
@@ -161,9 +171,11 @@ public final class DashboardCompositionCompiler {
                         ref.ref().equals(panel.get("sourceRef"))
                 )
                 .findFirst();
-            if (source.isEmpty()) throw rejected(
-                AssistantMessages.SELECT_A_SOURCE_FROM_THE_CURRENT_DEVICE_CATALOG.text()
-            );
+            if (source.isEmpty()) {
+                throw rejected(
+                    AssistantMessages.SELECT_A_SOURCE_FROM_THE_CURRENT_DEVICE_CATALOG.text()
+                );
+            }
             widget.put("sourceId", source.get().resourceId());
         }
         return widget;
@@ -194,12 +206,13 @@ public final class DashboardCompositionCompiler {
         JsonNode response
     ) {
         var bindings = new ArrayList<Map<String, Object>>();
-        for (JsonNode device : response.path("devices"))
+        for (JsonNode device : response.path("devices")) {
             for (JsonNode source : device.path("sourceIds")) {
                 bindings.add(
                     Map.of("deviceId", device.path("id").asText(), "sourceId", source.asText())
                 );
             }
+        }
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("compositionVersion", 1);
         parameters.put("prepareIntent", request);
@@ -267,7 +280,9 @@ public final class DashboardCompositionCompiler {
             refs.size() > DashboardCompositionLimits.MAX_DEVICES ||
             refs.stream().anyMatch(value -> !(value instanceof String)) ||
             Set.copyOf(refs).size() != refs.size()
-        ) return null;
+        ) {
+            return null;
+        }
         List<ResourceRef> result = new ArrayList<>();
         for (Object value : refs) {
             var matching = context
@@ -275,7 +290,9 @@ public final class DashboardCompositionCompiler {
                 .stream()
                 .filter(ref -> ref.kind() == kind && ref.ref().equals(value))
                 .findFirst();
-            if (matching.isEmpty()) return null;
+            if (matching.isEmpty()) {
+                return null;
+            }
             result.add(matching.get());
         }
         return result.stream().map(ResourceRef::resourceId).distinct().count() == result.size()

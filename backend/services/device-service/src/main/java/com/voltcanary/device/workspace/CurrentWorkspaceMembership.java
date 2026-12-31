@@ -39,9 +39,11 @@ public class CurrentWorkspaceMembership {
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
                 !user.equals(result.userId())
-            ) throw DeviceFailure.WORKSPACE_MEMBERSHIP_REQUIRED.because(
-                "Active workspace membership required"
-            );
+            ) {
+                throw DeviceFailure.WORKSPACE_MEMBERSHIP_REQUIRED.because(
+                    "Active workspace membership required"
+                );
+            }
             return result.membership();
         } catch (HttpClientErrorException denied) {
             throw DeviceFailure.WORKSPACE_MEMBERSHIP_REQUIRED.because(
@@ -56,9 +58,9 @@ public class CurrentWorkspaceMembership {
 
     public Membership manager(UUID workspace, UUID user) {
         Membership member = require(workspace, user);
-        if (!member.role().canManage()) throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because(
-            "Workspace manager required"
-        );
+        if (!member.role().canManage()) {
+            throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because("Workspace manager required");
+        }
         return member;
     }
 

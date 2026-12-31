@@ -68,7 +68,9 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
             if (
                 !"RULE_START_RECIPE/1".equals(value.path("profile").textValue()) ||
                 !payload.equals(VclCanonical.encode(value))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var cuts = new LinkedHashMap<
                 SourceBindingSnapshots.Target,
                 RuleStartCheckpoint.JournalCut
@@ -82,7 +84,9 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
                     source.path("head").textValue(),
                     source.path("cut").textValue()
                 );
-                if (cuts.putIfAbsent(target, cut) != null) throw new IllegalArgumentException();
+                if (cuts.putIfAbsent(target, cut) != null) {
+                    throw new IllegalArgumentException();
+                }
                 proofs.add(
                     new RuleStartCheckpoint.SourceProof(
                         binding,
@@ -129,10 +133,9 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
     ) {}
 
     static Map<String, RuleStartCheckpoint.ReferencePin> referencePins(JsonNode node) {
-        if (!node.isObject() || node.isEmpty() || node.size() > 2) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!node.isObject() || node.isEmpty() || node.size() > 2) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         var pins = new LinkedHashMap<String, RuleStartCheckpoint.ReferencePin>();
         node.fields().forEachRemaining(field -> {
             var value = field.getValue();

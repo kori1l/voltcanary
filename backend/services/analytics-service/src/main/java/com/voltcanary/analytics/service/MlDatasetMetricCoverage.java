@@ -263,7 +263,9 @@ public class MlDatasetMetricCoverage {
         for (int start = 0; start < series.size(); start += size) {
             var part = series.subList(start, Math.min(series.size(), start + size));
             var charts = telemetryClient.readings(part, from, to);
-            for (var item : part) qualities.put(item, quality(charts.get(item)));
+            for (var item : part) {
+                qualities.put(item, quality(charts.get(item)));
+            }
         }
         return qualities;
     }

@@ -23,9 +23,9 @@ public enum VclCaptureCoverageReason {
 
     @JsonCreator
     public static VclCaptureCoverageReason fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException(
-            "Capture coverage reason is required"
-        );
+        if (value == null) {
+            throw new IllegalArgumentException("Capture coverage reason is required");
+        }
         return valueOf(value);
     }
 }

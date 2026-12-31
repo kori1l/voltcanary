@@ -82,7 +82,9 @@ class SourceBindingSnapshotsTest {
         assertEquals("/data/source-bindings/" + ID + "?schemaRevision=1", actualPath);
         assertTrue(value.binding(ID, 2).isEmpty());
         assertTrue(value.dataset(ID, 1).isEmpty());
-        for (var resource : VclMetadata.Resource.values()) assertFalse(value.permits(resource, ID));
+        for (var resource : VclMetadata.Resource.values()) {
+            assertFalse(value.permits(resource, ID));
+        }
         code("SOURCE_CAPTURE_UNAVAILABLE", value::requireRuntimeReady);
         assertFalse(value.toString().contains("private"));
     }

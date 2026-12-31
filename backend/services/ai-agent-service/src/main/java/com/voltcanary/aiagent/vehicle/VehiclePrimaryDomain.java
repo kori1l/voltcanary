@@ -88,7 +88,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session
     ) {
-        if (!vehicle(input)) return delegate.read(input, session);
+        if (!vehicle(input)) {
+            return delegate.read(input, session);
+        }
         var page = context(input, session);
         return new AssistantProtocol.LoadedContext(
             id(),
@@ -107,23 +109,30 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         JsonNode args,
         ContextSources.Position position
     ) {
-        if (!vehicle(input)) return delegate.load(input, session, args, position);
-        if (position != null || !args.isObject() || !args.isEmpty()) throw IntentPlans.reject(
-            "VEHICLE_CONTEXT_ARGUMENTS_INVALID"
-        );
+        if (!vehicle(input)) {
+            return delegate.load(input, session, args, position);
+        }
+        if (position != null || !args.isObject() || !args.isEmpty()) {
+            throw IntentPlans.reject("VEHICLE_CONTEXT_ARGUMENTS_INVALID");
+        }
         return context(input, session);
     }
 
     private UUID selectedDevice(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
         var resolved = input.resolvedInputs().get("deviceId");
-        if (resolved != null) return UUID.fromString(resolved.asText());
+        if (resolved != null) {
+            return UUID.fromString(resolved.asText());
+        }
         var request = inputs.submitted(session, input);
         UUID selected = null;
-        for (var item : request.path("selection"))
+        for (var item : request.path("selection")) {
             if (item.path("field").asText().equals("deviceId")) {
-                if (selected != null) throw IntentPlans.reject("SELECT_ONE_VEHICLE");
+                if (selected != null) {
+                    throw IntentPlans.reject("SELECT_ONE_VEHICLE");
+                }
                 selected = UUID.fromString(item.path("ref").asText());
             }
+        }
         return selected;
     }
 
@@ -132,10 +141,11 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         OrchestrationPorts.Session session
     ) {
         var request = inputs.submitted(session, input);
-        for (var item : request.path("selection"))
-            if (item.path("field").asText().equals("sourceId")) return UUID.fromString(
-                item.path("ref").asText()
-            ).toString();
+        for (var item : request.path("selection")) {
+            if (item.path("field").asText().equals("sourceId")) {
+                return UUID.fromString(item.path("ref").asText()).toString();
+            }
+        }
         return null;
     }
 
@@ -147,21 +157,25 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         var data = mapper.createObjectNode();
         var context = data.putObject("context");
         var request = inputs.submitted(session, input);
-        for (var item : request.path("selection"))
+        for (var item : request.path("selection")) {
             if (item.path("field").asText().equals("vehiclePoint")) {
                 context.set(
                     "selectedPoint",
                     mapper.valueToTree(VehicleMonitoringPoint.parse(item.path("ref").asText()))
                 );
             }
+        }
         UUID device = selectedDevice(input, session);
-        if (device == null) context.put("selectionRequired", true);
-        else {
+        if (device == null) {
+            context.put("selectionRequired", true);
+        } else {
             var resource = owner.device(session.authorization(), device);
             if (
                 !resource.path("id").asText().equals(device.toString()) ||
                 !resource.path("type").asText().equals(DeviceIntegration.VEHICLE_TYPE)
-            ) throw IntentPlans.reject("SELECT_AN_AUTHORIZED_VEHICLE");
+            ) {
+                throw IntentPlans.reject("SELECT_AN_AUTHORIZED_VEHICLE");
+            }
             context
                 .putObject("vehicle")
                 .put("id", device.toString())
@@ -172,11 +186,11 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
                 owner.read(session.authorization(), session.owner().userId(), device, "/snapshot")
             );
             var sources = owner.sources(session.authorization(), device);
-            if (!sources.isArray() || sources.size() > 100) throw IntentPlans.reject(
-                "NARROW_VEHICLE_SOURCE_SELECTION"
-            );
+            if (!sources.isArray() || sources.size() > 100) {
+                throw IntentPlans.reject("NARROW_VEHICLE_SOURCE_SELECTION");
+            }
             var offered = context.putArray("sources");
-            for (var source : sources)
+            for (var source : sources) {
                 offered
                     .addObject()
                     .put("id", source.path("id").asText())
@@ -184,6 +198,7 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
                     .put("protocol", source.path("protocol").asText())
                     .put("enabled", source.path("enabled").asBoolean(true))
                     .put("status", source.path("status").asText(SourceStatus.ACTIVE.name()));
+            }
             context.put("selectedSourceId", selectedSource(input, session));
         }
         data.set("operationSchema", VehicleMonitoringSkill.schema(mapper));
@@ -197,10 +212,11 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
 
     @Override
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
-        if (!vehicle(input)) delegate.validateProposal(input, response);
-        else if (
-            response.path("outcome").asText().equals(StepOutcome.PREPARED.name())
-        ) inputs.requireCommand(response.at("/command/payload"));
+        if (!vehicle(input)) {
+            delegate.validateProposal(input, response);
+        } else if (response.path("outcome").asText().equals(StepOutcome.PREPARED.name())) {
+            inputs.requireCommand(response.at("/command/payload"));
+        }
     }
 
     @Override
@@ -212,25 +228,22 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         AiResolvedModel selected,
         BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
     ) {
-        if (!vehicle(input)) return delegate.prepare(
-            input,
-            skill,
-            command,
-            session,
-            selected,
-            candidateCheck
-        );
+        if (!vehicle(input)) {
+            return delegate.prepare(input, skill, command, session, selected, candidateCheck);
+        }
         checkSession(session);
         if (
             !command.schemaId().equals(VehicleMonitoringSkill.INTENT + ":command:1") ||
             !command.schemaVersion().equals("1")
-        ) throw IntentPlans.reject("VEHICLE_SKILL_VERSION_CHANGED");
+        ) {
+            throw IntentPlans.reject("VEHICLE_SKILL_VERSION_CHANGED");
+        }
         inputs.requireCommand(command.payload());
         var payload = command.payload();
         UUID device = selectedDevice(input, session);
-        if (
-            device == null || !device.toString().equals(payload.path("deviceId").asText())
-        ) throw IntentPlans.reject("VEHICLE_SELECTION_CHANGED");
+        if (device == null || !device.toString().equals(payload.path("deviceId").asText())) {
+            throw IntentPlans.reject("VEHICLE_SELECTION_CHANGED");
+        }
         var context = context(input, session).data().path("context");
         var sources = context.path("sources");
         String requested = payload.path("sourceId").isNull()
@@ -238,9 +251,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             : payload.path("sourceId").asText();
         requireEligibleSource(sources, requested, selectedSource(input, session));
         var snapshot = context.path("monitoring");
-        if (
-            snapshot.path("revision").asLong() != payload.path("expectedRevision").asLong()
-        ) throw IntentPlans.reject("MONITORING_REVISION_CHANGED");
+        if (snapshot.path("revision").asLong() != payload.path("expectedRevision").asLong()) {
+            throw IntentPlans.reject("MONITORING_REVISION_CHANGED");
+        }
         String identity =
             input.state().planId() +
             "/" +
@@ -297,20 +310,25 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         String selectedSource
     ) {
         var eligible = new ArrayList<String>();
-        for (var source : sources)
+        for (var source : sources) {
             if (
                 source.path("protocol").asText().equals("REST") &&
                 source.path("enabled").asBoolean(true) &&
                 SourceStatus.ACTIVE.name().equals(
                     source.path("status").asText(SourceStatus.ACTIVE.name())
                 )
-            ) eligible.add(source.path("id").asText());
+            ) {
+                eligible.add(source.path("id").asText());
+            }
+        }
         if (
             (eligible.size() > 1 && selectedSource == null) ||
             (requested != null && !eligible.contains(requested)) ||
             (selectedSource != null && !selectedSource.equals(requested)) ||
             (requested == null && !eligible.isEmpty())
-        ) throw IntentPlans.reject("SELECT_THE_AUTHORIZED_GPS_SOURCE");
+        ) {
+            throw IntentPlans.reject("SELECT_THE_AUTHORIZED_GPS_SOURCE");
+        }
     }
 
     private JsonNode ownerReview(
@@ -339,7 +357,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
             !ownerReview.path("after").equals(after) ||
             !ownerReview.path("before").equals(snapshot.path("settings")) ||
             !ownerReview.path("status").asText().equals(NativeReviewStatus.PREPARED.name())
-        ) throw IntentPlans.reject("MONITORING_REVIEW_CHANGED");
+        ) {
+            throw IntentPlans.reject("MONITORING_REVIEW_CHANGED");
+        }
         return ownerReview;
     }
 
@@ -354,7 +374,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         parameters.put("userId", session.owner().userId().toString());
         parameters.put("deviceId", device.toString());
         parameters.put("review", mapper.convertValue(ownerReview, Map.class));
-        if (requested != null) parameters.put("sourceId", requested);
+        if (requested != null) {
+            parameters.put("sourceId", requested);
+        }
         return new AgentAction(
             UUID.randomUUID(),
             AgentTool.UPDATE_VEHICLE_MONITORING,
@@ -368,8 +390,8 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
     }
 
     private void checkSession(OrchestrationPorts.Session session) {
-        if (
-            !authority.scope(session.user(), session.authorization()).equals(session.owner())
-        ) throw IntentPlans.reject("VEHICLE_SESSION_CHANGED");
+        if (!authority.scope(session.user(), session.authorization()).equals(session.owner())) {
+            throw IntentPlans.reject("VEHICLE_SESSION_CHANGED");
+        }
     }
 }

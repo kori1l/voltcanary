@@ -31,8 +31,12 @@ class BrowserSessionFlowTest {
 
     private HttpEntity<?> request(Object body, String origin, String cookie) {
         var headers = new HttpHeaders();
-        if (origin != null) headers.setOrigin(origin);
-        if (cookie != null) headers.set(HttpHeaders.COOKIE, cookie);
+        if (origin != null) {
+            headers.setOrigin(origin);
+        }
+        if (cookie != null) {
+            headers.set(HttpHeaders.COOKIE, cookie);
+        }
         return new HttpEntity<>(body, headers);
     }
 

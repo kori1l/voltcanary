@@ -74,7 +74,9 @@ final class RuleEvaluatorPlans {
     List<String> nodes(VclGraphMethod method) {
         var nodes = new ArrayList<String>();
         for (var node : snapshot.document.spec().path("nodes")) {
-            if (method.matches(node.path("method"))) nodes.add(node.path("id").textValue());
+            if (method.matches(node.path("method"))) {
+                nodes.add(node.path("id").textValue());
+            }
         }
         return nodes;
     }

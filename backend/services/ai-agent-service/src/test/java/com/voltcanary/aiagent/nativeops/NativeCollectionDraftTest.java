@@ -125,7 +125,9 @@ class NativeCollectionDraftTest {
         var registry = new SkillRegistry(VALIDATOR, all);
         var legacy = new SkillRegistry(VALIDATOR, previous);
         var names = new HashSet<String>();
-        for (AgentTool tool : AgentTool.values()) names.add(tool.name());
+        for (AgentTool tool : AgentTool.values()) {
+            names.add(tool.name());
+        }
         names.add("REFINE_DASHBOARD_REVIEW");
         names.add(DeviceGroupSkill.INTENT);
         assertEquals(legacy.versionDigest(), registry.versionDigest(names, Set.of()));

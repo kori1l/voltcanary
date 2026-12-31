@@ -77,9 +77,9 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
     @BeforeEach
     void authorize() {
         doAnswer(call -> {
-            if (!user.toString().equals(call.getArgument(1))) throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN
-            );
+            if (!user.toString().equals(call.getArgument(1))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             return null;
         })
             .when(access)
@@ -237,13 +237,14 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"settings\":{\"speedLimitKmh\":\"50\",\"idleMinutes\":2,\"zones\":[]}}",
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"settings\":{\"speedLimitKmh\":50,\"idleMinutes\":1.5,\"zones\":[]}}",
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"userId\":\"forged\",\"settings\":{\"speedLimitKmh\":50,\"idleMinutes\":2,\"zones\":[]}}"
-        ))
+        )) {
             mvc.perform(
                 post(path() + "/reviews")
                     .header("Authorization", bearer(user))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body)
             ).andExpect(status().isBadRequest());
+        }
     }
 
     @Test

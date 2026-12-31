@@ -48,7 +48,9 @@ public class EnergyTariffPolicy {
             request.reason() == null ||
             request.reason().isBlank() ||
             request.reason().length() > 500
-        ) throw invalid();
+        ) {
+            throw invalid();
+        }
         try {
             Currency.getInstance(request.currency());
             ZoneId.of(request.timezone());
@@ -72,17 +74,26 @@ public class EnergyTariffPolicy {
         if (
             request.version() != (previous == null ? 0 : previous.version()) ||
             (previous != null && previous.archived())
-        ) throw DeviceFailure.ENERGY_TARIFF_CHANGED.because("Tariff revision changed or archived");
-        if (history.size() >= 1000) throw invalid();
+        ) {
+            throw DeviceFailure.ENERGY_TARIFF_CHANGED.because(
+                "Tariff revision changed or archived"
+            );
+        }
+        if (history.size() >= 1000) {
+            throw invalid();
+        }
         var current = new HashMap<UUID, EnergyTariff>();
         history.forEach(t -> current.put(t.tariffId(), t));
-        for (var tariff : current.values())
+        for (var tariff : current.values()) {
             if (
                 !tariff.tariffId().equals(id) &&
                 !tariff.archived() &&
                 request.effectiveFrom().isBefore(tariff.effectiveTo()) &&
                 tariff.effectiveFrom().isBefore(request.effectiveTo())
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
+        }
         EnergyTariff saved = new EnergyTariff(
             id,
             request.version() + 1,
@@ -111,7 +122,9 @@ public class EnergyTariffPolicy {
                 .list(account, workspace)
                 .stream()
                 .noneMatch(t -> t.tariffId().equals(id))
-        ) throw DeviceFailure.ENERGY_TARIFF_NOT_FOUND.because("Tariff unavailable");
+        ) {
+            throw DeviceFailure.ENERGY_TARIFF_NOT_FOUND.because("Tariff unavailable");
+        }
         tariffs.archive(id, actor.id());
         audit.record(actor, account, AuditedAction.TARIFF_ARCHIVED, id);
     }

@@ -63,10 +63,12 @@ public final class AssistantRequirementsController {
         @RequestBody JsonNode body
     ) {
         var owner = scope(authorization);
-        if (!assistant.enabled()) throw new Requirements.Rejected(
-            FailureKind.UNAVAILABLE,
-            "ASSISTANT_GENERATION_DISABLED"
-        );
+        if (!assistant.enabled()) {
+            throw new Requirements.Rejected(
+                FailureKind.UNAVAILABLE,
+                "ASSISTANT_GENERATION_DISABLED"
+            );
+        }
         if (!body.has("expectedQuestionRevision") || !body.has("expectedRequirementsRevision")) {
             throw new Requirements.Rejected(
                 FailureKind.PRECONDITION_REQUIRED,
@@ -76,7 +78,9 @@ public final class AssistantRequirementsController {
         try {
             plans.submitRequirementAnswer(answers, owner, planId, body);
         } catch (IllegalArgumentException invalid) {
-            if (invalid instanceof Requirements.Rejected rejected) throw rejected;
+            if (invalid instanceof Requirements.Rejected rejected) {
+                throw rejected;
+            }
             throw Requirements.invalid("INVALID_REQUIREMENT_ANSWER");
         }
         return collaboration.read(owner, planId).requirements();
@@ -93,10 +97,9 @@ public final class AssistantRequirementsController {
             .consultations()
             .tasks()
             .get(taskId);
-        if (task == null) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONSULTATION_UNAVAILABLE"
-        );
+        if (task == null) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "CONSULTATION_UNAVAILABLE");
+        }
         return status(task);
     }
 
@@ -124,10 +127,12 @@ public final class AssistantRequirementsController {
         @RequestBody Cancellation request
     ) {
         var owner = scope(authorization);
-        if (request.expectedTaskRevision() == null) throw new Requirements.Rejected(
-            FailureKind.PRECONDITION_REQUIRED,
-            "CONSULTATION_REVISION_REQUIRED"
-        );
+        if (request.expectedTaskRevision() == null) {
+            throw new Requirements.Rejected(
+                FailureKind.PRECONDITION_REQUIRED,
+                "CONSULTATION_REVISION_REQUIRED"
+            );
+        }
         return status(
             collaboration.cancel(
                 owner,

@@ -51,7 +51,9 @@ public final class VclRegistry {
         if (
             scalars.size() != VclScalarMethod.values().length ||
             operators.size() != VclGraphMethod.values().length
-        ) throw new IllegalStateException("VCL registry projection incomplete");
+        ) {
+            throw new IllegalStateException("VCL registry projection incomplete");
+        }
     }
 
     private static void findCalls(JsonNode node, Map<VclScalarMethod, Scalar> result) {

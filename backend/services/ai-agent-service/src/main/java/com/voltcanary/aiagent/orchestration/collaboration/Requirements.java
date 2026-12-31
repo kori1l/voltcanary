@@ -104,7 +104,9 @@ public final class Requirements {
                 label.length() > 300 ||
                 bindings.isEmpty() ||
                 bindings.size() > 16
-            ) throw invalid("INVALID_REQUIREMENT_CHOICE");
+            ) {
+                throw invalid("INVALID_REQUIREMENT_CHOICE");
+            }
             bindings = copy(bindings);
         }
 

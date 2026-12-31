@@ -241,9 +241,9 @@ public final class PrivateKnowledgeSearchLoader {
             Session session,
             JsonNode data
         ) {
-            if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
+            if (!session.owner().equals(input.token().owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
             var refs = new HashSet<UUID>();
             data.path("corpusRefs").forEach(ref -> refs.add(UUID.fromString(ref.asText())));
             var scope = PrivateKnowledge.planScope(
@@ -252,9 +252,9 @@ public final class PrivateKnowledgeSearchLoader {
                 data.path("requirementsRevision").longValue(),
                 refs
             );
-            if (!knowledge.authorizeCorpora(scope).equals(refs)) throw IntentPlans.reject(
-                "KNOWLEDGE_CORPUS_SCOPE_DENIED"
-            );
+            if (!knowledge.authorizeCorpora(scope).equals(refs)) {
+                throw IntentPlans.reject("KNOWLEDGE_CORPUS_SCOPE_DENIED");
+            }
         }
 
         @Override
@@ -263,9 +263,9 @@ public final class PrivateKnowledgeSearchLoader {
             Session session,
             JsonNode data
         ) {
-            if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
+            if (!session.owner().equals(input.token().owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
             var hits = new ArrayList<PrivateKnowledge.Hit>();
             data.path("hits").forEach(hit ->
                 hits.add(mapper.convertValue(hit, PrivateKnowledge.Hit.class))
@@ -285,9 +285,9 @@ public final class PrivateKnowledgeSearchLoader {
             Supplier<JsonNode> submitted
         ) {
             var token = input.token();
-            if (!session.owner().equals(token.owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
+            if (!session.owner().equals(token.owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
             var selection = submitted.get().path("selection");
             var refs = selectedCorpora(selection);
             boolean clear = clearsScope(selection);
@@ -302,18 +302,20 @@ public final class PrivateKnowledgeSearchLoader {
             ) {
                 previous.value().forEach(ref -> refs.add(UUID.fromString(ref.asText())));
             }
-            if (refs.isEmpty() && (inherited || previous == null)) return null;
-            if (clear && !refs.isEmpty()) throw IntentPlans.reject(
-                "INVALID_KNOWLEDGE_CORPUS_SCOPE"
-            );
+            if (refs.isEmpty() && (inherited || previous == null)) {
+                return null;
+            }
+            if (clear && !refs.isEmpty()) {
+                throw IntentPlans.reject("INVALID_KNOWLEDGE_CORPUS_SCOPE");
+            }
             var scope = new PrivateKnowledge.Scope(
                 token.owner().accountId(),
                 token.owner().userId(),
                 refs
             );
-            if (!knowledge.authorizeCorpora(scope).equals(refs)) throw IntentPlans.reject(
-                "KNOWLEDGE_CORPUS_SCOPE_DENIED"
-            );
+            if (!knowledge.authorizeCorpora(scope).equals(refs)) {
+                throw IntentPlans.reject("KNOWLEDGE_CORPUS_SCOPE_DENIED");
+            }
             var value = mapper.valueToTree(refs.stream().sorted().map(UUID::toString).toList());
             if (
                 previous == null ||
@@ -322,7 +324,9 @@ public final class PrivateKnowledgeSearchLoader {
             ) {
                 snapshot = confirm(token, snapshot, value);
             }
-            if (refs.isEmpty()) return null;
+            if (refs.isEmpty()) {
+                return null;
+            }
             var data = mapper
                 .createObjectNode()
                 .put("requirementsRevision", snapshot.requirements().revision());
@@ -337,19 +341,23 @@ public final class PrivateKnowledgeSearchLoader {
 
         private static Set<UUID> selectedCorpora(JsonNode selection) {
             var refs = new HashSet<UUID>();
-            for (var item : selection)
-                if (KnowledgeSelection.CORPUS_REF.isFieldOf(item)) refs.add(
-                    UUID.fromString(item.path("ref").asText())
-                );
+            for (var item : selection) {
+                if (KnowledgeSelection.CORPUS_REF.isFieldOf(item)) {
+                    refs.add(UUID.fromString(item.path("ref").asText()));
+                }
+            }
             return refs;
         }
 
         private static boolean clearsScope(JsonNode selection) {
-            for (var item : selection)
+            for (var item : selection) {
                 if (
                     KnowledgeSelection.CORPUS_SCOPE.isFieldOf(item) &&
                     KnowledgeSelection.Scope.CLEAR.isScope(item.path("ref").asText())
-                ) return true;
+                ) {
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -408,17 +416,21 @@ public final class PrivateKnowledgeSearchLoader {
             JsonNode previousResults,
             ContextSources.ModelBudget budget
         ) {
-            if (position != null) throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
-            if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
+            if (position != null) {
+                throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
+            }
+            if (!session.owner().equals(input.token().owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
             var corpora = new HashSet<UUID>();
             args.path("corpusRefs").forEach(id -> corpora.add(UUID.fromString(id.textValue())));
             long revision = args.path("requirementsRevision").longValue();
             String query = args.path("query").textValue();
             int limit = args.path("limit").intValue();
             boolean hybrid = generation != null;
-            if (hybrid && budget == null) throw IntentPlans.reject("KNOWLEDGE_BUDGET_UNAVAILABLE");
+            if (hybrid && budget == null) {
+                throw IntentPlans.reject("KNOWLEDGE_BUDGET_UNAVAILABLE");
+            }
             var selection = hybrid
                 ? BudgetedEmbedding.searchPrivateKnowledge(
                       mapper,
@@ -478,9 +490,9 @@ public final class PrivateKnowledgeSearchLoader {
             Session session,
             JsonNode data
         ) {
-            if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
+            if (!session.owner().equals(input.token().owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
             var hits = new ArrayList<PrivateKnowledge.Hit>();
             data.path("evidence").forEach(entry ->
                 hits.add(mapper.convertValue(entry.path("hit"), PrivateKnowledge.Hit.class))
@@ -511,27 +523,41 @@ public final class PrivateKnowledgeSearchLoader {
             ContextSources.Position position,
             JsonNode previousResults
         ) {
-            if (position != null) throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
-            if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-                "CONTEXT_SCOPE_CHANGED"
-            );
-            JsonNode search = null;
-            if (previousResults != null) for (var previous : previousResults) {
-                if (
-                    ID.equals(previous.path("loaderId").asText()) &&
-                    previous.path("snapshotId").equals(args.path("snapshotId"))
-                ) search = previous.path("data");
+            if (position != null) {
+                throw IntentPlans.reject("CONTEXT_CURSOR_UNSUPPORTED");
             }
-            if (search == null) throw IntentPlans.reject("KNOWLEDGE_SEARCH_REQUIRED");
+            if (!session.owner().equals(input.token().owner())) {
+                throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+            }
+            JsonNode search = null;
+            if (previousResults != null) {
+                for (var previous : previousResults) {
+                    if (
+                        ID.equals(previous.path("loaderId").asText()) &&
+                        previous.path("snapshotId").equals(args.path("snapshotId"))
+                    ) {
+                        search = previous.path("data");
+                    }
+                }
+            }
+            if (search == null) {
+                throw IntentPlans.reject("KNOWLEDGE_SEARCH_REQUIRED");
+            }
             var hits = new ArrayList<PrivateKnowledge.Hit>();
             for (var id : args.path("chunkIds")) {
                 PrivateKnowledge.Hit selected = null;
                 for (var candidate : search.path("hits")) {
-                    if (!id.equals(candidate.path("chunkId"))) continue;
-                    if (selected != null) throw IntentPlans.reject("KNOWLEDGE_SELECTION_MISMATCH");
+                    if (!id.equals(candidate.path("chunkId"))) {
+                        continue;
+                    }
+                    if (selected != null) {
+                        throw IntentPlans.reject("KNOWLEDGE_SELECTION_MISMATCH");
+                    }
                     selected = mapper.convertValue(candidate, PrivateKnowledge.Hit.class);
                 }
-                if (selected == null) throw IntentPlans.reject("KNOWLEDGE_SELECTION_MISMATCH");
+                if (selected == null) {
+                    throw IntentPlans.reject("KNOWLEDGE_SELECTION_MISMATCH");
+                }
                 hits.add(selected);
             }
             var corpora = hits

@@ -63,11 +63,17 @@ public class DashboardTelemetryReads {
         }
         registerRequested(registered, request, allowed);
         ArrayNode latest = result.putArray(LATEST);
-        if (request.projections().contains(LATEST)) repository.latest(latest, request, allowed);
+        if (request.projections().contains(LATEST)) {
+            repository.latest(latest, request, allowed);
+        }
         summaries(result, request, allowed);
-        if (request.projections().contains(QUALITY)) repository.quality(result, request, allowed);
+        if (request.projections().contains(QUALITY)) {
+            repository.quality(result, request, allowed);
+        }
         ArrayNode series = result.putArray(SERIES);
-        if (request.projections().contains(SERIES)) series(series, request, allowed, deadline);
+        if (request.projections().contains(SERIES)) {
+            series(series, request, allowed, deadline);
+        }
         return result;
     }
 
@@ -120,7 +126,9 @@ public class DashboardTelemetryReads {
         var time = request.time();
         boolean requested = request.projections().contains(SUMMARIES);
         ArrayNode current = result.putArray(SUMMARIES);
-        if (requested) repository.summaries(current, request, allowed, time.from(), time.to());
+        if (requested) {
+            repository.summaries(current, request, allowed, time.from(), time.to());
+        }
         ArrayNode baseline = result.putArray(BASELINE_SUMMARIES);
         if (requested && time.compareFrom() != null) {
             repository.summaries(baseline, request, allowed, time.compareFrom(), time.compareTo());
@@ -140,7 +148,9 @@ public class DashboardTelemetryReads {
                     "Telemetry display read exceeded its budget"
                 );
             }
-            if (!allowed.contains(selection.deviceId())) continue;
+            if (!allowed.contains(selection.deviceId())) {
+                continue;
+            }
             if (selection.variableId() == null) {
                 target.add(repository.series(request, selection));
             } else {

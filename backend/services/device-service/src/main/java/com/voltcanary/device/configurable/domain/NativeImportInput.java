@@ -54,7 +54,9 @@ public final class NativeImportInput {
         } catch (CharacterCodingException invalid) {
             throw new VclException("INVALID_UTF8", "");
         }
-        if (text.startsWith(BYTE_ORDER_MARK)) text = text.substring(BYTE_ORDER_MARK.length());
+        if (text.startsWith(BYTE_ORDER_MARK)) {
+            text = text.substring(BYTE_ORDER_MARK.length());
+        }
         return switch (VclImportFormat.parse(spec.at("/format/kind").asText())) {
             case CSV -> csv(text, spec);
             case JSONL -> jsonl(text, spec);
@@ -66,11 +68,17 @@ public final class NativeImportInput {
         long maximum = spec.at("/limits/maxRows").longValue();
         int start = 0;
         while (start < text.length()) {
-            if (result.size() >= maximum) return new Prefix(result, false);
+            if (result.size() >= maximum) {
+                return new Prefix(result, false);
+            }
             int end = text.indexOf('\n', start);
-            if (end < 0) end = text.length();
+            if (end < 0) {
+                end = text.length();
+            }
             String line = text.substring(start, end);
-            if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
+            }
             rowLimit(line, spec);
             var row = PARSER.readJson(line.getBytes(StandardCharsets.UTF_8));
             require(row.isObject(), "FORMAT_INVALID");
@@ -96,10 +104,9 @@ public final class NativeImportInput {
         int rowStart = 0;
         long maximum = spec.at("/limits/maxRows").longValue();
         for (int i = 0; i < text.length(); i++) {
-            if (!first && result.size() >= maximum && i == rowStart) return new Prefix(
-                result,
-                false
-            );
+            if (!first && result.size() >= maximum && i == rowStart) {
+                return new Prefix(result, false);
+            }
             char c = text.charAt(i);
             if (quoted) {
                 if (c == '"') {
@@ -110,7 +117,9 @@ public final class NativeImportInput {
                         quoted = false;
                         closed = true;
                     }
-                } else cell.append(c);
+                } else {
+                    cell.append(c);
+                }
             } else if (c == delimiter || c == '\n' || c == '\r') {
                 cells.add(cell.toString());
                 cell.setLength(0);
@@ -153,10 +162,13 @@ public final class NativeImportInput {
         boolean first
     ) {
         require(cells.size() == header.size(), "FORMAT_INVALID");
-        if (first) require(cells.equals(header), "FORMAT_INVALID");
-        else {
+        if (first) {
+            require(cells.equals(header), "FORMAT_INVALID");
+        } else {
             ObjectNode row = JSON.objectNode();
-            for (int i = 0; i < header.size(); i++) row.put(header.get(i), cells.get(i));
+            for (int i = 0; i < header.size(); i++) {
+                row.put(header.get(i), cells.get(i));
+            }
             rows.add(row);
         }
         return false;
@@ -187,9 +199,9 @@ public final class NativeImportInput {
                 }
             }
         }
-        if (value.isNull()) return JSON.objectNode()
-            .put("type", VclType.Kind.NULL.name())
-            .putNull("value");
+        if (value.isNull()) {
+            return JSON.objectNode().put("type", VclType.Kind.NULL.name()).putNull("value");
+        }
         var sourceKind = VclType.Kind.valueOf(column.path("sourceType").asText());
         var literal = JSON.objectNode().put("type", sourceKind.name());
         literal.set("value", value);
@@ -198,7 +210,9 @@ public final class NativeImportInput {
             numeric &&
             !column.path("sourceUnit").isNull() &&
             !column.path("sourceUnit").asText().equals("1")
-        ) literal.set("unit", column.path("sourceUnit"));
+        ) {
+            literal.set("unit", column.path("sourceUnit"));
+        }
         JsonNode current = PARSER.literal(literal.toString());
         // TEXT's source unit belongs to the mapping, not to the closed TEXT wire literal.
         // Retain it internally until the declared numeric parser consumes that text.
@@ -209,12 +223,15 @@ public final class NativeImportInput {
         ) {
             ((ObjectNode) current).set("unit", column.path("sourceUnit"));
         }
-        for (var conversion : column.path("conversions"))
+        for (var conversion : column.path("conversions")) {
             current = NativeImportConversions.apply(current, conversion, references);
+        }
         return current;
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

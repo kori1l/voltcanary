@@ -35,7 +35,9 @@ public record SourceBindingSchemaPin(
             schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
             definitionDigest == null ||
             !DEFINITION_DIGEST.matcher(definitionDigest).matches()
-        ) throw new IllegalArgumentException("Invalid binding schema pin");
+        ) {
+            throw new IllegalArgumentException("Invalid binding schema pin");
+        }
     }
 
     @Override

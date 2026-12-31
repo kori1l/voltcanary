@@ -44,16 +44,18 @@ class IntentWorkflowScenarioTest {
                 UUID call
             ) {
                 plannerCalls.incrementAndGet();
-                if (!input.state().steps().isEmpty()) return f.continued(
-                    input
-                        .state()
-                        .steps()
-                        .stream()
-                        .filter(step -> step.status() == StepStatus.READY)
-                        .findFirst()
-                        .orElseThrow()
-                        .stepId()
-                );
+                if (!input.state().steps().isEmpty()) {
+                    return f.continued(
+                        input
+                            .state()
+                            .steps()
+                            .stream()
+                            .filter(step -> step.status() == StepStatus.READY)
+                            .findFirst()
+                            .orElseThrow()
+                            .stepId()
+                    );
+                }
                 if (!input.state().facts().isEmpty()) {
                     var device = input
                         .state()
@@ -151,38 +153,38 @@ class IntentWorkflowScenarioTest {
                     .findFirst()
                     .orElseThrow();
                 if (step.intentId().equals("CREATE_DEVICE")) {
-                    if (
-                        input.token().answeredQuestion() == null
-                    ) return new AssistantProtocol.StepResponseQuestion(
-                        "assistant-v2",
-                        "step.response",
-                        StepOutcome.QUESTION,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentWorkflowScenarioTest.sample1"
-                        ),
-                        new AssistantProtocol.Question(
+                    if (input.token().answeredQuestion() == null) {
+                        return new AssistantProtocol.StepResponseQuestion(
+                            "assistant-v2",
+                            "step.response",
+                            StepOutcome.QUESTION,
                             LanguageFixtures.text(
                                 "ai-agent-service-ru-fixtures",
-                                "IntentWorkflowScenarioTest.sample2"
+                                "IntentWorkflowScenarioTest.sample1"
                             ),
-                            List.of("name"),
-                            List.of(
-                                new AssistantProtocol.QuestionChoicesItem(
-                                    "bus22",
-                                    List.of(
-                                        new AssistantProtocol.Input(
-                                            "name",
-                                            new AssistantProtocol.BindingLiteral(
-                                                BindingKind.LITERAL,
-                                                f.mapper.valueToTree("bus22")
+                            new AssistantProtocol.Question(
+                                LanguageFixtures.text(
+                                    "ai-agent-service-ru-fixtures",
+                                    "IntentWorkflowScenarioTest.sample2"
+                                ),
+                                List.of("name"),
+                                List.of(
+                                    new AssistantProtocol.QuestionChoicesItem(
+                                        "bus22",
+                                        List.of(
+                                            new AssistantProtocol.Input(
+                                                "name",
+                                                new AssistantProtocol.BindingLiteral(
+                                                    BindingKind.LITERAL,
+                                                    f.mapper.valueToTree("bus22")
+                                                )
                                             )
                                         )
                                     )
                                 )
                             )
-                        )
-                    );
+                        );
+                    }
                     assertEquals(
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
@@ -198,13 +200,15 @@ class IntentWorkflowScenarioTest {
                 }
                 var payload = f.mapper.createObjectNode();
                 input.resolvedInputs().forEach(payload::set);
-                if (step.intentId().equals("CREATE_DASHBOARD")) payload.put(
-                    "name",
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "IntentWorkflowScenarioTest.sample4"
-                    )
-                );
+                if (step.intentId().equals("CREATE_DASHBOARD")) {
+                    payload.put(
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentWorkflowScenarioTest.sample4"
+                        )
+                    );
+                }
                 return f.prepared(step.intentId(), payload);
             }
         };

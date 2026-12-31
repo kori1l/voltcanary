@@ -31,9 +31,9 @@ final class DashboardOperationConstraints {
                 // A preceding show_history may change view in the same batch. Type stays fixed;
                 // the ordered pre-check and final compiler validate the effective visualization.
                 var refs = WidgetDataCompatibility.typeChoices(context, widget);
-                if (!refs.isEmpty() && widget.get("key") instanceof String key) groups
-                    .computeIfAbsent(refs, ignored -> new ArrayList<>())
-                    .add(key);
+                if (!refs.isEmpty() && widget.get("key") instanceof String key) {
+                    groups.computeIfAbsent(refs, ignored -> new ArrayList<>()).add(key);
+                }
             }
             groups.forEach((refs, keys) -> {
                 var selected = copy(fields);

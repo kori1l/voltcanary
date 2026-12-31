@@ -75,10 +75,12 @@ public class CompositionPanelCompiler {
             panel.period() == null
                 ? Optional.of(selection.period())
                 : CapabilityPeriod.named(panel.period());
-        if (period.isEmpty()) return new Compiled(
-            null,
-            panel.title() + DashboardMessages.SELECT_A_SUPPORTED_PERIOD.text()
-        );
+        if (period.isEmpty()) {
+            return new Compiled(
+                null,
+                panel.title() + DashboardMessages.SELECT_A_SUPPORTED_PERIOD.text()
+            );
+        }
         var draft = new Draft(
             panel,
             WidgetType.of(panel.type()),
@@ -93,16 +95,19 @@ public class CompositionPanelCompiler {
             requireCompatibleData(draft, selection);
             question = measurement(draft, selection);
         }
-        if (question.isEmpty()) question = position(draft, selection);
-        if (question.isPresent()) return new Compiled(null, question.get());
+        if (question.isEmpty()) {
+            question = position(draft, selection);
+        }
+        if (question.isPresent()) {
+            return new Compiled(null, question.get());
+        }
         ObjectNode payload = note(draft);
-        if (draft.type() == WidgetType.INCIDENT_LIST) draft
-            .query()
-            .put("incidentMode", IncidentMode.ACTIVE.name());
-        if (panel.settings() != null) new PanelPresentation(mapper).settings(
-            panel,
-            draft.presentation()
-        );
+        if (draft.type() == WidgetType.INCIDENT_LIST) {
+            draft.query().put("incidentMode", IncidentMode.ACTIVE.name());
+        }
+        if (panel.settings() != null) {
+            new PanelPresentation(mapper).settings(panel, draft.presentation());
+        }
         return new Compiled(
             new DashboardDefinition.Widget(
                 panel.key(),
@@ -134,7 +139,9 @@ public class CompositionPanelCompiler {
             (panel.height() != null &&
                 (panel.height() < DashboardTemplateLayout.MIN_PANEL_ROWS ||
                     panel.height() > DashboardTemplateLayout.MAX_PANEL_ROWS))
-        ) throw invalid("Invalid widget type, key, title or size");
+        ) {
+            throw invalid("Invalid widget type, key, title or size");
+        }
     }
 
     private static void requireSelected(List<UUID> ids, Selection selection) {
@@ -154,13 +161,15 @@ public class CompositionPanelCompiler {
     private Optional<String> appearance(Draft draft) {
         Panel panel = draft.panel();
         new PanelPresentation(mapper).header(panel, draft.type(), draft.presentation());
-        if (panel.visualization() == null) return Optional.empty();
-        if (
-            !VisualizationCompatibility.choices(panel.type()).contains(panel.visualization())
-        ) return Optional.of(
-            panel.title() +
-                DashboardMessages.THIS_PRESENTATION_IS_INCOMPATIBLE_WITH_THE_WIDGET.text()
-        );
+        if (panel.visualization() == null) {
+            return Optional.empty();
+        }
+        if (!VisualizationCompatibility.choices(panel.type()).contains(panel.visualization())) {
+            return Optional.of(
+                panel.title() +
+                    DashboardMessages.THIS_PRESENTATION_IS_INCOMPATIBLE_WITH_THE_WIDGET.text()
+            );
+        }
         draft.presentation().put("visualization", panel.visualization());
         return Optional.empty();
     }
@@ -184,51 +193,57 @@ public class CompositionPanelCompiler {
 
     private Optional<String> measurement(Draft draft, Selection selection) {
         Panel panel = draft.panel();
-        if (!draft.type().showsRegisteredMetric()) return panel.metric() != null ||
-            panel.unit() != null ||
-            panel.reducer() != null
-            ? Optional.of(
-                  panel.title() +
-                      DashboardMessages.MEASUREMENT_PARAMETERS_ARE_INCOMPATIBLE_WITH_THIS_WIDGET.text()
-              )
-            : Optional.empty();
+        if (!draft.type().showsRegisteredMetric()) {
+            return panel.metric() != null || panel.unit() != null || panel.reducer() != null
+                ? Optional.of(
+                      panel.title() +
+                          DashboardMessages.MEASUREMENT_PARAMETERS_ARE_INCOMPATIBLE_WITH_THIS_WIDGET.text()
+                  )
+                : Optional.empty();
+        }
         if (
             panel.metric() == null ||
             panel.unit() == null ||
             panel.metric().startsWith(VARIABLE_METRIC_PREFIX)
-        ) return Optional.of(
-            panel.title() +
-                DashboardMessages.SELECT_A_REGISTERED_METRIC_AND_UNIT_SOURCE_BOUND_VARIABLES.text()
-        );
-        if (
-            draft.type() == WidgetType.LATEST_VALUE && draft.ids().size() != SINGLE_DEVICE
-        ) return Optional.of(
-            panel.title() + DashboardMessages.SELECT_ONE_DEVICE_FOR_THE_CURRENT_VALUE.text()
-        );
+        ) {
+            return Optional.of(
+                panel.title() +
+                    DashboardMessages.SELECT_A_REGISTERED_METRIC_AND_UNIT_SOURCE_BOUND_VARIABLES.text()
+            );
+        }
+        if (draft.type() == WidgetType.LATEST_VALUE && draft.ids().size() != SINGLE_DEVICE) {
+            return Optional.of(
+                panel.title() + DashboardMessages.SELECT_ONE_DEVICE_FOR_THE_CURRENT_VALUE.text()
+            );
+        }
         var silent = withoutMetric(draft, selection);
-        if (silent.isPresent()) return Optional.of(
-            silent.get().name() +
-                DashboardMessages.METRIC.text() +
-                panel.metric() +
-                " (" +
-                panel.unit() +
-                DashboardMessages.UNAVAILABLE_SELECT_A_REGISTERED_METRIC.text()
-        );
+        if (silent.isPresent()) {
+            return Optional.of(
+                silent.get().name() +
+                    DashboardMessages.METRIC.text() +
+                    panel.metric() +
+                    " (" +
+                    panel.unit() +
+                    DashboardMessages.UNAVAILABLE_SELECT_A_REGISTERED_METRIC.text()
+            );
+        }
         draft
             .query()
             .put("metric", panel.metric())
             .put("unit", panel.unit())
             .put("reducer", reducer(draft));
-        if (draft.type() == WidgetType.TIME_SERIES) draft.query().set(
-            "series",
-            mapper.valueToTree(
-                draft
-                    .ids()
-                    .stream()
-                    .map(id -> Map.of("deviceId", id, "metric", panel.metric()))
-                    .toList()
-            )
-        );
+        if (draft.type() == WidgetType.TIME_SERIES) {
+            draft.query().set(
+                "series",
+                mapper.valueToTree(
+                    draft
+                        .ids()
+                        .stream()
+                        .map(id -> Map.of("deviceId", id, "metric", panel.metric()))
+                        .toList()
+                )
+            );
+        }
         return Optional.empty();
     }
 
@@ -251,43 +266,52 @@ public class CompositionPanelCompiler {
 
     private Optional<String> position(Draft draft, Selection selection) {
         Panel panel = draft.panel();
-        if (!draft.type().showsPositions()) return panel.sourceId() == null
-            ? Optional.empty()
-            : Optional.of(
-                  panel.title() +
-                      DashboardMessages.SEPARATE_SOURCE_SELECTION_IS_SUPPORTED_FOR_MAPS_USE_THE.text()
-              );
+        if (!draft.type().showsPositions()) {
+            return panel.sourceId() == null
+                ? Optional.empty()
+                : Optional.of(
+                      panel.title() +
+                          DashboardMessages.SEPARATE_SOURCE_SELECTION_IS_SUPPORTED_FOR_MAPS_USE_THE.text()
+                  );
+        }
         if (
             draft.type() != WidgetType.VEHICLE_MAP &&
             (draft.ids().size() != SINGLE_DEVICE ||
                 panel.vehicleField() == null ||
                 !VEHICLE_FIELD.matcher(panel.vehicleField()).matches())
-        ) return Optional.of(
-            panel.title() + DashboardMessages.SELECT_ONE_VEHICLE_AND_SOURCE_FIELD.text()
-        );
-        if (!draft.period().sourceHistorySupported()) return Optional.of(
-            DashboardMessages.FOR_MAPS_SELECT_A_PERIOD_UP_TO_24_HOURS.text()
-        );
+        ) {
+            return Optional.of(
+                panel.title() + DashboardMessages.SELECT_ONE_VEHICLE_AND_SOURCE_FIELD.text()
+            );
+        }
+        if (!draft.period().sourceHistorySupported()) {
+            return Optional.of(DashboardMessages.FOR_MAPS_SELECT_A_PERIOD_UP_TO_24_HOURS.text());
+        }
         var sources = new LinkedHashMap<String, String>();
         for (UUID id : draft.ids()) {
             var device = selection.devices().get(id);
-            if (!device.type().equals(DeviceTypeCodes.VEHICLE)) return Optional.of(
-                device.name() + DashboardMessages.MOVEMENT_MAPS_REQUIRE_A_VEHICLE.text()
-            );
+            if (!device.type().equals(DeviceTypeCodes.VEHICLE)) {
+                return Optional.of(
+                    device.name() + DashboardMessages.MOVEMENT_MAPS_REQUIRE_A_VEHICLE.text()
+                );
+            }
             var available = device
                 .sources()
                 .stream()
                 .filter(source -> panel.sourceId() == null || panel.sourceId().equals(source.id()))
                 .toList();
-            if (available.size() != SINGLE_SOURCE) return Optional.of(
-                device.name() + DashboardMessages.SELECT_ONE_REGISTERED_COORDINATE_SOURCE.text()
-            );
+            if (available.size() != SINGLE_SOURCE) {
+                return Optional.of(
+                    device.name() + DashboardMessages.SELECT_ONE_REGISTERED_COORDINATE_SOURCE.text()
+                );
+            }
             sources.put(id.toString(), available.getFirst().sourceId());
         }
-        if (draft.ids().size() == SINGLE_DEVICE) draft
-            .query()
-            .put("sourceId", sources.values().iterator().next());
-        else draft.query().set("vehicleSources", mapper.valueToTree(sources));
+        if (draft.ids().size() == SINGLE_DEVICE) {
+            draft.query().put("sourceId", sources.values().iterator().next());
+        } else {
+            draft.query().set("vehicleSources", mapper.valueToTree(sources));
+        }
         new PanelPresentation(mapper).position(panel, draft.presentation());
         return Optional.empty();
     }
@@ -295,15 +319,17 @@ public class CompositionPanelCompiler {
     private ObjectNode note(Draft draft) {
         String text = draft.panel().text();
         boolean note = draft.type() == WidgetType.CONTEXT_NOTE;
-        if (
-            text != null && (!note || text.length() > WidgetLimits.MAX_NOTE_CHARACTERS)
-        ) throw invalid("Only a note may contain bounded text");
+        if (text != null && (!note || text.length() > WidgetLimits.MAX_NOTE_CHARACTERS)) {
+            throw invalid("Only a note may contain bounded text");
+        }
         ObjectNode payload = mapper.createObjectNode();
         return note ? payload.put("text", text == null ? "" : text) : payload;
     }
 
     private static String reducer(Draft draft) {
-        if (draft.panel().reducer() != null) return draft.panel().reducer();
+        if (draft.panel().reducer() != null) {
+            return draft.panel().reducer();
+        }
         return (draft.type() == WidgetType.METRIC_SUMMARY ? Reducer.MEAN : Reducer.RAW).name();
     }
 

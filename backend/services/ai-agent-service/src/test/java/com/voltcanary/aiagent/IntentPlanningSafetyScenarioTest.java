@@ -327,10 +327,12 @@ class IntentPlanningSafetyScenarioTest {
                         ),
                         List.of()
                     );
-                } else response = f.prepared(
-                    "CREATE_DEVICE",
-                    f.mapper.createObjectNode().put("name", "Reviewed")
-                );
+                } else {
+                    response = f.prepared(
+                        "CREATE_DEVICE",
+                        f.mapper.createObjectNode().put("name", "Reviewed")
+                    );
+                }
                 return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(response),
@@ -379,7 +381,9 @@ class IntentPlanningSafetyScenarioTest {
                     availability,
                     adapter,
                     response -> {
-                        if (phase != ModelCallPhase.PLANNER) return;
+                        if (phase != ModelCallPhase.PLANNER) {
+                            return;
+                        }
                         try {
                             f.graph.apply(
                                 input.state(),
@@ -460,29 +464,31 @@ class IntentPlanningSafetyScenarioTest {
                     OrchestrationPorts.Session session,
                     UUID call
                 ) {
-                    if (
-                        input.state().status() == PlanStatus.FAILED
-                    ) return new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.AMEND,
-                        "Replace failed candidate",
-                        null,
-                        List.of("device"),
-                        null,
-                        List.of(
-                            proposal(
-                                "device-replacement",
-                                "CREATE_DEVICE",
-                                List.of(),
-                                List.of(),
-                                "g"
-                            )
-                        ),
-                        List.of(),
-                        List.of()
-                    );
-                    if (!input.state().steps().isEmpty()) return f.continued("device");
+                    if (input.state().status() == PlanStatus.FAILED) {
+                        return new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.AMEND,
+                            "Replace failed candidate",
+                            null,
+                            List.of("device"),
+                            null,
+                            List.of(
+                                proposal(
+                                    "device-replacement",
+                                    "CREATE_DEVICE",
+                                    List.of(),
+                                    List.of(),
+                                    "g"
+                                )
+                            ),
+                            List.of(),
+                            List.of()
+                        );
+                    }
+                    if (!input.state().steps().isEmpty()) {
+                        return f.continued("device");
+                    }
                     return f.plan(
                         input,
                         List.of(
@@ -541,9 +547,9 @@ class IntentPlanningSafetyScenarioTest {
                             "the original proposal remains in persisted history"
                         );
                     }
-                    if (number == 2) throw new IllegalArgumentException(
-                        "FIXTURE_REJECTED_CANDIDATE"
-                    );
+                    if (number == 2) {
+                        throw new IllegalArgumentException("FIXTURE_REJECTED_CANDIDATE");
+                    }
                     return f.prepared(
                         "CREATE_DEVICE",
                         f.mapper.createObjectNode().put("name", input.currentMessage().text())
@@ -815,40 +821,44 @@ class IntentPlanningSafetyScenarioTest {
                 Object response;
                 if (request.path("kind").asText().equals("planner.request")) {
                     int number = planner.incrementAndGet();
-                    if (number == 1) response = new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.PLAN,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentPlanningSafetyScenarioTest.sample7"
-                        ),
-                        null,
-                        List.of(),
-                        null,
-                        List.of(
-                            proposal("a", "CREATE_DEVICE", List.of(), List.of(), "g1"),
-                            proposal("b", "CREATE_DEVICE", List.of(), List.of(), "g2")
-                        ),
-                        List.of(goal("g1", request), goal("g2", request)),
-                        List.of()
-                    );
-                    else if (number == 2) response = new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.AMEND,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentPlanningSafetyScenarioTest.sample8"
-                        ),
-                        null,
-                        List.of("a", "b"),
-                        null,
-                        List.of(proposal("c", "CREATE_DEVICE", List.of(), List.of(), "g3")),
-                        List.of(goal("g3", request)),
-                        List.of("g1", "g2")
-                    );
-                    else response = f.continued("c");
+                    if (number == 1) {
+                        response = new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.PLAN,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "IntentPlanningSafetyScenarioTest.sample7"
+                            ),
+                            null,
+                            List.of(),
+                            null,
+                            List.of(
+                                proposal("a", "CREATE_DEVICE", List.of(), List.of(), "g1"),
+                                proposal("b", "CREATE_DEVICE", List.of(), List.of(), "g2")
+                            ),
+                            List.of(goal("g1", request), goal("g2", request)),
+                            List.of()
+                        );
+                    } else if (number == 2) {
+                        response = new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.AMEND,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "IntentPlanningSafetyScenarioTest.sample8"
+                            ),
+                            null,
+                            List.of("a", "b"),
+                            null,
+                            List.of(proposal("c", "CREATE_DEVICE", List.of(), List.of(), "g3")),
+                            List.of(goal("g3", request)),
+                            List.of("g1", "g2")
+                        );
+                    } else {
+                        response = f.continued("c");
+                    }
                 } else {
                     int number = steps.incrementAndGet();
                     {

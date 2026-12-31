@@ -40,7 +40,9 @@ public final class JdbcContextCursors implements ContextSources.Cursors {
             binding,
             Timestamp.from(now)
         );
-        if (rows.size() != 1) throw IntentPlans.reject("CONTEXT_CURSOR_INVALID_OR_EXPIRED");
+        if (rows.size() != 1) {
+            throw IntentPlans.reject("CONTEXT_CURSOR_INVALID_OR_EXPIRED");
+        }
         return rows.getFirst();
     }
 

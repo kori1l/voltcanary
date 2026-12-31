@@ -31,10 +31,9 @@ public class DatasetsController {
         @PathVariable UUID id,
         @RequestParam(required = false) Long schemaRevision
     ) {
-        if (schemaRevision != null && schemaRevision < 1) throw new VclException(
-            "TARGET_INVALID",
-            ""
-        );
+        if (schemaRevision != null && schemaRevision < 1) {
+            throw new VclException("TARGET_INVALID", "");
+        }
         return descriptions.describe(
             users.resolve(headers),
             id,

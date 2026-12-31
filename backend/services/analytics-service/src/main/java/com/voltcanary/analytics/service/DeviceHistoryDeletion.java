@@ -34,7 +34,9 @@ public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
     public void close(UUID device, boolean purge) {
         fence.close(device);
         history.cancelOpenJobs(device);
-        if (!purge) return;
+        if (!purge) {
+            return;
+        }
         if (history.usedByDatasets(device)) {
             throw new ApplicationFailure(
                 AnalyticsFailure.DEVICE_HISTORY_IN_USE,

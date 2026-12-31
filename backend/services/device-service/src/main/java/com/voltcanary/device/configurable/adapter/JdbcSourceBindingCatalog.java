@@ -81,7 +81,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
             source.getId(),
             accountId
         );
-        if (locked.isEmpty()) throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        if (locked.isEmpty()) {
+            throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        }
         Current current = current(accountId, source.getId());
         var previous = stored(source.getId(), null);
         if (
@@ -90,7 +92,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                 .path("configurationDigest")
                 .asText()
                 .equals(current.configurationDigest())
-        ) return;
+        ) {
+            return;
+        }
         long revision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
         var fields = SourceBindingDefinition.fields(current.source());
         var identities = identities(
@@ -105,10 +109,12 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                 return id;
             });
         }
-        if (!created.isEmpty()) jdbc.batchUpdate(
-            "INSERT INTO cfg_source_field_identity(source_id,field_key,field_id) VALUES(?,?,?)",
-            created
-        );
+        if (!created.isEmpty()) {
+            jdbc.batchUpdate(
+                "INSERT INTO cfg_source_field_identity(source_id,field_key,field_id) VALUES(?,?,?)",
+                created
+            );
+        }
         var projected = SourceBindingDefinition.project(
             current.source(),
             revision,
@@ -148,7 +154,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                     "telemetryPolicy",
                     VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS
                 )) {
-                    if (mapping.has(key)) payload.set(key, mapping.path(key));
+                    if (mapping.has(key)) {
+                        payload.set(key, mapping.path(key));
+                    }
                 }
             } catch (IOException failure) {
                 throw new VclException("BINDING_CONFIGURATION_INVALID", "");
@@ -167,17 +175,20 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     @Transactional(readOnly = true)
     public JsonNode normalization(VclSourceBindingDescription source) {
         var current = describe(source.actorId(), source.id(), source.schemaRevision());
-        if (!source.equals(current)) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!source.equals(current)) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         var snapshot = stored(source.id(), source.schemaRevision());
         if (
             snapshot == null ||
             !source.snapshotId().equals(snapshot.snapshotId()) ||
             !source.definitionDigest().equals(snapshot.digest())
-        ) throw new VclException("BINDING_SNAPSHOT_INTEGRITY", "");
-        if (snapshot.normalization() == null) throw new VclException(
-            "MAPPING_REPLAY_UNAVAILABLE",
-            ""
-        );
+        ) {
+            throw new VclException("BINDING_SNAPSHOT_INTEGRITY", "");
+        }
+        if (snapshot.normalization() == null) {
+            throw new VclException("MAPPING_REPLAY_UNAVAILABLE", "");
+        }
         if (
             !normalizationDigest(
                 snapshot.snapshotId(),
@@ -193,16 +204,14 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     @Override
     @Transactional(readOnly = true)
     public VclSourceBindingDescription describe(UUID actorId, UUID sourceId, Long schemaRevision) {
-        if (schemaRevision != null && schemaRevision < 1) throw new VclException(
-            "BINDING_REVISION_INVALID",
-            ""
-        );
+        if (schemaRevision != null && schemaRevision < 1) {
+            throw new VclException("BINDING_REVISION_INVALID", "");
+        }
         Account account = account(actorId);
         Current current = current(account.id(), sourceId);
-        if (current.deviceStatus() != DeviceStatus.ACTIVE) throw new VclException(
-            "SOURCE_BINDING_UNAVAILABLE",
-            ""
-        );
+        if (current.deviceStatus() != DeviceStatus.ACTIVE) {
+            throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        }
         Stored head = stored(sourceId, null);
         if (
             head == null ||
@@ -214,7 +223,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
             throw new VclException("BINDING_METADATA_STALE", "");
         }
         Stored selected = schemaRevision == null ? head : stored(sourceId, schemaRevision);
-        if (selected == null) throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        if (selected == null) {
+            throw new VclException("SOURCE_BINDING_UNAVAILABLE", "");
+        }
         String state = state(current, head.revision());
         if (
             !account.scope().equals(account(actorId).scope()) ||
@@ -247,7 +258,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     public Optional<SourceBindingSchemaEvent> publication(UUID accountId, UUID sourceId) {
         Current current = current(accountId, sourceId);
         Stored head = stored(sourceId, null);
-        if (head == null) return Optional.empty();
+        if (head == null) {
+            return Optional.empty();
+        }
         if (
             !definition(head)
                 .path("configurationDigest")
@@ -355,7 +368,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     private Map<String, UUID> identities(UUID sourceId, List<String> keys) {
         var ids = new LinkedHashMap<String, UUID>();
-        if (keys.isEmpty()) return ids;
+        if (keys.isEmpty()) {
+            return ids;
+        }
         named.query(
             "SELECT field_key,field_id FROM cfg_source_field_identity WHERE source_id=:source AND field_key IN (:keys)",
             Map.of("source", sourceId, "keys", keys),
@@ -396,9 +411,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     }
 
     private JsonNode definition(Stored stored) {
-        if (
-            !VclCanonical.sha256(stored.canonical()).equals(stored.digest())
-        ) throw new VclException("BINDING_SNAPSHOT_INTEGRITY", "");
+        if (!VclCanonical.sha256(stored.canonical()).equals(stored.digest())) {
+            throw new VclException("BINDING_SNAPSHOT_INTEGRITY", "");
+        }
         JsonNode value = parser.readJson(stored.canonical().getBytes(StandardCharsets.UTF_8));
         if (
             !VclCanonical.encode(value).equals(stored.canonical()) ||

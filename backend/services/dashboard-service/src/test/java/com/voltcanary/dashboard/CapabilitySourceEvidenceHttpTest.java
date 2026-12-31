@@ -104,10 +104,12 @@ class CapabilitySourceEvidenceHttpTest {
             );
             latest.set("{}");
             var records = mapper.createArrayNode();
-            for (int i = 0; i < 400; i++) records
-                .addObject()
-                .put("key", "field" + i)
-                .put("type", "number");
+            for (int i = 0; i < 400; i++) {
+                records
+                    .addObject()
+                    .put("key", "field" + i)
+                    .put("type", "number");
+            }
             fields.set(records.toString());
             assertThat(adapter.read("Bearer test", device).fields()).hasSize(400);
             records.addObject().put("key", "extra").put("type", "number");

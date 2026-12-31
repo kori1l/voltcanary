@@ -40,7 +40,9 @@ public class ConfiguredTelemetryHandler {
 
     @Transactional
     public int process(TelemetryReceivedEvent event) {
-        if (!store.writable(event.deviceId())) return 0;
+        if (!store.writable(event.deviceId())) {
+            return 0;
+        }
         var observation = observations.capture(event);
         if (event.processingContext() == null) {
             // Accepted event identity is independent of the legacy measurement timestamp key.
@@ -48,7 +50,9 @@ public class ConfiguredTelemetryHandler {
             if (
                 observation != ObservationCapture.Outcome.SKIPPED &&
                 store.hasMeasurement(event.deviceId(), event.sourceId(), event.timestamp())
-            ) return 0;
+            ) {
+                return 0;
+            }
             return legacy.process(event);
         }
         var context = event.processingContext();

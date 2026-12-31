@@ -129,7 +129,9 @@ public class DashboardWidgetQueries {
             run.asOf(),
             mode == Mode.VALIDATION
         );
-        if (mode == Mode.VALIDATION) return execution.validation(run, prepared);
+        if (mode == Mode.VALIDATION) {
+            return execution.validation(run, prepared);
+        }
         var context = execution.cacheContext(run.authorization(), actor, prepared);
         String key = QueryHash.of(
             mapper,
@@ -146,7 +148,9 @@ public class DashboardWidgetQueries {
         );
         Batch hit = cache.find(key, actor, run.asOf(), context.safe(), request.forceRefresh());
         if (hit != null) {
-            if (progress != null) progress.accept(hit);
+            if (progress != null) {
+                progress.accept(hit);
+            }
             return hit;
         }
         String contextHash = QueryHash.of(mapper, List.of(key, run.asOf()));
@@ -156,10 +160,16 @@ public class DashboardWidgetQueries {
                 .panels()
                 .stream()
                 .anyMatch(panel -> panel.status() == PanelStatus.NO_ACCESS)
-        ) cache.invalidate(actor);
-        if (mode == Mode.PREVIEW) return batch;
+        ) {
+            cache.invalidate(actor);
+        }
+        if (mode == Mode.PREVIEW) {
+            return batch;
+        }
         Batch wire = compact.compact(actor, request, batch);
-        if (context.safe()) cache.remember(key, actor, run.asOf(), wire, sizeOf(wire));
+        if (context.safe()) {
+            cache.remember(key, actor, run.asOf(), wire, sizeOf(wire));
+        }
         return wire;
     }
 

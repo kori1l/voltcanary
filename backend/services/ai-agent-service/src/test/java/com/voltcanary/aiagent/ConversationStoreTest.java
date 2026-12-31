@@ -165,7 +165,11 @@ class ConversationStoreTest {
         }
         try (var executor = Executors.newFixedThreadPool(4)) {
             int winners = 0;
-            for (var result : executor.invokeAll(calls)) if (result.get()) winners++;
+            for (var result : executor.invokeAll(calls)) {
+                if (result.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         assertThat(store.messages(owner, id, 0, 100).items()).hasSize(1);

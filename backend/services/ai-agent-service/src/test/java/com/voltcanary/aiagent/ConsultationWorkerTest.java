@@ -171,11 +171,13 @@ class ConsultationWorkerTest {
                 assertThat(timeout).isBetween(1L, 240_000L);
                 if (concurrent) {
                     entered.countDown();
-                    if (!release.await(20, TimeUnit.SECONDS)) throw new IllegalStateException(
-                        "FIXTURE_TIMEOUT"
-                    );
+                    if (!release.await(20, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    }
                 }
-                if (uncertain) throw new IOException("controlled unknown transport outcome");
+                if (uncertain) {
+                    throw new IOException("controlled unknown transport outcome");
+                }
                 var input = f.mapper.readTree(body).path("input");
                 var answer = f.mapper
                     .createObjectNode()
@@ -345,7 +347,9 @@ class ConsultationWorkerTest {
             } catch (Exception failure) {
                 throw new AssertionError(failure);
             }
-        } else result = worker.run(fixture.turn(), taskId, 0, authority, route);
+        } else {
+            result = worker.run(fixture.turn(), taskId, 0, authority, route);
+        }
         assertThat(result.consultations().tasks().get(taskId).status()).isEqualTo(
             uncertain ? Consultations.Status.FAILED : Consultations.Status.SUCCEEDED
         );
@@ -366,8 +370,10 @@ class ConsultationWorkerTest {
         );
         assertThat(restarted.run(fixture.turn(), taskId, 0, authority, route)).isEqualTo(result);
         assertThat(count).hasValue(1);
-        if (uncertain) assertThat(
-            result.consultations().tasks().get(taskId).result().path("retryClass").asText()
-        ).isEqualTo("UNKNOWN_OUTCOME");
+        if (uncertain) {
+            assertThat(
+                result.consultations().tasks().get(taskId).result().path("retryClass").asText()
+            ).isEqualTo("UNKNOWN_OUTCOME");
+        }
     }
 }

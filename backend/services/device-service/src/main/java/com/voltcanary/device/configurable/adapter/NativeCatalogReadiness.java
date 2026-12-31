@@ -38,8 +38,12 @@ final class NativeCatalogReadiness {
             boolean primaryIndex
         ) {
             indexes.computeIfAbsent(name, ignored -> new TreeMap<>()).put(ordinal, column);
-            if (uniqueIndex) unique.add(name);
-            if (primaryIndex) primary.add(column);
+            if (uniqueIndex) {
+                unique.add(name);
+            }
+            if (primaryIndex) {
+                primary.add(column);
+            }
         }
     }
 
@@ -60,7 +64,9 @@ final class NativeCatalogReadiness {
             Set.of("record_id", "record_version", "external_key", "created_at", "updated_at")
         );
         layout.columns().forEach(column -> expected.add(column.name()));
-        if (!columns.keySet().equals(expected)) fail();
+        if (!columns.keySet().equals(expected)) {
+            fail();
+        }
         verifyColumn(columns.get("record_id"), "UUID", false);
         verifyColumn(columns.get("record_version"), "BIGINT", false);
         verifyColumn(columns.get("external_key"), "VARCHAR(64)", true);
@@ -77,14 +83,18 @@ final class NativeCatalogReadiness {
                     .noneMatch(name ->
                         List.copyOf(physical.indexes().get(name).values()).equals(List.of(required))
                     )
-            ) fail();
+            ) {
+                fail();
+            }
         }
-        if (!physical.primary().equals(Set.of("record_id"))) fail();
+        if (!physical.primary().equals(Set.of("record_id"))) {
+            fail();
+        }
         for (var index : layout.indexes()) {
             var actual = physical.indexes().get(index.name());
-            if (
-                actual == null || !List.copyOf(actual.values()).equals(List.of(index.column()))
-            ) fail();
+            if (actual == null || !List.copyOf(actual.values()).equals(List.of(index.column()))) {
+                fail();
+            }
         }
     }
 
@@ -102,17 +112,23 @@ final class NativeCatalogReadiness {
                 actual.equals("TIMESTAMP WITH TIME ZONE");
             default -> actual.equals(type);
         };
-        if (!matches || column.nullable() != nullable) fail();
+        if (!matches || column.nullable() != nullable) {
+            fail();
+        }
         if (type.equals("NUMERIC")) {
             int separator = sqlType.indexOf(',');
             int precision = Integer.parseInt(sqlType.substring(modifier + 1, separator));
             int scale = Integer.parseInt(sqlType.substring(separator + 1, sqlType.length() - 1));
-            if (column.size() != precision || column.scale() != scale) fail();
+            if (column.size() != precision || column.scale() != scale) {
+                fail();
+            }
         }
         if (
             type.equals("VARCHAR") &&
             column.size() != Integer.parseInt(sqlType.substring(modifier + 1, sqlType.length() - 1))
-        ) fail();
+        ) {
+            fail();
+        }
     }
 
     static String withLockedHead(String headSql) {
@@ -134,12 +150,16 @@ final class NativeCatalogReadiness {
     }
 
     static void verifyLockedHead(String json, NativeSqlLayout layout) throws SQLException {
-        if (json == null) fail();
+        if (json == null) {
+            fail();
+        }
         var physical = new Physical();
         try {
             for (var row : PlainJson.MAPPER.readTree(json)) {
                 String column = row.path("column_name").asText();
-                if (!row.path("valid").asBoolean()) fail();
+                if (!row.path("valid").asBoolean()) {
+                    fail();
+                }
                 if (row.path("index_name").isNull()) {
                     physical
                         .columns()
@@ -174,7 +194,7 @@ final class NativeCatalogReadiness {
         String catalog = connection.getCatalog();
         String schema = connection.getSchema();
         try (var rows = metadata.getColumns(catalog, schema, table, "%")) {
-            while (rows.next())
+            while (rows.next()) {
                 physical
                     .columns()
                     .put(
@@ -186,12 +206,15 @@ final class NativeCatalogReadiness {
                             rows.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls
                         )
                     );
+            }
         }
         try (var rows = metadata.getIndexInfo(catalog, schema, table, false, false)) {
             while (rows.next()) {
                 String name = rows.getString("INDEX_NAME");
                 String column = rows.getString("COLUMN_NAME");
-                if (name == null || column == null) continue;
+                if (name == null || column == null) {
+                    continue;
+                }
                 physical.index(
                     name,
                     column,
@@ -202,7 +225,9 @@ final class NativeCatalogReadiness {
             }
         }
         try (var rows = metadata.getPrimaryKeys(catalog, schema, table)) {
-            while (rows.next()) physical.primary().add(rows.getString("COLUMN_NAME"));
+            while (rows.next()) {
+                physical.primary().add(rows.getString("COLUMN_NAME"));
+            }
         }
         return physical;
     }
@@ -247,7 +272,9 @@ final class NativeCatalogReadiness {
                 while (rows.next()) {
                     String column = rows.getString("column_name");
                     String index = rows.getString("index_name");
-                    if (!rows.getBoolean("valid")) fail();
+                    if (!rows.getBoolean("valid")) {
+                        fail();
+                    }
                     if (index == null) {
                         physical
                             .columns()

@@ -58,7 +58,9 @@ class WidgetCatalogueProjectionTest {
         var expanded = context.path("dashboardWidgetTypes").deepCopy();
         for (var widget : expanded) {
             var capability = (ObjectNode) widget.path("capabilities");
-            if (!capability.has("settingRefs")) continue;
+            if (!capability.has("settingRefs")) {
+                continue;
+            }
             var schema = ((ObjectNode) capability.path("settingsEnvelope")).deepCopy();
             var properties = schema.putObject("properties");
             var contracts = mapper.createArrayNode();
@@ -72,15 +74,16 @@ class WidgetCatalogueProjectionTest {
                         .path(entry.getValue().asText());
                     contracts.add(parameter.path("contract").deepCopy());
                     properties.set(entry.getKey(), parameter.path("schema").deepCopy());
-                    if (parameter.has("hint")) hints.set(
-                        entry.getKey(),
-                        parameter.path("hint").deepCopy()
-                    );
+                    if (parameter.has("hint")) {
+                        hints.set(entry.getKey(), parameter.path("hint").deepCopy());
+                    }
                 });
             capability.remove(List.of("settingRefs", "settingsEnvelope"));
             capability.set("settingsSchema", schema);
             capability.set("settingContracts", contracts);
-            if (!hints.isEmpty()) capability.set("settings", hints);
+            if (!hints.isEmpty()) {
+                capability.set("settings", hints);
+            }
         }
         return expanded;
     }

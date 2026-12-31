@@ -174,7 +174,11 @@ class DashboardLatestSqlTest {
             ? (node.path("Actual Rows").asLong() + node.path("Rows Removed by Filter").asLong()) *
               node.path("Actual Loops").asLong()
             : 0;
-        for (var child : node) if (child.isContainerNode()) count += sequentialRows(child);
+        for (var child : node) {
+            if (child.isContainerNode()) {
+                count += sequentialRows(child);
+            }
+        }
         return count;
     }
 
@@ -218,15 +222,17 @@ class DashboardLatestSqlTest {
     void discoversOwnedDottedBooleanMetricsAndReturnsMeasuredStatesOnly() {
         UUID bus = UUID.randomUUID();
         String metric = "transport.doorsOpen";
-        for (int i = 0; i < 2; i++) jdbc.update(
-            "INSERT INTO telemetry.measurements VALUES(?,?,?,'boolean',?,'bus',?,?,'OK')",
-            bus,
-            account,
-            metric,
-            i,
-            Timestamp.from(asOf.minusSeconds(10 - i * 5)),
-            Timestamp.from(asOf)
-        );
+        for (int i = 0; i < 2; i++) {
+            jdbc.update(
+                "INSERT INTO telemetry.measurements VALUES(?,?,?,'boolean',?,'bus',?,?,'OK')",
+                bus,
+                account,
+                metric,
+                i,
+                Timestamp.from(asOf.minusSeconds(10 - i * 5)),
+                Timestamp.from(asOf)
+            );
+        }
         jdbc.update(
             "INSERT INTO telemetry.measurements VALUES(?,?,?,'boolean',1,'foreign',?,?,'OK')",
             bus,

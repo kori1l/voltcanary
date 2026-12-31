@@ -50,7 +50,10 @@ public final class PrimaryModelRoutes {
         ModelCallPhase phase,
         JsonNode proposal
     ) {
-        if (phase == ModelCallPhase.PLANNER) planner.validate(input, session, skills, proposal);
-        else if (phase != ModelCallPhase.VERIFY) domain.validateProposal(input, proposal);
+        if (phase == ModelCallPhase.PLANNER) {
+            planner.validate(input, session, skills, proposal);
+        } else if (phase != ModelCallPhase.VERIFY) {
+            domain.validateProposal(input, proposal);
+        }
     }
 }

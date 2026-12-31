@@ -233,9 +233,9 @@ class WorkerSourceCaptureReadsTest {
             assertEquals(active.actor(), scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             assertEquals(active.grant(), scope.grant());
-            if (
-                revokeDuringRead.get() && operation == VclWorkerOperation.SOURCE_OBSERVATIONS
-            ) registry.revoke(account, active.epoch());
+            if (revokeDuringRead.get() && operation == VclWorkerOperation.SOURCE_OBSERVATIONS) {
+                registry.revoke(account, active.epoch());
+            }
             byte[] response =
                 operation == VclWorkerOperation.DATASET_DESCRIPTION
                     ? datasetBody

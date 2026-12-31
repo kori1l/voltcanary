@@ -27,10 +27,9 @@ final class ProviderResponseDiagnostics {
         );
         if (response != null) {
             String reason = response.path("incomplete_details").path("reason").asText();
-            if (Set.of("max_output_tokens", "content_filter").contains(reason)) details.put(
-                "incompleteReason",
-                reason
-            );
+            if (Set.of("max_output_tokens", "content_filter").contains(reason)) {
+                details.put("incompleteReason", reason);
+            }
             var usage = response.path("usage");
             number(details, "inputTokens", usage.path("input_tokens"));
             number(details, "outputTokens", usage.path("output_tokens"));
@@ -45,12 +44,17 @@ final class ProviderResponseDiagnostics {
                 usage.path("output_tokens_details").path("reasoning_tokens")
             );
             int characters = response.path("output_text").asText("").length();
-            if (characters == 0) for (var item : response.path("output")) {
-                if (!"message".equals(item.path("type").asText())) continue;
-                for (var content : item.path("content"))
-                    if ("output_text".equals(content.path("type").asText())) {
-                        characters += content.path("text").asText("").length();
+            if (characters == 0) {
+                for (var item : response.path("output")) {
+                    if (!"message".equals(item.path("type").asText())) {
+                        continue;
                     }
+                    for (var content : item.path("content")) {
+                        if ("output_text".equals(content.path("type").asText())) {
+                            characters += content.path("text").asText("").length();
+                        }
+                    }
+                }
             }
             details.put("finalTextCharacters", characters);
         }
@@ -58,8 +62,8 @@ final class ProviderResponseDiagnostics {
     }
 
     private static void number(Map<String, Object> target, String key, JsonNode value) {
-        if (
-            value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= 0
-        ) target.put(key, value.longValue());
+        if (value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= 0) {
+            target.put(key, value.longValue());
+        }
     }
 }

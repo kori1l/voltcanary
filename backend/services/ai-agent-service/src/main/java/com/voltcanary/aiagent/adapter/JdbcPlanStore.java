@@ -112,11 +112,17 @@ public class JdbcPlanStore implements PlanStore {
         Instant now = clock.instant();
         String digest = digest(plan.actions());
         Instant expires = now.plus(expiry);
-        if (ownerExpiresAt != null && ownerExpiresAt.isBefore(expires)) expires = ownerExpiresAt;
-        if (ownerExpiresAt != null) expires = expires.truncatedTo(ChronoUnit.MICROS);
-        if (!expires.isAfter(now)) throw AiAgentFailure.OWNING_REVIEW_EXPIRED.because(
-            "Owning review expired; prepare again"
-        );
+        if (ownerExpiresAt != null && ownerExpiresAt.isBefore(expires)) {
+            expires = ownerExpiresAt;
+        }
+        if (ownerExpiresAt != null) {
+            expires = expires.truncatedTo(ChronoUnit.MICROS);
+        }
+        if (!expires.isAfter(now)) {
+            throw AiAgentFailure.OWNING_REVIEW_EXPIRED.because(
+                "Owning review expired; prepare again"
+            );
+        }
         ReviewedPlanStatus status = plan.actions().isEmpty()
             ? ReviewedPlanStatus.NEEDS_INPUT
             : ReviewedPlanStatus.READY;
@@ -188,7 +194,9 @@ public class JdbcPlanStore implements PlanStore {
             scope.userId(),
             scope.accountId()
         );
-        if (result.isEmpty()) throw AiAgentFailure.PLAN_NOT_FOUND.because("Plan not found");
+        if (result.isEmpty()) {
+            throw AiAgentFailure.PLAN_NOT_FOUND.because("Plan not found");
+        }
         List<ResourceRef> refs = jdbc.query(
             "select * from ai_plan_references where plan_id=? order by ref",
             (row, index) ->
@@ -258,7 +266,9 @@ public class JdbcPlanStore implements PlanStore {
             scope.userId(),
             scope.accountId()
         );
-        if (values.isEmpty()) throw AiAgentFailure.PLAN_NOT_FOUND.because("Plan not found");
+        if (values.isEmpty()) {
+            throw AiAgentFailure.PLAN_NOT_FOUND.because("Plan not found");
+        }
         return values.getFirst();
     }
 
@@ -271,12 +281,12 @@ public class JdbcPlanStore implements PlanStore {
         ) {
             throw AiAgentFailure.PLAN_VERSION_CHANGED.because("Reviewed plan version changed");
         }
-        if (saved.status() == ReviewedPlanStatus.EXPIRED) throw AiAgentFailure.PLAN_EXPIRED.because(
-            "Plan expired; prepare again"
-        );
-        if (
-            saved.status() == ReviewedPlanStatus.NEEDS_INPUT
-        ) throw AiAgentFailure.CLARIFICATION_REQUIRED.because("Clarification required");
+        if (saved.status() == ReviewedPlanStatus.EXPIRED) {
+            throw AiAgentFailure.PLAN_EXPIRED.because("Plan expired; prepare again");
+        }
+        if (saved.status() == ReviewedPlanStatus.NEEDS_INPUT) {
+            throw AiAgentFailure.CLARIFICATION_REQUIRED.because("Clarification required");
+        }
         int claimed = jdbc.update(
             """
             update ai_reviewed_plans set status=?,claimed_at=?,updated_at=?
@@ -294,12 +304,9 @@ public class JdbcPlanStore implements PlanStore {
             ReviewedPlanStatus.READY.name(),
             time(clock.instant())
         );
-        if (claimed == CLAIMED_ROW_COUNT) audit(
-            saved.plan(),
-            scope,
-            null,
-            AuditEvent.EXECUTION_CLAIMED.name()
-        );
+        if (claimed == CLAIMED_ROW_COUNT) {
+            audit(saved.plan(), scope, null, AuditEvent.EXECUTION_CLAIMED.name());
+        }
         return claimed == CLAIMED_ROW_COUNT;
     }
 
@@ -340,7 +347,9 @@ public class JdbcPlanStore implements PlanStore {
         if (
             saved.status() != ReviewedPlanStatus.UNKNOWN &&
             !DeviceGroup.resumable(saved.plan(), saved.status())
-        ) return false;
+        ) {
+            return false;
+        }
         int claimed = jdbc.update(
             """
             update ai_reviewed_plans set status=?,result_json=null,claimed_at=?,updated_at=?
@@ -358,12 +367,9 @@ public class JdbcPlanStore implements PlanStore {
             saved.status().name(),
             time(clock.instant())
         );
-        if (claimed == CLAIMED_ROW_COUNT) audit(
-            saved.plan(),
-            scope,
-            null,
-            AuditEvent.RECONCILIATION_CLAIMED.name()
-        );
+        if (claimed == CLAIMED_ROW_COUNT) {
+            audit(saved.plan(), scope, null, AuditEvent.RECONCILIATION_CLAIMED.name());
+        }
         return claimed == CLAIMED_ROW_COUNT;
     }
 
@@ -393,12 +399,9 @@ public class JdbcPlanStore implements PlanStore {
             saved.digest(),
             ReviewedPlanStatus.UNKNOWN.name()
         );
-        if (claimed == CLAIMED_ROW_COUNT) audit(
-            saved.plan(),
-            scope,
-            null,
-            AuditEvent.RECEIPT_INSPECTION_CLAIMED.name()
-        );
+        if (claimed == CLAIMED_ROW_COUNT) {
+            audit(saved.plan(), scope, null, AuditEvent.RECEIPT_INSPECTION_CLAIMED.name());
+        }
         return claimed == CLAIMED_ROW_COUNT;
     }
 
@@ -443,7 +446,9 @@ public class JdbcPlanStore implements PlanStore {
             "select action_id,status,result_json from ai_plan_actions where plan_id=? order by action_order",
             (row, index) -> {
                 String result = row.getString("result_json");
-                if (result != null) return parse(result, ActionExecutionResponse.class);
+                if (result != null) {
+                    return parse(result, ActionExecutionResponse.class);
+                }
                 UUID id = row.getObject("action_id", UUID.class);
                 String tool = plan
                     .actions()

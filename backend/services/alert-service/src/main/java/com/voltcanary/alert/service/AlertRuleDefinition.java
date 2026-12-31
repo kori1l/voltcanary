@@ -173,7 +173,9 @@ class AlertRuleDefinition {
                 config.containsKey("variable") ||
                 (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
                     rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD))
-        ) throw invalid("autoRecovery requires a device threshold rule");
+        ) {
+            throw invalid("autoRecovery requires a device threshold rule");
+        }
         requireOpeningDelay(config, Boolean.TRUE.equals(recovery));
         if (
             (rule.getScopeType() == AlertRuleScopeType.DEVICE ||
@@ -219,13 +221,17 @@ class AlertRuleDefinition {
     /** Only recovering threshold rules are evaluated reading by reading, so only they can wait. */
     private void requireOpeningDelay(Map<String, Object> config, boolean recovers) {
         var delay = config.get(ThresholdWindowEvent.OPENING_DELAY_SECONDS);
-        if (delay == null) return;
+        if (delay == null) {
+            return;
+        }
         if (
             !(delay instanceof Integer seconds) ||
             seconds < 0 ||
             seconds > ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS ||
             (seconds > 0 && !recovers)
-        ) throw invalid("openingDelaySeconds is invalid");
+        ) {
+            throw invalid("openingDelaySeconds is invalid");
+        }
     }
 
     private static ApplicationFailure invalid(String diagnostic) {
@@ -258,7 +264,9 @@ class AlertRuleDefinition {
     }
 
     private <T> T required(T value, String field) {
-        if (value == null) throw invalid(field + " is required");
+        if (value == null) {
+            throw invalid(field + " is required");
+        }
         return value;
     }
 

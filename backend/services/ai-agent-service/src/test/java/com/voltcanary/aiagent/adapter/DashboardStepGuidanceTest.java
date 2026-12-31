@@ -25,10 +25,11 @@ class DashboardStepGuidanceTest {
 
     @Test
     void theExceptionIsOmittedWhenItCannotApply() throws Exception {
-        for (var devices : List.of(new boolean[] { true, true }, new boolean[] { false }))
+        for (var devices : List.of(new boolean[] { true, true }, new boolean[] { false })) {
             assertThat(instructions(devices))
                 .contains(DashboardStepGuidance.OWN_PART)
                 .doesNotContain(DashboardStepGuidance.DEVICE_WITHOUT_READINGS);
+        }
     }
 
     private String instructions(boolean... hasMetrics) throws Exception {
@@ -54,7 +55,9 @@ class DashboardStepGuidanceTest {
             .putObject("context");
         context.putArray("dashboardDataChoices");
         var devices = context.putArray("dashboardDevices");
-        for (boolean value : hasMetrics) devices.addObject().put("hasMetrics", value);
+        for (boolean value : hasMetrics) {
+            devices.addObject().put("hasMetrics", value);
+        }
         var body = new PrimaryModelTransport(
             mapper,
             new AiResolvedModel(null, config, "unused"),

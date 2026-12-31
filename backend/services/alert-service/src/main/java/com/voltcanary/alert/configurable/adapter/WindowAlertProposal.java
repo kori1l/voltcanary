@@ -44,7 +44,9 @@ record WindowAlertProposal(
 
     static WindowAlertProposal parse(byte[] bytes) {
         try {
-            if (bytes.length > 8192) throw new IllegalArgumentException();
+            if (bytes.length > 8192) {
+                throw new IllegalArgumentException();
+            }
             var payload = PARSER.readJson(bytes);
             String canonical = VclCanonical.encode(payload);
             requireShape(payload, canonical.equals(new String(bytes, StandardCharsets.UTF_8)));
@@ -107,11 +109,15 @@ record WindowAlertProposal(
                 !AGGREGATE_CORRECTION.equals(profile) &&
                 !"VCL_WINDOW_ALERT_PROPOSAL/1".equals(profile)) ||
             !canonical
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     private static void requireReferences(JsonNode payload) {
-        if (!payload.has("observationReferences")) return;
+        if (!payload.has("observationReferences")) {
+            return;
+        }
         String profile = text(payload, "profile");
         if (
             !SESSION.equals(profile) && !RETRACTION.equals(profile) && !CORRECTION.equals(profile)
@@ -119,15 +125,19 @@ record WindowAlertProposal(
             throw new IllegalArgumentException();
         }
         var references = payload.path("observationReferences");
-        if (
-            !references.isArray() || references.isEmpty() || references.size() > 100
-        ) throw new IllegalArgumentException();
+        if (!references.isArray() || references.isEmpty() || references.size() > 100) {
+            throw new IllegalArgumentException();
+        }
         var ids = new HashSet<UUID>();
         for (var reference : references) {
             String text = reference.textValue();
-            if (text == null) throw new IllegalArgumentException();
+            if (text == null) {
+                throw new IllegalArgumentException();
+            }
             UUID id = UUID.fromString(text);
-            if (!id.toString().equals(text) || !ids.add(id)) throw new IllegalArgumentException();
+            if (!id.toString().equals(text) || !ids.add(id)) {
+                throw new IllegalArgumentException();
+            }
         }
     }
 
@@ -141,7 +151,9 @@ record WindowAlertProposal(
         ) {
             throw new IllegalArgumentException();
         }
-        if (!prefix(text(payload, "profile"))) return;
+        if (!prefix(text(payload, "profile"))) {
+            return;
+        }
         String through = text(payload, "measuredThrough");
         var instant = Instant.parse(through);
         if (
@@ -149,7 +161,9 @@ record WindowAlertProposal(
             instant.getNano() % 1000 != 0 ||
             !instant.isAfter(start) ||
             !instant.isBefore(end)
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     private static void requireIdentities(JsonNode payload) {
@@ -176,12 +190,16 @@ record WindowAlertProposal(
             "occurrenceDigest",
             "dedup",
         }) {
-            if (!text(payload, field).matches("[0-9a-f]{64}")) throw new IllegalArgumentException();
+            if (!text(payload, field).matches("[0-9a-f]{64}")) {
+                throw new IllegalArgumentException();
+            }
         }
         if (
             WINDOW_PROOF_PIN.equals(text(payload, "profile")) &&
             !text(payload, "coverageProofDigest").matches("[0-9a-f]{64}")
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         positive(payload, "grantEpoch");
     }
 
@@ -228,7 +246,9 @@ record WindowAlertProposal(
     }
 
     String expectedProofDigest() {
-        if (WINDOW_PROOF_PIN.equals(text("profile"))) return text("coverageProofDigest");
+        if (WINDOW_PROOF_PIN.equals(text("profile"))) {
+            return text("coverageProofDigest");
+        }
         if (
             SESSION.equals(text("profile")) ||
             retraction() ||
@@ -237,7 +257,9 @@ record WindowAlertProposal(
             interval() ||
             count() ||
             aggregate()
-        ) return text("coverageDigest");
+        ) {
+            return text("coverageDigest");
+        }
         return null;
     }
 
@@ -295,9 +317,15 @@ record WindowAlertProposal(
     }
 
     WindowRuleShape shape() {
-        if (aggregate()) return WindowRuleShape.AGGREGATE;
-        if (count()) return WindowRuleShape.COUNT;
-        if (interval()) return WindowRuleShape.INTERVAL;
+        if (aggregate()) {
+            return WindowRuleShape.AGGREGATE;
+        }
+        if (count()) {
+            return WindowRuleShape.COUNT;
+        }
+        if (interval()) {
+            return WindowRuleShape.INTERVAL;
+        }
         return sustained() ? WindowRuleShape.SUSTAINED : WindowRuleShape.SESSION;
     }
 
@@ -311,20 +339,26 @@ record WindowAlertProposal(
 
     private static String text(JsonNode value, String field) {
         var text = value.path(field).textValue();
-        if (text == null) throw new IllegalArgumentException();
+        if (text == null) {
+            throw new IllegalArgumentException();
+        }
         return text;
     }
 
     private static UUID uuid(JsonNode value, String field) {
         var text = text(value, field);
         var id = UUID.fromString(text);
-        if (!id.toString().equals(text)) throw new IllegalArgumentException();
+        if (!id.toString().equals(text)) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
     private static long positive(JsonNode value, String field) {
         var text = text(value, field);
-        if (!text.matches("[1-9][0-9]{0,18}")) throw new IllegalArgumentException();
+        if (!text.matches("[1-9][0-9]{0,18}")) {
+            throw new IllegalArgumentException();
+        }
         return Long.parseLong(text);
     }
 }

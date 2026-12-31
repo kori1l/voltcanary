@@ -13,7 +13,9 @@ public enum NativeImportProgressState {
 
     @JsonCreator
     public static NativeImportProgressState fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import state is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import state is required");
+        }
         return valueOf(value);
     }
 

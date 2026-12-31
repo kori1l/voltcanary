@@ -90,23 +90,29 @@ public class DashboardTemplatePreparation {
                 new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Template is unavailable")
             );
         requireBounded(request);
-        if (!template.available() || template.version() != request.version()) return question(
-            template,
-            List.of(
-                DashboardMessages.THE_TEMPLATE_VERSION_CHANGED_OR_IS_UNAVAILABLE_PREPARE_A.text()
-            )
-        );
+        if (!template.available() || template.version() != request.version()) {
+            return question(
+                template,
+                List.of(
+                    DashboardMessages.THE_TEMPLATE_VERSION_CHANGED_OR_IS_UNAVAILABLE_PREPARE_A.text()
+                )
+            );
+        }
         var panels = new DashboardTemplateLayout().select(template, request.panelLayout());
         var period = CapabilityPeriod.named(
             request.period() == null ? template.period() : request.period()
         );
-        if (period.isEmpty()) return question(
-            template,
-            List.of(DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text())
-        );
+        if (period.isEmpty()) {
+            return question(
+                template,
+                List.of(DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text())
+            );
+        }
         var devices = authorizedDevices(actor, authorization, request.deviceIds());
         List<String> issues = issues(template, panels, devices, request);
-        if (!issues.isEmpty()) return question(template, List.copyOf(issues));
+        if (!issues.isEmpty()) {
+            return question(template, List.copyOf(issues));
+        }
         DashboardDefinition definition = assembler.assemble(
             template,
             request.name(),
@@ -188,16 +194,20 @@ public class DashboardTemplatePreparation {
         if (
             TaskTemplateId.REFRIGERATION.is(template) &&
             devices.stream().anyMatch(device -> !device.type().equals(DeviceTypeCodes.FRIDGE))
-        ) issues.add(
-            DashboardMessages.THE_REFRIGERATION_TEMPLATE_REQUIRES_FRIDGES_SELECT_COMPATIBLE_DEVICES.text()
-        );
+        ) {
+            issues.add(
+                DashboardMessages.THE_REFRIGERATION_TEMPLATE_REQUIRES_FRIDGES_SELECT_COMPATIBLE_DEVICES.text()
+            );
+        }
         if (
             panels
                 .stream()
                 .anyMatch(panel -> CONFIRMED_INPUTS.contains(WidgetType.of(panel.type())))
-        ) issues.add(
-            DashboardMessages.FOR_THIS_TEMPLATE_CONFIRM_PHYSICAL_METERS_TARIFFS_OR_PRODUCTION.text()
-        );
+        ) {
+            issues.add(
+                DashboardMessages.FOR_THIS_TEMPLATE_CONFIRM_PHYSICAL_METERS_TARIFFS_OR_PRODUCTION.text()
+            );
+        }
         Set<String> expectedMetrics = panels
             .stream()
             .map(DashboardTaskTemplates.Panel::metric)
@@ -208,9 +218,11 @@ public class DashboardTemplatePreparation {
         if (
             !expectedMetrics.isEmpty() &&
             devices.stream().anyMatch(device -> device.sources().size() != UNAMBIGUOUS_SOURCE)
-        ) issues.add(
-            DashboardMessages.FOR_STANDARD_MEASUREMENT_PANELS_SELECT_EQUIPMENT_WITH_ONE_UNAMBIGUOUS.text()
-        );
+        ) {
+            issues.add(
+                DashboardMessages.FOR_STANDARD_MEASUREMENT_PANELS_SELECT_EQUIPMENT_WITH_ONE_UNAMBIGUOUS.text()
+            );
+        }
         issues.addAll(missingMetrics(template, panels, devices, metricKeys(request)));
         return issues;
     }
@@ -218,14 +230,16 @@ public class DashboardTemplatePreparation {
     private static List<String> metricSelectionIssues(Set<String> expected, Request request) {
         List<String> issues = new ArrayList<>();
         Set<String> chosen = metricKeys(request);
-        if (!expected.containsAll(chosen)) issues.add(
-            DashboardMessages.THE_METRIC_DOES_NOT_BELONG_TO_THE_SELECTED_TEMPLATE.text()
-        );
-        if (
-            request.panelLayout() != null && !chosen.isEmpty() && !chosen.containsAll(expected)
-        ) issues.add(
-            DashboardMessages.SELECTED_PANELS_AND_METRICS_DIFFER_SPECIFY_THE_PANELS_PANELS.text()
-        );
+        if (!expected.containsAll(chosen)) {
+            issues.add(
+                DashboardMessages.THE_METRIC_DOES_NOT_BELONG_TO_THE_SELECTED_TEMPLATE.text()
+            );
+        }
+        if (request.panelLayout() != null && !chosen.isEmpty() && !chosen.containsAll(expected)) {
+            issues.add(
+                DashboardMessages.SELECTED_PANELS_AND_METRICS_DIFFER_SPECIFY_THE_PANELS_PANELS.text()
+            );
+        }
         return issues;
     }
 
@@ -238,12 +252,12 @@ public class DashboardTemplatePreparation {
             .flatMap(device -> device.sources().stream())
             .map(TemplateDeviceCatalogue.Source::id)
             .collect(Collectors.toSet());
-        if (
-            request.sourceIds() != null && !sources.containsAll(request.sourceIds())
-        ) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Source selection is unavailable"
-        );
+        if (request.sourceIds() != null && !sources.containsAll(request.sourceIds())) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Source selection is unavailable"
+            );
+        }
     }
 
     private static List<String> missingMetrics(
@@ -254,18 +268,21 @@ public class DashboardTemplatePreparation {
     ) {
         List<String> issues = new ArrayList<>();
         for (var panel : panels) {
-            if (
-                panel.metric() == null || !DashboardTemplateAssembler.selected(panel, metricKeys)
-            ) continue;
-            for (var device : DashboardTemplateAssembler.measured(template, panel, devices))
-                if (!device.offers(panel.metric(), panel.unit())) issues.add(
-                    device.name() +
-                        DashboardMessages.UNAVAILABLE_METRIC.text() +
-                        panel.metric() +
-                        " (" +
-                        panel.unit() +
-                        DashboardMessages.SELECT_COMPATIBLE_EQUIPMENT.text()
-                );
+            if (panel.metric() == null || !DashboardTemplateAssembler.selected(panel, metricKeys)) {
+                continue;
+            }
+            for (var device : DashboardTemplateAssembler.measured(template, panel, devices)) {
+                if (!device.offers(panel.metric(), panel.unit())) {
+                    issues.add(
+                        device.name() +
+                            DashboardMessages.UNAVAILABLE_METRIC.text() +
+                            panel.metric() +
+                            " (" +
+                            panel.unit() +
+                            DashboardMessages.SELECT_COMPATIBLE_EQUIPMENT.text()
+                    );
+                }
+            }
         }
         return issues;
     }

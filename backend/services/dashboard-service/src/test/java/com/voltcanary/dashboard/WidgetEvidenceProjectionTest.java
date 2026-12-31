@@ -107,10 +107,12 @@ class WidgetEvidenceProjectionTest {
         );
         var telemetry = source();
         var latest = telemetry.putArray("latest");
-        if (ageSeconds != null) latest
-            .addObject()
-            .put("deviceId", device.toString())
-            .put("measuredAt", asOf.minusSeconds(ageSeconds).toString());
+        if (ageSeconds != null) {
+            latest
+                .addObject()
+                .put("deviceId", device.toString())
+                .put("measuredAt", asOf.minusSeconds(ageSeconds).toString());
+        }
         var result = projection.project(
             widget("fleet-count"),
             config,

@@ -46,9 +46,9 @@ final class NativeSchemaArchive {
             confirmation(saved, revision, digest, key);
             return saved;
         });
-        if (
-            initial.status() == NativeReviewStatus.SUCCEEDED
-        ) return NativeSchemaMigrationReviews.view(initial);
+        if (initial.status() == NativeReviewStatus.SUCCEEDED) {
+            return NativeSchemaMigrationReviews.view(initial);
+        }
         var owners = dependencies.inspect(
             account,
             actor,
@@ -64,9 +64,9 @@ final class NativeSchemaArchive {
                 review
             );
             confirmation(saved, revision, digest, key);
-            if (
-                saved.status() == NativeReviewStatus.SUCCEEDED
-            ) return NativeSchemaMigrationReviews.view(saved);
+            if (saved.status() == NativeReviewStatus.SUCCEEDED) {
+                return NativeSchemaMigrationReviews.view(saved);
+            }
             require(saved.status() == NativeReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
             NativeSchemaMigrationReviews.usable(saved, scope, clock.instant());
             var previous = NativeSchemaMigrationReviews.head(connection, account, dataset, saved);
@@ -110,8 +110,9 @@ final class NativeSchemaArchive {
             clock.instant()
         );
         var reviewed = NativeImportPlans.payload(saved.impactJson(), false);
-        for (String field : List.of("sourceRows", "validRows", "dataMode", "errors"))
+        for (String field : List.of("sourceRows", "validRows", "dataMode", "errors")) {
             impact.set(field, reviewed.path(field));
+        }
         require(
             !impact.path("blocked").asBoolean() &&
                 VclCanonical.encode(impact).equals(saved.impactJson()),
@@ -201,6 +202,8 @@ final class NativeSchemaArchive {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -33,7 +33,9 @@ final class FreshnessProjection {
             active = 0;
         ArrayNode rows = result.putArray("freshness");
         for (Device device : scope.devices()) {
-            if (device.registrationStatus() == DeviceStatus.ACTIVE) active++;
+            if (device.registrationStatus() == DeviceStatus.ACTIVE) {
+                active++;
+            }
             Instant measured = null;
             for (JsonNode sample : telemetry.path("latest")) {
                 if (
@@ -41,7 +43,9 @@ final class FreshnessProjection {
                     sample.hasNonNull("measuredAt")
                 ) {
                     Instant at = Instant.parse(sample.get("measuredAt").asText());
-                    if (measured == null || at.isAfter(measured)) measured = at;
+                    if (measured == null || at.isAfter(measured)) {
+                        measured = at;
+                    }
                 }
             }
             DashboardFreshnessPolicy policy =
@@ -64,8 +68,11 @@ final class FreshnessProjection {
                 .put("thresholdSeconds", threshold)
                 .put("cadenceBasis", MeasurementFreshness.cadenceBasis(cadence).name())
                 .put("meaning", MeasurementFreshness.EVIDENCE_MEANING);
-            if (measured != null) row.put("measuredAt", measured.toString());
-            else row.putNull("measuredAt");
+            if (measured != null) {
+                row.put("measuredAt", measured.toString());
+            } else {
+                row.putNull("measuredAt");
+            }
         }
         counts
             .put("registered", scope.devices().size())

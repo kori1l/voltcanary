@@ -123,7 +123,9 @@ public class MqttIngress implements MqttCallback {
     }
 
     private synchronized void ensureSubscription() {
-        if (stopping || (subscribed && client.isConnected())) return;
+        if (stopping || (subscribed && client.isConnected())) {
+            return;
+        }
         subscribed = false;
         try {
             if (!client.isConnected()) {

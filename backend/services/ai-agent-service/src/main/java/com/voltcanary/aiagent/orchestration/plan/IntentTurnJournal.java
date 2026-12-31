@@ -39,9 +39,9 @@ final class IntentTurnJournal {
             @Override
             public Optional<AgentGraphRunner.Checkpoint> load() {
                 var saved = turn.state.execution();
-                if (
-                    !turn.token.requestId().toString().equals(saved.requestId())
-                ) return Optional.empty();
+                if (!turn.token.requestId().toString().equals(saved.requestId())) {
+                    return Optional.empty();
+                }
                 return Optional.of(
                     new AgentGraphRunner.Checkpoint(
                         saved.checkpointId(),
@@ -66,17 +66,20 @@ final class IntentTurnJournal {
                         position.values()
                     )
                 );
-                if (position.next().equals(AgentGraphRunner.END)) finish(turn, turn.reply);
-                else checkpoint(turn);
+                if (position.next().equals(AgentGraphRunner.END)) {
+                    finish(turn, turn.reply);
+                } else {
+                    checkpoint(turn);
+                }
             }
         };
     }
 
     void ensureCurrent(IntentTurn turn) {
         var state = store.read(turn.session.owner(), turn.state.planId());
-        if (
-            state.revision() != turn.token.revision() || state.status() == PlanStatus.CANCELLED
-        ) throw conflict("LATE_OR_CANCELLED_MODEL_RESULT");
+        if (state.revision() != turn.token.revision() || state.status() == PlanStatus.CANCELLED) {
+            throw conflict("LATE_OR_CANCELLED_MODEL_RESULT");
+        }
     }
 
     private void checkpoint(IntentTurn turn) {
@@ -85,25 +88,32 @@ final class IntentTurnJournal {
     }
 
     private void finish(IntentTurn turn, String reply) {
-        if (reply == null) throw reject("GRAPH_REPLY_MISSING");
+        if (reply == null) {
+            throw reject("GRAPH_REPLY_MISSING");
+        }
         turn.state = store.commit(turn.token, turn.state, reply, true);
         turn.finished = true;
     }
 
     void fail(IntentTurn turn, RuntimeException failure) {
-        if (turn.finished) throw failure;
+        if (turn.finished) {
+            throw failure;
+        }
         if (
             failure instanceof IntentPlans.Rejected rejected &&
             rejected.kind() == FailureKind.CONFLICT
         ) {
             var current = store.read(turn.session.owner(), turn.state.planId());
-            if (current.revision() == turn.token.revision()) turn.state = store.commit(
-                turn.token,
-                current,
-                AssistantMessages.REQUEST_REJECTED_STATE_OR_CONFIRMATION_CHANGED.text(),
-                true
-            );
-            else turn.state = current;
+            if (current.revision() == turn.token.revision()) {
+                turn.state = store.commit(
+                    turn.token,
+                    current,
+                    AssistantMessages.REQUEST_REJECTED_STATE_OR_CONFIRMATION_CHANGED.text(),
+                    true
+                );
+            } else {
+                turn.state = current;
+            }
             throw rejected;
         }
         var resolved = IntentPreparationFailures.resolve(

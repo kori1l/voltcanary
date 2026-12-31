@@ -80,13 +80,18 @@ public class EnergyPeriodEvidence {
                 )
                 .add(device);
         }
-        if (!Double.isFinite(total)) throw new ApplicationFailure(
-            TelemetryFailure.ENERGY_REQUEST_INVALID,
-            "Energy total exceeds numeric bounds"
-        );
+        if (!Double.isFinite(total)) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ENERGY_REQUEST_INVALID,
+                "Energy total exceeds numeric bounds"
+            );
+        }
         double expected = seconds(from, to) * meters.size();
-        if (withEvidence == 0) result.putNull("energyKWh");
-        else result.put("energyKWh", total);
+        if (withEvidence == 0) {
+            result.putNull("energyKWh");
+        } else {
+            result.put("energyKWh", total);
+        }
         result
             .put("coverage", EnergyCoverage.of(covered, expected).name())
             .put("coverageFraction", expected == 0 ? 0 : Math.min(1, covered / expected))
@@ -127,14 +132,17 @@ public class EnergyPeriodEvidence {
             .stream()
             .filter(value -> value.hasNonNull("energyKWh"))
             .toList();
-        if (measured.isEmpty()) summary.putNull("energyKWh");
-        else summary.put(
-            "energyKWh",
-            devices
-                .stream()
-                .mapToDouble(value -> value.path("energyKWh").asDouble())
-                .sum()
-        );
+        if (measured.isEmpty()) {
+            summary.putNull("energyKWh");
+        } else {
+            summary.put(
+                "energyKWh",
+                devices
+                    .stream()
+                    .mapToDouble(value -> value.path("energyKWh").asDouble())
+                    .sum()
+            );
+        }
         double seconds = devices
             .stream()
             .mapToDouble(value -> value.path("coveredSeconds").asDouble())
@@ -157,8 +165,11 @@ public class EnergyPeriodEvidence {
             .createObjectNode()
             .put("deviceId", meter.deviceId().toString())
             .put("deviceName", meter.name());
-        if (meter.locationId() == null) result.putNull("locationId");
-        else result.put("locationId", meter.locationId().toString());
+        if (meter.locationId() == null) {
+            result.putNull("locationId");
+        } else {
+            result.put("locationId", meter.locationId().toString());
+        }
         double amount = 0;
         double covered = 0;
         boolean estimate = false;
@@ -167,7 +178,9 @@ public class EnergyPeriodEvidence {
         for (var window : meter.windows()) {
             var epoch = window.definition();
             deadline.check();
-            if (!overlaps(epoch, from, to)) continue;
+            if (!overlaps(epoch, from, to)) {
+                continue;
+            }
             Instant start = epoch.effectiveFrom().isAfter(from) ? epoch.effectiveFrom() : from;
             Instant end =
                 epoch.effectiveTo() != null && epoch.effectiveTo().isBefore(to)
@@ -187,7 +200,9 @@ public class EnergyPeriodEvidence {
                 .put("sourceId", epoch.sourceId())
                 .put("method", method.name());
             epochs.add(evidence);
-            if (calculation.energyKWh() != null) amount += calculation.energyKWh();
+            if (calculation.energyKWh() != null) {
+                amount += calculation.energyKWh();
+            }
             covered += calculation.coveredSeconds();
             estimate |= calculation.estimate();
             range.include(
@@ -199,8 +214,11 @@ public class EnergyPeriodEvidence {
                 )
             );
         }
-        if (covered == 0) result.putNull("energyKWh");
-        else result.put("energyKWh", amount);
+        if (covered == 0) {
+            result.putNull("energyKWh");
+        } else {
+            result.put("energyKWh", amount);
+        }
         double interval = seconds(from, to);
         result
             .put("coveredSeconds", covered)
@@ -258,7 +276,9 @@ public class EnergyPeriodEvidence {
             if (
                 power.minimumPowerW() != null &&
                 (minimum == null || power.minimumPowerW() < minimum)
-            ) minimum = power.minimumPowerW();
+            ) {
+                minimum = power.minimumPowerW();
+            }
             if (
                 power.maximumPowerW() != null &&
                 (maximum == null || power.maximumPowerW() > maximum)

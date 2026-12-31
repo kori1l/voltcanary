@@ -21,7 +21,9 @@ public final class PrimaryCommandReviews {
         var assessment = new DashboardAssessment(mapper, models, traces);
         return (input, skill, command, session) ->
             domain.prepare(input, skill, command, session, selected, (candidatePlan, context) -> {
-                if (profile.modelJudge()) assessment.verify(input, session, candidatePlan);
+                if (profile.modelJudge()) {
+                    assessment.verify(input, session, candidatePlan);
+                }
             });
     }
 }

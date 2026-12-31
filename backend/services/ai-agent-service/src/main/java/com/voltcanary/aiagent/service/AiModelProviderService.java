@@ -143,13 +143,15 @@ public class AiModelProviderService {
         UpdateModelProviderRequest request
     ) {
         AiModelProvider provider = requireProvider(user, providerId);
-        if (request.name() != null && !request.name().isBlank()) provider.setName(request.name());
-        if (request.baseUrl() != null) provider.setBaseUrl(
-            normalizeBaseUrl(request.baseUrl(), provider.getBaseUrl())
-        );
-        if (request.status() != null && !request.status().isBlank()) provider.setStatus(
-            AiModelProviderStatus.valueOf(request.status())
-        );
+        if (request.name() != null && !request.name().isBlank()) {
+            provider.setName(request.name());
+        }
+        if (request.baseUrl() != null) {
+            provider.setBaseUrl(normalizeBaseUrl(request.baseUrl(), provider.getBaseUrl()));
+        }
+        if (request.status() != null && !request.status().isBlank()) {
+            provider.setStatus(AiModelProviderStatus.valueOf(request.status()));
+        }
         provider.setUpdatedAt(clock.instant());
         return toResponse(providerRepository.save(provider));
     }

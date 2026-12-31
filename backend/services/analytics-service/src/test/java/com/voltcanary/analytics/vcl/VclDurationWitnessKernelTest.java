@@ -527,9 +527,9 @@ class VclDurationWitnessKernelTest {
     @Test
     void independentMicrotickOracleChecksRunsAcrossRandomTrueFalseUnknownAndGapInputs() {
         var plans = new ArrayList<Plan>();
-        for (int minimum = 1; minimum <= 12; minimum++) plans.add(
-            observed(minimum, new HoldContract("bounded-sample-hold-1", 2))
-        );
+        for (int minimum = 1; minimum <= 12; minimum++) {
+            plans.add(observed(minimum, new HoldContract("bounded-sample-hold-1", 2)));
+        }
         var random = new Random(628457);
         for (int iteration = 0; iteration < 200; iteration++) {
             int required = 1 + random.nextInt(12);
@@ -543,7 +543,9 @@ class VclDurationWitnessKernelTest {
                 if (i > 0) {
                     time += 1 + random.nextInt(4);
                     if (time - previousTime <= 2 && previousTruth == 1) {
-                        for (int tick = previousTime; tick < time; tick++) covered[tick] = true;
+                        for (int tick = previousTime; tick < time; tick++) {
+                            covered[tick] = true;
+                        }
                     }
                 }
                 batch.add(input(i + 1, time, state == 2 ? unknown() : truth(state == 1)));
@@ -598,11 +600,14 @@ class VclDurationWitnessKernelTest {
 
     private static VclCompilation observedCompilation(long minimumUs) {
         var document = BundleFixtures.document("witness").json();
-        for (var node : document.at("/spec/nodes"))
-            if (node.path("id").asText().equals("action")) ((ObjectNode) node.path("config")).put(
-                "minimumDurationUs",
-                Long.toString(minimumUs)
-            );
+        for (var node : document.at("/spec/nodes")) {
+            if (node.path("id").asText().equals("action")) {
+                ((ObjectNode) node.path("config")).put(
+                    "minimumDurationUs",
+                    Long.toString(minimumUs)
+                );
+            }
+        }
         return BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(document.toString()),
             BundleFixtures.METADATA

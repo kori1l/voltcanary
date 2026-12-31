@@ -38,7 +38,9 @@ public class OperationWindows {
         List<Device> devices,
         Instant now
     ) {
-        for (Device device : devices) create(user, operation, device, now);
+        for (Device device : devices) {
+            create(user, operation, device, now);
+        }
     }
 
     private void create(
@@ -60,12 +62,9 @@ public class OperationWindows {
     ) {
         Set<UUID> requestedIds = requested.stream().map(Device::getId).collect(Collectors.toSet());
         for (MaintenanceWindow window : planned) {
-            if (!requestedIds.contains(window.getDeviceId()) && isOpen(window, now)) cancel(
-                user,
-                window,
-                REMOVED_DEVICE_REASON,
-                now
-            );
+            if (!requestedIds.contains(window.getDeviceId()) && isOpen(window, now)) {
+                cancel(user, window, REMOVED_DEVICE_REASON, now);
+            }
         }
         Map<UUID, MaintenanceWindow> plannedByDevice = new LinkedHashMap<>();
         planned.forEach(window -> plannedByDevice.put(window.getDeviceId(), window));
@@ -84,7 +83,9 @@ public class OperationWindows {
 
     void cancel(AuthenticatedUser user, MaintenanceOperation operation, Instant now) {
         for (MaintenanceWindow window : of(operation)) {
-            if (isOpen(window, now)) cancel(user, window, operation.getCancellationReason(), now);
+            if (isOpen(window, now)) {
+                cancel(user, window, operation.getCancellationReason(), now);
+            }
         }
     }
 

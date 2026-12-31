@@ -44,7 +44,9 @@ class DashboardMaintenanceBatchTest {
                 getClass().getClassLoader(),
                 new Class[] { Connection.class },
                 (proxy, method, args) -> {
-                    if (method.getName().equals("prepareStatement")) statements.incrementAndGet();
+                    if (method.getName().equals("prepareStatement")) {
+                        statements.incrementAndGet();
+                    }
                     try {
                         return method.invoke(connection, args);
                     } catch (InvocationTargetException failure) {

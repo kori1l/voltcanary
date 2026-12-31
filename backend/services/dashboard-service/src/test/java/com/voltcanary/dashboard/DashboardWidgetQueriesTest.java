@@ -89,19 +89,21 @@ class DashboardWidgetQueriesTest {
 
     @BeforeEach
     void setup() {
-        for (int i = 0; i < 250; i++) devices.add(
-            new DashboardEvidenceReads.Device(
-                UUID.randomUUID(),
-                "Device " + i,
-                "SENSOR",
-                null,
-                DeviceStatus.ACTIVE,
-                60L,
-                DashboardCadenceSource.SOURCE_CONFIGURATION,
-                DashboardFreshnessPolicy.PERIODIC,
-                Instant.EPOCH
-            )
-        );
+        for (int i = 0; i < 250; i++) {
+            devices.add(
+                new DashboardEvidenceReads.Device(
+                    UUID.randomUUID(),
+                    "Device " + i,
+                    "SENSOR",
+                    null,
+                    DeviceStatus.ACTIVE,
+                    60L,
+                    DashboardCadenceSource.SOURCE_CONFIGURATION,
+                    DashboardFreshnessPolicy.PERIODIC,
+                    Instant.EPOCH
+                )
+            );
+        }
         when(storage.findOwned(actor, id)).thenReturn(
             Optional.of(
                 new Dashboard(
@@ -425,7 +427,9 @@ class DashboardWidgetQueriesTest {
                             .panels()
                             .stream()
                             .anyMatch(panel -> panel.widgetId().equals("fast"))
-                    ) fast.complete(group);
+                    ) {
+                        fast.complete(group);
+                    }
                 })
             );
             try {
@@ -743,25 +747,27 @@ class DashboardWidgetQueriesTest {
             .when(reads)
             .telemetry(anyString(), any(), any());
         List<Widget> widgets = new ArrayList<>();
-        for (int index = 1; index <= 24; index++) widgets.add(
-            new Widget(
-                "fleet" + index,
-                "fleet-count",
-                1,
-                "Fleet",
-                mapper
-                    .createObjectNode()
-                    .put("mode", "FIXED")
-                    .set(
-                        "deviceIds",
-                        mapper.createArrayNode().add(devices.get(index).id().toString())
-                    ),
-                mapper.createObjectNode().put("rows", index),
-                null,
-                null,
-                null
-            )
-        );
+        for (int index = 1; index <= 24; index++) {
+            widgets.add(
+                new Widget(
+                    "fleet" + index,
+                    "fleet-count",
+                    1,
+                    "Fleet",
+                    mapper
+                        .createObjectNode()
+                        .put("mode", "FIXED")
+                        .set(
+                            "deviceIds",
+                            mapper.createArrayNode().add(devices.get(index).id().toString())
+                        ),
+                    mapper.createObjectNode().put("rows", index),
+                    null,
+                    null,
+                    null
+                )
+            );
+        }
         definition(widgets);
         var result = queries.query("Bearer fixture", actor, id, request(true));
         assertThat(result.panels()).allSatisfy(panel ->
@@ -815,10 +821,9 @@ class DashboardWidgetQueriesTest {
             DashboardEvidenceReads.ReadRequest read = call.getArgument(2);
             var node = evidence(read);
             var metrics = node.putArray("registeredMetrics");
-            if (read.deviceIds().contains(bus) && read.metrics().contains(metric)) metrics
-                .addObject()
-                .put("key", metric)
-                .put("unit", "boolean");
+            if (read.deviceIds().contains(bus) && read.metrics().contains(metric)) {
+                metrics.addObject().put("key", metric).put("unit", "boolean");
+            }
             return node;
         })
             .when(reads)

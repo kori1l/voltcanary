@@ -53,9 +53,9 @@ public interface AgentGraphRunner {
     void run(String entry, List<Node> nodes, String threadId, Persistence persistence);
 
     default void runTurn(Graph graph, String threadId) {
-        if (!graph.subgraphs().isEmpty()) throw new UnsupportedOperationException(
-            "SUBGRAPHS_UNAVAILABLE"
-        );
+        if (!graph.subgraphs().isEmpty()) {
+            throw new UnsupportedOperationException("SUBGRAPHS_UNAVAILABLE");
+        }
         run(graph.entry(), graph.nodes(), threadId, inTurn());
     }
 }

@@ -54,12 +54,15 @@ final class NativeFixtures {
                 .put("label", "Field " + i)
                 .put("type", kinds[i])
                 .put("nullable", true);
-            if (kinds[i].equals("INT64")) field.put("unit", "1");
-            if (kinds[i].equals("REF")) field
-                .putObject("target")
-                .put("kind", "RESOURCE")
-                .put("resourceKind", "DEVICE");
-            if (kinds[i].equals("ENUM")) field.putArray("values").add("OPEN").add("CLOSED");
+            if (kinds[i].equals("INT64")) {
+                field.put("unit", "1");
+            }
+            if (kinds[i].equals("REF")) {
+                field.putObject("target").put("kind", "RESOURCE").put("resourceKind", "DEVICE");
+            }
+            if (kinds[i].equals("ENUM")) {
+                field.putArray("values").add("OPEN").add("CLOSED");
+            }
         }
         spec.putArray("keyFieldIds").add(TEXT.toString());
         var storage = spec

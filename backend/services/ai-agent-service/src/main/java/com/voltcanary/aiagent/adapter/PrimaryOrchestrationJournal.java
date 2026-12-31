@@ -49,8 +49,12 @@ public final class PrimaryOrchestrationJournal implements PrimaryReviewBindings 
             owner.userId(),
             owner.accountId()
         );
-        if (rows.isEmpty()) return Optional.empty();
-        if (!"TURN".equals(rows.getFirst()[2])) throw IntentPlans.conflict("REQUEST_ID_CONFLICT");
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!"TURN".equals(rows.getFirst()[2])) {
+            throw IntentPlans.conflict("REQUEST_ID_CONFLICT");
+        }
         UUID plan = (UUID) rows.getFirst()[0];
         try {
             return Optional.of(

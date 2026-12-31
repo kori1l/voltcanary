@@ -148,7 +148,9 @@ final class NativeImportJobs {
         int inserts = 0,
             updates = 0;
         for (var row : plan) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             if (
                 !row.has("matchedRowVersion") &&
                 VclMutationOperation.fromWire(
@@ -156,8 +158,11 @@ final class NativeImportJobs {
                         .at("/spec/operation")
                         .asText()
                 ) == VclMutationOperation.INSERT
-            ) inserts++;
-            else updates++;
+            ) {
+                inserts++;
+            } else {
+                updates++;
+            }
         }
         var diff = JsonNodeFactory.instance
             .objectNode()
@@ -245,6 +250,8 @@ final class NativeImportJobs {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

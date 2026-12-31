@@ -125,7 +125,9 @@ class TaskMemoryPlanningTest {
                 requests.getAllValues().getFirst().resolvedModel()
             );
             assertThat(result.actions()).hasSize(repaired ? 1 : 0);
-            if (!repaired) assertThat(result.summary()).isEqualTo("Unable to prepare changes");
+            if (!repaired) {
+                assertThat(result.summary()).isEqualTo("Unable to prepare changes");
+            }
         }
     }
 

@@ -136,7 +136,9 @@ public final class RuleCompilationSnapshot {
         Instant until
     ) {
         var journal = journals.get(new SourceBindingSnapshots.Target(binding, revision));
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         metadata()
             .binding(binding, revision)
             .orElseThrow(() -> new VclException("SOURCE_BINDING_UNAVAILABLE", ""));
@@ -168,7 +170,9 @@ public final class RuleCompilationSnapshot {
 
     void verifyCompilationStart(RuleCompilationSnapshots.PreparedStart prepared) {
         verifySourceStartCheckpoint(prepared.checkpoint().source());
-        if (prepared.lookups() != null) prepared.lookups().verifyManifests();
+        if (prepared.lookups() != null) {
+            prepared.lookups().verifyManifests();
+        }
     }
 
     public record LookupSelection(VclDocument query, UUID intervalField) {}
@@ -225,7 +229,9 @@ public final class RuleCompilationSnapshot {
      */
     public VclCompilation compileWithReadySources(VclCompiler compiler) {
         var compilation = compile(compiler);
-        if (journals.isEmpty()) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journals.isEmpty()) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         for (var journal : journals.values()) {
             journal.requireRuntimeReady();
         }
@@ -281,15 +287,20 @@ public final class RuleCompilationSnapshot {
         ) {
             throw new VclException("ACCESS_SCOPE_CHANGED", "");
         }
-        if (sealedLookups && datasets != null) datasets.reauthorizeSealedSchema();
-        for (var journal : journals.values()) {
-            if (!ownerScope.equals(journal.accessScopeDigest())) throw new VclException(
-                "ACCESS_SCOPE_CHANGED",
-                ""
-            );
+        if (sealedLookups && datasets != null) {
+            datasets.reauthorizeSealedSchema();
         }
-        if (!grantPin.equals(grant.pin())) throw new VclException("AUTOMATION_GRANT_CHANGED", "");
-        if (!policyPin.equals(policy.pin())) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        for (var journal : journals.values()) {
+            if (!ownerScope.equals(journal.accessScopeDigest())) {
+                throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            }
+        }
+        if (!grantPin.equals(grant.pin())) {
+            throw new VclException("AUTOMATION_GRANT_CHANGED", "");
+        }
+        if (!policyPin.equals(policy.pin())) {
+            throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        }
     }
 
     @Override

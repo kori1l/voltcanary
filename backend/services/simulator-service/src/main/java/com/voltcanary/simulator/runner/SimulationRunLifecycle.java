@@ -98,7 +98,9 @@ class SimulationRunLifecycle {
         run.setStopReason(reason == null ? STOPPED_BY_USER : reason);
         runs.save(run);
         event(run.getId(), SimulationRunStatus.STOPPING, "Simulation stopping");
-        if (registry.cancel(run.getDeviceId())) completeStop(run);
+        if (registry.cancel(run.getDeviceId())) {
+            completeStop(run);
+        }
     }
 
     void completeStop(SimulationRun run) {

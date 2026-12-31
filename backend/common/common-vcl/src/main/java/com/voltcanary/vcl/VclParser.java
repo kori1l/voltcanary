@@ -43,7 +43,9 @@ public final class VclParser {
                 "/vcl/configurable-operations-language.schema.json"
             )
         ) {
-            if (stream == null) throw new IllegalStateException("VCL grammar resource missing");
+            if (stream == null) {
+                throw new IllegalStateException("VCL grammar resource missing");
+            }
             grammar = mapper.readTree(stream);
             rejectRemoteReferences(grammar);
             validator = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(
@@ -152,7 +154,9 @@ public final class VclParser {
     }
 
     private static void validateTree(JsonNode node, String path) {
-        if (node.isTextual()) validUnicode(node.textValue(), path);
+        if (node.isTextual()) {
+            validUnicode(node.textValue(), path);
+        }
         if (node.isIntegralNumber()) {
             VclException.require(
                 node.canConvertToLong() &&
@@ -179,7 +183,9 @@ public final class VclParser {
                 );
             });
         } else if (node.isArray()) {
-            for (int i = 0; i < node.size(); i++) validateTree(node.get(i), path + "/" + i);
+            for (int i = 0; i < node.size(); i++) {
+                validateTree(node.get(i), path + "/" + i);
+            }
         }
     }
 
@@ -192,7 +198,9 @@ public final class VclParser {
                     "INVALID_UNICODE",
                     path
                 );
-            } else VclException.require(!Character.isLowSurrogate(c), "INVALID_UNICODE", path);
+            } else {
+                VclException.require(!Character.isLowSurrogate(c), "INVALID_UNICODE", path);
+            }
         }
     }
 }

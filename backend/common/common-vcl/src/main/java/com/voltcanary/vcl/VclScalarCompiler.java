@@ -64,7 +64,9 @@ public final class VclScalarCompiler {
     }
 
     private static void collectFields(VclScalarProgram.Node node, Map<UUID, VclType> fields) {
-        if (node.fieldId() != null) fields.put(node.fieldId(), node.type());
+        if (node.fieldId() != null) {
+            fields.put(node.fieldId(), node.type());
+        }
         node.arguments().forEach(child -> collectFields(child, fields));
     }
 
@@ -89,7 +91,9 @@ public final class VclScalarCompiler {
             );
             case CALL -> {
                 var arguments = new ArrayList<VclScalarProgram.Node>();
-                for (var argument : expression.path("args")) arguments.add(node(argument, types));
+                for (var argument : expression.path("args")) {
+                    arguments.add(node(argument, types));
+                }
                 yield new VclScalarProgram.Node(
                     VclExpressionOperation.CALL,
                     VclScalarMethod.parse(expression.path("method"), ""),

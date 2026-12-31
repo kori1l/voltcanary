@@ -167,9 +167,11 @@ public class AuthorizedPlanningContext {
         ) {
             throw AiAgentFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active owned account required");
         }
-        if (account.id() == null) throw AiAgentFailure.ACCOUNT_SCOPE_UNAVAILABLE.because(
-            "Account scope snapshot unavailable"
-        );
+        if (account.id() == null) {
+            throw AiAgentFailure.ACCOUNT_SCOPE_UNAVAILABLE.because(
+                "Account scope snapshot unavailable"
+            );
+        }
         return new Scope(user.userId(), account.id());
     }
 
@@ -225,14 +227,12 @@ public class AuthorizedPlanningContext {
     }
 
     private void copyScalars(Map<String, Object> input, Map<String, Object> context) {
-        if (input.get("originalDeviceRequest") instanceof String original) context.put(
-            "originalDeviceRequest",
-            original
-        );
-        if (hslSourceAvailable()) context.put(
-            "deviceSetupCapabilities",
-            List.of(HslReviewTarget.PROVIDER)
-        );
+        if (input.get("originalDeviceRequest") instanceof String original) {
+            context.put("originalDeviceRequest", original);
+        }
+        if (hslSourceAvailable()) {
+            context.put("deviceSetupCapabilities", List.of(HslReviewTarget.PROVIDER));
+        }
         for (String key : Set.of(
             "name",
             "type",
@@ -252,14 +252,13 @@ public class AuthorizedPlanningContext {
             "priorAssistantQuestion"
         )) {
             Object value = input.get(key);
-            if (
-                value instanceof String || value instanceof Boolean || value instanceof Number
-            ) context.put(key, value);
+            if (value instanceof String || value instanceof Boolean || value instanceof Number) {
+                context.put(key, value);
+            }
         }
-        if (input.get("clarificationAnswers") instanceof List<?> answers) context.put(
-            "clarificationAnswers",
-            List.copyOf(answers)
-        );
+        if (input.get("clarificationAnswers") instanceof List<?> answers) {
+            context.put("clarificationAnswers", List.copyOf(answers));
+        }
     }
 
     private void select(
@@ -270,7 +269,9 @@ public class AuthorizedPlanningContext {
         String authorization
     ) {
         Object candidate = input.get(kind.wireValue() + "Id");
-        if (candidate == null) return;
+        if (candidate == null) {
+            return;
+        }
         UUID id;
         try {
             id = UUID.fromString(candidate.toString());
@@ -305,26 +306,32 @@ public class AuthorizedPlanningContext {
                 case TYPE, TEMPLATE, METRIC -> {
                 }
                 case WIDGET_DESCRIPTOR -> {
-                    if (widgetTypes == null) widgetTypes = read(
-                        dashboards,
-                        "/dashboards/composition/widget-types",
-                        authorization
-                    );
+                    if (widgetTypes == null) {
+                        widgetTypes = read(
+                            dashboards,
+                            "/dashboards/composition/widget-types",
+                            authorization
+                        );
+                    }
                     requireDescriptor(ref, widgetTypes);
                     continue;
                 }
                 case DASHBOARD_DATA -> {
                     Object device = ref.summary().get("deviceId");
-                    if (device == null) throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
-                        "Dashboard data selection unavailable"
-                    );
+                    if (device == null) {
+                        throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
+                            "Dashboard data selection unavailable"
+                        );
+                    }
                     readOnce(devices, "/devices/" + device, authorization, checkedPaths);
-                    if (ref.summary().get("sourceId") != null) readOnce(
-                        devices,
-                        "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
-                        authorization,
-                        checkedPaths
-                    );
+                    if (ref.summary().get("sourceId") != null) {
+                        readOnce(
+                            devices,
+                            "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
+                            authorization,
+                            checkedPaths
+                        );
+                    }
                     continue;
                 }
                 case SOURCE -> {
@@ -375,13 +382,14 @@ public class AuthorizedPlanningContext {
         JsonNode descriptor = null;
         if (widgetTypes != null && widgetTypes.isArray()) {
             for (JsonNode candidate : widgetTypes) {
-                if (ref.resourceId().equals(candidate.path("type").asText())) descriptor =
-                    candidate;
+                if (ref.resourceId().equals(candidate.path("type").asText())) {
+                    descriptor = candidate;
+                }
             }
         }
-        if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
-            "Widget descriptor unavailable"
-        );
+        if (descriptor == null) {
+            throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because("Widget descriptor unavailable");
+        }
         JsonNode settings = descriptor.path("capabilities").path("settings");
         Object reviewed = ref.summary().get("settings");
         if (
@@ -461,7 +469,9 @@ public class AuthorizedPlanningContext {
         String authorization,
         Set<String> checkedPaths
     ) {
-        if (checkedPaths.add(path)) read(client, path, authorization);
+        if (checkedPaths.add(path)) {
+            read(client, path, authorization);
+        }
     }
 
     public boolean hasDeviceName(String name, String authorization) {
@@ -484,11 +494,16 @@ public class AuthorizedPlanningContext {
                 "Duplicate-name review unavailable"
             );
         }
-        if (
-            matches == null || !matches.isArray()
-        ) throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because("Device catalogue unavailable");
-        for (JsonNode device : matches)
-            if (name.equalsIgnoreCase(device.path("name").asText())) return true;
+        if (matches == null || !matches.isArray()) {
+            throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
+                "Device catalogue unavailable"
+            );
+        }
+        for (JsonNode device : matches) {
+            if (name.equalsIgnoreCase(device.path("name").asText())) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -525,10 +540,14 @@ public class AuthorizedPlanningContext {
                             DeviceStatus.DECOMMISSIONED
                     ) {
                         found.add(existingDevice(device, "id", "name"));
-                        if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) return List.copyOf(found);
+                        if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) {
+                            return List.copyOf(found);
+                        }
                     }
                 }
-                if (page.size() < DUPLICATE_NAME_SEARCH_LIMIT) break;
+                if (page.size() < DUPLICATE_NAME_SEARCH_LIMIT) {
+                    break;
+                }
                 offset += DUPLICATE_NAME_SEARCH_LIMIT;
             }
         } catch (RestClientException | IllegalArgumentException failure) {
@@ -559,7 +578,9 @@ public class AuthorizedPlanningContext {
             for (var device : page) {
                 var option = existingDevice(device, "deviceId", "deviceName");
                 found.putIfAbsent(option.deviceId(), option);
-                if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) break;
+                if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) {
+                    break;
+                }
             }
             lookup.success(Map.of("matchCount", found.size()));
             return List.copyOf(found.values());
@@ -584,7 +605,9 @@ public class AuthorizedPlanningContext {
     }
 
     private static void requireDeviceMatches(JsonNode page) {
-        if (page == null || !page.isArray()) throw unavailableDeviceLookup();
+        if (page == null || !page.isArray()) {
+            throw unavailableDeviceLookup();
+        }
     }
 
     private static StepPreparationFailure unavailableDeviceLookup() {
@@ -600,7 +623,9 @@ public class AuthorizedPlanningContext {
     }
 
     public void revalidateCreatedDevices(ExecutePlanResponse execution, String authorization) {
-        if (execution == null) return;
+        if (execution == null) {
+            return;
+        }
         for (var action : execution.actions()) {
             Object id = action.result().get("deviceId");
             if (id != null) {
@@ -633,16 +658,20 @@ public class AuthorizedPlanningContext {
         String idField,
         List<ResourceRef> refs
     ) {
-        if (values == null || !values.isArray()) throw AiAgentFailure.CATALOGUE_UNAVAILABLE.because(
-            "Catalogue unavailable"
-        );
-        if (values.size() > MAX_CATALOGUE_CHOICES) throw AiAgentFailure.CATALOGUE_TOO_LARGE.because(
-            "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
-        );
+        if (values == null || !values.isArray()) {
+            throw AiAgentFailure.CATALOGUE_UNAVAILABLE.because("Catalogue unavailable");
+        }
+        if (values.size() > MAX_CATALOGUE_CHOICES) {
+            throw AiAgentFailure.CATALOGUE_TOO_LARGE.because(
+                "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
+            );
+        }
         List<Map<String, Object>> result = new ArrayList<>();
         for (JsonNode value : values) {
             String id = value.path(idField).asText();
-            if (id.isBlank()) continue;
+            if (id.isBlank()) {
+                continue;
+            }
             ResourceRef ref = new ResourceRef(
                 UUID.randomUUID().toString(),
                 kind,
@@ -652,7 +681,9 @@ public class AuthorizedPlanningContext {
             refs.add(ref);
             Map<String, Object> entry = StableOrder.copy(ref.summary());
             entry.put("ref", ref.ref());
-            if (kind == PlanningResourceKind.TYPE) entry.put("code", id);
+            if (kind == PlanningResourceKind.TYPE) {
+                entry.put("code", id);
+            }
             result.add(entry);
         }
         return result;
@@ -663,11 +694,11 @@ public class AuthorizedPlanningContext {
         for (String key : List.of("name", "displayName", "type", "code")) {
             if (value.hasNonNull(key) && value.path(key).isTextual()) {
                 String text = value.path(key).asText();
-                if (
-                    text.length() > MAX_RESOURCE_LABEL_CHARACTERS
-                ) throw AiAgentFailure.RESOURCE_LABEL_TOO_LONG.because(
-                    "Resource label exceeds limit"
-                );
+                if (text.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
+                    throw AiAgentFailure.RESOURCE_LABEL_TOO_LONG.because(
+                        "Resource label exceeds limit"
+                    );
+                }
                 result.put(key, text);
             }
         }

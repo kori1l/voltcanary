@@ -62,14 +62,18 @@ public class SourceRegistryLookup {
                 request,
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
             );
-            if (response.statusCode() == HttpStatus.NOT_FOUND.value()) return Optional.empty();
+            if (response.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                return Optional.empty();
+            }
             if (
                 response.statusCode() != HttpStatus.OK.value() ||
                 response.body().length() > MAX_RESPONSE_CHARACTERS
-            ) throw new ApplicationFailure(
-                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
-                "Source registry unavailable"
-            );
+            ) {
+                throw new ApplicationFailure(
+                    IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
+                    "Source registry unavailable"
+                );
+            }
             var source = mapper.readValue(response.body(), InternalDataSourceResponse.class);
             if (source.configVersion() < MIN_CONFIG_REVISION) {
                 throw new ApplicationFailure(

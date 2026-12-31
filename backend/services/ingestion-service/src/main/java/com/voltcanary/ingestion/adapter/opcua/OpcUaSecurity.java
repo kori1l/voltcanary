@@ -19,7 +19,9 @@ import org.eclipse.milo.opcua.stack.core.util.validation.ValidationCheck;
 
 record OpcUaSecurity(OpcUaAdapterConfig config, CredentialProvider credentials) {
     private String resolve(String ref) {
-        if (ref == null) throw new SecurityException();
+        if (ref == null) {
+            throw new SecurityException();
+        }
         return credentials
             .resolve(ref, config.credentialAccess())
             .filter(value -> !value.isBlank())
@@ -47,7 +49,9 @@ record OpcUaSecurity(OpcUaAdapterConfig config, CredentialProvider credentials) 
     }
 
     UnaryOperator<OpcUaClientConfigBuilder> prepare() {
-        if (config.securityPolicy() == SecurityPolicy.None) return UnaryOperator.identity();
+        if (config.securityPolicy() == SecurityPolicy.None) {
+            return UnaryOperator.identity();
+        }
         var chain = ConnectorCertificates.certificates(resolve(config.applicationCertificateRef()));
         var keyPair = ConnectorCertificates.keyPair(
             chain.getFirst(),

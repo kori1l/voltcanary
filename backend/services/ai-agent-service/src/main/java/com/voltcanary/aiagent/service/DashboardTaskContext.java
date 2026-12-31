@@ -17,21 +17,24 @@ final class DashboardTaskContext {
     static DashboardTaskState.Selection selection(Map<String, Object> input) {
         Object supplied = input.get("deviceIds");
         List<?> values = List.of();
-        if (supplied instanceof List<?> list) values = list;
-        else if (input.get("deviceId") != null) values = List.of(input.get("deviceId"));
-        if (
-            values.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES
-        ) throw AiAgentFailure.DEVICE_SELECTION_TOO_LARGE.because("Narrow the device selection");
+        if (supplied instanceof List<?> list) {
+            values = list;
+        } else if (input.get("deviceId") != null) {
+            values = List.of(input.get("deviceId"));
+        }
+        if (values.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES) {
+            throw AiAgentFailure.DEVICE_SELECTION_TOO_LARGE.because("Narrow the device selection");
+        }
         try {
             var sources = new LinkedHashMap<UUID, String>();
-            if (input.get("sourceSelections") instanceof Map<?, ?> selected) selected.forEach(
-                (key, value) -> {
-                    if (!(value instanceof String source)) throw new IllegalArgumentException(
-                        "Source IDs must be strings"
-                    );
+            if (input.get("sourceSelections") instanceof Map<?, ?> selected) {
+                selected.forEach((key, value) -> {
+                    if (!(value instanceof String source)) {
+                        throw new IllegalArgumentException("Source IDs must be strings");
+                    }
                     sources.put(UUID.fromString(String.valueOf(key)), source);
-                }
-            );
+                });
+            }
             DashboardTaskState.SelectionOrigin origin = null;
             if (input.get("conversationSelection") instanceof Map<?, ?> provenance) {
                 origin = new DashboardTaskState.SelectionOrigin(
@@ -78,11 +81,15 @@ final class DashboardTaskContext {
             );
         }
         result.put("originalDashboardRequest", state.originalRequest());
-        if (state.name() != null) result.put("name", state.name().value());
-        if (!state.selection().deviceIds().isEmpty()) result.put(
-            "deviceIds",
-            state.selection().deviceIds().stream().map(UUID::toString).toList()
-        );
+        if (state.name() != null) {
+            result.put("name", state.name().value());
+        }
+        if (!state.selection().deviceIds().isEmpty()) {
+            result.put(
+                "deviceIds",
+                state.selection().deviceIds().stream().map(UUID::toString).toList()
+            );
+        }
         put(result, "sourceId", state.selection().sourceId());
         if (!state.selection().sourcesByDevice().isEmpty()) {
             var sources = new LinkedHashMap<String, String>();
@@ -105,12 +112,14 @@ final class DashboardTaskContext {
             )
             .map(DashboardTaskState.PendingChange::request)
             .collect(Collectors.joining("\n"));
-        if (
-            pending.length() > DashboardTaskLimits.MAX_PENDING_REQUEST_CHARACTERS
-        ) throw AiAgentFailure.PENDING_CHANGES_TOO_LARGE.because(
-            "Split pending changes into a new task"
-        );
-        if (!pending.isBlank()) result.put("pendingDashboardChange", pending);
+        if (pending.length() > DashboardTaskLimits.MAX_PENDING_REQUEST_CHARACTERS) {
+            throw AiAgentFailure.PENDING_CHANGES_TOO_LARGE.because(
+                "Split pending changes into a new task"
+            );
+        }
+        if (!pending.isBlank()) {
+            result.put("pendingDashboardChange", pending);
+        }
         result.put(
             "pendingDashboardChangeIds",
             state
@@ -129,7 +138,9 @@ final class DashboardTaskContext {
 
     static String explicitName(String rawMessage, Map<String, Object> input) {
         String command = DashboardTaskName.explicit(rawMessage, Map.of());
-        if (command != null) return command;
+        if (command != null) {
+            return command;
+        }
         // Direct, structured user input is already validated by PlanningInputGuard.
         return input.get("name") instanceof String name &&
             !name.isBlank() &&
@@ -151,14 +162,20 @@ final class DashboardTaskContext {
     }
 
     static String confirmedLegacyName(Map<String, Object> input, String original) {
-        if (!(input.get("name") instanceof String name)) return null;
-        if (grounded(name, original)) return name;
+        if (!(input.get("name") instanceof String name)) {
+            return null;
+        }
+        if (grounded(name, original)) {
+            return name;
+        }
         if (
             input.get("clarificationAnswers") instanceof List<?> answers &&
             answers
                 .stream()
                 .anyMatch(answer -> answer instanceof String text && grounded(name, text))
-        ) return name;
+        ) {
+            return name;
+        }
         return null;
     }
 
@@ -167,6 +184,8 @@ final class DashboardTaskContext {
     }
 
     private static void put(Map<String, Object> values, String key, String value) {
-        if (value != null) values.put(key, value);
+        if (value != null) {
+            values.put(key, value);
+        }
     }
 }

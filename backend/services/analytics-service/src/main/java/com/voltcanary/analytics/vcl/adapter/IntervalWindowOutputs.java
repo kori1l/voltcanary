@@ -74,11 +74,15 @@ record IntervalWindowOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
                 .put("proof", finalization.proof().proofId().toString())
                 .put("coverageDigest", finalization.proof().eventTimeDigest());
         }
-        if (!complete) measure.put("measuredThrough", finalization.measuredThrough().toString());
+        if (!complete) {
+            measure.put("measuredThrough", finalization.measuredThrough().toString());
+        }
         if (window.prior() != null) {
             measure.put("supersedes", recipe.previousFinal().toString());
             var references = window.prior().referenceOverride();
-            if (references != null) measure.set("referenceOverride", references);
+            if (references != null) {
+                measure.set("referenceOverride", references);
+            }
         }
         measure.set("literal", result.literal());
         var evidence = measure.putArray("evidence");
@@ -97,17 +101,23 @@ record IntervalWindowOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
     ) {
         var recipe = window.recipe();
         UUID basis = window.prior() == null ? recipe.earlyMeasure() : window.prior().alertBasis();
-        if (evaluation == null || window.subject() == null) return new Effect(null, false, basis);
+        if (evaluation == null || window.subject() == null) {
+            return new Effect(null, false, basis);
+        }
         var verdict = evaluation.decision().of(window.subject(), result, complete);
         measure.set("decision", verdict);
         if (
             result.status() != ScalarValue.Status.OK ||
             !ScalarValue.Status.OK.matches(verdict.path("status")) ||
             !verdict.at("/literal/value").isBoolean()
-        ) return new Effect(null, false, basis);
+        ) {
+            return new Effect(null, false, basis);
+        }
         boolean matched = verdict.at("/literal/value").booleanValue();
         boolean retract = complete && !matched && basis != null;
-        if (!matched && !retract) return new Effect(null, false, basis);
+        if (!matched && !retract) {
+            return new Effect(null, false, basis);
+        }
         if (retract && window.prior() == null) {
             requireEarlyMatch(store, window.due(), recipe);
             measure.put("supersedes", recipe.earlyMeasure().toString());
@@ -135,7 +145,9 @@ record IntervalWindowOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
                   : "prefix-measure:" + recipe.prefixIndex()
         );
         UUID basis = effect.intent() != null && !effect.retract() ? id : effect.alertBasis();
-        if (basis != null) measure.put("alertBasis", basis.toString());
+        if (basis != null) {
+            measure.put("alertBasis", basis.toString());
+        }
         return new KeyedStateStore.Output(
             id,
             KeyedStateStore.OutputKind.MEASURE,
@@ -185,12 +197,16 @@ record IntervalWindowOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
 
     private static String alertProfile(boolean aggregate, boolean retract, boolean corrected) {
         if (aggregate) {
-            if (retract) return SessionAlertProposal.AGGREGATE_RETRACTION;
+            if (retract) {
+                return SessionAlertProposal.AGGREGATE_RETRACTION;
+            }
             return corrected
                 ? SessionAlertProposal.AGGREGATE_CORRECTION
                 : SessionAlertProposal.AGGREGATE;
         }
-        if (retract) return SessionAlertProposal.INTERVAL_RETRACTION;
+        if (retract) {
+            return SessionAlertProposal.INTERVAL_RETRACTION;
+        }
         return corrected ? SessionAlertProposal.INTERVAL_CORRECTION : SessionAlertProposal.INTERVAL;
     }
 

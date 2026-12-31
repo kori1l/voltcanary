@@ -61,7 +61,9 @@ final class CallTranscript {
         try (var stream = CallTranscript.class.getResourceAsStream(resource)) {
             var text = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r", "");
             for (var part : text.split("(?m)^" + SCENARIO)) {
-                if (part.isBlank()) continue;
+                if (part.isBlank()) {
+                    continue;
+                }
                 int end = part.indexOf('\n');
                 transcripts.put(part.substring(0, end), part.substring(end + 1).strip());
             }
@@ -71,7 +73,9 @@ final class CallTranscript {
 
     private void record(String name, DescribedInvocation described) {
         var call = (InvocationOnMock) described;
-        if (RuleSnapshotMock.isPreparation(call.getMethod().getReturnType())) return;
+        if (RuleSnapshotMock.isPreparation(call.getMethod().getReturnType())) {
+            return;
+        }
         note(name + "." + call.getMethod().getName(), call.getArguments());
     }
 
@@ -82,27 +86,39 @@ final class CallTranscript {
     }
 
     private String text(Object value) {
-        if (value == null) return "null";
-        if (value.getClass().isSynthetic() || value.getClass().isHidden()) return "<function>";
+        if (value == null) {
+            return "null";
+        }
+        if (value.getClass().isSynthetic() || value.getClass().isHidden()) {
+            return "<function>";
+        }
         if (mockingDetails(value).isMock()) {
             return mockingDetails(value).getMockCreationSettings().getMockName().toString();
         }
-        if (names.containsKey(value)) return names.get(value);
+        if (names.containsKey(value)) {
+            return names.get(value);
+        }
         if (value instanceof UUID id && id.getMostSignificantBits() == NO_PREFIX) {
             return "#" + id.getLeastSignificantBits();
         }
         if (value instanceof ScalarValue scalar) {
             return scalar.status() + "/" + scalar.reason() + "/" + scalar.literal();
         }
-        if (value instanceof KeyedStateStore.State state) return state.payload();
-        if (value instanceof JsonNode json) return json.toString();
+        if (value instanceof KeyedStateStore.State state) {
+            return state.payload();
+        }
+        if (value instanceof JsonNode json) {
+            return json.toString();
+        }
         if (value instanceof List<?> list) {
             return list
                 .stream()
                 .map(this::text)
                 .collect(Collectors.joining(", ", "[", "]"));
         }
-        if (value instanceof Record item) return components(item);
+        if (value instanceof Record item) {
+            return components(item);
+        }
         return value.toString();
     }
 

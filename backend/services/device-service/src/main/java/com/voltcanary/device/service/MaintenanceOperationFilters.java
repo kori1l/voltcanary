@@ -32,16 +32,24 @@ final class MaintenanceOperationFilters {
             (root, query, builder) -> {
                 List<Predicate> predicates = new ArrayList<>();
                 predicates.add(builder.equal(root.get("accountId"), accountId));
-                if (!includeCancelled) predicates.add(builder.isNull(root.get("cancelledAt")));
-                if (from != null) predicates.add(builder.greaterThan(root.get("endAt"), from));
-                if (to != null) predicates.add(builder.lessThan(root.get("startAt"), to));
+                if (!includeCancelled) {
+                    predicates.add(builder.isNull(root.get("cancelledAt")));
+                }
+                if (from != null) {
+                    predicates.add(builder.greaterThan(root.get("endAt"), from));
+                }
+                if (to != null) {
+                    predicates.add(builder.lessThan(root.get("startAt"), to));
+                }
                 if (!deviceIds.isEmpty() || locationId != null) {
                     var membership = query.subquery(UUID.class);
                     var window = membership.from(MaintenanceWindow.class);
                     List<Predicate> members = new ArrayList<>();
                     members.add(builder.equal(window.get("operationId"), root.get("id")));
                     members.add(builder.equal(window.get("accountId"), accountId));
-                    if (!deviceIds.isEmpty()) members.add(window.get("deviceId").in(deviceIds));
+                    if (!deviceIds.isEmpty()) {
+                        members.add(window.get("deviceId").in(deviceIds));
+                    }
                     if (locationId != null) {
                         var device = membership.from(Device.class);
                         members.add(builder.equal(device.get("id"), window.get("deviceId")));

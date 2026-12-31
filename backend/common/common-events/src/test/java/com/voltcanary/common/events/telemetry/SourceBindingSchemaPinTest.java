@@ -104,7 +104,7 @@ class SourceBindingSchemaPinTest {
     @Test
     void invalidBoundsAndUnsupportedEventVersionCannotEnterTheTypedEnvelope() {
         var pin = pin();
-        for (long revision : new long[] { 0, -1, Long.MAX_VALUE })
+        for (long revision : new long[] { 0, -1, Long.MAX_VALUE }) {
             assertThrows(IllegalArgumentException.class, () ->
                 new SourceBindingSchemaPin(
                     pin.bindingId(),
@@ -116,6 +116,7 @@ class SourceBindingSchemaPinTest {
                     pin.definitionDigest()
                 )
             );
+        }
         assertThrows(IllegalArgumentException.class, () ->
             new SourceBindingSchemaEvent(
                 UUID.randomUUID(),

@@ -63,11 +63,11 @@ public class DashboardScopeReadService {
                 DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account is required")
             );
         if (request.workspaceId() != null) {
-            if (
-                request.accountId() == null || workspace == null
-            ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
-                "Explicit workspace account required"
-            );
+            if (request.accountId() == null || workspace == null) {
+                throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
+                    "Explicit workspace account required"
+                );
+            }
             var decision = workspace.resolve(
                 request.workspaceId(),
                 request.accountId(),

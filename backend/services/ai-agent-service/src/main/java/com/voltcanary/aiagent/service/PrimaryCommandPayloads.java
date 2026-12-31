@@ -150,9 +150,9 @@ public final class PrimaryCommandPayloads {
             UUID.fromString(source.resourceId()),
             submission.session().authorization()
         );
-        if (!source.resourceId().equals(actual.path("id").asText())) throw IntentPlans.reject(
-            "SIMULATOR_SOURCE_UNAVAILABLE"
-        );
+        if (!source.resourceId().equals(actual.path("id").asText())) {
+            throw IntentPlans.reject("SIMULATOR_SOURCE_UNAVAILABLE");
+        }
         return new Admitted(
             simulatorPayload(payload, actual.path("externalId").asText()),
             text,
@@ -185,17 +185,17 @@ public final class PrimaryCommandPayloads {
             !deviceId.equals(device.path("id").asText()) ||
             !DeviceIntegration.VEHICLE_TYPE.equals(device.path("type").asText()) ||
             !DeviceStatus.ACTIVE.name().equals(device.path("status").asText())
-        ) throw IntentPlans.reject("SOURCE_DEVICE_INCOMPATIBLE");
+        ) {
+            throw IntentPlans.reject("SOURCE_DEVICE_INCOMPATIBLE");
+        }
         return retainSourceDevice(context, deviceId);
     }
 
     private AlertRuleReview.Facts ruleFacts(Map<String, Object> payload, Session session) {
         var channels = AlertRecipients.read(destinations.channels(session.authorization()));
-        if (payload.get("deviceId") == null) return new AlertRuleReview.Facts(
-            null,
-            List.of(),
-            channels
-        );
+        if (payload.get("deviceId") == null) {
+            return new AlertRuleReview.Facts(null, List.of(), channels);
+        }
         var device = UUID.fromString(payload.get("deviceId").toString());
         return new AlertRuleReview.Facts(
             devices.device(device, session.authorization()).path("name").asText(),
@@ -216,11 +216,13 @@ public final class PrimaryCommandPayloads {
     }
 
     static Map<String, Object> simulatorPayload(Map<String, Object> payload, String externalId) {
-        if (externalId.isBlank()) throw IntentPlans.reject("SIMULATOR_SOURCE_UNAVAILABLE");
+        if (externalId.isBlank()) {
+            throw IntentPlans.reject("SIMULATOR_SOURCE_UNAVAILABLE");
+        }
         Object proposed = payload.get("sourceId");
-        if (proposed != null && !externalId.equals(proposed)) throw IntentPlans.reject(
-            "SIMULATOR_EXTERNAL_ID_CHANGED"
-        );
+        if (proposed != null && !externalId.equals(proposed)) {
+            throw IntentPlans.reject("SIMULATOR_EXTERNAL_ID_CHANGED");
+        }
         var reviewed = new LinkedHashMap<>(payload);
         reviewed.values().removeIf(Objects::isNull);
         reviewed.put("sourceId", externalId);

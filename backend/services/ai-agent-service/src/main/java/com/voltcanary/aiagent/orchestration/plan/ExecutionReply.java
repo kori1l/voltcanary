@@ -33,16 +33,18 @@ final class ExecutionReply {
                 )
                 .toString();
         }
-        if (
-            receipt == null || receipt.status() != ReviewedPlanStatus.SUCCESS
-        ) return reply.toString();
+        if (receipt == null || receipt.status() != ReviewedPlanStatus.SUCCESS) {
+            return reply.toString();
+        }
         for (var id : receipt.review().actions()) {
             var action = receipt.actions().get(id);
             if (
                 action == null ||
                 action.status() != ActionExecutionStatus.SUCCESS ||
                 action.result() == null
-            ) continue;
+            ) {
+                continue;
+            }
             var summary = action.result().path("summary");
             if (summary.isTextual() && !summary.textValue().isBlank()) {
                 reply.append(REPLY_SEPARATOR).append(summary.textValue());

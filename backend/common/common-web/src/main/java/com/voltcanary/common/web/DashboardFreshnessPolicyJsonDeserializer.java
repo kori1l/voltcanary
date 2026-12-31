@@ -20,12 +20,14 @@ public final class DashboardFreshnessPolicyJsonDeserializer
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            DashboardFreshnessPolicy.class,
-            JsonToken.VALUE_STRING,
-            "Freshness policy must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                DashboardFreshnessPolicy.class,
+                JsonToken.VALUE_STRING,
+                "Freshness policy must be a textual name"
+            );
+        }
         String value = parser.getText();
         try {
             return DashboardFreshnessPolicy.valueOf(value);

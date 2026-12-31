@@ -133,11 +133,13 @@ final class NativeImportPlans {
                 rows.add(plan(batch, ordinal, values, matched));
                 valid++;
             } catch (VclException failure) {
-                if (errors.size() < NativeImportLimits.MAX_DISPLAYED_ERRORS) errors
-                    .addObject()
-                    .put("recordOrdinal", ordinal)
-                    .put("code", failure.code())
-                    .put("stage", "VALIDATION");
+                if (errors.size() < NativeImportLimits.MAX_DISPLAYED_ERRORS) {
+                    errors
+                        .addObject()
+                        .put("recordOrdinal", ordinal)
+                        .put("code", failure.code())
+                        .put("stage", "VALIDATION");
+                }
             }
         }
         if (!parsed.complete()) {
@@ -153,10 +155,9 @@ final class NativeImportPlans {
         }
         var pins = references.manifest();
         if (!pins.isEmpty()) {
-            if (rows.isEmpty() || rows.get(0).has("document")) rows.insertObject(0).put(
-                "profile",
-                "native-import-references-1"
-            );
+            if (rows.isEmpty() || rows.get(0).has("document")) {
+                rows.insertObject(0).put("profile", "native-import-references-1");
+            }
             ((ObjectNode) rows.get(0)).set("references", pins);
         }
         return new Validation(rows, errors, input.size(), valid, true);
@@ -172,11 +173,12 @@ final class NativeImportPlans {
         row.fieldNames().forEachRemaining(actual::add);
         require(actual.equals(sourceFields), "FORMAT_INVALID");
         var values = new LinkedHashMap<UUID, JsonNode>();
-        for (var column : spec.path("columns"))
+        for (var column : spec.path("columns")) {
             values.put(
                 UUID.fromString(column.path("targetFieldId").asText()),
                 NativeImportInput.convert(row, column, references)
             );
+        }
         return values;
     }
 
@@ -240,27 +242,32 @@ final class NativeImportPlans {
                 ).name()
             )
             .put("idempotencyKey", batch.job() + ":" + ordinal);
-        if (matched.version() == null) mutation.putNull("expectedRowVersion");
-        else mutation.put("expectedRowVersion", matched.version());
+        if (matched.version() == null) {
+            mutation.putNull("expectedRowVersion");
+        } else {
+            mutation.put("expectedRowVersion", matched.version());
+        }
         mutation.set("target", spec.path("target"));
         mutation.set("targetPrecondition", spec.path("targetPrecondition"));
         var keys = mutation.putArray("key");
         var fields = mutation.putArray("values");
-        for (UUID key : dataset.schema().keys())
+        for (UUID key : dataset.schema().keys()) {
             keys.addObject().put("fieldId", key.toString()).set("literal", values.get(key));
+        }
         values.forEach((id, value) -> {
-            if (!dataset.schema().keys().contains(id)) fields
-                .addObject()
-                .put("fieldId", id.toString())
-                .set("literal", value);
+            if (!dataset.schema().keys().contains(id)) {
+                fields.addObject().put("fieldId", id.toString()).set("literal", value);
+            }
         });
         // The public UPDATE grammar requires a value. Key-only imports still have
         // a real matched row/version; validate its typed keys as INSERT and seal
         // the owner-resolved version separately for the internal batch transition.
         boolean keyOnlyMatch = matched.version() != null && fields.isEmpty();
-        if (keyOnlyMatch) mutation
-            .put("operation", VclMutationOperation.INSERT.name())
-            .putNull("expectedRowVersion");
+        if (keyOnlyMatch) {
+            mutation
+                .put("operation", VclMutationOperation.INSERT.name())
+                .putNull("expectedRowVersion");
+        }
         String canonical = NativeMutationValidation.compile(
             batch.connection(),
             dataset,
@@ -272,11 +279,15 @@ final class NativeImportPlans {
         var planned = JSON.objectNode()
             .put("recordId", matched.record().toString())
             .put("document", canonical);
-        if (keyOnlyMatch) planned.put("matchedRowVersion", matched.version());
-        if (matched.createdAt() != null) planned.put("createdAt", matched.createdAt());
-        if (batch.document().importMode() == VclImportMode.STAGED_REPLACE) NativeStageRows.version(
-            planned
-        );
+        if (keyOnlyMatch) {
+            planned.put("matchedRowVersion", matched.version());
+        }
+        if (matched.createdAt() != null) {
+            planned.put("createdAt", matched.createdAt());
+        }
+        if (batch.document().importMode() == VclImportMode.STAGED_REPLACE) {
+            NativeStageRows.version(planned);
+        }
         return planned;
     }
 
@@ -292,7 +303,9 @@ final class NativeImportPlans {
     ) throws SQLException {
         var references = NativeImportReferences.recheck(connection, dataset, rows);
         for (var row : rows) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             var document = NativeMutationValidation.PARSER.parse(row.path("document").asText());
             String canonical = NativeMutationValidation.compile(
                 connection,
@@ -307,6 +320,8 @@ final class NativeImportPlans {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -268,7 +268,9 @@ public final class RoutedModelCalls {
                         .path("supersedesGoalIds")
                         .equals(correction.proposal().path("supersedesGoalIds")) &&
                     !proposal.path("supersedesGoalIds").isEmpty()
-                ) throw new ModelRouting.Stop("TECHNICAL_REPAIR_CANNOT_SUPERSEDE_GOALS");
+                ) {
+                    throw new ModelRouting.Stop("TECHNICAL_REPAIR_CANNOT_SUPERSEDE_GOALS");
+                }
                 applicationCheck.accept(proposal);
             },
             () -> verifyAccess.accept(prepared)
@@ -290,15 +292,17 @@ public final class RoutedModelCalls {
         Set<String> authorizedIntents,
         Set<String> capabilities
     ) {
-        if (selection.phase() != ModelCallPhase.PLANNER) throw new ModelRouting.Stop(
-            "PHASE_MISMATCH"
-        );
+        if (selection.phase() != ModelCallPhase.PLANNER) {
+            throw new ModelRouting.Stop("PHASE_MISMATCH");
+        }
         validator.validate("plannerRequest", request);
         if (
             !mapper
                 .valueToTree(registry.catalogue(authorizedIntents, capabilities))
                 .equals(request.path("catalogue"))
-        ) throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
+        }
         return new Contract(
             "",
             "catalogue-v1",
@@ -318,19 +322,23 @@ public final class RoutedModelCalls {
             !Set.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(
                 selection.phase()
             )
-        ) throw new ModelRouting.Stop("PHASE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("PHASE_MISMATCH");
+        }
         var manifest = registry.validateStepRequest(request, authorizedIntents, capabilities);
-        if (!manifest.modelProfileId().equals(selection.profileId())) throw new ModelRouting.Stop(
-            "PROFILE_MISMATCH"
-        );
+        if (!manifest.modelProfileId().equals(selection.profileId())) {
+            throw new ModelRouting.Stop("PROFILE_MISMATCH");
+        }
         String intent = manifest.intentId();
-        if (selection.phase() == ModelCallPhase.VERIFY) return new Contract(
-            intent,
-            manifest.skillVersion(),
-            "assessmentResponse",
-            validator.projection("assessmentResponse"),
-            response -> validateAssessment(request, response)
-        );
+        if (selection.phase() == ModelCallPhase.VERIFY) {
+            return new Contract(
+                intent,
+                manifest.skillVersion(),
+                "assessmentResponse",
+                validator.projection("assessmentResponse"),
+                response -> validateAssessment(request, response)
+            );
+        }
         return new Contract(
             intent,
             manifest.skillVersion(),
@@ -342,16 +350,21 @@ public final class RoutedModelCalls {
 
     private void validateAssessment(JsonNode request, JsonNode response) {
         var candidates = new ArrayList<JsonNode>();
-        for (var loaded : request.path("loadResults"))
-            if (loaded.path("loaderId").asText().equals("verification.candidate")) candidates.add(
-                loaded.path("data")
-            );
+        for (var loaded : request.path("loadResults")) {
+            if (loaded.path("loaderId").asText().equals("verification.candidate")) {
+                candidates.add(loaded.path("data"));
+            }
+        }
         if (
             candidates.size() != INDEPENDENT_CONSULTATION_CANDIDATES ||
             !response.path("candidateDigest").equals(candidates.getFirst().path("candidateDigest"))
-        ) throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
+        ) {
+            throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
+        }
         String violation = AssessmentSources.violation(request, response);
-        if (violation != null) throw new ModelRouting.Stop(violation);
+        if (violation != null) {
+            throw new ModelRouting.Stop(violation);
+        }
     }
 
     /** Consultation exchanges use the original plan/turn reservation and the same single-exchange transport. */
@@ -382,14 +395,12 @@ public final class RoutedModelCalls {
         var role = contracts.role(task.request());
         var request = ConsultationPrompt.request(mapper, task, role, requirements, inputs);
         ((ObjectNode) request).set("capabilities", contracts.capabilities(role));
-        if (!childResults.isEmpty()) ((ObjectNode) request).set(
-            "childResults",
-            mapper.valueToTree(childResults)
-        );
-        if (!loaderResults.isEmpty()) ((ObjectNode) request).set(
-            "loaderResults",
-            mapper.valueToTree(loaderResults)
-        );
+        if (!childResults.isEmpty()) {
+            ((ObjectNode) request).set("childResults", mapper.valueToTree(childResults));
+        }
+        if (!loaderResults.isEmpty()) {
+            ((ObjectNode) request).set("loaderResults", mapper.valueToTree(loaderResults));
+        }
         validator.parse(request.toString());
         var schema = ConsultationPrompt.responseSchema(
             validator,
@@ -453,8 +464,12 @@ public final class RoutedModelCalls {
         ModelProposalRejected correction,
         JsonNode request
     ) {
-        if (phase == ModelCallPhase.VERIFY) return ModelAttemptPurpose.OUTCOME_ASSESSMENT;
-        if (correction != null) return ModelAttemptPurpose.FORMAT_CORRECTION;
+        if (phase == ModelCallPhase.VERIFY) {
+            return ModelAttemptPurpose.OUTCOME_ASSESSMENT;
+        }
+        if (correction != null) {
+            return ModelAttemptPurpose.FORMAT_CORRECTION;
+        }
         if (phase == ModelCallPhase.REPAIR) {
             return "OUTCOME".equals(request.at("/repair/category").asText())
                 ? ModelAttemptPurpose.OUTCOME_RECOVERY

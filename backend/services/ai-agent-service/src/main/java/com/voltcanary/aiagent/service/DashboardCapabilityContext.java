@@ -67,11 +67,13 @@ final class DashboardCapabilityContext {
             !(result.get("snapshotId") instanceof String snapshot) ||
             !(result.get("choices") instanceof List<?> choices) ||
             choices.size() > MAX_CONTEXT_CHOICES
-        ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
-            "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
-                MAX_CONTEXT_CHOICES +
-                " choices"
-        );
+        ) {
+            throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
+                "Narrow the dashboard data selection; capability catalogue unavailable or exceeds " +
+                    MAX_CONTEXT_CHOICES +
+                    " choices"
+            );
+        }
         var selectedSources = sourceSelections(input, choices, deviceRefs, refs);
         var ambiguous = ambiguousChoices(result);
         selectSource(context, refs, choices, selectedSources, ambiguous);
@@ -98,10 +100,12 @@ final class DashboardCapabilityContext {
                 selectedSource != null &&
                 choice.get("sourceId") != null &&
                 !selectedSource.equals(choice.get("sourceId"))
-            ) continue;
-            if (
-                selectedSource != null && family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC
-            ) continue;
+            ) {
+                continue;
+            }
+            if (selectedSource != null && family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
+                continue;
+            }
             boolean requiresSourceChoice = selectedSource == null && ambiguous.contains(id);
             var stable = stable(choice, sourceLabels);
             stable.put("snapshotId", snapshot);
@@ -152,15 +156,15 @@ final class DashboardCapabilityContext {
     /** Choices that exist for several sources of one device, so the user has to select a source. */
     private static Set<String> ambiguousChoices(Map<String, Object> result) {
         var ambiguous = new HashSet<String>();
-        if (
-            result.get("diagnostics") instanceof List<?> diagnostics
-        ) for (Object item : diagnostics) {
-            if (
-                item instanceof Map<?, ?> diagnostic &&
-                "AMBIGUOUS_SOURCE".equals(diagnostic.get("code")) &&
-                diagnostic.get("choiceIds") instanceof List<?> ids
-            ) {
-                ids.forEach(id -> ambiguous.add(String.valueOf(id)));
+        if (result.get("diagnostics") instanceof List<?> diagnostics) {
+            for (Object item : diagnostics) {
+                if (
+                    item instanceof Map<?, ?> diagnostic &&
+                    "AMBIGUOUS_SOURCE".equals(diagnostic.get("code")) &&
+                    diagnostic.get("choiceIds") instanceof List<?> ids
+                ) {
+                    ids.forEach(id -> ambiguous.add(String.valueOf(id)));
+                }
             }
         }
         return ambiguous;
@@ -181,19 +185,22 @@ final class DashboardCapabilityContext {
                     ambiguous.contains(String.valueOf(choice.get("choiceId"))) &&
                     !selectedSources.containsKey(String.valueOf(choice.get("deviceId")))
             );
-        if (!unresolved && !selectedSources.isEmpty()) for (var ref : refs)
-            if (
-                ref.kind() == PlanningResourceKind.SOURCE &&
-                selectedSources.containsValue(ref.resourceId())
-            ) {
-                context.put("selectedDashboardSourceRef", ref.ref());
-                break;
+        if (!unresolved && !selectedSources.isEmpty()) {
+            for (var ref : refs) {
+                if (
+                    ref.kind() == PlanningResourceKind.SOURCE &&
+                    selectedSources.containsValue(ref.resourceId())
+                ) {
+                    context.put("selectedDashboardSourceRef", ref.ref());
+                    break;
+                }
             }
+        }
     }
 
     private static Map<String, String> sourceLabels(List<?> choices) {
         var sourceLabels = new LinkedHashMap<String, String>();
-        for (Object item : choices)
+        for (Object item : choices) {
             if (
                 item instanceof Map<?, ?> choice &&
                 choice.get("sourceId") instanceof String sourceId
@@ -205,6 +212,7 @@ final class DashboardCapabilityContext {
                         (sourceLabels.size() + FIRST_REFERENCE_ORDINAL)
                 );
             }
+        }
         return sourceLabels;
     }
 
@@ -212,12 +220,13 @@ final class DashboardCapabilityContext {
     private static Map<String, Object> stable(Map<?, ?> choice, Map<String, String> sourceLabels) {
         var stable = new LinkedHashMap<String, Object>();
         StableOrder.of(choice).forEach((key, value) -> {
-            if (key instanceof String text && value != null) stable.put(text, value);
+            if (key instanceof String text && value != null) {
+                stable.put(text, value);
+            }
         });
-        if (choice.get("sourceId") instanceof String sourceId) stable.put(
-            "sourceChoiceLabel",
-            sourceLabels.get(sourceId)
-        );
+        if (choice.get("sourceId") instanceof String sourceId) {
+            stable.put("sourceChoiceLabel", sourceLabels.get(sourceId));
+        }
         return stable;
     }
 
@@ -230,32 +239,36 @@ final class DashboardCapabilityContext {
         summary.put("dataRef", ref);
         summary.put("deviceRef", stable.get("deviceRef"));
         summary.put("requiresSourceChoice", stable.get("requiresSourceChoice"));
-        if (choice.get("externalSourceId") != null) summary.put(
-            "sourceLabel",
-            choice.get("externalSourceId")
-        );
-        if (stable.get("sourceChoiceLabel") != null) summary.put(
-            "sourceChoiceLabel",
-            stable.get("sourceChoiceLabel")
-        );
+        if (choice.get("externalSourceId") != null) {
+            summary.put("sourceLabel", choice.get("externalSourceId"));
+        }
+        if (stable.get("sourceChoiceLabel") != null) {
+            summary.put("sourceChoiceLabel", stable.get("sourceChoiceLabel"));
+        }
         copy(choice, summary, SUMMARY_FIELDS);
-        if (choice.get("views") instanceof List<?> views) summary.put(
-            "views",
-            views
-                .stream()
-                .map(item -> {
-                    var compact = new LinkedHashMap<String, Object>();
-                    if (item instanceof Map<?, ?> view) copy(view, compact, VIEW_FIELDS);
-                    return Map.copyOf(compact);
-                })
-                .toList()
-        );
+        if (choice.get("views") instanceof List<?> views) {
+            summary.put(
+                "views",
+                views
+                    .stream()
+                    .map(item -> {
+                        var compact = new LinkedHashMap<String, Object>();
+                        if (item instanceof Map<?, ?> view) {
+                            copy(view, compact, VIEW_FIELDS);
+                        }
+                        return Map.copyOf(compact);
+                    })
+                    .toList()
+            );
+        }
         return summary;
     }
 
     private static void copy(Map<?, ?> source, Map<String, Object> target, List<String> fields) {
         for (String field : fields) {
-            if (source.get(field) != null) target.put(field, source.get(field));
+            if (source.get(field) != null) {
+                target.put(field, source.get(field));
+            }
         }
     }
 
@@ -277,7 +290,9 @@ final class DashboardCapabilityContext {
     private String fieldHint(Map<?, ?> choice, DashboardDataFamily family) {
         Object key = choice.get("key");
         String hint = "coordinates".equals(choice.get("valueType")) ? "position" : "data";
-        if (key instanceof String text) hint = text.replaceFirst("^transport\\.", "");
+        if (key instanceof String text) {
+            hint = text.replaceFirst("^transport\\.", "");
+        }
         hint = hint.replaceAll("[^A-Za-z0-9_]", "_");
         String kind = family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC ? "metric" : "field";
         return (
@@ -296,8 +311,8 @@ final class DashboardCapabilityContext {
         List<ResourceRef> refs
     ) {
         var preferences = new LinkedHashMap<String, String>();
-        if (input.get("sourceSelections") instanceof Map<?, ?> sources) sources.forEach(
-            (device, source) -> {
+        if (input.get("sourceSelections") instanceof Map<?, ?> sources) {
+            sources.forEach((device, source) -> {
                 if (
                     !(device instanceof String id) ||
                     !devices.containsKey(id) ||
@@ -308,14 +323,14 @@ final class DashboardCapabilityContext {
                     );
                 }
                 preferences.put(id, value);
-            }
-        );
+            });
+        }
         if (preferences.isEmpty() && input.get("sourceId") instanceof String source) {
-            if (
-                devices.size() != SINGLE_SOURCE_DEVICE
-            ) throw AiAgentFailure.SOURCE_SELECTION_INVALID.because(
-                "Specify sourceSelections separately for each selected device"
-            );
+            if (devices.size() != SINGLE_SOURCE_DEVICE) {
+                throw AiAgentFailure.SOURCE_SELECTION_INVALID.because(
+                    "Specify sourceSelections separately for each selected device"
+                );
+            }
             preferences.put(devices.keySet().iterator().next(), source);
         }
         var resolved = new LinkedHashMap<String, String>();
@@ -347,11 +362,11 @@ final class DashboardCapabilityContext {
                 .map(item -> String.valueOf(((Map<?, ?>) item).get("sourceId")))
                 .distinct()
                 .toList();
-            if (
-                matches.size() != UNIQUE_SOURCE_MATCH
-            ) throw AiAgentFailure.SOURCE_NOT_FOUND.because(
-                "Selected dashboard source is unavailable or ambiguous"
-            );
+            if (matches.size() != UNIQUE_SOURCE_MATCH) {
+                throw AiAgentFailure.SOURCE_NOT_FOUND.because(
+                    "Selected dashboard source is unavailable or ambiguous"
+                );
+            }
             resolved.put(device, matches.getFirst());
         });
         return Map.copyOf(resolved);

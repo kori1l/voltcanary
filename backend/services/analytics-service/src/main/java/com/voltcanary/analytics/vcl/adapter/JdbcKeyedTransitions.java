@@ -118,14 +118,18 @@ final class JdbcKeyedTransitions {
             );
         }
         return store.transaction(connection -> {
-            if (deployment != null) RuleDeploymentRows.lockExecutable(
-                connection,
-                deployment,
-                transition.consumedTimer() != null ||
-                    measure != null ||
-                    (sessionOccurrence && transition.expectedRevision() > 0)
-            );
-            if (session) fenceSession(connection, key, transition, context);
+            if (deployment != null) {
+                RuleDeploymentRows.lockExecutable(
+                    connection,
+                    deployment,
+                    transition.consumedTimer() != null ||
+                        measure != null ||
+                        (sessionOccurrence && transition.expectedRevision() > 0)
+                );
+            }
+            if (session) {
+                fenceSession(connection, key, transition, context);
+            }
             boolean deployed =
                 !session &&
                 openedAt != null &&
@@ -149,7 +153,9 @@ final class JdbcKeyedTransitions {
                 transition.inputId(),
                 transition.inputRevision()
             );
-            if (existing.isPresent()) return replayed(existing.get(), transition);
+            if (existing.isPresent()) {
+                return replayed(existing.get(), transition);
+            }
             Instant now = JdbcKeyedStateStore.now(connection);
             JdbcKeyedStateStore.requireLease(row, lease, now);
             JdbcKeyedStateStore.require(
@@ -169,7 +175,9 @@ final class JdbcKeyedTransitions {
                 JdbcKeyedStateStore.recordJournalOpening(connection, key, openedAt);
             }
             JdbcKeyedInbox.insert(connection, key, transition, revision, inputKind);
-            if (measure != null) acknowledge(connection, key, revision, measure, now);
+            if (measure != null) {
+                acknowledge(connection, key, revision, measure, now);
+            }
             if ((deployed || session) && watermark != null) {
                 JdbcKeyedStateStore.require(
                     transition.consumedTimer() != null,

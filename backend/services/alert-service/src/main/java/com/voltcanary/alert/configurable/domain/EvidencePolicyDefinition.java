@@ -31,7 +31,9 @@ public record EvidencePolicyDefinition(int retentionDays, int maxObservationRefe
             !MODE.equals(value.path("mode").textValue()) ||
             !integer(value.path("retentionDays")) ||
             !integer(value.path("maxObservationReferences"))
-        ) throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
+        ) {
+            throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
+        }
         return new EvidencePolicyDefinition(
             value.path("retentionDays").intValue(),
             value.path("maxObservationReferences").intValue()

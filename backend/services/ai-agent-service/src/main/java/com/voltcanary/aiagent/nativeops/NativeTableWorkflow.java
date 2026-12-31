@@ -66,9 +66,9 @@ public class NativeTableWorkflow {
         checkSession(session);
         var refs = new ArrayList<String>();
         for (var item : validator.parse(submitted).path("selection")) {
-            if ("sourceBinding".equals(item.path("field").asText())) refs.add(
-                item.path("ref").asText()
-            );
+            if ("sourceBinding".equals(item.path("field").asText())) {
+                refs.add(item.path("ref").asText());
+            }
         }
         require(
             refs.size() == SINGLE_CAPTURE_SELECTION,
@@ -190,7 +190,9 @@ public class NativeTableWorkflow {
     }
 
     public Set<String> capabilities(OrchestrationPorts.Session session) {
-        if (!properties.isNativeDataEnabled()) return Set.of();
+        if (!properties.isNativeDataEnabled()) {
+            return Set.of();
+        }
         try {
             checkSession(session);
             owner.language(session.authorization());
@@ -228,9 +230,9 @@ public class NativeTableWorkflow {
     }
 
     public void validate(JsonNode response) {
-        if (
-            response.path("outcome").asText().equals(StepOutcome.PREPARED.name())
-        ) new NativeCollectionDraft(response.at("/command/payload"), validator, mapper);
+        if (response.path("outcome").asText().equals(StepOutcome.PREPARED.name())) {
+            new NativeCollectionDraft(response.at("/command/payload"), validator, mapper);
+        }
     }
 
     public OrchestrationPorts.Prepared prepare(
@@ -278,7 +280,9 @@ public class NativeTableWorkflow {
             List.of(action),
             clock.instant()
         );
-        if (selected != null) plan = withModel(plan, selected);
+        if (selected != null) {
+            plan = withModel(plan, selected);
+        }
         var ref = reference(prepared);
         authority.revalidate(List.of(ref), session.authorization());
         var saved = reviews.saveBounded(
@@ -452,6 +456,8 @@ public class NativeTableWorkflow {
     }
 
     private static void require(boolean value, String code) {
-        if (!value) throw IntentPlans.reject(code);
+        if (!value) {
+            throw IntentPlans.reject(code);
+        }
     }
 }

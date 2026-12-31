@@ -67,12 +67,11 @@ public class ReviewedActionExecution {
                 : null;
         boolean claimed = planStore.claim(saved, scope, expectedVersion, digest);
         var mode = claimed ? Mode.FIRST_EXECUTION : recoveryMode(saved, confirmed);
-        if (mode == Mode.NATIVE_INSPECTION) claimed = planStore.claimNativeReceiptInspection(
-            saved,
-            scope
-        );
-        else if (mode == Mode.RECONCILIATION || mode == Mode.GROUP_RESUMPTION) claimed =
-            planStore.claimReconciliation(saved, scope);
+        if (mode == Mode.NATIVE_INSPECTION) {
+            claimed = planStore.claimNativeReceiptInspection(saved, scope);
+        } else if (mode == Mode.RECONCILIATION || mode == Mode.GROUP_RESUMPTION) {
+            claimed = planStore.claimReconciliation(saved, scope);
+        }
         if (!claimed) {
             var current = planStore.find(planId, scope);
             return current.execution() != null
@@ -85,10 +84,9 @@ public class ReviewedActionExecution {
         }
         ReviewedDeviceBatch.bind(batch);
         try {
-            if (confirmed && mode != Mode.NATIVE_INSPECTION) planStore.recordConfirmation(
-                saved,
-                scope
-            );
+            if (confirmed && mode != Mode.NATIVE_INSPECTION) {
+                planStore.recordConfirmation(saved, scope);
+            }
 
             auditLogger.record(
                 user,
@@ -111,7 +109,9 @@ public class ReviewedActionExecution {
             return response;
         } finally {
             ReviewedDeviceBatch.bind(null);
-            if (batch != null) settle(scope, batch);
+            if (batch != null) {
+                settle(scope, batch);
+            }
         }
     }
 
@@ -137,12 +137,16 @@ public class ReviewedActionExecution {
     /** Null when a plan that was already claimed can neither be reconciled nor resumed. */
     private Mode recoveryMode(PlanStore.Stored saved, boolean confirmed) {
         var plan = saved.plan();
-        if (confirmed && DeviceGroup.resumable(plan, saved.status())) return Mode.GROUP_RESUMPTION;
+        if (confirmed && DeviceGroup.resumable(plan, saved.status())) {
+            return Mode.GROUP_RESUMPTION;
+        }
         if (
             saved.status() != ReviewedPlanStatus.UNKNOWN ||
             plan.actions().size() != RECONCILABLE_ACTION_COUNT ||
             !reconciliation.supports(plan.actions().getFirst())
-        ) return null;
+        ) {
+            return null;
+        }
         boolean expired = !saved.expiresAt().isAfter(clock.instant());
         return expired && INSPECTED_TOOLS.contains(plan.actions().getFirst().tool())
             ? Mode.NATIVE_INSPECTION
@@ -159,8 +163,12 @@ public class ReviewedActionExecution {
         boolean succeeded = results
             .stream()
             .anyMatch(result -> result.status() == ActionExecutionStatus.SUCCESS);
-        if (unknown) return ReviewedPlanStatus.UNKNOWN;
-        if (!failed) return ReviewedPlanStatus.SUCCESS;
+        if (unknown) {
+            return ReviewedPlanStatus.UNKNOWN;
+        }
+        if (!failed) {
+            return ReviewedPlanStatus.SUCCESS;
+        }
         return succeeded ? ReviewedPlanStatus.PARTIAL_SUCCESS : ReviewedPlanStatus.FAILED;
     }
 
@@ -215,9 +223,9 @@ public class ReviewedActionExecution {
             boolean group = DeviceGroup.matches(plan);
             var results = new ArrayList<ActionExecutionResponse>();
             var recorded = new LinkedHashMap<UUID, ActionExecutionResponse>();
-            if (mode == Mode.GROUP_RESUMPTION) planStore
-                .actionResults(plan)
-                .forEach(row -> recorded.put(row.actionId(), row));
+            if (mode == Mode.GROUP_RESUMPTION) {
+                planStore.actionResults(plan).forEach(row -> recorded.put(row.actionId(), row));
+            }
             boolean halted = false;
             for (AgentAction action : plan.actions()) {
                 var previous = recorded.getOrDefault(action.id(), notDispatched(action));
@@ -227,8 +235,12 @@ public class ReviewedActionExecution {
                 }
                 var result = perform(action, previous);
                 results.add(result);
-                if (result.status() == ActionExecutionStatus.SUCCESS) continue;
-                if (!group) break;
+                if (result.status() == ActionExecutionStatus.SUCCESS) {
+                    continue;
+                }
+                if (!group) {
+                    break;
+                }
                 // Later rows wait while the outcome of this owner write is uncertain.
                 halted = result.status() == ActionExecutionStatus.UNKNOWN;
             }
@@ -253,8 +265,11 @@ public class ReviewedActionExecution {
                     )
                 )
             ) {
-                if (mode == Mode.GROUP_RESUMPTION) planStore.actionRetried(saved, scope, action);
-                else planStore.actionStarted(saved, scope, action);
+                if (mode == Mode.GROUP_RESUMPTION) {
+                    planStore.actionRetried(saved, scope, action);
+                } else {
+                    planStore.actionStarted(saved, scope, action);
+                }
                 auditLogger.record(
                     user,
                     "ACTION_EXECUTION_STARTED",
@@ -278,8 +293,11 @@ public class ReviewedActionExecution {
                     "result",
                     result.result() == null ? Map.of() : result.result()
                 );
-                if (result.status() == ActionExecutionStatus.SUCCESS) trace.success(details);
-                else trace.failure("ACTION_" + result.status(), details);
+                if (result.status() == ActionExecutionStatus.SUCCESS) {
+                    trace.success(details);
+                } else {
+                    trace.failure("ACTION_" + result.status(), details);
+                }
                 return result;
             }
         }

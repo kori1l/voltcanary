@@ -100,14 +100,18 @@ class DashboardPanelIntentTest {
                 List.of(action),
                 Instant.now()
             );
-            if (ready) server
-                .expect(requestTo("http://dashboards/dashboard-templates/refrigeration/prepare"))
-                .andRespond(
-                    withSuccess(
-                        "{\"status\":\"READY\",\"digest\":\"fixture\",\"definition\":{\"widgets\":[]},\"devices\":[]}",
-                        MediaType.APPLICATION_JSON
+            if (ready) {
+                server
+                    .expect(
+                        requestTo("http://dashboards/dashboard-templates/refrigeration/prepare")
                     )
-                );
+                    .andRespond(
+                        withSuccess(
+                            "{\"status\":\"READY\",\"digest\":\"fixture\",\"definition\":{\"widgets\":[]},\"devices\":[]}",
+                            MediaType.APPLICATION_JSON
+                        )
+                    );
+            }
             assertThat(compiler.compile(plan, context, true, "Bearer current").actions())
                 .as(row.path("id").asText())
                 .hasSize(ready ? 1 : 0);

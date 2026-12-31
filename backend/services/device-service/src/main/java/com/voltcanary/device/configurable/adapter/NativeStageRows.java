@@ -65,10 +65,12 @@ final class NativeStageRows {
                 );
                 UUID id = rows.getObject("record_id", UUID.class);
                 require(rows.getLong("record_version") < Long.MAX_VALUE, "ROW_VERSION_LIMIT");
-                if (!retained.contains(id)) removed
-                    .addObject()
-                    .put("recordId", id.toString())
-                    .put("recordVersion", Long.toString(rows.getLong("record_version")));
+                if (!retained.contains(id)) {
+                    removed
+                        .addObject()
+                        .put("recordId", id.toString())
+                        .put("recordVersion", Long.toString(rows.getLong("record_version")));
+                }
             }
         }
         // Complete explicit replacement semantics: omitted optional fields become NULL.
@@ -80,14 +82,17 @@ final class NativeStageRows {
     static Map<UUID, JsonNode> values(NativeDataset dataset, JsonNode row) {
         var spec = NativeImportPlans.payload(row.path("document").asText(), false).path("spec");
         var values = new LinkedHashMap<UUID, JsonNode>();
-        for (var field : dataset.schema().fields())
+        for (var field : dataset.schema().fields()) {
             values.put(
                 UUID.fromString(field.path("id").asText()),
                 JSON.objectNode().put("type", "NULL").putNull("value")
             );
-        for (String group : List.of("key", "values"))
-            for (var pair : spec.path(group))
+        }
+        for (String group : List.of("key", "values")) {
+            for (var pair : spec.path(group)) {
                 values.put(UUID.fromString(pair.path("fieldId").asText()), pair.path("literal"));
+            }
+        }
         return values;
     }
 
@@ -117,7 +122,9 @@ final class NativeStageRows {
     ) throws SQLException {
         var layout = new NativeSqlLayout(stage);
         for (var row : plan) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             var values = values(stage, row);
             var columns = new ArrayList<String>(
                 List.of("record_id", "record_version", "external_key")
@@ -182,7 +189,9 @@ final class NativeStageRows {
     ) throws SQLException {
         NativeCatalogReadiness.verify(connection, new NativeSqlLayout(stage));
         verifyTable(connection, stage, plan, false);
-        if (stage.schema().history()) verifyTable(connection, stage, plan, true);
+        if (stage.schema().history()) {
+            verifyTable(connection, stage, plan, true);
+        }
         if (stage.schema().history()) {
             var coverage = NativeHistoryEvidence.verify(connection, stage, stage.dataVersion());
             NativeHistoryState.verify(
@@ -201,10 +210,9 @@ final class NativeStageRows {
     ) throws SQLException {
         var expected = new HashMap<UUID, JsonNode>();
         plan.forEach(row -> {
-            if (row.has("document")) expected.put(
-                UUID.fromString(row.path("recordId").asText()),
-                row
-            );
+            if (row.has("document")) {
+                expected.put(UUID.fromString(row.path("recordId").asText()), row);
+            }
         });
         int count = 0;
         int limit = rowLimit(plan);
@@ -235,9 +243,13 @@ final class NativeStageRows {
                     row != null && actual.recordVersion().equals(Long.toString(version(row))),
                     "STAGE_INTEGRITY"
                 );
-                if (history) require(!rows.getBoolean("deleted"), "STAGE_INTEGRITY");
+                if (history) {
+                    require(!rows.getBoolean("deleted"), "STAGE_INTEGRITY");
+                }
                 var wanted = values(stage, row);
-                if (!history) requireIdentity(rows, stage, row, wanted);
+                if (!history) {
+                    requireIdentity(rows, stage, row, wanted);
+                }
                 requireValues(wanted, actual);
             }
         }
@@ -261,13 +273,15 @@ final class NativeStageRows {
         JsonNode row,
         Map<UUID, JsonNode> wanted
     ) throws SQLException {
-        if (row.has("createdAt")) require(
-            rows
-                .getObject("created_at", OffsetDateTime.class)
-                .toInstant()
-                .equals(Instant.parse(row.path("createdAt").asText())),
-            "STAGE_INTEGRITY"
-        );
+        if (row.has("createdAt")) {
+            require(
+                rows
+                    .getObject("created_at", OffsetDateTime.class)
+                    .toInstant()
+                    .equals(Instant.parse(row.path("createdAt").asText())),
+                "STAGE_INTEGRITY"
+            );
+        }
         String key = stage.schema().keys().isEmpty()
             ? null
             : VclCanonical.sha256(NativeRowCodec.keyTuple(stage.schema(), wanted));
@@ -314,9 +328,13 @@ final class NativeStageRows {
             )
             .map(field -> UUID.fromString(field.path("id").asText()))
             .toList();
-        if (selfReferences.isEmpty() || removedIds.isEmpty()) return;
+        if (selfReferences.isEmpty() || removedIds.isEmpty()) {
+            return;
+        }
         for (var row : plan) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             var values = values(old, row);
             for (UUID field : selfReferences) {
                 var value = values.get(field);
@@ -334,7 +352,9 @@ final class NativeStageRows {
         NativeDataset old,
         JsonNode removed
     ) throws SQLException {
-        if (!old.schema().history()) return;
+        if (!old.schema().history()) {
+            return;
+        }
         var layout = new NativeSqlLayout(old);
         String columns = layout
             .columns()
@@ -376,17 +396,20 @@ final class NativeStageRows {
         var expected = new HashMap<UUID, Long>();
         for (var row : plan) {
             if (!row.has("document")) {
-                for (var removed : row.path("removed"))
+                for (var removed : row.path("removed")) {
                     expected.put(
                         UUID.fromString(removed.path("recordId").asText()),
                         removed.path("recordVersion").asLong()
                     );
+                }
             } else {
                 var version = originalVersion(row);
-                if (!version.isNull()) expected.put(
-                    UUID.fromString(row.path("recordId").asText()),
-                    Long.parseLong(version.asText())
-                );
+                if (!version.isNull()) {
+                    expected.put(
+                        UUID.fromString(row.path("recordId").asText()),
+                        Long.parseLong(version.asText())
+                    );
+                }
             }
         }
         int count = 0;
@@ -417,15 +440,16 @@ final class NativeStageRows {
         List<Object> parameters
     ) throws SQLException {
         try (var statement = connection.prepareStatement(sql)) {
-            for (int i = 0; i < parameters.size(); i++) statement.setObject(
-                i + 1,
-                parameters.get(i)
-            );
+            for (int i = 0; i < parameters.size(); i++) {
+                statement.setObject(i + 1, parameters.get(i));
+            }
             require(statement.executeUpdate() == MATCHED_STAGE_ROW_COUNT, "STAGE_INTEGRITY");
         }
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

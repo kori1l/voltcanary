@@ -70,13 +70,15 @@ final class NativeQuerySnapshots {
             query.setObject(5, actor);
             query.setObject(6, dataset);
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new VclException("SNAPSHOT_UNAVAILABLE", "");
-                if (
-                    !now.isBefore(row.getObject(6, OffsetDateTime.class).toInstant())
-                ) throw new VclException("SNAPSHOT_EXPIRED", "");
-                if (
-                    revision != row.getLong(1) || !scope.equals(row.getString(5))
-                ) throw new VclException("SNAPSHOT_CONFLICT", "");
+                if (!row.next()) {
+                    throw new VclException("SNAPSHOT_UNAVAILABLE", "");
+                }
+                if (!now.isBefore(row.getObject(6, OffsetDateTime.class).toInstant())) {
+                    throw new VclException("SNAPSHOT_EXPIRED", "");
+                }
+                if (revision != row.getLong(1) || !scope.equals(row.getString(5))) {
+                    throw new VclException("SNAPSHOT_CONFLICT", "");
+                }
                 String canonical = row.getString(11);
                 var generationStatus = NativeGenerationStatus.valueOf(row.getString(9));
                 if (
@@ -85,14 +87,16 @@ final class NativeQuerySnapshots {
                         generationStatus != NativeGenerationStatus.RETIRED) ||
                     !VclCanonical.sha256(canonical).equals(row.getString(10)) ||
                     !row.getString(10).equals(row.getString(4))
-                ) throw new VclException("SNAPSHOT_INTEGRITY", "");
+                ) {
+                    throw new VclException("SNAPSHOT_INTEGRITY", "");
+                }
                 var schema = NativeSchema.compileRevision(
                     canonical,
                     JdbcNativeDatasetCatalog.emptyMetadata(account)
                 );
-                if (
-                    !schema.id().equals(dataset) || schema.revision() != revision
-                ) throw new VclException("SNAPSHOT_INTEGRITY", "");
+                if (!schema.id().equals(dataset) || schema.revision() != revision) {
+                    throw new VclException("SNAPSHOT_INTEGRITY", "");
+                }
                 return new NativeDataset(
                     account,
                     row.getObject(2, UUID.class),
@@ -115,12 +119,13 @@ final class NativeQuerySnapshots {
         Instant now,
         String projectionDigest
     ) throws SQLException {
-        if (rows.size() > MAX_ROWS) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
+        if (rows.size() > MAX_ROWS) {
+            throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
+        }
         String payload = VclCanonical.encode(PlainJson.MAPPER.valueToTree(rows));
-        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new VclException(
-            "SNAPSHOT_BUDGET_EXCEEDED",
-            ""
-        );
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
+        }
         // The caller holds the account row lock, serializing quota checks, seals and account deletion.
         try (
             var delete = connection.prepareStatement(
@@ -139,10 +144,9 @@ final class NativeQuerySnapshots {
             count.setObject(1, dataset.accountId());
             try (var result = count.executeQuery()) {
                 result.next();
-                if (result.getLong(1) >= ACCOUNT_QUOTA) throw new VclException(
-                    "SNAPSHOT_QUOTA",
-                    ""
-                );
+                if (result.getLong(1) >= ACCOUNT_QUOTA) {
+                    throw new VclException("SNAPSHOT_QUOTA", "");
+                }
             }
         }
         UUID id = UUID.randomUUID();
@@ -199,9 +203,13 @@ final class NativeQuerySnapshots {
             query.setObject(4, actor);
             query.setObject(5, dataset.schema().id());
             try (var result = query.executeQuery()) {
-                if (!result.next()) throw new VclException("SNAPSHOT_UNAVAILABLE", "");
+                if (!result.next()) {
+                    throw new VclException("SNAPSHOT_UNAVAILABLE", "");
+                }
                 Instant expiry = result.getObject(7, OffsetDateTime.class).toInstant();
-                if (!now.isBefore(expiry)) throw new VclException("SNAPSHOT_EXPIRED", "");
+                if (!now.isBefore(expiry)) {
+                    throw new VclException("SNAPSHOT_EXPIRED", "");
+                }
                 if (
                     result.getLong(1) != dataset.schema().revision() ||
                     !dataset.schema().digest().equals(result.getString(4)) ||
@@ -222,10 +230,9 @@ final class NativeQuerySnapshots {
     }
 
     private static List<NativeRow> decode(String payload, String digest) {
-        if (payload == null || !VclCanonical.sha256(payload).equals(digest)) throw new VclException(
-            "SNAPSHOT_INTEGRITY",
-            ""
-        );
+        if (payload == null || !VclCanonical.sha256(payload).equals(digest)) {
+            throw new VclException("SNAPSHOT_INTEGRITY", "");
+        }
         try {
             var rows = List.of(PlainJson.MAPPER.readValue(payload, NativeRow[].class));
             if (

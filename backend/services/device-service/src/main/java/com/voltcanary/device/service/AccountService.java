@@ -102,8 +102,11 @@ public class AccountService {
             account.setDeletedAt(null);
         }
         Account saved = accountRepository.saveAndFlush(account);
-        if (previousStatus != status) sourceRuntimeLifecycle.accountChanged(saved.getId());
-        else sourceRuntimeLifecycle.repairInactive(saved.getId(), status);
+        if (previousStatus != status) {
+            sourceRuntimeLifecycle.accountChanged(saved.getId());
+        } else {
+            sourceRuntimeLifecycle.repairInactive(saved.getId(), status);
+        }
         return saved;
     }
 

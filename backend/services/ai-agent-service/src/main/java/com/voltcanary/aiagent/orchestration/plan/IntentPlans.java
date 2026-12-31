@@ -178,7 +178,9 @@ public final class IntentPlans {
         }
 
         public PlanState wire() {
-            if (steps.isEmpty()) return null; // Initial ASK/UNSUPPORTED belongs to the durable turn, not a fictitious step.
+            if (steps.isEmpty()) {
+                return null;
+            } // Initial ASK/UNSUPPORTED belongs to the durable turn, not a fictitious step.
             return new PlanState(
                 AssistantProtocol.VERSION,
                 "plan.state",

@@ -186,8 +186,9 @@ class NativeDatasetSnapshotsTest {
         assertTrue(snapshot.description(ID, 1).orElseThrow().liveQueryReady());
         assertFalse(snapshot.description(ID, 1).orElseThrow().historyReady());
         assertTrue(snapshot.binding(ID, 1).isEmpty());
-        for (var resource : VclMetadata.Resource.values())
+        for (var resource : VclMetadata.Resource.values()) {
             assertFalse(snapshot.permits(resource, ID));
+        }
         assertFalse(snapshot.toString().contains("private"));
         var definition = (ObjectNode) snapshot.dataset(ID, 1).orElseThrow().definition();
         definition.put("label", "tampered");

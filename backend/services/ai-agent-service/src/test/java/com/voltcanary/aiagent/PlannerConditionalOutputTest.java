@@ -262,7 +262,9 @@ class PlannerConditionalOutputTest {
                 .put("text", "Prepare requested dashboard")
                 .put("sourceMessageId", "00000000-0000-0000-0000-000000000001");
         }
-        if (decision.equals("CONTINUE")) result.put("targetStepId", "existing");
+        if (decision.equals("CONTINUE")) {
+            result.put("targetStepId", "existing");
+        }
         if (decision.equals("ASK")) {
             var question = result.putObject("question").put("text", "Which resource?");
             question.putArray("missingFields").add("target");

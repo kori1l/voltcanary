@@ -11,7 +11,9 @@ public enum VclAsOfReason {
 
     @JsonCreator
     public static VclAsOfReason fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("AsOfReason is required");
+        if (value == null) {
+            throw new IllegalArgumentException("AsOfReason is required");
+        }
         return valueOf(value);
     }
 

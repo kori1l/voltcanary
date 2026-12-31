@@ -97,10 +97,12 @@ class ConsultationTransportTest {
                             )
                         )
                     );
-                } else message.put(
-                    "content",
-                    mode == ModelOutputMode.JSON_TEXT ? answer.toString() : wire.toString()
-                );
+                } else {
+                    message.put(
+                        "content",
+                        mode == ModelOutputMode.JSON_TEXT ? answer.toString() : wire.toString()
+                    );
+                }
                 byte[] bytes = mapper.writeValueAsBytes(
                     Map.of(
                         "id",

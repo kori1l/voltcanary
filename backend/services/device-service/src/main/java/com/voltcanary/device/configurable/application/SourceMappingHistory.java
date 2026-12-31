@@ -27,7 +27,9 @@ final class SourceMappingHistory {
 
     Optional<JsonNode> conversion(VclSourceBindingDescription source, UUID field) {
         var latest = receipts.latest(source, field);
-        if (latest.isEmpty()) return Optional.empty();
+        if (latest.isEmpty()) {
+            return Optional.empty();
+        }
         var revision = latest.orElseThrow();
         var applied = bindings.describe(source.actorId(), source.id(), revision.applied());
         if (

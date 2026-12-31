@@ -34,11 +34,15 @@ final class IntentPlanTurnCommits {
         var current = rows.read(token.owner(), token.planId());
         requireOwned(token, current, state);
         var next = state.revision(current.revision() + PLAN_REVISION_STEP);
-        if (next.wire() != null) validator.validate("planState", mapper.valueToTree(next.wire()));
+        if (next.wire() != null) {
+            validator.validate("planState", mapper.valueToTree(next.wire()));
+        }
         rows.write(token.owner(), next, terminal ? null : token.requestId());
         supersedeReplacedReviews(token, current, next);
         resources.record(token, current, next);
-        if (terminal) complete(token, next, reply);
+        if (terminal) {
+            complete(token, next, reply);
+        }
         return next;
     }
 
@@ -51,7 +55,9 @@ final class IntentPlanTurnCommits {
             current.revision() != token.revision() ||
             !state.planId().equals(current.planId()) ||
             !state.conversationId().equals(current.conversationId())
-        ) throw conflict("LATE_OR_STALE_RESULT");
+        ) {
+            throw conflict("LATE_OR_STALE_RESULT");
+        }
         if (
             current.execution() != null &&
             (state.execution() == null ||
@@ -73,7 +79,9 @@ final class IntentPlanTurnCommits {
             ConversationRequestStatus.PENDING.name(),
             rows.now()
         );
-        if (pending.isEmpty()) throw conflict("TURN_NO_LONGER_OWNED");
+        if (pending.isEmpty()) {
+            throw conflict("TURN_NO_LONGER_OWNED");
+        }
     }
 
     private void supersedeReplacedReviews(

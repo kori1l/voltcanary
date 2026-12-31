@@ -39,7 +39,9 @@ public record PlannerBindingScope(
         JsonNode offeredFacts
     ) {
         var result = input.<ObjectNode>deepCopy();
-        if (type.isEmpty()) return result;
+        if (type.isEmpty()) {
+            return result;
+        }
         var variants = (ArrayNode) result.at("/properties/binding/oneOf");
         for (int i = variants.size() - 1; i >= 0; i--) {
             var variant = variants.get(i);
@@ -47,42 +49,54 @@ public record PlannerBindingScope(
                 !BindingKind.FACT_REF.wireValue().equals(
                     variant.at("/properties/kind/const").asText()
                 )
-            ) continue;
+            ) {
+                continue;
+            }
             var ids = mapper.createArrayNode();
             for (var fact : offeredFacts) {
                 String id = fact.path("factId").asText();
-                if (type.equals(facts.get(id))) ids.add(id);
+                if (type.equals(facts.get(id))) {
+                    ids.add(id);
+                }
             }
-            if (ids.isEmpty()) variants.remove(i);
-            else ((ObjectNode) variant.at("/properties/factId")).set("enum", ids);
+            if (ids.isEmpty()) {
+                variants.remove(i);
+            } else {
+                ((ObjectNode) variant.at("/properties/factId")).set("enum", ids);
+            }
         }
         return result;
     }
 
     public void validate(JsonNode proposal) {
-        for (var step : proposal.path("steps"))
+        for (var step : proposal.path("steps")) {
             for (var input : step.path("inputs")) {
-                if (
-                    !BindingKind.FACT_REF.wireValue().equals(input.at("/binding/kind").asText())
-                ) continue;
+                if (!BindingKind.FACT_REF.wireValue().equals(input.at("/binding/kind").asText())) {
+                    continue;
+                }
                 String expected = inputType(
                     step.path("intentId").asText(),
                     input.path("field").asText()
                 );
-                if (expected == null) continue;
+                if (expected == null) {
+                    continue;
+                }
                 String actual = facts.get(input.at("/binding/factId").asText());
-                if (!expected.equals(actual)) throw new ModelProposalRejected(
-                    proposal,
-                    "FACT_BINDING_TYPE_MISMATCH: " +
-                        step.path("intentId").asText() +
-                        "." +
-                        input.path("field").asText() +
-                        " requires " +
-                        expected +
-                        ", but the selected fact has type " +
-                        actual +
-                        ". Use compatible factBindingTypes/inputBindingTypes or leave optional routing inputs empty. A selected dashboard review is the work subject, not a device binding."
-                );
+                if (!expected.equals(actual)) {
+                    throw new ModelProposalRejected(
+                        proposal,
+                        "FACT_BINDING_TYPE_MISMATCH: " +
+                            step.path("intentId").asText() +
+                            "." +
+                            input.path("field").asText() +
+                            " requires " +
+                            expected +
+                            ", but the selected fact has type " +
+                            actual +
+                            ". Use compatible factBindingTypes/inputBindingTypes or leave optional routing inputs empty. A selected dashboard review is the work subject, not a device binding."
+                    );
+                }
             }
+        }
     }
 }

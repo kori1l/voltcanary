@@ -15,7 +15,9 @@ public enum NotificationChannelType {
     public static Optional<NotificationChannelType> parse(String value) {
         String name = value.trim().toUpperCase(Locale.ROOT);
         for (NotificationChannelType type : values()) {
-            if (type.name().equals(name)) return Optional.of(type);
+            if (type.name().equals(name)) {
+                return Optional.of(type);
+            }
         }
         return Optional.empty();
     }

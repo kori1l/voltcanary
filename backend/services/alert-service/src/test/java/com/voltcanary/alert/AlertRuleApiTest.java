@@ -97,7 +97,9 @@ class AlertRuleApiTest extends SignedUserTest {
             );
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody()).hasSize(page < 2 ? 2 : 1);
-            for (var rule : response.getBody()) assertThat(found.add(rule.id())).isTrue();
+            for (var rule : response.getBody()) {
+                assertThat(found.add(rule.id())).isTrue();
+            }
         }
         assertThat(found).containsExactlyInAnyOrderElementsOf(ids);
         var other = restTemplate.exchange(

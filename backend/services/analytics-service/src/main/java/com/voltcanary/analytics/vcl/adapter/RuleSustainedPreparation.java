@@ -109,12 +109,18 @@ final class RuleSustainedPreparation {
             throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
         }
         var at = Instant.parse(event.path("eventTime").textValue());
-        if (!deployment.includesWindow(at)) return;
+        if (!deployment.includesWindow(at)) {
+            return;
+        }
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var subject = ObservationFields.identity(event, plan.subjectField(), id);
-        if (subject == null) return;
+        if (subject == null) {
+            return;
+        }
         var sample = sustainedSample(event, id, at);
-        if (plan.excludes(sample)) return;
+        if (plan.excludes(sample)) {
+            return;
+        }
         var journal = start.atCheckpoint(event.path("checkpoint").textValue());
         var key = sustainedKey(journal, deployment.epoch(), nodeId, subject);
         var durable = new DurableSustained(
@@ -159,14 +165,20 @@ final class RuleSustainedPreparation {
             event -> {
                 UUID id = UUID.fromString(event.path("inputEventId").textValue());
                 var subject = ObservationFields.identity(event, plan.subjectField(), id);
-                if (subject != null && !key.subjectDigest().equals(subject)) return;
+                if (subject != null && !key.subjectDigest().equals(subject)) {
+                    return;
+                }
                 var sample = sustainedSample(
                     event,
                     id,
                     Instant.parse(event.path("eventTime").textValue())
                 );
-                if (plan.excludes(sample)) return;
-                if (subject == null) throw new VclException("WITNESS_SUBJECT_UNKNOWN", "");
+                if (plan.excludes(sample)) {
+                    return;
+                }
+                if (subject == null) {
+                    throw new VclException("WITNESS_SUBJECT_UNKNOWN", "");
+                }
                 if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
                     throw new VclException("WITNESS_INPUT_LIMIT", "");
                 }
@@ -197,7 +209,9 @@ final class RuleSustainedPreparation {
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(plan.binding(), plan.schemaRevision())
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         var key = sustainedKey(
             journal,
             previewEpoch,
@@ -297,24 +311,31 @@ final class RuleSustainedPreparation {
 
         private void accept(JsonNode event) {
             UUID id = UUID.fromString(event.path("inputEventId").textValue());
-            if (!ids.add(id)) throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
+            if (!ids.add(id)) {
+                throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
+            }
             var subject = ObservationFields.identity(event, plan.subjectField(), id);
-            if (subject != null && !subjectDigest.equals(subject)) return;
+            if (subject != null && !subjectDigest.equals(subject)) {
+                return;
+            }
             var sample = sustainedSample(
                 event,
                 id,
                 Instant.parse(event.path("eventTime").textValue())
             );
-            if (plan.excludes(sample)) return;
-            fingerprints.append('\n').append(VclCanonical.sha256(VclCanonical.encode(event)));
-            if (subject == null) {
-                if (unresolved == null) unresolved = id;
+            if (plan.excludes(sample)) {
                 return;
             }
-            if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) throw new VclException(
-                "WITNESS_INPUT_LIMIT",
-                ""
-            );
+            fingerprints.append('\n').append(VclCanonical.sha256(VclCanonical.encode(event)));
+            if (subject == null) {
+                if (unresolved == null) {
+                    unresolved = id;
+                }
+                return;
+            }
+            if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
+                throw new VclException("WITNESS_INPUT_LIMIT", "");
+            }
             rows.add(sample);
         }
     }

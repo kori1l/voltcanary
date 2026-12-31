@@ -719,8 +719,12 @@ class SpringAiExchangeTest {
 
     private Map<String, Object> completion(String finish, String text, Map<String, Object> tool) {
         var message = mapper.createObjectNode().put("role", "assistant");
-        if (text != null) message.put("content", text);
-        if (tool != null) message.set("tool_calls", mapper.valueToTree(List.of(tool)));
+        if (text != null) {
+            message.put("content", text);
+        }
+        if (tool != null) {
+            message.set("tool_calls", mapper.valueToTree(List.of(tool)));
+        }
         return Map.of(
             "id",
             "fixture",

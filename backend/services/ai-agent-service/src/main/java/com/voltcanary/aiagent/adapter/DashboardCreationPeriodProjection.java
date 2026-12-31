@@ -34,12 +34,14 @@ final class DashboardCreationPeriodProjection {
         var projected = original.<ObjectNode>deepCopy();
         var payload = (ObjectNode) projected.at("/$defs/command/properties/payload");
         JsonNode periodSchema = null;
-        for (var operation : payload.at("/properties/operations/items/anyOf"))
-            if (operation.at("/properties/op/enum/0").asText().equals("set_period")) periodSchema =
-                operation.at("/properties/period").deepCopy();
-        if (periodSchema == null) throw new IllegalArgumentException(
-            "CREATION_PERIOD_SCHEMA_MISSING"
-        );
+        for (var operation : payload.at("/properties/operations/items/anyOf")) {
+            if (operation.at("/properties/op/enum/0").asText().equals("set_period")) {
+                periodSchema = operation.at("/properties/period").deepCopy();
+            }
+        }
+        if (periodSchema == null) {
+            throw new IllegalArgumentException("CREATION_PERIOD_SCHEMA_MISSING");
+        }
         periods = periodSchema.path("enum").deepCopy();
         ((ObjectNode) periodSchema).put("description", GUIDANCE);
         ((ObjectNode) payload.path("properties")).set("dashboardPeriod", periodSchema);
@@ -61,7 +63,9 @@ final class DashboardCreationPeriodProjection {
                 StepOutcome.PREPARED ||
             !rejected.at("/command/payload").isObject() ||
             rejected.at("/command/payload").has("dashboardPeriod")
-        ) return rejected.deepCopy();
+        ) {
+            return rejected.deepCopy();
+        }
         var result = rejected.<ObjectNode>deepCopy();
         var payload = (ObjectNode) result.at("/command/payload");
         var operations = mapper.createArrayNode();
@@ -72,12 +76,14 @@ final class DashboardCreationPeriodProjection {
                 continue;
             }
             var period = operation.path("period");
-            if (
-                !period.isTextual() || (globalPeriod != null && !globalPeriod.equals(period))
-            ) return rejected.deepCopy();
+            if (!period.isTextual() || (globalPeriod != null && !globalPeriod.equals(period))) {
+                return rejected.deepCopy();
+            }
             globalPeriod = period;
         }
-        if (globalPeriod != null) payload.set("dashboardPeriod", globalPeriod.deepCopy());
+        if (globalPeriod != null) {
+            payload.set("dashboardPeriod", globalPeriod.deepCopy());
+        }
         payload.set("operations", operations);
         return result;
     }
@@ -86,21 +92,31 @@ final class DashboardCreationPeriodProjection {
         if (
             StepOutcome.recognized(proposal.path("outcome").asText()).orElse(null) !=
             StepOutcome.PREPARED
-        ) return proposal;
+        ) {
+            return proposal;
+        }
         var period = proposal.at("/command/payload/dashboardPeriod");
         boolean allowed = false;
-        for (var candidate : periods) allowed |= candidate.equals(period);
-        if (!allowed) throw new ModelProposalRejected(
-            proposal,
-            "Creation requires command.payload.dashboardPeriod from its enum; chart period is separate."
-        );
+        for (var candidate : periods) {
+            allowed |= candidate.equals(period);
+        }
+        if (!allowed) {
+            throw new ModelProposalRejected(
+                proposal,
+                "Creation requires command.payload.dashboardPeriod from its enum; chart period is separate."
+            );
+        }
         var result = proposal.<ObjectNode>deepCopy();
         var payload = (ObjectNode) result.at("/command/payload");
         var operations = mapper.createArrayNode();
         var ids = new HashSet<String>();
-        for (var operation : payload.path("operations")) ids.add(operation.path("id").asText());
+        for (var operation : payload.path("operations")) {
+            ids.add(operation.path("id").asText());
+        }
         String id = "dashboard_period";
-        for (int suffix = 1; ids.contains(id); suffix++) id = "dashboard_period_" + suffix;
+        for (int suffix = 1; ids.contains(id); suffix++) {
+            id = "dashboard_period_" + suffix;
+        }
         operations
             .addObject()
             .put("op", "set_period")
@@ -109,11 +125,15 @@ final class DashboardCreationPeriodProjection {
             .set("period", period.deepCopy());
         for (var operation : payload.path("operations")) {
             boolean global = global(operation);
-            if (global && !operation.path("period").equals(period)) throw new ModelProposalRejected(
-                proposal,
-                "dashboardPeriod conflicts with a global set_period; choose one whole-dashboard period."
-            );
-            if (!global) operations.add(operation.deepCopy());
+            if (global && !operation.path("period").equals(period)) {
+                throw new ModelProposalRejected(
+                    proposal,
+                    "dashboardPeriod conflicts with a global set_period; choose one whole-dashboard period."
+                );
+            }
+            if (!global) {
+                operations.add(operation.deepCopy());
+            }
         }
         payload.remove("dashboardPeriod");
         payload.set("operations", operations);

@@ -61,8 +61,11 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
     ) {
         var choices = new ArrayList<>(delegate.plannerChoices(input, session));
         groups.review(input, session).ifPresent(stored -> {
-            if (stored.status().executionStarted()) addCreatedDevices(choices, stored);
-            else choices.add(currentList(stored));
+            if (stored.status().executionStarted()) {
+                addCreatedDevices(choices, stored);
+            } else {
+                choices.add(currentList(stored));
+            }
         });
         return List.copyOf(choices);
     }
@@ -72,7 +75,9 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session
     ) {
-        if (!group(input)) return delegate.read(input, session);
+        if (!group(input)) {
+            return delegate.read(input, session);
+        }
         var page = groups.context(input, session);
         return new AssistantProtocol.LoadedContext(
             id(),
@@ -91,16 +96,20 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
         JsonNode arguments,
         ContextSources.Position position
     ) {
-        if (!group(input)) return delegate.load(input, session, arguments, position);
-        if (
-            position != null || !arguments.isObject() || !arguments.isEmpty()
-        ) throw IntentPlans.reject("DEVICE_GROUP_CONTEXT_ARGUMENTS_INVALID");
+        if (!group(input)) {
+            return delegate.load(input, session, arguments, position);
+        }
+        if (position != null || !arguments.isObject() || !arguments.isEmpty()) {
+            throw IntentPlans.reject("DEVICE_GROUP_CONTEXT_ARGUMENTS_INVALID");
+        }
         return groups.context(input, session);
     }
 
     @Override
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
-        if (!group(input)) delegate.validateProposal(input, response);
+        if (!group(input)) {
+            delegate.validateProposal(input, response);
+        }
     }
 
     @Override
@@ -144,9 +153,13 @@ public final class DeviceGroupPrimaryDomain implements PrimaryDomain {
             if (
                 row.status() != ActionExecutionStatus.SUCCESS ||
                 row.result().get("deviceId") == null
-            ) continue;
+            ) {
+                continue;
+            }
             String id = row.result().get("deviceId").toString();
-            if (!offered.add(id)) continue;
+            if (!offered.add(id)) {
+                continue;
+            }
             String name = stored
                 .plan()
                 .actions()

@@ -76,7 +76,9 @@ public final class IntentPlanActions {
             AssistantMessages.CONFIRMED_REVIEW.text() + request.reviewId(),
             false
         );
-        if (!claim.claimed()) return claim.state();
+        if (!claim.claimed()) {
+            return claim.state();
+        }
         var work = new ConfirmationWork(claim.token(), claim.state());
         try (
             var trace = AssistantTrace.open(traces, correlation(work.token));
@@ -91,9 +93,9 @@ public final class IntentPlanActions {
             return work.state;
         } catch (RuntimeException failure) {
             var current = store.read(session.owner(), planId);
-            if (current.revision() != work.token.revision()) throw conflict(
-                "LATE_EXECUTION_RESULT_REQUIRES_RECONCILIATION"
-            );
+            if (current.revision() != work.token.revision()) {
+                throw conflict("LATE_EXECUTION_RESULT_REQUIRES_RECONCILIATION");
+            }
             if (work.dispatched) {
                 var step = current.step(request.stepId());
                 state = IntentPlans.replace(
@@ -137,7 +139,9 @@ public final class IntentPlanActions {
             state.execution() != null &&
             (!runner.engine().equals(state.execution().engine()) ||
                 !runner.version().equals(state.execution().definition()))
-        ) throw conflict("GRAPH_ENGINE_VERSION_CHANGED");
+        ) {
+            throw conflict("GRAPH_ENGINE_VERSION_CHANGED");
+        }
     }
 
     private void confirmationGraph(
@@ -163,7 +167,9 @@ public final class IntentPlanActions {
                     new ConfirmedInputs(receipts).resolve(work.state, step.stepId(), session);
                     if (
                         receipts.inspect(work.review, session).status() != ReviewedPlanStatus.READY
-                    ) throw conflict("REVIEW_NOT_READY");
+                    ) {
+                        throw conflict("REVIEW_NOT_READY");
+                    }
                     return "dispatch";
                 },
                 Set.of("dispatch")
@@ -298,7 +304,9 @@ public final class IntentPlanActions {
             AssistantMessages.PLAN_CONTROL.text() + request.action(),
             request.action() == ControlAction.CANCEL
         );
-        if (!claim.claimed()) return claim.state();
+        if (!claim.claimed()) {
+            return claim.state();
+        }
         var state = claim.state();
         try (
             var trace = AssistantTrace.open(traces, correlation(claim.token()));
@@ -315,22 +323,20 @@ public final class IntentPlanActions {
                 AssistantMessages.PLAN_STATUS.text() + state.status(),
                 true
             );
-            if (request.action() == ControlAction.CANCEL) cancelAttempts(
-                claim.token(),
-                state,
-                session
-            );
+            if (request.action() == ControlAction.CANCEL) {
+                cancelAttempts(claim.token(), state, session);
+            }
             span.success(Map.of("status", state.status()));
             return state;
         } catch (RuntimeException failure) {
-            if (
-                store.read(session.owner(), planId).revision() == claim.token().revision()
-            ) store.commit(
-                claim.token(),
-                claim.state(),
-                AssistantMessages.CONTROL_REJECTED_SAVED_RESULTS_REMAIN_AVAILABLE.text(),
-                true
-            );
+            if (store.read(session.owner(), planId).revision() == claim.token().revision()) {
+                store.commit(
+                    claim.token(),
+                    claim.state(),
+                    AssistantMessages.CONTROL_REJECTED_SAVED_RESULTS_REMAIN_AVAILABLE.text(),
+                    true
+                );
+            }
             throw failure;
         }
     }
@@ -340,7 +346,9 @@ public final class IntentPlanActions {
             !Set.of(PlanStatus.PAUSED, PlanStatus.ACTIVE, PlanStatus.WAITING_DATA).contains(
                 state.status()
             )
-        ) throw conflict("PLAN_NOT_RESUMABLE");
+        ) {
+            throw conflict("PLAN_NOT_RESUMABLE");
+        }
         return state.revise(
             state.revision(),
             PlanStatus.ACTIVE,
@@ -370,7 +378,9 @@ public final class IntentPlanActions {
                 )
             );
         } catch (ModelRouting.Stop unavailable) {
-            if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) throw unavailable; // No provider attempt exists yet.
+            if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) {
+                throw unavailable;
+            } // No provider attempt exists yet.
         }
     }
 
@@ -387,22 +397,28 @@ public final class IntentPlanActions {
                         StepStatus.UNKNOWN,
                         StepStatus.CANCELLED
                     ).contains(step.status())
-                ) return step;
-                if (step.status() == StepStatus.EXECUTING) return IntentPlans.step(
-                    step,
-                    StepStatus.UNKNOWN,
-                    step.reviewId(),
-                    step.receiptId(),
-                    new Diagnostic(
-                        "EXECUTION",
-                        "CANCELLED_IN_FLIGHT",
-                        AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
-                        List.of(),
-                        false
-                    )
-                );
+                ) {
+                    return step;
+                }
+                if (step.status() == StepStatus.EXECUTING) {
+                    return IntentPlans.step(
+                        step,
+                        StepStatus.UNKNOWN,
+                        step.reviewId(),
+                        step.receiptId(),
+                        new Diagnostic(
+                            "EXECUTION",
+                            "CANCELLED_IN_FLIGHT",
+                            AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
+                            List.of(),
+                            false
+                        )
+                    );
+                }
                 var review = reviews.remove(step.stepId());
-                if (review != null) receipts.invalidate(review, session);
+                if (review != null) {
+                    receipts.invalidate(review, session);
+                }
                 return IntentPlans.step(step, StepStatus.CANCELLED, null, step.receiptId(), null);
             })
             .toList();
@@ -425,21 +441,23 @@ public final class IntentPlanActions {
         String stepId,
         OrchestrationPorts.Session session
     ) {
-        if (stepId == null) throw reject("RETRY_STEP_REQUIRED");
+        if (stepId == null) {
+            throw reject("RETRY_STEP_REQUIRED");
+        }
         var step = state.step(stepId);
-        if (
-            Set.of(StepStatus.UNKNOWN, StepStatus.EXECUTING).contains(step.status())
-        ) return lifecycle.reconcile(state, stepId, session);
+        if (Set.of(StepStatus.UNKNOWN, StepStatus.EXECUTING).contains(step.status())) {
+            return lifecycle.reconcile(state, stepId, session);
+        }
         if (
             state.status() == PlanStatus.CANCELLED ||
             !Set.of(StepStatus.FAILED, StepStatus.PREPARING).contains(step.status())
-        ) throw conflict("STEP_NOT_RETRYABLE");
+        ) {
+            throw conflict("STEP_NOT_RETRYABLE");
+        }
         var review = state.reviews().get(stepId);
-        if (review != null && receipts.resumesRows(review, session)) return lifecycle.resumeRows(
-            state,
-            stepId,
-            session
-        );
+        if (review != null && receipts.resumesRows(review, session)) {
+            return lifecycle.resumeRows(state, stepId, session);
+        }
         if (
             review != null &&
             receipts
@@ -448,9 +466,13 @@ public final class IntentPlanActions {
                 .values()
                 .stream()
                 .anyMatch(action -> action.status() == ActionExecutionStatus.SUCCESS)
-        ) throw conflict("PARTIAL_REVIEW_REQUIRES_AMEND");
+        ) {
+            throw conflict("PARTIAL_REVIEW_REQUIRES_AMEND");
+        }
         var reviews = new HashMap<>(state.reviews());
-        if (review != null) receipts.invalidate(review, session);
+        if (review != null) {
+            receipts.invalidate(review, session);
+        }
         reviews.remove(stepId);
         var next = IntentPlans.replace(
             state,

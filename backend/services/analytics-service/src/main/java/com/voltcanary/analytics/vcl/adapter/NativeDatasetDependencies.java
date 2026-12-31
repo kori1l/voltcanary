@@ -35,7 +35,9 @@ public class NativeDatasetDependencies implements RuleDatasetDependencies {
 
     @Override
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
-        if (revision < 1) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        if (revision < 1) {
+            throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        }
         var output = JsonNodeFactory.instance
             .objectNode()
             .put("owner", OWNER)
@@ -69,7 +71,9 @@ public class NativeDatasetDependencies implements RuleDatasetDependencies {
                     ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) &&
                     circle.toString().equals(pin.path("id").textValue()) &&
                     revision == pin.path("revision").longValue()
-                ) return true;
+                ) {
+                    return true;
+                }
             }
             return false;
         });
@@ -103,19 +107,19 @@ public class NativeDatasetDependencies implements RuleDatasetDependencies {
                 query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++count > MAX_SCAN_ROWS) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (++count > MAX_SCAN_ROWS) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         String payload = rows.getString(4);
                         if (
                             payload == null || !CompilationBundle.VERSION.equals(rows.getString(3))
-                        ) throw new VclException("BUNDLE_INTEGRITY", "");
+                        ) {
+                            throw new VclException("BUNDLE_INTEGRITY", "");
+                        }
                         bytes += payload.getBytes(StandardCharsets.UTF_8).length;
-                        if (bytes > MAX_SCAN_BYTES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (bytes > MAX_SCAN_BYTES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         UUID bundleId = rows.getObject(1, UUID.class);
                         var bundle = CompilationBundle.restore(
                             account,
@@ -123,7 +127,9 @@ public class NativeDatasetDependencies implements RuleDatasetDependencies {
                             payload,
                             rows.getString(2)
                         );
-                        if (!matches.test(bundle)) continue;
+                        if (!matches.test(bundle)) {
+                            continue;
+                        }
                         UUID deployment = rows.getObject(5, UUID.class);
                         var dependency = dependencies
                             .addObject()
@@ -139,10 +145,9 @@ public class NativeDatasetDependencies implements RuleDatasetDependencies {
                             .put("bundleDigest", bundle.digest())
                             .put("blocking", deployment != null);
                         if (deployment != null) {
-                            if (!bundle.digest().equals(rows.getString(9))) throw new VclException(
-                                "BUNDLE_INTEGRITY",
-                                ""
-                            );
+                            if (!bundle.digest().equals(rows.getString(9))) {
+                                throw new VclException("BUNDLE_INTEGRITY", "");
+                            }
                             dependency
                                 .put("ruleId", rows.getObject(6, UUID.class).toString())
                                 .put("state", RuleDeploymentState.valueOf(rows.getString(7)).name())

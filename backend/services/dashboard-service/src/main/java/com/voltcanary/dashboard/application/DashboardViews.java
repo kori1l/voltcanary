@@ -72,20 +72,28 @@ public class DashboardViews {
         if (
             dashboard.status() == DashboardStatus.ACTIVE ||
             !granted.contains(DashboardPermission.ARCHIVE)
-        ) return granted;
+        ) {
+            return granted;
+        }
         return Stream.concat(granted.stream(), Stream.of(DashboardPermission.RESTORE))
             .distinct()
             .toList();
     }
 
     private DashboardDefinition definition(DashboardActor actor, UUID id, int revision) {
-        if (revision == DashboardCatalogLimits.UNPUBLISHED_REVISION) return null;
+        if (revision == DashboardCatalogLimits.UNPUBLISHED_REVISION) {
+            return null;
+        }
         return sharing.viewerDefinition(actor, id, catalog.definition(actor, id, revision));
     }
 
     private UUID draftEtag(DashboardActor actor, UUID id, List<DashboardPermission> granted) {
-        if (granted.contains(DashboardPermission.EDIT)) return drafts.get(actor, id).etag();
-        if (granted.contains(DashboardPermission.ARCHIVE)) return drafts.lifecycleEtag(actor, id);
+        if (granted.contains(DashboardPermission.EDIT)) {
+            return drafts.get(actor, id).etag();
+        }
+        if (granted.contains(DashboardPermission.ARCHIVE)) {
+            return drafts.lifecycleEtag(actor, id);
+        }
         return null;
     }
 

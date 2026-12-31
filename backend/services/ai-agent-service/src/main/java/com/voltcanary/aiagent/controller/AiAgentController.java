@@ -96,7 +96,9 @@ public class AiAgentController {
             planId,
             authorization
         );
-        if (current.isPresent()) return current.get();
+        if (current.isPresent()) {
+            return current.get();
+        }
         return dashboardTasks.getPlan(
             jwtIdentityService.parseBearerToken(authorization),
             planId,

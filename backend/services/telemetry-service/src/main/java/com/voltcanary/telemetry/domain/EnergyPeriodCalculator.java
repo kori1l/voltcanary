@@ -170,7 +170,9 @@ public final class EnergyPeriodCalculator {
             int[] count = counts.computeIfAbsent(reading.measuredAt(), ignored -> new int[2]);
             Double value = canonical(reading, method);
             boolean qualified = value != null && QualityFlag.OK.name().equals(reading.quality());
-            if (!qualified) count[0]++;
+            if (!qualified) {
+                count[0]++;
+            }
             Point previous = normalized.get(reading.measuredAt());
             Point current = new Point(reading.measuredAt(), qualified ? value : 0, qualified);
             if (previous == null) {
@@ -182,7 +184,9 @@ public final class EnergyPeriodCalculator {
                     conflicts.add(current.at());
                 } else if (!previous.valid() && current.valid()) {
                     // A conflicting timestamp must never become valid because another duplicate arrives.
-                    if (!conflicts.contains(current.at())) normalized.put(current.at(), current);
+                    if (!conflicts.contains(current.at())) {
+                        normalized.put(current.at(), current);
+                    }
                 }
             }
         }
@@ -270,8 +274,12 @@ public final class EnergyPeriodCalculator {
         private void accept(Point point, Method method) {
             accepted++;
             measuredAt = point.at();
-            if (method != Method.POWER_INTEGRAL) return;
-            if (minimum == null || point.value() < minimum) minimum = point.value();
+            if (method != Method.POWER_INTEGRAL) {
+                return;
+            }
+            if (minimum == null || point.value() < minimum) {
+                minimum = point.value();
+            }
             if (maximum == null || point.value() > maximum) {
                 maximum = point.value();
                 maximumAt = point.at();
@@ -301,7 +309,9 @@ public final class EnergyPeriodCalculator {
         private void add(Point left, Point right) {
             Instant start = left.at().isBefore(from) ? from : left.at();
             Instant end = right.at().isAfter(to) ? to : right.at();
-            if (!start.isBefore(end) || !left.valid() || !right.valid()) return;
+            if (!start.isBefore(end) || !left.valid() || !right.valid()) {
+                return;
+            }
             double span = seconds(left.at(), right.at());
             if (span > policy.maxGapSeconds()) {
                 gaps++;
@@ -313,7 +323,9 @@ public final class EnergyPeriodCalculator {
             double amount;
             if (policy.method() == Method.COUNTER_DELTA) {
                 Double delta = counterDelta(left, right);
-                if (delta == null) return;
+                if (delta == null) {
+                    return;
+                }
                 amount = delta * (endFraction - startFraction);
             } else {
                 double startPower = left.value() + (right.value() - left.value()) * startFraction;
@@ -360,14 +372,19 @@ public final class EnergyPeriodCalculator {
         while (low < high) {
             int middle = (low + high) >>> 1;
             int comparison = points.get(middle).at().compareTo(time);
-            if (comparison < 0 || (afterEqual && comparison == 0)) low = middle + 1;
-            else high = middle;
+            if (comparison < 0 || (afterEqual && comparison == 0)) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
         }
         return low;
     }
 
     private Double canonical(Reading reading, Method method) {
-        if (!Double.isFinite(reading.value()) || reading.value() < 0) return null;
+        if (!Double.isFinite(reading.value()) || reading.value() < 0) {
+            return null;
+        }
         double scale = switch (String.valueOf(reading.unit())) {
             case "Wh" -> method == Method.COUNTER_DELTA ? 1 : 0;
             case "kWh" -> method == Method.COUNTER_DELTA ? 1000 : 0;

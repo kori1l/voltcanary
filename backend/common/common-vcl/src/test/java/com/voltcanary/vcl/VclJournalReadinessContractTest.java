@@ -64,8 +64,9 @@ class VclJournalReadinessContractTest {
                 "generationStartCheckpoint",
                 "headCheckpoint",
                 "generationStartedAt"
-            ))
+            )) {
                 wire.putNull(field);
+            }
         }
         var decoded = VclObservationReadiness.parse(bytes(wire));
         assertEquals(state, decoded.state().name());

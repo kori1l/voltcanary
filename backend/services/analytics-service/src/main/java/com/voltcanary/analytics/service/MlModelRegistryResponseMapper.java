@@ -65,10 +65,14 @@ public class MlModelRegistryResponseMapper {
     }
 
     private <T> T decode(String json, TypeReference<T> type, T absent) {
-        if (json == null || json.isBlank()) return absent;
+        if (json == null || json.isBlank()) {
+            return absent;
+        }
         try {
             T value = mapper.readValue(json, type);
-            if (value == null) throw new IllegalArgumentException("Metadata cannot be null");
+            if (value == null) {
+                throw new IllegalArgumentException("Metadata cannot be null");
+            }
             return value;
         } catch (Exception failure) {
             throw new IllegalStateException("Invalid stored ML model metadata", failure);

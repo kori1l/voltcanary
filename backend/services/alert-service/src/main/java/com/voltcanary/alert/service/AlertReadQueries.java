@@ -114,8 +114,12 @@ public class AlertReadQueries {
         var statuses = grouped(account, filters, "status");
         var severities = grouped(account, filters, "severity");
         long total = statuses.values().stream().mapToLong(Long::longValue).sum();
-        for (var status : AlertStatus.values()) statuses.putIfAbsent(status.name(), 0L);
-        for (var severity : AlertSeverity.values()) severities.putIfAbsent(severity.name(), 0L);
+        for (var status : AlertStatus.values()) {
+            statuses.putIfAbsent(status.name(), 0L);
+        }
+        for (var severity : AlertSeverity.values()) {
+            severities.putIfAbsent(severity.name(), 0L);
+        }
         return new AlertSummaryResponse(
             total,
             statuses,

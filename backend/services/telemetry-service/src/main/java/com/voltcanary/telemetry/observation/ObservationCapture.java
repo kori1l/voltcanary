@@ -68,7 +68,9 @@ public class ObservationCapture {
             event == null ||
             event.bindingSchemaPin() == null ||
             !properties.captures(event.bindingSchemaPin().bindingId())
-        ) return Outcome.SKIPPED;
+        ) {
+            return Outcome.SKIPPED;
+        }
         try {
             return capture(event, mapper.writeValueAsString(event));
         } catch (ObservationCaptureUnavailable failure) {
@@ -89,7 +91,9 @@ public class ObservationCapture {
             eventId,
             ObservationInputStatus.PENDING.name()
         );
-        if (inputs.isEmpty()) return Outcome.REPLAY;
+        if (inputs.isEmpty()) {
+            return Outcome.REPLAY;
+        }
         try {
             return capture(
                 mapper.readValue(inputs.getFirst(), TelemetryReceivedEvent.class),
@@ -107,9 +111,13 @@ public class ObservationCapture {
 
     private Outcome capture(TelemetryReceivedEvent event, String wire) {
         var pin = event.bindingSchemaPin();
-        if (pin == null || !properties.captures(pin.bindingId())) return Outcome.SKIPPED;
+        if (pin == null || !properties.captures(pin.bindingId())) {
+            return Outcome.SKIPPED;
+        }
         requireInput(event, pin, wire);
-        if (!fence.writable(event.deviceId())) return Outcome.DELETED;
+        if (!fence.writable(event.deviceId())) {
+            return Outcome.DELETED;
+        }
         String inputDigest = VclCanonical.sha256(wire);
         var existing = jdbc.query(
             "SELECT input_digest,status FROM cfg_observation_input WHERE event_id=?",
@@ -121,18 +129,20 @@ public class ObservationCapture {
             event.eventId()
         );
         if (!existing.isEmpty()) {
-            if (
-                !inputDigest.equals(existing.getFirst().digest())
-            ) throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_EVENT_CONFLICT
-            );
-            if (
-                existing.getFirst().status() == ObservationInputStatus.ACCEPTED
-            ) return Outcome.REPLAY;
+            if (!inputDigest.equals(existing.getFirst().digest())) {
+                throw new ObservationCaptureUnavailable(
+                    ObservationFailureCode.OBSERVATION_EVENT_CONFLICT
+                );
+            }
+            if (existing.getFirst().status() == ObservationInputStatus.ACCEPTED) {
+                return Outcome.REPLAY;
+            }
         }
         var schema = schemas.find(pin);
         if (schema.isEmpty()) {
-            if (!existing.isEmpty()) return Outcome.PENDING;
+            if (!existing.isEmpty()) {
+                return Outcome.PENDING;
+            }
             requirePendingCapacity(pin);
             insertInput(event, inputDigest, ObservationInputStatus.PENDING, wire);
             return Outcome.PENDING;
@@ -143,26 +153,26 @@ public class ObservationCapture {
             Long.class,
             pin.bindingId()
         );
-        if (head >= properties.getObservationLimit()) throw new ObservationCaptureUnavailable(
-            ObservationFailureCode.OBSERVATION_CAPACITY_REACHED
-        );
+        if (head >= properties.getObservationLimit()) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_CAPACITY_REACHED
+            );
+        }
         long checkpoint = Math.addExact(head, CHECKPOINT_INCREMENT);
         var recordedAt = now();
         var generation = generations.begin(pin, head, recordedAt);
         var value = observation(event, fields, generation.id(), recordedAt, checkpoint);
         // Values retain pinned source types; legacy numeric-to-exact conversion is never inferred.
         String canonical = VclCanonical.encode(value);
-        if (existing.isEmpty()) insertInput(
-            event,
-            inputDigest,
-            ObservationInputStatus.ACCEPTED,
-            null
-        );
-        else jdbc.update(
-            "UPDATE cfg_observation_input SET status=?,payload_json=NULL WHERE event_id=?",
-            ObservationInputStatus.ACCEPTED.name(),
-            event.eventId()
-        );
+        if (existing.isEmpty()) {
+            insertInput(event, inputDigest, ObservationInputStatus.ACCEPTED, null);
+        } else {
+            jdbc.update(
+                "UPDATE cfg_observation_input SET status=?,payload_json=NULL WHERE event_id=?",
+                ObservationInputStatus.ACCEPTED.name(),
+                event.eventId()
+            );
+        }
         append(event, generation.id(), checkpoint, recordedAt, canonical);
         var envelope = new EventEnvelope<>(
             event.eventId(),
@@ -265,13 +275,15 @@ public class ObservationCapture {
     ) {
         var pin = event.bindingSchemaPin();
         var position = event.sourcePosition();
-        if (position != null) SourcePositionProgress.record(
-            jdbc,
-            pin.bindingId(),
-            generation,
-            pin.snapshotId(),
-            position
-        );
+        if (position != null) {
+            SourcePositionProgress.record(
+                jdbc,
+                pin.bindingId(),
+                generation,
+                pin.snapshotId(),
+                position
+            );
+        }
         jdbc.update(
             """
             INSERT INTO cfg_observation(event_id,binding_id,checkpoint,schema_revision,snapshot_id,occurred_at,recorded_at,

@@ -86,7 +86,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof ObjectNode context) ||
                 !context.path("dashboardWidgetTypes").isArray()
-            ) continue;
+            ) {
+                continue;
+            }
             var catalogue = context.path("dashboardWidgetTypes");
             String query = request.path("message").asText();
             String key = SkillRegistry.digest(
@@ -214,15 +216,19 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         ModelOutputMode outputMode,
         ModelProposalRejected rejected
     ) {
-        if (outputMode == null) throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
+        if (outputMode == null) {
+            throw new ModelRouting.Stop("OUTPUT_MODE_UNSUPPORTED");
+        }
         if (request.path("kind").asText().equals("consultation.assignment")) {
-            if (rejected != null) throw new ModelRouting.Stop(
-                "CONSULTATION_AUTOMATIC_CORRECTION_DISABLED"
-            );
+            if (rejected != null) {
+                throw new ModelRouting.Stop("CONSULTATION_AUTOMATIC_CORRECTION_DISABLED");
+            }
             return serializeConsultation(request, schema, outputMode);
         }
         var projected = new PrimaryRequestProjection(mapper, request, schema, plannerBindings);
-        if (rejected != null) projected.addCorrection(rejected);
+        if (rejected != null) {
+            projected.addCorrection(rejected);
+        }
         String serialized = exchange(
             projected.instructions(outputMode, rejected != null),
             projected.input(),
@@ -237,16 +243,18 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             )
         );
         String digest = SkillRegistry.digest(serialized);
-        if (projected.dashboard()) dashboardRequests.add(digest);
-        if (projected.plannerProjection() != null) plannerProjections.put(
-            digest,
-            projected.plannerProjection()
-        );
-        if (projected.creationProjection() != null) creationProjections.put(
-            digest,
-            projected.creationProjection()
-        );
-        if (projected.references() != null) widgetReferences.put(digest, projected.references());
+        if (projected.dashboard()) {
+            dashboardRequests.add(digest);
+        }
+        if (projected.plannerProjection() != null) {
+            plannerProjections.put(digest, projected.plannerProjection());
+        }
+        if (projected.creationProjection() != null) {
+            creationProjections.put(digest, projected.creationProjection());
+        }
+        if (projected.references() != null) {
+            widgetReferences.put(digest, projected.references());
+        }
         return serialized;
     }
 
@@ -265,8 +273,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             request.path("instructions").asText();
         var input = request.deepCopy();
         ((ObjectNode) input).remove("instructions");
-        if (outputMode == ModelOutputMode.JSON_TEXT) instructions +=
-            "\nReturn ONLY JSON matching this schema:\n" + schema;
+        if (outputMode == ModelOutputMode.JSON_TEXT) {
+            instructions += "\nReturn ONLY JSON matching this schema:\n" + schema;
+        }
         return exchange(
             instructions,
             input.toString(),
@@ -298,21 +307,26 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             outputMode,
             format
         );
-        if (body.projection() != null) projections.put(
-            SkillRegistry.digest(body.text()),
-            body.projection()
-        );
+        if (body.projection() != null) {
+            projections.put(SkillRegistry.digest(body.text()), body.projection());
+        }
         return body.text();
     }
 
     @Override
     public JsonNode normalize(JsonNode proposal, String completeSerializedBody) {
         var projection = plannerProjections.get(SkillRegistry.digest(completeSerializedBody));
-        if (projection != null) return projection.normalize(proposal, validator);
+        if (projection != null) {
+            return projection.normalize(proposal, validator);
+        }
         var creation = creationProjections.get(SkillRegistry.digest(completeSerializedBody));
-        if (creation != null) proposal = creation.normalize(proposal);
+        if (creation != null) {
+            proposal = creation.normalize(proposal);
+        }
         var references = widgetReferences.get(SkillRegistry.digest(completeSerializedBody));
-        if (references != null) proposal = references.lower(proposal);
+        if (references != null) {
+            proposal = references.lower(proposal);
+        }
         return dashboardRequests.contains(SkillRegistry.digest(completeSerializedBody))
             ? DashboardProposalIdentifiers.normalize(proposal)
             : proposal;
@@ -334,7 +348,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         long timeout,
         DispatchPermit permit
     ) throws Exception {
-        if (permit != null) permit.verifyBody(body);
+        if (permit != null) {
+            permit.verifyBody(body);
+        }
         long started = System.nanoTime();
         UUID planId = null;
         try {
@@ -371,7 +387,9 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 "Provider exchange failed; no automatic retry",
                 planId
             );
-            if (status != null) throw new ModelRouting.Stop(code);
+            if (status != null) {
+                throw new ModelRouting.Stop(code);
+            }
             throw failure;
         }
     }
@@ -410,13 +428,16 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         String code = result.failure();
         if (code == null && mode != ModelOutputMode.JSON_TEXT) {
             var projection = projections.get(SkillRegistry.digest(body));
-            if (projection == null) code = "STRICT_PROJECTION_MISSING";
-            else try {
-                text = projection.normalize(validator.parse(text)).toString();
-            } catch (ModelRouting.Stop invalid) {
-                code = invalid.getMessage();
-            } catch (IllegalArgumentException invalid) {
-                code = "STRICT_OUTPUT_INVALID";
+            if (projection == null) {
+                code = "STRICT_PROJECTION_MISSING";
+            } else {
+                try {
+                    text = projection.normalize(validator.parse(text)).toString();
+                } catch (ModelRouting.Stop invalid) {
+                    code = invalid.getMessage();
+                } catch (IllegalArgumentException invalid) {
+                    code = "STRICT_OUTPUT_INVALID";
+                }
             }
         }
         return new BudgetedModelCalls.Reply(mode, code == null ? text : "", result.usage(), code);

@@ -64,7 +64,9 @@ class DashboardSkillRoutingScenarioTest {
                                     )
                         )
                 );
-                if (n > 1) assertNotNull(input.state().focus().reviewId());
+                if (n > 1) {
+                    assertNotNull(input.state().focus().reviewId());
+                }
                 var goal = new AssistantProtocol.GoalProposal(
                     "g" + n,
                     input.currentMessage().messageId().toString(),
@@ -113,7 +115,9 @@ class DashboardSkillRoutingScenarioTest {
                     step.intentId()
                 );
                 assertEquals("2", step.skillVersion());
-                if (n == 3) throw new IllegalArgumentException("FIXTURE_INVALID_MOVE");
+                if (n == 3) {
+                    throw new IllegalArgumentException("FIXTURE_INVALID_MOVE");
+                }
                 var payload = f.mapper
                     .createObjectNode()
                     .put("protocol", "dashboard-operations-v1");
@@ -134,25 +138,27 @@ class DashboardSkillRoutingScenarioTest {
                                   "DashboardSkillRoutingScenarioTest.sample5"
                               )
                     );
-                if (n == 1) payload
-                    .withArray("operations")
-                    .addObject()
-                    .put("op", "add_note")
-                    .put("id", "note")
-                    .put(
-                        "title",
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "DashboardSkillRoutingScenarioTest.sample6"
+                if (n == 1) {
+                    payload
+                        .withArray("operations")
+                        .addObject()
+                        .put("op", "add_note")
+                        .put("id", "note")
+                        .put(
+                            "title",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "DashboardSkillRoutingScenarioTest.sample6"
+                            )
                         )
-                    )
-                    .put(
-                        "text",
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "DashboardSkillRoutingScenarioTest.sample7"
-                        )
-                    );
+                        .put(
+                            "text",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "DashboardSkillRoutingScenarioTest.sample7"
+                            )
+                        );
+                }
                 return new AssistantProtocol.StepResponsePrepared(
                     "assistant-v2",
                     "step.response",

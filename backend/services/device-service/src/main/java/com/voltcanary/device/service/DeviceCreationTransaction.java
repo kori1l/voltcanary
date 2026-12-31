@@ -53,7 +53,9 @@ public class DeviceCreationTransaction {
             throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because("Account scope changed");
         }
         var replay = lookup(actor, accountId, request, key);
-        if (replay.isPresent()) return replay.get();
+        if (replay.isPresent()) {
+            return replay.get();
+        }
         DeviceResponse created = devices.create(actor, request);
         registry.flush();
         Instant now = clock.instant();

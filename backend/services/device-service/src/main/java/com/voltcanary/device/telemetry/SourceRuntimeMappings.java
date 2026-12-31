@@ -127,8 +127,11 @@ public class SourceRuntimeMappings {
     }
 
     private static JsonNode policyField(JsonNode policy, Object key) {
-        for (var field : policy.path("fields"))
-            if (key.equals(field.path("key").textValue())) return field;
+        for (var field : policy.path("fields")) {
+            if (key.equals(field.path("key").textValue())) {
+                return field;
+            }
+        }
         return null;
     }
 

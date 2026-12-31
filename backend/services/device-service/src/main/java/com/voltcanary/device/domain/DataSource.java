@@ -97,7 +97,9 @@ public class DataSource {
     private Instant updatedAt;
 
     public long runtimeConfigVersion() {
-        if (updatedAt == null) return 0L;
+        if (updatedAt == null) {
+            return 0L;
+        }
         return Math.addExact(
             Math.multiplyExact(updatedAt.getEpochSecond(), 1_000_000_000L),
             updatedAt.getNano()
@@ -105,7 +107,9 @@ public class DataSource {
     }
 
     public SourceStatus runtimeStatus(AccountStatus accountStatus, DeviceStatus deviceStatus) {
-        if (status == SourceStatus.REVOKED) return SourceStatus.REVOKED;
+        if (status == SourceStatus.REVOKED) {
+            return SourceStatus.REVOKED;
+        }
         return enabled &&
             status == SourceStatus.ACTIVE &&
             accountStatus == AccountStatus.ACTIVE &&

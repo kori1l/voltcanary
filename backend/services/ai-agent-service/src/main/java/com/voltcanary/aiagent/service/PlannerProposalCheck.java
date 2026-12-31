@@ -36,9 +36,9 @@ public final class PlannerProposalCheck {
             proposal,
             AssistantProtocol.PlannerResponse.class
         );
-        if (
-            !Set.of(PlannerDecision.PLAN, PlannerDecision.AMEND).contains(decision.decision())
-        ) return;
+        if (!Set.of(PlannerDecision.PLAN, PlannerDecision.AMEND).contains(decision.decision())) {
+            return;
+        }
         try {
             new IntentPlanGraph(registry, validator, mapper).apply(
                 input.state(),

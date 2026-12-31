@@ -56,7 +56,9 @@ final class WorkerCircleReads {
         try {
             return read(deployment, zone, revision, scope, true);
         } catch (VclException changed) {
-            if (!"METADATA_SNAPSHOT_CHANGED".equals(changed.code())) throw changed;
+            if (!"METADATA_SNAPSHOT_CHANGED".equals(changed.code())) {
+                throw changed;
+            }
             renew(deployment);
             return new SpatialFeatureSnapshot(scope, Map.of());
         }
@@ -69,8 +71,12 @@ final class WorkerCircleReads {
         String scope,
         boolean requireCurrent
     ) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
-        if (!deployment.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
+        if (!deployment.permitsOwnerInspection()) {
+            throw new VclException("DEPLOYMENT_INACTIVE", "");
+        }
         renew(deployment);
         var bundle = deployments.bundle(deployment);
         var pins = bundle.json().at("/ownerValidation/execution/resourceRevisions");
@@ -82,15 +88,16 @@ final class WorkerCircleReads {
                 zone.toString().equals(pin.path("id").textValue()) &&
                 (revision == 0 || revision == pin.path("revision").longValue())
             ) {
-                if (expected != null) throw new VclException("WORKER_SPATIAL_NOT_PINNED", "");
+                if (expected != null) {
+                    throw new VclException("WORKER_SPATIAL_NOT_PINNED", "");
+                }
                 expected = pin.path("snapshotDigest").textValue();
                 selected = pin.path("revision").longValue();
             }
         }
-        if (expected == null || selected < 1) throw new VclException(
-            "WORKER_SPATIAL_NOT_PINNED",
-            ""
-        );
+        if (expected == null || selected < 1) {
+            throw new VclException("WORKER_SPATIAL_NOT_PINNED", "");
+        }
         var path =
             "/internal/vcl/spatial-features/" +
             zone +

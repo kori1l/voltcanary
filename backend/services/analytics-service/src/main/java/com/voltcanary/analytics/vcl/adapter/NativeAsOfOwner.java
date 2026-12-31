@@ -91,10 +91,14 @@ public final class NativeAsOfOwner {
                 !digest(manifest, "schemaDigest") ||
                 !digest(manifest, "accessScopeDigest") ||
                 !digest(manifest, "queryDigest")
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
             var generation = manifest.path("generation").asText();
             try {
-                if (!UUID.fromString(generation).toString().equals(generation)) throw invalid();
+                if (!UUID.fromString(generation).toString().equals(generation)) {
+                    throw invalid();
+                }
             } catch (IllegalArgumentException failure) {
                 throw invalid();
             }
@@ -115,7 +119,9 @@ public final class NativeAsOfOwner {
             query.kind() != VclDocument.Kind.QUERY ||
             query.queryReadMode() != VclQueryReadMode.SNAPSHOT ||
             !query.spec().path("cursor").isNull()
-        ) throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
+        ) {
+            throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
+        }
     }
 
     private static void verifyIdentity(JsonNode spec, UUID dataset, JsonNode manifest) {
@@ -167,16 +173,14 @@ public final class NativeAsOfOwner {
         JsonNode expectedManifest,
         long deadline
     ) {
-        if (!(node.method() == VclGraphMethod.LOOKUP_ASOF)) throw new VclException(
-            "ASOF_OPERATOR_REQUIRED",
-            ""
-        );
+        if (!(node.method() == VclGraphMethod.LOOKUP_ASOF)) {
+            throw new VclException("ASOF_OPERATOR_REQUIRED", "");
+        }
         var config = node.config();
         var spec = query.spec();
-        if (!config.path("target").equals(spec.path("target"))) throw new VclException(
-            "ASOF_PROJECTION_CONFLICT",
-            ""
-        );
+        if (!config.path("target").equals(spec.path("target"))) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         var keys = new LinkedHashMap<UUID, JsonNode>();
         var projection = new HashSet<String>();
         config.path("select").forEach(field -> projection.add(field.textValue()));
@@ -192,7 +196,9 @@ public final class NativeAsOfOwner {
         }
         var selected = new HashSet<String>();
         spec.path("select").forEach(field -> selected.add(field.textValue()));
-        if (!selected.equals(projection)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        if (!selected.equals(projection)) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         var temporal = config.path("temporal");
         VclLookupTemporalMode temporalMode;
         try {
@@ -265,8 +271,11 @@ public final class NativeAsOfOwner {
         keys.forEach((id, value) ->
             keyArray.addObject().put("fieldId", id.toString()).set("literal", value)
         );
-        if (end == null) request.put("eventTime", start.toString());
-        else request.put("start", start.toString()).put("end", end.toString());
+        if (end == null) {
+            request.put("eventTime", start.toString());
+        } else {
+            request.put("start", start.toString()).put("end", end.toString());
+        }
         try {
             var body = VclCanonical.encode(request).getBytes(StandardCharsets.UTF_8);
             var result = parser.readJson(transport.rows(dataset, body, deadline, end != null));
@@ -275,8 +284,11 @@ public final class NativeAsOfOwner {
             if (!manifest.equals(expectedManifest)) {
                 throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
             }
-            if (end == null) validateOutcome(result);
-            else validateSegments(result.path("segments"), start, end);
+            if (end == null) {
+                validateOutcome(result);
+            } else {
+                validateSegments(result.path("segments"), start, end);
+            }
             return result;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");
@@ -300,26 +312,36 @@ public final class NativeAsOfOwner {
             !segments.isArray() ||
             segments.isEmpty() ||
             segments.size() > VclAsOfProfile.MAX_SPLIT_SEGMENTS
-        ) throw invalid();
+        ) {
+            throw invalid();
+        }
         Instant next = start;
         for (var segment : segments) {
             Instant from = timestamp(segment.path("start"));
             Instant until = timestamp(segment.path("end"));
-            if (!next.equals(from) || !until.isAfter(from) || until.isAfter(end)) throw invalid();
+            if (!next.equals(from) || !until.isAfter(from) || until.isAfter(end)) {
+                throw invalid();
+            }
             validateOutcome(segment);
             next = until;
         }
-        if (!next.equals(end)) throw invalid();
+        if (!next.equals(end)) {
+            throw invalid();
+        }
     }
 
     private static Instant timestamp(JsonNode value) {
-        if (!value.isTextual()) throw invalid();
+        if (!value.isTextual()) {
+            throw invalid();
+        }
         try {
             var time = Instant.parse(value.textValue());
             if (
                 time.getNano() % VclAsOfProfile.NANOS_PER_MICROSECOND != 0 ||
                 !time.toString().equals(value.textValue())
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
             return time;
         } catch (DateTimeParseException failure) {
             throw invalid();
@@ -338,7 +360,9 @@ public final class NativeAsOfOwner {
         boolean valid = switch (status) {
             case KNOWN -> row.isObject() && reason.isNull();
             case UNKNOWN -> {
-                if (!row.isNull() || !reason.isTextual()) yield false;
+                if (!row.isNull() || !reason.isTextual()) {
+                    yield false;
+                }
                 try {
                     VclAsOfReason.fromWire(reason.textValue());
                     yield true;
@@ -347,7 +371,9 @@ public final class NativeAsOfOwner {
                 }
             }
         };
-        if (!valid) throw invalid();
+        if (!valid) {
+            throw invalid();
+        }
     }
 
     private static VclException invalid() {

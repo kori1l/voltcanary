@@ -26,18 +26,24 @@ final class NativeSharedMutationChecks {
     private NativeSharedMutationChecks() {}
 
     static void writer(NativeReadScope access) {
-        if (access.policy() == null) return;
+        if (access.policy() == null) {
+            return;
+        }
         require(access.policy().actions().stream().anyMatch(NativeAccessAction::mutating));
     }
 
     static void review(NativeReadScope access, NativeRowReview review) {
-        if (access.policy() == null) return;
+        if (access.policy() == null) {
+            return;
+        }
         access.target(review.datasetId());
         require(access.digest().equals(review.scopeDigest()));
     }
 
     static void fields(NativeReadScope access, NativeDataset dataset, VclDocument document) {
-        if (access == null || access.policy() == null) return;
+        if (access == null || access.policy() == null) {
+            return;
+        }
         access.target(dataset.schema().id());
         access.policy().validate(dataset);
         VclMutationOperation operation = document.mutationOperation();
@@ -47,22 +53,23 @@ final class NativeSharedMutationChecks {
             require(
                 id.equals(dataset.recordIdFieldId()) || access.policy().readFields().contains(id)
             );
-            if (operation == VclMutationOperation.INSERT) require(
-                access.policy().writeFields().contains(id)
-            );
+            if (operation == VclMutationOperation.INSERT) {
+                require(access.policy().writeFields().contains(id));
+            }
             if (id.equals(dataset.recordIdFieldId()) && !access.policy().allRows()) {
                 require(
                     access.policy().permits(UUID.fromString(pair.at("/literal/value").asText()))
                 );
             }
         }
-        for (var pair : document.spec().path("values"))
+        for (var pair : document.spec().path("values")) {
             require(
                 access
                     .policy()
                     .writeFields()
                     .contains(UUID.fromString(pair.path("fieldId").asText()))
             );
+        }
     }
 
     /** Applies after type checking but before row CAS/results can disclose an ungranted identity. */
@@ -72,7 +79,9 @@ final class NativeSharedMutationChecks {
         NativeDataset dataset,
         VclDocument document
     ) throws SQLException {
-        if (access == null || access.policy() == null || access.policy().allRows()) return;
+        if (access == null || access.policy() == null || access.policy().allRows()) {
+            return;
+        }
         require(document.mutationOperation() != VclMutationOperation.INSERT);
         var values = new LinkedHashMap<UUID, JsonNode>();
         document
@@ -109,7 +118,9 @@ final class NativeSharedMutationChecks {
         UUID created,
         VclMutationOperation operation
     ) throws SQLException {
-        if (access == null || access.policy() == null) return;
+        if (access == null || access.policy() == null) {
+            return;
+        }
         switch (target) {
             case VclReferenceTarget.Dataset reference -> datasetReference(
                 connection,
@@ -172,7 +183,9 @@ final class NativeSharedMutationChecks {
                         (ResourceSubjectKind.fromWire(row.getString(2)) ==
                             ResourceSubjectKind.TEAM &&
                             access.membership().teams().contains(subject))
-                    ) grants.add(row.getObject(1, UUID.class));
+                    ) {
+                        grants.add(row.getObject(1, UUID.class));
+                    }
                 }
             }
         }
@@ -189,7 +202,9 @@ final class NativeSharedMutationChecks {
                 context,
                 access.membership()
             );
-            if (permitted.policy().permits(id)) return;
+            if (permitted.policy().permits(id)) {
+                return;
+            }
         }
         throw new VclException("DATA_ACCESS_DENIED", "");
     }
@@ -226,6 +241,8 @@ final class NativeSharedMutationChecks {
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new VclException("DATA_ACCESS_DENIED", "");
+        if (!condition) {
+            throw new VclException("DATA_ACCESS_DENIED", "");
+        }
     }
 }

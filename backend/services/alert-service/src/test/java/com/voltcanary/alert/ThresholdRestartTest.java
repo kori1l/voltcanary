@@ -150,7 +150,9 @@ class ThresholdRestartTest {
             logs.join();
             assertThat(process.exitValue()).isZero();
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
@@ -172,7 +174,9 @@ class ThresholdRestartTest {
                 "--spring.flyway.enabled=true"
             )
         ) {
-            if (phase == Phase.OPEN) seed(context, args[1]);
+            if (phase == Phase.OPEN) {
+                seed(context, args[1]);
+            }
             var transitions = context.getBean(ThresholdTransitions.class);
             var baseline = new Observation(START, false);
             var spike = new Observation(START.plus(STEP), true);
@@ -180,7 +184,9 @@ class ThresholdRestartTest {
             var first = window(baseline, spike);
             transitions.apply(first, UUID.randomUUID());
             var alerts = context.getBean(AlertRepository.class);
-            if (phase == Phase.OPEN) assertThat(alerts.count()).isZero();
+            if (phase == Phase.OPEN) {
+                assertThat(alerts.count()).isZero();
+            }
             transitions.apply(first, ACCOUNT);
             var alert = alerts.findAll().getFirst();
             if (phase == Phase.OPEN) {
@@ -205,9 +211,9 @@ class ThresholdRestartTest {
             var attempts = context.getBean(NotificationAttemptRepository.class);
             var deadline = Instant.now().plus(DELIVERY_TIMEOUT);
             do {
-                if (phase == Phase.RECOVER) context
-                    .getBean(NotificationDeliveryWorker.class)
-                    .processAvailable();
+                if (phase == Phase.RECOVER) {
+                    context.getBean(NotificationDeliveryWorker.class).processAvailable();
+                }
                 var statuses = attempts
                     .findAll()
                     .stream()
@@ -217,12 +223,16 @@ class ThresholdRestartTest {
                     phase == Phase.OPEN &&
                     statuses.contains(NotificationAttemptStatus.RETRYING) &&
                     statuses.contains(NotificationAttemptStatus.SENT)
-                ) return;
+                ) {
+                    return;
+                }
                 if (
                     phase == Phase.RECOVER &&
                     statuses.size() == EXPECTED_TRANSITION_RECEIPTS &&
                     statuses.stream().allMatch(status -> status == NotificationAttemptStatus.SENT)
-                ) return;
+                ) {
+                    return;
+                }
                 Thread.sleep(POLL_MILLIS);
             } while (Instant.now().isBefore(deadline));
             throw new AssertionError(

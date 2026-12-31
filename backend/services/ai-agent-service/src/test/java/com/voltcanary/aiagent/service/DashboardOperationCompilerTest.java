@@ -292,10 +292,13 @@ class DashboardOperationCompilerTest {
             byName.get("rename_widget").path("widgetKey").path("pattern").asText()
         ).startsWith("^@");
         var positions = new ArrayList<String>();
-        for (var variant : variants)
-            if (variant.at("/properties/op/enum/0").asText().equals("place_widgets")) variant
-                .at("/properties/position/enum")
-                .forEach(position -> positions.add(position.asText()));
+        for (var variant : variants) {
+            if (variant.at("/properties/op/enum/0").asText().equals("place_widgets")) {
+                variant
+                    .at("/properties/position/enum")
+                    .forEach(position -> positions.add(position.asText()));
+            }
+        }
         assertThat(positions).containsExactly("TOP", "BOTTOM", "BEFORE", "AFTER");
         assertThat(
             byName.get("resize_widgets").path("height").path("anyOf").get(0).path("minimum").asInt()
@@ -360,13 +363,13 @@ class DashboardOperationCompilerTest {
                 "remove_widgets",
                 "set_data"
             );
-            if (properties.has("dataRef")) assertThat(
-                properties.path("dataRef").path("enum").toString()
-            ).isEqualTo(
-                properties.path("op").path("enum").get(0).asText().equals("show_map")
-                    ? "[\"actual_position\"]"
-                    : "[\"actual_speed\",\"actual_doors\"]"
-            );
+            if (properties.has("dataRef")) {
+                assertThat(properties.path("dataRef").path("enum").toString()).isEqualTo(
+                    properties.path("op").path("enum").get(0).asText().equals("show_map")
+                        ? "[\"actual_position\"]"
+                        : "[\"actual_speed\",\"actual_doors\"]"
+                );
+            }
         }
         context.put("dashboardDataChoices", List.of());
         var empty = mapper.valueToTree(DashboardOperationSchema.response(context)).toString();
@@ -798,8 +801,12 @@ class DashboardOperationCompilerTest {
                 5
             )
         );
-        if (field != null) panel.put("vehicleField", field);
-        if (type.equals("vehicle-timeline")) panel.put("visualization", "line");
+        if (field != null) {
+            panel.put("vehicleField", field);
+        }
+        if (type.equals("vehicle-timeline")) {
+            panel.put("visualization", "line");
+        }
         return panel;
     }
 
@@ -813,22 +820,24 @@ class DashboardOperationCompilerTest {
             )
         );
         values.put("selectedDashboardDeviceRefs", List.of("device"));
-        if (previous) values.put(
-            "previousDashboardIntent",
-            Map.of(
-                "name",
-                LanguageFixtures.text(
-                    "ai-agent-service-ru-fixtures",
-                    "DashboardOperationCompilerTest.sample7"
-                ),
-                "period",
-                "LAST_1_HOUR",
-                "deviceRefs",
-                List.of("device"),
-                "widgets",
-                List.of(map, speed, doorHistory, speedHistory, stop)
-            )
-        );
+        if (previous) {
+            values.put(
+                "previousDashboardIntent",
+                Map.of(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationCompilerTest.sample7"
+                    ),
+                    "period",
+                    "LAST_1_HOUR",
+                    "deviceRefs",
+                    List.of("device"),
+                    "widgets",
+                    List.of(map, speed, doorHistory, speedHistory, stop)
+                )
+            );
+        }
         var settings = List.of(
             Map.of("key", "showTitle", "type", "BOOLEAN"),
             Map.of("key", "showDetails", "type", "BOOLEAN"),
@@ -892,7 +901,9 @@ class DashboardOperationCompilerTest {
                     field.equals("nextStop") ? "string" : "number"
                 )
             );
-            if (!field.equals("position")) choice.put("key", field);
+            if (!field.equals("position")) {
+                choice.put("key", field);
+            }
             choice.put(
                 "views",
                 field.equals("position")
@@ -1133,10 +1144,11 @@ class DashboardOperationCompilerTest {
                 )
             )
         );
-        for (var operations : bad)
+        for (var operations : bad) {
             assertThatThrownBy(() ->
                 compile(true, operations.toArray(DashboardOperation[]::new))
             ).isInstanceOf(DashboardPreparationRejected.class);
+        }
     }
 
     @Test
@@ -1346,15 +1358,17 @@ class DashboardOperationCompilerTest {
         );
         for (var subtype : DashboardOperation.class.getAnnotation(JsonSubTypes.class).value()) {
             assertThat(names).contains(subtype.name());
-            for (var variant : variants)
+            for (var variant : variants) {
                 if (variant.at("/properties/op/enum/0").asText().equals(subtype.name())) {
                     assertThat(variant.path("properties").size()).isEqualTo(
                         subtype.value().getRecordComponents().length + 1
                     );
                     assertThat(variant.path("additionalProperties").asBoolean()).isFalse();
-                    for (var field : subtype.value().getRecordComponents())
+                    for (var field : subtype.value().getRecordComponents()) {
                         assertThat(variant.path("properties").has(field.getName())).isTrue();
+                    }
                 }
+            }
         }
     }
 
@@ -1373,13 +1387,17 @@ class DashboardOperationCompilerTest {
             .path("anyOf");
         for (var variant : initial) {
             String op = variant.path("properties").path("op").path("enum").get(0).asText();
-            if (op.startsWith("show_")) assertThat(
-                variant.path("properties").path("widgetKey").path("type").asText()
-            ).isEqualTo("null");
+            if (op.startsWith("show_")) {
+                assertThat(
+                    variant.path("properties").path("widgetKey").path("type").asText()
+                ).isEqualTo("null");
+            }
             assertThat(op).isNotEqualTo("set_data");
-            if (op.equals("rename_widget")) assertThat(
-                variant.path("properties").path("widgetKey").path("pattern").asText()
-            ).startsWith("^@");
+            if (op.equals("rename_widget")) {
+                assertThat(
+                    variant.path("properties").path("widgetKey").path("pattern").asText()
+                ).startsWith("^@");
+            }
         }
         var refinement = mapper
             .valueToTree(DashboardOperationSchema.response(context(true).context()))
@@ -1392,7 +1410,7 @@ class DashboardOperationCompilerTest {
             .path("operations")
             .path("items")
             .path("anyOf");
-        for (var variant : refinement)
+        for (var variant : refinement) {
             if (
                 variant.path("properties").has("widgetKey") &&
                 !variant
@@ -1413,6 +1431,7 @@ class DashboardOperationCompilerTest {
                         .toString()
                 ).isEqualTo("[\"map\",\"speed\",\"door_history\",\"speed_history\",\"stop\"]");
             }
+        }
     }
 
     @Test

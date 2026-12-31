@@ -104,7 +104,9 @@ record RuleAlertAuthority(
             query.setLong(6, proposal.grantEpoch());
             query.setString(7, grantDefinition);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return false;
+                if (!rows.next()) {
+                    return false;
+                }
                 var expiry = rows.getObject(1, OffsetDateTime.class).toInstant();
                 return (
                     !now.isBefore(expiry) &&
@@ -185,6 +187,8 @@ record RuleAlertAuthority(
     }
 
     static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -142,9 +142,9 @@ final class JdbcKeyedTransactions {
             var statement = prepare(connection, query);
             ResultSet rows = statement.executeQuery()
         ) {
-            if (!rows.next() || rows.getObject(1) == null) throw new SQLException(
-                "Execution database clock unavailable"
-            );
+            if (!rows.next() || rows.getObject(1) == null) {
+                throw new SQLException("Execution database clock unavailable");
+            }
             return rows.getObject(1, OffsetDateTime.class).toInstant();
         }
     }
@@ -161,7 +161,9 @@ final class JdbcKeyedTransactions {
     }
 
     static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     static VclException unavailable(SQLException cause) {

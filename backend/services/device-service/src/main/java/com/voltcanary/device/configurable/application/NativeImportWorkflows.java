@@ -40,7 +40,9 @@ public class NativeImportWorkflows {
 
     public NativeImport apply(AuthenticatedUser actor, UUID dataset, UUID id, byte[] body) {
         var request = NativeReviewRequests.application(body);
-        if (request.reviewRevision() != 1) throw new VclException("REVIEW_CONFLICT", "");
+        if (request.reviewRevision() != 1) {
+            throw new VclException("REVIEW_CONFLICT", "");
+        }
         return imports.apply(
             rows.account(actor),
             actor.id(),

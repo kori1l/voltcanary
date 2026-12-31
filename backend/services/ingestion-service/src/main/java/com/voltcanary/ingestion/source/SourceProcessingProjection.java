@@ -46,8 +46,12 @@ public class SourceProcessingProjection {
 
     public ProcessingContext pin(ResolvedSource source) {
         Object required = source.mapping().get("processingGeneration");
-        if (required == null) return null;
-        if (!properties.isEnabled()) unavailable();
+        if (required == null) {
+            return null;
+        }
+        if (!properties.isEnabled()) {
+            unavailable();
+        }
         var snapshot = snapshots.get(source.dataSourceId());
         if (
             !(required instanceof Number generation) ||
@@ -56,7 +60,9 @@ public class SourceProcessingProjection {
             !snapshot.digest().equals(source.mapping().get("processingDigest")) ||
             !snapshot.accountId().equals(source.accountId()) ||
             !snapshot.deviceId().equals(source.deviceId())
-        ) unavailable();
+        ) {
+            unavailable();
+        }
         return new ProcessingContext(
             source.dataSourceId(),
             snapshot.generation(),
@@ -81,14 +87,18 @@ public class SourceProcessingProjection {
         Map<String, Object> metrics,
         ProcessingContext context
     ) {
-        if (!source.mapping().containsKey("processingGeneration")) return;
+        if (!source.mapping().containsKey("processingGeneration")) {
+            return;
+        }
         var snapshot = snapshots.get(source.dataSourceId());
         if (
             snapshot == null ||
             context == null ||
             snapshot.generation() != context.generation() ||
             !snapshot.digest().equals(context.digest())
-        ) unavailable();
+        ) {
+            unavailable();
+        }
         final Map<String, Map<String, Object>> configured;
         try {
             configured = ConfiguredFields.values(metrics);
@@ -103,10 +113,12 @@ public class SourceProcessingProjection {
             for (var input : binding.contract().inputs().entrySet()) {
                 String path = binding.inputPaths().get(input.getKey());
                 Object value = metrics.get(path);
-                if (value == null && configured.containsKey(path)) value = configured
-                    .get(path)
-                    .get("value");
-                if (value == null) continue; // Missing aliases produce explicit per-variable outcomes in telemetry.
+                if (value == null && configured.containsKey(path)) {
+                    value = configured.get(path).get("value");
+                }
+                if (value == null) {
+                    continue;
+                } // Missing aliases produce explicit per-variable outcomes in telemetry.
                 var contract = input.getValue();
                 if (
                     !(value instanceof Number number) ||

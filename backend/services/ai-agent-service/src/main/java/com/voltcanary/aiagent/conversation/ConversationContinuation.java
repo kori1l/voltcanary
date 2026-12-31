@@ -33,10 +33,9 @@ public final class ConversationContinuation {
         String authorization
     ) {
         var values = new LinkedHashMap<String, Object>(input == null ? Map.of() : input);
-        if (!DashboardPlanningContext.recognizesDashboard(message)) return new Resolution(
-            Map.copyOf(values),
-            null
-        );
+        if (!DashboardPlanningContext.recognizesDashboard(message)) {
+            return new Resolution(Map.copyOf(values), null);
+        }
         // Server provenance is never accepted from the browser.
         values.remove("conversationSelection");
         if (
@@ -53,7 +52,9 @@ public final class ConversationContinuation {
         }
         boolean referring = message.matches(AssistantLanguage.PATTERN_DEVICE_PRONOUN.value());
         var candidates = candidates(store.resources(scope, conversationId), message, referring);
-        if (candidates.isEmpty() && !referring) return new Resolution(Map.copyOf(values), null);
+        if (candidates.isEmpty() && !referring) {
+            return new Resolution(Map.copyOf(values), null);
+        }
         if (candidates.size() != 1) {
             AssistantTrace.event(
                 "REFERENT",
@@ -77,10 +78,12 @@ public final class ConversationContinuation {
             authorization
         );
         values.put("deviceIds", List.of(resource.deviceId().toString()));
-        if (resource.sourceId() != null) values.put(
-            "sourceSelections",
-            Map.of(resource.deviceId().toString(), resource.sourceId())
-        );
+        if (resource.sourceId() != null) {
+            values.put(
+                "sourceSelections",
+                Map.of(resource.deviceId().toString(), resource.sourceId())
+            );
+        }
         values.put(
             "conversationSelection",
             Map.of(
@@ -121,8 +124,12 @@ public final class ConversationContinuation {
                     LinkedHashMap::new
                 )
             );
-        if (!named.isEmpty()) return List.copyOf(named.values());
-        if (!referring || resources.isEmpty()) return List.of();
+        if (!named.isEmpty()) {
+            return List.copyOf(named.values());
+        }
+        if (!referring || resources.isEmpty()) {
+            return List.of();
+        }
         long latest = resources.getFirst().messageRevision();
         return resources
             .stream()

@@ -66,7 +66,9 @@ class DigitalPetriModbusTcpClientOperations implements ModbusTcpClientOperations
 
     private static long remaining(long deadline) throws TimeoutException {
         long nanos = deadline - System.nanoTime();
-        if (nanos <= 0) throw new TimeoutException();
+        if (nanos <= 0) {
+            throw new TimeoutException();
+        }
         return nanos;
     }
 

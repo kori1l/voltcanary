@@ -58,11 +58,15 @@ public class AnalyticsResultStore {
         List<Recommendation> newRecommendations,
         List<ThresholdWindowEvent> windows
     ) {
-        if (!deletions.writable(deviceId)) return Outcome.DEVICE_DELETED;
+        if (!deletions.writable(deviceId)) {
+            return Outcome.DEVICE_DELETED;
+        }
         AnalyticsJob actual = null;
         if (expected != null) {
             actual = jobs.lockById(expected.getId()).orElse(null);
-            if (actual == null) return Outcome.JOB_LEASE_LOST;
+            if (actual == null) {
+                return Outcome.JOB_LEASE_LOST;
+            }
             rows.reload(actual);
             if (
                 actual.getStatus() != AnalyticsJobStatus.RUNNING ||
@@ -70,7 +74,9 @@ public class AnalyticsResultStore {
                 !Objects.equals(actual.getLockedAt(), expected.getLockedAt()) ||
                 actual.getLockedAt() == null ||
                 actual.getLockedAt().isBefore(clock.instant().minus(AnalyticsJobLease.TTL))
-            ) return Outcome.JOB_LEASE_LOST;
+            ) {
+                return Outcome.JOB_LEASE_LOST;
+            }
         }
         double previousRisk = risks
             .findFirstByDeviceIdOrderByCalculatedAtDesc(deviceId)

@@ -68,7 +68,9 @@ public final class RulePreparedLookups {
 
     public JsonNode lookup(String nodeId, Map<UUID, JsonNode> event, Instant eventTime) {
         var pin = pins.get(nodeId);
-        if (pin == null) throw new VclException("ASOF_OPERATOR_REQUIRED", "");
+        if (pin == null) {
+            throw new VclException("ASOF_OPERATOR_REQUIRED", "");
+        }
         var node = compilation
             .graph()
             .stream()
@@ -142,7 +144,9 @@ public final class RulePreparedLookups {
         boolean aggregate
     ) {
         var source = snapshot.journals.get(target);
-        if (source == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (source == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         var latest = source.atCurrentHead();
         var until = window.endExclusive();
         if (!aggregate) {
@@ -161,7 +165,9 @@ public final class RulePreparedLookups {
         do {
             page = latest.readPage(after, 128, window.startInclusive(), until);
             remainingBytes -= page.bytes().length;
-            if (remainingBytes < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            if (remainingBytes < 0) {
+                throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            }
             for (var event : page.observations()) {
                 var at = Instant.parse(event.path("eventTime").textValue());
                 var recorded = Instant.parse(event.path("recordedAt").textValue());
@@ -200,10 +206,9 @@ public final class RulePreparedLookups {
         long minimumCheckpoint,
         BiFunction<Instant, Instant, UUID> discoverProof
     ) {
-        if (!referenceStartPins().equals(expected)) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!referenceStartPins().equals(expected)) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         return snapshot
             .intervals()
             .finalizeJournalIntervalUnion(
@@ -228,10 +233,9 @@ public final class RulePreparedLookups {
         long minimumCheckpoint,
         BiFunction<Instant, Instant, UUID> discoverProof
     ) {
-        if (!referenceStartPins().equals(expected)) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!referenceStartPins().equals(expected)) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         RuleIntervalPreparation.requireIntervalLowerBound(compilation, nodeId, window, through);
         return snapshot
             .intervals()
@@ -305,7 +309,9 @@ public final class RulePreparedLookups {
         long deadline = RuleCompilationSnapshot.referenceReadDeadline();
         for (var node : compilation.graph()) {
             var pin = pins.get(node.id());
-            if (pin == null) continue;
+            if (pin == null) {
+                continue;
+            }
             var keys = new ArrayList<UUID>();
             node.config()
                 .path("keyPairs")
@@ -317,10 +323,9 @@ public final class RulePreparedLookups {
                 keys,
                 deadline
             );
-            if (!pin.manifest().equals(current)) throw new VclException(
-                "INTERVAL_REFERENCE_CHANGED",
-                ""
-            );
+            if (!pin.manifest().equals(current)) {
+                throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+            }
         }
         snapshot.reauthorize(true);
     }

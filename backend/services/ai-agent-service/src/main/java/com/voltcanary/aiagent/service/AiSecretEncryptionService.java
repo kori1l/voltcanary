@@ -30,9 +30,11 @@ public class AiSecretEncryptionService {
         this.encryptionKey = encryptionKey == null ? "" : encryptionKey;
         this.keyVersion = keyVersion == null || keyVersion.isBlank() ? "v1" : keyVersion;
         this.previousKeys = Map.copyOf(properties.getSecrets().getPreviousKeys());
-        if (previousKeys.containsKey(this.keyVersion)) throw new IllegalArgumentException(
-            "Current encryption key version cannot be a previous key"
-        );
+        if (previousKeys.containsKey(this.keyVersion)) {
+            throw new IllegalArgumentException(
+                "Current encryption key version cannot be a previous key"
+            );
+        }
     }
 
     public EncryptedSecret encrypt(String plainText) {
@@ -66,9 +68,9 @@ public class AiSecretEncryptionService {
         String selected = keyVersion.equals(storedKeyVersion)
             ? encryptionKey
             : previousKeys.get(storedKeyVersion);
-        if (selected == null || selected.isBlank()) throw new IllegalStateException(
-            "Encryption key version is not configured"
-        );
+        if (selected == null || selected.isBlank()) {
+            throw new IllegalStateException("Encryption key version is not configured");
+        }
         try {
             byte[] payload = Base64.getDecoder().decode(encryptedValue);
             ByteBuffer buffer = ByteBuffer.wrap(payload);

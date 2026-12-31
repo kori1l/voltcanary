@@ -148,13 +148,18 @@ class SourceCaptureSnapshotsTest {
                         VclObservationTruncationReason.PAGE_ROWS
                     )
                 );
-                if (pageMutation != null) pageMutation.accept(value);
-                if (afterPage != null) afterPage.run();
+                if (pageMutation != null) {
+                    pageMutation.accept(value);
+                }
+                if (afterPage != null) {
+                    afterPage.run();
+                }
                 response = value.toString().getBytes(StandardCharsets.UTF_8);
             }
             exchange.getResponseHeaders().set("Location", "/redirected");
-            if (path.endsWith("/observations") && pageStatus != 200) response =
-                "private observation owner detail".getBytes(StandardCharsets.UTF_8);
+            if (path.endsWith("/observations") && pageStatus != 200) {
+                response = "private observation owner detail".getBytes(StandardCharsets.UTF_8);
+            }
             exchange.sendResponseHeaders(
                 path.endsWith("/observations") ? pageStatus : status,
                 response.length
@@ -188,7 +193,9 @@ class SourceCaptureSnapshotsTest {
         assertTrue(value.binding(ID, 1).isPresent());
         assertTrue(value.binding(ID, 2).isEmpty());
         assertTrue(value.dataset(ID, 1).isEmpty());
-        for (var resource : VclMetadata.Resource.values()) assertFalse(value.permits(resource, ID));
+        for (var resource : VclMetadata.Resource.values()) {
+            assertFalse(value.permits(resource, ID));
+        }
         code("SOURCE_RUNTIME_UNAVAILABLE", value::requireRuntimeReady);
         code("NEGATIVE_EVIDENCE_UNAVAILABLE", value::requireNegativeEvidence);
         assertFalse(value.toString().contains("private-capture-credential"));

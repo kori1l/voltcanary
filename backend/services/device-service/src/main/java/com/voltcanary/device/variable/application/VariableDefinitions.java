@@ -131,9 +131,9 @@ public class VariableDefinitions {
             );
         }
         int revision = store.revisions(id).size() + 1;
-        if (
-            revision > VariablePolicy.MAX_REVISIONS
-        ) throw DeviceFailure.VARIABLE_REVISION_LIMIT_REACHED.because("Revision limit exceeded");
+        if (revision > VariablePolicy.MAX_REVISIONS) {
+            throw DeviceFailure.VARIABLE_REVISION_LIMIT_REACHED.because("Revision limit exceeded");
+        }
         VariableContract contract = contract(id, revision, draft);
         VariableValidation.contract(contract);
         store.advance(id, definition.version(), user.id(), false, definition.defaultRevision());
@@ -196,9 +196,9 @@ public class VariableDefinitions {
     }
 
     private void requireMutable(VariableDefinition definition) {
-        if (definition.archived()) throw DeviceFailure.VARIABLE_ARCHIVED.because(
-            "Variable archived"
-        );
+        if (definition.archived()) {
+            throw DeviceFailure.VARIABLE_ARCHIVED.because("Variable archived");
+        }
     }
 
     private void requireVersion(VariableDefinition definition, Integer expected) {
@@ -208,9 +208,9 @@ public class VariableDefinitions {
     }
 
     private VariableContract contract(UUID id, int revision, Draft draft) {
-        if (draft == null) throw new InvalidRequestException(
-            DeviceMessages.VARIABLE_DRAFT_REQUIRED
-        );
+        if (draft == null) {
+            throw new InvalidRequestException(DeviceMessages.VARIABLE_DRAFT_REQUIRED);
+        }
         return new VariableContract(
             id,
             revision,

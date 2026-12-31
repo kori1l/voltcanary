@@ -131,7 +131,9 @@ class AlertServiceAuthorizationTest extends SignedUserTest {
     @Test
     void foreignNewerAlertsCannotConsumeTheOwnedListOrPageLimit() {
         AlertResponse owned = createAlert(ownedDeviceId, "POWER_SPIKE");
-        for (int index = 0; index < 5; index++) createAlert(foreignDeviceId, "FOREIGN_" + index);
+        for (int index = 0; index < 5; index++) {
+            createAlert(foreignDeviceId, "FOREIGN_" + index);
+        }
         var list = restTemplate.exchange(
             "/alerts?limit=1",
             HttpMethod.GET,

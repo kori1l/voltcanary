@@ -144,7 +144,9 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     private String clientIp(ServerWebExchange exchange) {
         var remote = exchange.getRequest().getRemoteAddress();
-        if (remote == null || remote.getAddress() == null) return "unknown";
+        if (remote == null || remote.getAddress() == null) {
+            return "unknown";
+        }
         String peer = remote.getAddress().getHostAddress();
         var trusted = properties
             .getTrustedProxyAddresses()
@@ -152,16 +154,26 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
             .map(this::numericAddress)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
-        if (!trusted.contains(peer)) return peer;
+        if (!trusted.contains(peer)) {
+            return peer;
+        }
         String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
-        if (forwarded == null || forwarded.length() > MAX_FORWARDED_HEADER_LENGTH) return peer;
+        if (forwarded == null || forwarded.length() > MAX_FORWARDED_HEADER_LENGTH) {
+            return peer;
+        }
         String[] chain = forwarded.split(",", -1);
-        if (chain.length > MAX_FORWARDED_PROXY_COUNT) return peer;
+        if (chain.length > MAX_FORWARDED_PROXY_COUNT) {
+            return peer;
+        }
         for (int index = chain.length - 1; index >= 0; index--) {
             String candidate = numericAddress(chain[index].trim());
-            if (candidate == null) return peer;
+            if (candidate == null) {
+                return peer;
+            }
             peer = candidate;
-            if (!trusted.contains(peer)) break;
+            if (!trusted.contains(peer)) {
+                break;
+            }
         }
         return peer;
     }
@@ -171,7 +183,9 @@ public class GatewayRateLimitGlobalFilter implements GlobalFilter, Ordered {
             value == null ||
             !value.matches("[0-9a-fA-F:.]+") ||
             !(value.contains(".") || value.contains(":"))
-        ) return null;
+        ) {
+            return null;
+        }
         try {
             return InetAddress.getByName(value).getHostAddress();
         } catch (UnknownHostException invalid) {

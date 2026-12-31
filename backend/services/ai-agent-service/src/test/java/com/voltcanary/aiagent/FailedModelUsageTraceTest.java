@@ -91,7 +91,9 @@ class FailedModelUsageTraceTest {
             duration,
             details
         ) -> {
-            if (stage.equals("MODEL_CALL") && status == TraceStatus.FAILED) outcomes.add(details);
+            if (stage.equals("MODEL_CALL") && status == TraceStatus.FAILED) {
+                outcomes.add(details);
+            }
         };
         var usage = new AssistantProtocol.Usage(123L, 12L, 45L, 20L, null);
         var exchange = mock(BudgetedModelCalls.SingleExchange.class, CALLS_REAL_METHODS);

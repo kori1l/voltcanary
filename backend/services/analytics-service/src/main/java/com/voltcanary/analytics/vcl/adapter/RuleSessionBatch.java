@@ -43,9 +43,9 @@ final class RuleSessionBatch {
     ) {
         var at = Instant.parse(event.path("eventTime").textValue());
         var recorded = Instant.parse(event.path("recordedAt").textValue());
-        if (
-            timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        if (timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE) {
+            return Optional.empty();
+        }
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var fields = ObservationFields.all(event, id);
         var subject = fields.get(plan.subjectField());
@@ -57,9 +57,13 @@ final class RuleSessionBatch {
             occurrence.status() != ScalarValue.Status.OK ||
             subject.isNull() ||
             occurrence.isNull()
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var selection = input.select(fields);
-        if (selection == VclJournalInputPlan.Selection.EXCLUDED) return Optional.empty();
+        if (selection == VclJournalInputPlan.Selection.EXCLUDED) {
+            return Optional.empty();
+        }
         var key = new KeyedStateStore.Key(
             journal.accountId(),
             plan.rule(),

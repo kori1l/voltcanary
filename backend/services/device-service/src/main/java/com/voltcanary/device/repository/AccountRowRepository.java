@@ -79,7 +79,9 @@ public class AccountRowRepository {
         List<Object> arguments = new ArrayList<>(
             List.of(AccountStatus.ACTIVE.name(), DeviceStatus.ACTIVE.name())
         );
-        if (after != null) arguments.add(after);
+        if (after != null) {
+            arguments.add(after);
+        }
         arguments.add(limit);
         return jdbc.queryForList(
             "SELECT DISTINCT a.id FROM accounts a JOIN devices d ON d.account_id=a.id " +

@@ -65,7 +65,9 @@ public class PositionSourceReads {
         Map<UUID, DeviceType> typeOfDevice = new HashMap<>();
         for (Device device : found) {
             var type = typesById.get(device.getDeviceTypeId());
-            if (type != null) typeOfDevice.put(device.getId(), type);
+            if (type != null) {
+                typeOfDevice.put(device.getId(), type);
+            }
         }
         Map<PositionSources.Target, DataSource> bound = sources
             .findByDeviceIdIn(List.copyOf(typeOfDevice.keySet()))
@@ -104,9 +106,11 @@ public class PositionSourceReads {
                     target ->
                         target == null || target.deviceId() == null || target.sourceId() == null
                 )
-        ) throw DeviceFailure.POSITION_SOURCE_TARGETS_INVALID.because(
-            "Ask for 1 to " + MAX_SOURCE_TARGETS + " targets with a device and a source"
-        );
+        ) {
+            throw DeviceFailure.POSITION_SOURCE_TARGETS_INVALID.because(
+                "Ask for 1 to " + MAX_SOURCE_TARGETS + " targets with a device and a source"
+            );
+        }
     }
 
     private static Map<String, String> describe(DataSource source, DeviceType type) {

@@ -153,7 +153,9 @@ public class MlPreviewDecisions {
                 .filter(metric -> metric != null)
                 .anyMatch(metric -> metric.devicesWithMetric() < metric.selectedDeviceCount());
         MlWorkbenchGateStatus status = MlWorkbenchGateStatus.BLOCK;
-        if (covered) status = partial ? MlWorkbenchGateStatus.WARN : MlWorkbenchGateStatus.PASS;
+        if (covered) {
+            status = partial ? MlWorkbenchGateStatus.WARN : MlWorkbenchGateStatus.PASS;
+        }
         return new MlDatasetQualityGateDto(
             "metricCoverage",
             "Metric coverage",

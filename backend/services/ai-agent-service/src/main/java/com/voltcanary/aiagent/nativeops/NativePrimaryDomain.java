@@ -59,7 +59,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session
     ) {
-        if (!mappingStep(input) && !nativeStep(input)) return existing.read(input, session);
+        if (!mappingStep(input) && !nativeStep(input)) {
+            return existing.read(input, session);
+        }
         var page = mappingStep(input)
             ? nativeTables.mappingContext(input, session, submitted(input, session))
             : nativeTables.context(session);
@@ -80,15 +82,12 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         JsonNode arguments,
         ContextSources.Position position
     ) {
-        if (!mappingStep(input) && !nativeStep(input)) return existing.load(
-            input,
-            session,
-            arguments,
-            position
-        );
-        if (
-            position != null || !arguments.isObject() || !arguments.isEmpty()
-        ) throw IntentPlans.reject("NATIVE_CONTEXT_ARGUMENTS_INVALID");
+        if (!mappingStep(input) && !nativeStep(input)) {
+            return existing.load(input, session, arguments, position);
+        }
+        if (position != null || !arguments.isObject() || !arguments.isEmpty()) {
+            throw IntentPlans.reject("NATIVE_CONTEXT_ARGUMENTS_INVALID");
+        }
         return mappingStep(input)
             ? nativeTables.mappingContext(input, session, submitted(input, session))
             : nativeTables.context(session);
@@ -96,7 +95,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
 
     @Override
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
-        if (mappingStep(input)) return;
+        if (mappingStep(input)) {
+            return;
+        }
         if (!nativeStep(input)) {
             existing.validateProposal(input, response);
             return;
@@ -120,12 +121,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         AiResolvedModel selected,
         BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
     ) {
-        if (mappingStep(input)) return nativeTables.prepareMapping(
-            input,
-            command,
-            session,
-            submitted(input, session)
-        );
+        if (mappingStep(input)) {
+            return nativeTables.prepareMapping(input, command, session, submitted(input, session));
+        }
         return nativeStep(input)
             ? nativeTables.prepare(input, skill, command, session, selected)
             : existing.prepare(input, skill, command, session, selected, candidateCheck);

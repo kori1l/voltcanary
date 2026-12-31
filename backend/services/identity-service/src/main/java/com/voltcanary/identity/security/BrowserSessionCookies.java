@@ -38,14 +38,18 @@ public class BrowserSessionCookies {
             String token = null;
             for (var cookie : request.getCookies()) {
                 if (NAME.equals(cookie.getName())) {
-                    if (token != null) throw new RejectedRequestException(
-                        HttpStatus.UNAUTHORIZED,
-                        IdentityMessages.AMBIGUOUS_BROWSER_SESSION
-                    );
+                    if (token != null) {
+                        throw new RejectedRequestException(
+                            HttpStatus.UNAUTHORIZED,
+                            IdentityMessages.AMBIGUOUS_BROWSER_SESSION
+                        );
+                    }
                     token = cookie.getValue();
                 }
             }
-            if (token != null && !token.isBlank()) return token;
+            if (token != null && !token.isBlank()) {
+                return token;
+            }
         }
         throw new RejectedRequestException(
             HttpStatus.UNAUTHORIZED,

@@ -129,7 +129,9 @@ class DeviceDeletionCoordinatorTest {
             coordinator.resume();
             verify(finalization, times(1)).complete(device);
             assertThat(calls.get(0).get()).isEqualTo(2);
-            for (int i = 1; i < 5; i++) assertThat(calls.get(i).get()).isEqualTo(1);
+            for (int i = 1; i < 5; i++) {
+                assertThat(calls.get(i).get()).isEqualTo(1);
+            }
         } finally {
             servers.forEach(server -> server.stop(0));
         }

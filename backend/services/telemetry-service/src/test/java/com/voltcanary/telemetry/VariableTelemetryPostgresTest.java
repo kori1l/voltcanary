@@ -140,9 +140,9 @@ class VariableTelemetryPostgresTest extends VariableTelemetryTest {
         bundles.apply(snapshot);
         Instant start = Instant.now().minusSeconds(100);
         long started = System.nanoTime();
-        for (int index = 0; index < 50; index++) handler.process(
-            event(snapshot, start.plusSeconds(index), false)
-        );
+        for (int index = 0; index < 50; index++) {
+            handler.process(event(snapshot, start.plusSeconds(index), false));
+        }
         double elapsedMs = (System.nanoTime() - started) / 1_000_000.0;
         UUID variable = snapshot.bindings().getFirst().contract().variableId();
         assertThat(

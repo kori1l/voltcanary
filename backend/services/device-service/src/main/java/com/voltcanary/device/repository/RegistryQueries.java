@@ -47,11 +47,17 @@ public class RegistryQueries {
         var predicates = new ArrayList<Predicate>();
         predicates.add(cb.equal(device.get("accountId"), account));
         predicates.add(cb.equal(device.get("deviceTypeId"), deviceType.get("id")));
-        if (location != null) predicates.add(cb.equal(device.get("locationId"), location));
-        if (status != null) predicates.add(cb.equal(device.get("status"), status));
-        if (type != null && !type.isBlank()) predicates.add(
-            cb.equal(cb.lower(deviceType.get("code")), type.toLowerCase(Locale.ROOT))
-        );
+        if (location != null) {
+            predicates.add(cb.equal(device.get("locationId"), location));
+        }
+        if (status != null) {
+            predicates.add(cb.equal(device.get("status"), status));
+        }
+        if (type != null && !type.isBlank()) {
+            predicates.add(
+                cb.equal(cb.lower(deviceType.get("code")), type.toLowerCase(Locale.ROOT))
+            );
+        }
         addSearch(cb, device, predicates, search, "name", "manufacturer", "model", "externalId");
         query
             .multiselect(device, deviceType)
@@ -90,14 +96,16 @@ public class RegistryQueries {
     }
 
     private static <T> TypedQuery<T> page(TypedQuery<T> query, Integer limit, Integer offset) {
-        if (offset != null && offset < 0) throw new InvalidRequestException(
-            DeviceMessages.OFFSET_NEGATIVE
-        );
-        if (
-            limit != null && (limit < 1 || limit > MAX_PAGE_ROWS)
-        ) throw new InvalidRequestException(DeviceMessages.LIMIT_OUT_OF_RANGE, MAX_PAGE_ROWS);
+        if (offset != null && offset < 0) {
+            throw new InvalidRequestException(DeviceMessages.OFFSET_NEGATIVE);
+        }
+        if (limit != null && (limit < 1 || limit > MAX_PAGE_ROWS)) {
+            throw new InvalidRequestException(DeviceMessages.LIMIT_OUT_OF_RANGE, MAX_PAGE_ROWS);
+        }
         query.setFirstResult(offset == null ? 0 : offset);
-        if (limit != null) query.setMaxResults(limit);
+        if (limit != null) {
+            query.setMaxResults(limit);
+        }
         return query;
     }
 
@@ -108,7 +116,9 @@ public class RegistryQueries {
         String search,
         String... fields
     ) {
-        if (search == null || search.isBlank()) return;
+        if (search == null || search.isBlank()) {
+            return;
+        }
         String pattern =
             "%" +
             search
@@ -119,8 +129,9 @@ public class RegistryQueries {
                 .replace("_", "\\_") +
             "%";
         var alternatives = new ArrayList<Predicate>();
-        for (String field : fields)
+        for (String field : fields) {
             alternatives.add(cb.like(cb.lower(root.get(field)), pattern, '\\'));
+        }
         predicates.add(cb.or(alternatives.toArray(Predicate[]::new)));
     }
 }

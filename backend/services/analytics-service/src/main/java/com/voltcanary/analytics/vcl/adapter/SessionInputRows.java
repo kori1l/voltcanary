@@ -43,27 +43,39 @@ final class SessionInputRows {
 
     void accept(JsonNode event) {
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        if (!eventIds.add(id)) throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
+        if (!eventIds.add(id)) {
+            throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
+        }
         var subject = ObservationFields.identity(event, plan.subjectField(), id);
         var occurrence = ObservationFields.identity(event, plan.occurrenceField(), id);
         if (
             (subject != null && !subject.equals(key.subjectDigest())) ||
             (occurrence != null && !occurrence.equals(key.occurrenceDigest()))
-        ) return;
+        ) {
+            return;
+        }
         var fields = ObservationFields.all(event, id);
         var selection = plan.input().select(fields);
-        if (selection == VclJournalInputPlan.Selection.EXCLUDED) return;
+        if (selection == VclJournalInputPlan.Selection.EXCLUDED) {
+            return;
+        }
         long checkpoint = VclObservationReadiness.checkpoint(event.path("checkpoint").textValue());
         lastRelevantCheckpoint = Math.max(lastRelevantCheckpoint, checkpoint);
-        if (checkpoint > closedAtCheckpoint && correctionRequired == null) correctionRequired = id;
+        if (checkpoint > closedAtCheckpoint && correctionRequired == null) {
+            correctionRequired = id;
+        }
         var eventTime = Instant.parse(event.path("eventTime").textValue());
         boolean relevant = !eventTime.isBefore(coveredFrom) || checkpoint > closedAtCheckpoint;
         if (selection == VclJournalInputPlan.Selection.UNKNOWN) {
-            if (unresolvedFilter == null && relevant) unresolvedFilter = id;
+            if (unresolvedFilter == null && relevant) {
+                unresolvedFilter = id;
+            }
             return;
         }
         if (subject == null || occurrence == null) {
-            if (unresolvedIdentity == null && relevant) unresolvedIdentity = id;
+            if (unresolvedIdentity == null && relevant) {
+                unresolvedIdentity = id;
+            }
             return;
         }
         if (observations.size() >= VclDurationWitnessKernel.MAX_INPUTS) {

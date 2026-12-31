@@ -51,7 +51,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public List<Hit> searchIds(Scope scope, String query, int limit) {
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 """
@@ -88,7 +90,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public Set<UUID> authorizeCorpora(Scope scope) {
-        if (scope.corpusIds().isEmpty()) return Set.of();
+        if (scope.corpusIds().isEmpty()) {
+            return Set.of();
+        }
         return Set.copyOf(
             scopedRead(scope, () ->
                 jdbc.query(
@@ -115,7 +119,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public Set<Hit> authorizeCurrent(Scope scope, List<Hit> candidates) {
-        if (scope.corpusIds().isEmpty() || candidates.isEmpty()) return Set.of();
+        if (scope.corpusIds().isEmpty() || candidates.isEmpty()) {
+            return Set.of();
+        }
         return scopedRead(scope, () ->
             Set.copyOf(
                 jdbc.query(
@@ -135,14 +141,18 @@ public final class JdbcPrivateKnowledge
         var vector = new StringJoiner(",", "[", "]");
         boolean nonzero = false;
         for (float value : embedding) {
-            if (!Float.isFinite(value)) throw new IllegalArgumentException(
-                "INVALID_KNOWLEDGE_VECTOR_QUERY"
-            );
+            if (!Float.isFinite(value)) {
+                throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
+            }
             nonzero |= value != 0;
             vector.add(Float.toString(value));
         }
-        if (!nonzero) throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (!nonzero) {
+            throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
+        }
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 "SELECT " +
@@ -190,7 +200,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public List<Evidence> hydrate(Scope scope, List<Hit> authorized) {
-        if (scope.corpusIds().isEmpty() || authorized.isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty() || authorized.isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 "SELECT " + IDS + ", c.chunk_text " + SCOPED + EXACT,

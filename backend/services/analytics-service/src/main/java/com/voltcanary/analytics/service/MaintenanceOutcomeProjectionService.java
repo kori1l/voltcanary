@@ -23,7 +23,9 @@ public class MaintenanceOutcomeProjectionService {
 
     @Transactional
     public boolean upsertSnapshot(MaintenanceOutcomeSnapshot snapshot) {
-        if (!deletions.writable(snapshot.deviceId())) return false;
+        if (!deletions.writable(snapshot.deviceId())) {
+            return false;
+        }
         MaintenanceOutcomeReadModel entity = repository
             .findById(snapshot.id())
             .orElseGet(MaintenanceOutcomeReadModel::new);

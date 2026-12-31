@@ -32,7 +32,9 @@ final class PollingBodySubscriber implements HttpResponse.BodySubscriber<String>
 
     @Override
     public void onNext(List<ByteBuffer> buffers) {
-        if (rejected) return;
+        if (rejected) {
+            return;
+        }
         for (var buffer : buffers) {
             if (buffer.remaining() > remaining) {
                 rejected = true;
@@ -47,11 +49,15 @@ final class PollingBodySubscriber implements HttpResponse.BodySubscriber<String>
 
     @Override
     public void onError(Throwable failure) {
-        if (!rejected) body.onError(failure);
+        if (!rejected) {
+            body.onError(failure);
+        }
     }
 
     @Override
     public void onComplete() {
-        if (!rejected) body.onComplete();
+        if (!rejected) {
+            body.onComplete();
+        }
     }
 }

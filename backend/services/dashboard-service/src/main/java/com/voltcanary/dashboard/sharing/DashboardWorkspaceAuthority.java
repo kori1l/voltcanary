@@ -41,10 +41,12 @@ public class DashboardWorkspaceAuthority {
                 result == null ||
                 !workspace.equals(result.workspaceId()) ||
                 !user.equals(result.userId())
-            ) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Current workspace membership unavailable"
-            );
+            ) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Current workspace membership unavailable"
+                );
+            }
             return result.membership();
         } catch (HttpClientErrorException denied) {
             throw new DashboardFailure(
@@ -96,10 +98,12 @@ public class DashboardWorkspaceAuthority {
                 !account.equals(result.accountId()) ||
                 !user.equals(result.userId()) ||
                 !action.equals(result.action())
-            ) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Current resource capability unavailable"
-            );
+            ) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Current resource capability unavailable"
+                );
+            }
             return result.decision();
         } catch (HttpClientErrorException denied) {
             throw new DashboardFailure(

@@ -68,10 +68,9 @@ final class NativeMutationValidation {
         NativeImportReferences resolved,
         NativeReadScope access
     ) throws SQLException {
-        if (document.kind() != VclDocument.Kind.MUTATION) throw new VclException(
-            "MUTATION_REQUIRED",
-            ""
-        );
+        if (document.kind() != VclDocument.Kind.MUTATION) {
+            throw new VclException("MUTATION_REQUIRED", "");
+        }
         NativeSharedMutationChecks.fields(access, dataset, document);
         var references = references(connection, dataset, document, createdId, resolved, access);
         var metadata = metadata(dataset, scope, references);
@@ -114,7 +113,9 @@ final class NativeMutationValidation {
                               access
                           );
                     var previous = references.putIfAbsent(value, type);
-                    if (previous != null) previous.compatible(type, "");
+                    if (previous != null) {
+                        previous.compatible(type, "");
+                    }
                 }
             }
         }
@@ -126,7 +127,9 @@ final class NativeMutationValidation {
         NativeDataset dataset,
         UUID value
     ) throws SQLException {
-        if (!record(connection, dataset, value)) throw new VclException("ROW_UNAVAILABLE", "");
+        if (!record(connection, dataset, value)) {
+            throw new VclException("ROW_UNAVAILABLE", "");
+        }
         return new VclType(
             VclType.Kind.REF,
             false,
@@ -145,7 +148,9 @@ final class NativeMutationValidation {
     ) throws SQLException {
         var field = dataset.schema().field(fieldId);
         var type = VclType.from(field);
-        if (type.kind() != VclType.Kind.REF) throw new VclException("TYPE_MISMATCH", "");
+        if (type.kind() != VclType.Kind.REF) {
+            throw new VclException("TYPE_MISMATCH", "");
+        }
         NativeSharedMutationChecks.reference(
             connection,
             access,
@@ -202,11 +207,9 @@ final class NativeMutationValidation {
         for (String group : List.of("key", "values")) {
             for (var pair : spec.path(group)) {
                 UUID id = UUID.fromString(pair.path("fieldId").asText());
-                if (!id.equals(dataset.recordIdFieldId())) NativeRowCodec.encode(
-                    dataset.schema(),
-                    id,
-                    pair.path("literal")
-                );
+                if (!id.equals(dataset.recordIdFieldId())) {
+                    NativeRowCodec.encode(dataset.schema(), id, pair.path("literal"));
+                }
             }
         }
     }
@@ -250,7 +253,9 @@ final class NativeMutationValidation {
             targetId.equals(dataset.schema().id()) &&
             operation == VclMutationOperation.INSERT &&
             id.equals(createdId)
-        ) return;
+        ) {
+            return;
+        }
         var destination = JdbcNativeDatasetCatalog.definition(
             connection,
             dataset.accountId(),
@@ -258,10 +263,9 @@ final class NativeMutationValidation {
             NativeRowTransactions.CURRENT_SCHEMA_REVISION,
             true
         ).orElseThrow(() -> new VclException("REFERENCE_TARGET_UNAVAILABLE", ""));
-        if (!record(connection, destination, id)) throw new VclException(
-            "REFERENCE_TARGET_UNAVAILABLE",
-            ""
-        );
+        if (!record(connection, destination, id)) {
+            throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+        }
     }
 
     private static void authorizeResource(
@@ -306,7 +310,9 @@ final class NativeMutationValidation {
                 }
             }
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                }
             }
         }
     }

@@ -424,10 +424,11 @@ class DashboardCapabilityResolutionTest {
                         .visualization("line")
                         .build()
                 );
-            if (secondMetrics.isEmpty()) Assertions.assertThatCode(
-                check
-            ).doesNotThrowAnyException();
-            else assertThatThrownBy(check).isInstanceOf(DashboardFailure.class);
+            if (secondMetrics.isEmpty()) {
+                Assertions.assertThatCode(check).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(check).isInstanceOf(DashboardFailure.class);
+            }
         }
     }
 

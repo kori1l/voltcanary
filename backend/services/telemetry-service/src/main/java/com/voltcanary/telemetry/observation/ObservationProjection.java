@@ -51,15 +51,15 @@ public final class ObservationProjection {
                 "unsupportedFields"
             )
         );
-        if (VclSourceBindingProfile.sampleHoldUs(definition).isPresent()) schemaFields.add(
-            VclSourceBindingProfile.SAMPLE_HOLD
-        );
-        if (VclSourceBindingProfile.intervalFields(definition).isPresent()) schemaFields.add(
-            VclSourceBindingProfile.INTERVAL_REPORT
-        );
-        if (VclSourceBindingProfile.occurrenceFields(definition).isPresent()) schemaFields.add(
-            VclSourceBindingProfile.OCCURRENCE_ROUTING
-        );
+        if (VclSourceBindingProfile.sampleHoldUs(definition).isPresent()) {
+            schemaFields.add(VclSourceBindingProfile.SAMPLE_HOLD);
+        }
+        if (VclSourceBindingProfile.intervalFields(definition).isPresent()) {
+            schemaFields.add(VclSourceBindingProfile.INTERVAL_REPORT);
+        }
+        if (VclSourceBindingProfile.occurrenceFields(definition).isPresent()) {
+            schemaFields.add(VclSourceBindingProfile.OCCURRENCE_ROUTING);
+        }
         fields(definition, schemaFields);
         if (
             !VclSourceBindingProfile.VERSION.equals(definition.path("profile").asText()) ||
@@ -70,7 +70,9 @@ public final class ObservationProjection {
             definition.path("fieldMappings").size() > TelemetryFieldConstraints.MAX_FIELDS ||
             !definition.path("unsupportedFields").isArray() ||
             definition.path("unsupportedFields").size() > TelemetryFieldConstraints.MAX_FIELDS
-        ) invalid();
+        ) {
+            invalid();
+        }
     }
 
     private static Set<UUID> fieldIds(JsonNode definition) {
@@ -100,7 +102,9 @@ public final class ObservationProjection {
                     (!field.path("maxLength").isIntegralNumber() ||
                         field.path("maxLength").asLong() !=
                             TelemetryFieldConstraints.MAX_TEXT_LENGTH))
-            ) invalid();
+            ) {
+                invalid();
+            }
             if (type == VclSourceFieldType.DECIMAL) {
                 try {
                     UNITS.require(field.path("unit").textValue(), "");
@@ -118,7 +122,9 @@ public final class ObservationProjection {
                     !VclReferenceResourceKind.SPATIAL_FEATURE.name().equals(
                         target.path("resourceKind").textValue()
                     )
-                ) invalid();
+                ) {
+                    invalid();
+                }
             }
         }
         return ids;
@@ -135,7 +141,9 @@ public final class ObservationProjection {
             } catch (IllegalArgumentException invalidGap) {
                 invalid();
             }
-            if (!unsupported.add(id) || ids.contains(id)) invalid();
+            if (!unsupported.add(id) || ids.contains(id)) {
+                invalid();
+            }
         }
         return unsupported;
     }
@@ -169,21 +177,29 @@ public final class ObservationProjection {
                     mapping.path("sourceUnit").textValue(),
                     TelemetryFieldConstraints.MAX_UNIT_LENGTH
                 )
-            ) invalid();
+            ) {
+                invalid();
+            }
             if (!mapping.path("vclReady").asBoolean()) {
                 if (
                     !unsupported.contains(id) ||
                     (sourceType != TelemetryFieldType.NUMBER &&
                         sourceType != TelemetryFieldType.DECIMAL)
-                ) invalid();
+                ) {
+                    invalid();
+                }
                 continue;
             }
-            if (!ids.contains(id) || !mapped.add(id)) invalid();
+            if (!ids.contains(id) || !mapped.add(id)) {
+                invalid();
+            }
             validateMappedType(field(definition, id), mapping, sourceType);
         }
         var expectedMappings = new HashSet<>(ids);
         expectedMappings.addAll(unsupported);
-        if (!ids.equals(mapped) || !expectedMappings.equals(allMappings)) invalid();
+        if (!ids.equals(mapped) || !expectedMappings.equals(allMappings)) {
+            invalid();
+        }
     }
 
     private static void validateMappedType(
@@ -192,11 +208,15 @@ public final class ObservationProjection {
         TelemetryFieldType sourceType
     ) {
         TelemetryFieldType expected = fieldType(field.path("type")).sourceType();
-        if (sourceType != expected) invalid();
+        if (sourceType != expected) {
+            invalid();
+        }
         if (
             expected == TelemetryFieldType.DECIMAL &&
             !field.path("unit").equals(mapping.path("sourceUnit"))
-        ) invalid();
+        ) {
+            invalid();
+        }
         if (
             Set.of(
                 TelemetryFieldType.POINT,
@@ -206,7 +226,9 @@ public final class ObservationProjection {
             !TelemetryFieldConstraints.DIMENSIONLESS_UNIT.equals(
                 mapping.path("sourceUnit").textValue()
             )
-        ) invalid();
+        ) {
+            invalid();
+        }
     }
 
     private static JsonNode field(JsonNode definition, UUID id) {
@@ -238,11 +260,12 @@ public final class ObservationProjection {
             Object value = descriptor == null ? null : descriptor.get(ConfiguredFields.VALUE);
             VclSourceFieldType type = fieldType(field.path("type"));
             var output = values.addObject().put("fieldId", id).put("type", type.name());
-            if (type == VclSourceFieldType.DECIMAL) output.put(
-                "unit",
-                field.path("unit").textValue()
-            );
-            if (type == VclSourceFieldType.REF) output.set("target", field.path("target"));
+            if (type == VclSourceFieldType.DECIMAL) {
+                output.put("unit", field.path("unit").textValue());
+            }
+            if (type == VclSourceFieldType.REF) {
+                output.set("target", field.path("target"));
+            }
             if (
                 value == null ||
                 (occurrence.contains(id) && value instanceof String text && text.isBlank())
@@ -355,7 +378,9 @@ public final class ObservationProjection {
     private static UUID uuid(JsonNode node) {
         try {
             var id = UUID.fromString(node.textValue());
-            if (!id.toString().equals(node.textValue())) invalid();
+            if (!id.toString().equals(node.textValue())) {
+                invalid();
+            }
             return id;
         } catch (IllegalArgumentException | NullPointerException failure) {
             throw new ObservationCaptureUnavailable(
@@ -367,7 +392,9 @@ public final class ObservationProjection {
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !actual.equals(expected)) invalid();
+        if (!node.isObject() || !actual.equals(expected)) {
+            invalid();
+        }
     }
 
     private static void invalid() {

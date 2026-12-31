@@ -24,7 +24,9 @@ public final class ConversationRedaction {
     private ConversationRedaction() {}
 
     public static String text(String text) {
-        if (text == null) return null;
+        if (text == null) {
+            return null;
+        }
         return ASSIGNMENT.matcher(TOKEN.matcher(text).replaceAll("[redacted]")).replaceAll(
             "$1[redacted]"
         );
@@ -40,7 +42,9 @@ public final class ConversationRedaction {
     }
 
     private static Object clean(Object value) {
-        if (value instanceof String string) return text(string);
+        if (value instanceof String string) {
+            return text(string);
+        }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> result = new LinkedHashMap<>();
             StableOrder.of(map).forEach((key, item) ->
@@ -51,10 +55,9 @@ public final class ConversationRedaction {
             );
             return result;
         }
-        if (value instanceof List<?> list) return list
-            .stream()
-            .map(ConversationRedaction::clean)
-            .toList();
+        if (value instanceof List<?> list) {
+            return list.stream().map(ConversationRedaction::clean).toList();
+        }
         return value;
     }
 }

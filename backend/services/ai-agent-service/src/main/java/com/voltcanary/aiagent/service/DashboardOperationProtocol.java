@@ -54,7 +54,9 @@ public final class DashboardOperationProtocol {
                     operation.id() == null ||
                     !operation.id().matches(DashboardOperationLimits.ID_PATTERN) ||
                     !ids.add(operation.id())
-                ) throw invalid("Invalid or duplicate operation ID");
+                ) {
+                    throw invalid("Invalid or duplicate operation ID");
+                }
             }
             if (
                 result.operations().size() != 1 &&

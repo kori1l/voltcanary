@@ -141,14 +141,16 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 Timestamp.from(start.plusSeconds(index)),
                 json
             );
-            if (index == 2) jdbc.update(
-                "insert into telemetry_quality_flags(id,reading_id,device_id,flag,created_at) values(?,?,?,?,?)",
-                UUID.randomUUID(),
-                reading,
-                device,
-                "INVALID_VALUE",
-                Timestamp.from(start)
-            );
+            if (index == 2) {
+                jdbc.update(
+                    "insert into telemetry_quality_flags(id,reading_id,device_id,flag,created_at) values(?,?,?,?,?)",
+                    UUID.randomUUID(),
+                    reading,
+                    device,
+                    "INVALID_VALUE",
+                    Timestamp.from(start)
+                );
+            }
         }
         String migration = new ClassPathResource(
             "db/vendor/postgresql/V014__configured_boolean_state_history.sql"
@@ -398,23 +400,21 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
         UUID device = UUID.randomUUID();
         Instant from = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MILLIS);
         List<Object[]> rows = new ArrayList<>();
-        for (int index = 0; index < 7; index++) for (String source : List.of(
-            "source-A",
-            "source-B",
-            "source-C"
-        )) {
-            Instant at = from.plusSeconds(index * 300L);
-            rows.add(new Object[] {
-                device,
-                source,
-                Timestamp.from(at),
-                "temperatureC",
-                source.equals("source-A") ? 0 : source.equals("source-B") ? 1 : 2,
-                "C",
-                "OK",
-                Timestamp.from(at),
-                Timestamp.from(at),
-            });
+        for (int index = 0; index < 7; index++) {
+            for (String source : List.of("source-A", "source-B", "source-C")) {
+                Instant at = from.plusSeconds(index * 300L);
+                rows.add(new Object[] {
+                    device,
+                    source,
+                    Timestamp.from(at),
+                    "temperatureC",
+                    source.equals("source-A") ? 0 : source.equals("source-B") ? 1 : 2,
+                    "C",
+                    "OK",
+                    Timestamp.from(at),
+                    Timestamp.from(at),
+                });
+            }
         }
         jdbc.batchUpdate(
             """
@@ -532,7 +532,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 )
                 .getStatusCode()
         ).isEqualTo(HttpStatus.BAD_REQUEST);
-        for (String source : List.of("alpha", "omega"))
+        for (String source : List.of("alpha", "omega")) {
             jdbc.update(
                 """
                 insert into telemetry.measurements(device_id,source_id,recorded_at,metric_name,metric_value,unit,quality,received_at,created_at)
@@ -548,6 +548,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 Timestamp.from(to),
                 Timestamp.from(to)
             );
+        }
         String next = "";
         List<Double> exported = new ArrayList<>();
         for (int page = 0; page < 3; page++) {
@@ -560,7 +561,9 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
             assertThat(values.points().getFirst().quality()).isEqualTo("OK");
             next =
                 "&cursor=" + values.nextCursor() + "&cursorSourceId=" + values.nextCursorSourceId();
-            if (page == 2) assertThat(values.nextCursor()).isNull();
+            if (page == 2) {
+                assertThat(values.nextCursor()).isNull();
+            }
         }
         assertThat(exported).containsExactly(0.0, 10.0, 20.0);
     }

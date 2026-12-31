@@ -84,7 +84,9 @@ public final class JdbcRuleDeployments {
                 return candidate;
             }
         } catch (SQLException error) {
-            if (!UNIQUE_VIOLATION.equals(error.getSQLState())) throw storageFailure(error);
+            if (!UNIQUE_VIOLATION.equals(error.getSQLState())) {
+                throw storageFailure(error);
+            }
         }
         var existing = find(candidate.account(), candidate.epoch()).orElseThrow(() ->
             invalid(STORAGE_UNAVAILABLE)
@@ -330,7 +332,9 @@ public final class JdbcRuleDeployments {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw invalid(code);
+        if (!valid) {
+            throw invalid(code);
+        }
     }
 
     private static VclException storageFailure(SQLException cause) {

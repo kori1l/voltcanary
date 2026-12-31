@@ -23,7 +23,9 @@ public record VclSourceCaptureDescription(
             !source.snapshotId().equals(pin.snapshotId()) ||
             !source.definitionDigest().equals(pin.definitionDigest()) ||
             (!source.sourceActive() && capture.journalReady())
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     public static VclSourceCaptureDescription parse(byte[] bytes) {
@@ -31,9 +33,9 @@ public record VclSourceCaptureDescription(
             var value = new VclParser().readJson(bytes);
             var names = new HashSet<String>();
             value.fieldNames().forEachRemaining(names::add);
-            if (
-                !value.isObject() || !names.equals(Set.of("source", "capture"))
-            ) throw new IllegalArgumentException();
+            if (!value.isObject() || !names.equals(Set.of("source", "capture"))) {
+                throw new IllegalArgumentException();
+            }
             return new VclSourceCaptureDescription(
                 VclSourceBindingDescription.parse(
                     value.path("source").toString().getBytes(StandardCharsets.UTF_8)

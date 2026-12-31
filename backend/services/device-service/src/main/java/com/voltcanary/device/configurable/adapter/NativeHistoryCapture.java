@@ -23,7 +23,9 @@ final class NativeHistoryCapture {
 
     /** Establishes a complete observed baseline for existing pre-production data, before a new write. */
     static void ensure(Connection connection, NativeDataset dataset) throws SQLException {
-        if (!dataset.schema().history() || registered(connection, dataset)) return;
+        if (!dataset.schema().history() || registered(connection, dataset)) {
+            return;
+        }
         NativeHistoryCatalog.verify(connection, new NativeSqlLayout(dataset));
         register(connection, dataset);
         var fields = dataset
@@ -76,7 +78,9 @@ final class NativeHistoryCapture {
 
     /** Empty creation and fully verified generation replacement have a known initial cut. */
     static void baseline(Connection connection, NativeDataset dataset) throws SQLException {
-        if (!dataset.schema().history()) return;
+        if (!dataset.schema().history()) {
+            return;
+        }
         require(!registered(connection, dataset), "HISTORY_INTEGRITY");
         ensure(connection, dataset);
     }
@@ -88,7 +92,9 @@ final class NativeHistoryCapture {
         long version,
         boolean deleted
     ) throws SQLException {
-        if (!dataset.schema().history()) return;
+        if (!dataset.schema().history()) {
+            return;
+        }
         require(registered(connection, dataset), "HISTORY_INTEGRITY");
         var row = history(connection, dataset, record, version, deleted);
         append(
@@ -107,7 +113,9 @@ final class NativeHistoryCapture {
         UUID record,
         long version
     ) throws SQLException {
-        if (!dataset.schema().history()) return;
+        if (!dataset.schema().history()) {
+            return;
+        }
         append(
             connection,
             dataset,
@@ -119,7 +127,9 @@ final class NativeHistoryCapture {
     }
 
     static void retire(Connection connection, NativeDataset dataset) throws SQLException {
-        if (!dataset.schema().history()) return;
+        if (!dataset.schema().history()) {
+            return;
+        }
         ensure(connection, dataset);
         JdbcNativeDatasetCatalog.execute(
             connection,
@@ -131,7 +141,9 @@ final class NativeHistoryCapture {
     }
 
     static void seal(Connection connection, NativeDataset dataset, long cut) throws SQLException {
-        if (!dataset.schema().history()) return;
+        if (!dataset.schema().history()) {
+            return;
+        }
         var records = JSON.arrayNode();
         try (
             var query = connection.prepareStatement(
@@ -252,7 +264,9 @@ final class NativeHistoryCapture {
             query.setObject(1, dataset.schema().id());
             query.setObject(2, dataset.generation());
             try (var row = query.executeQuery()) {
-                if (!row.next()) return false;
+                if (!row.next()) {
+                    return false;
+                }
                 require(
                     dataset.accountId().equals(row.getObject(1, UUID.class)) &&
                         dataset.schema().revision() == row.getLong(2) &&
@@ -279,6 +293,8 @@ final class NativeHistoryCapture {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

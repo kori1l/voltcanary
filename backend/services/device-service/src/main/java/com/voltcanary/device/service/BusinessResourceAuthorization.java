@@ -35,9 +35,9 @@ public class BusinessResourceAuthorization {
             );
         UUID account = accountId == null ? own.getId() : accountId;
         if (workspaceId == null) {
-            if (!own.getId().equals(account)) throw DeviceFailure.ACCOUNT_ACCESS_DENIED.because(
-                "Account access unavailable"
-            );
+            if (!own.getId().equals(account)) {
+                throw DeviceFailure.ACCOUNT_ACCESS_DENIED.because("Account access unavailable");
+            }
         } else if (
             workspace.resolve(workspaceId, account, actor.id(), action).deviceIds().isEmpty()
         ) {
@@ -76,7 +76,9 @@ public class BusinessResourceAuthorization {
         Set<UUID> requested
     ) {
         UUID account = account(actor, accountId, workspaceId, action);
-        if (workspaceId == null) return devices.findIdsInAccount(account, requested);
+        if (workspaceId == null) {
+            return devices.findIdsInAccount(account, requested);
+        }
         Set<UUID> result = new HashSet<>(requested);
         result.retainAll(workspace.resolve(workspaceId, account, actor.id(), action).deviceIds());
         return Set.copyOf(result);

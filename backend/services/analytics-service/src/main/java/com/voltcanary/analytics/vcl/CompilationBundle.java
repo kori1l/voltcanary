@@ -56,17 +56,18 @@ public final class CompilationBundle {
         VclCompilation compilation,
         CompilationOwnerValidation validation
     ) {
-        if (compilation.kind() != VclDocument.Kind.RULE) throw new VclException(
-            "RULE_REQUIRED",
-            ""
-        );
+        if (compilation.kind() != VclDocument.Kind.RULE) {
+            throw new VclException("RULE_REQUIRED", "");
+        }
         var parsed = PARSER.parse(compilation.canonicalDocument());
         JsonNode document = parsed.json();
         if (
             !VclCanonical.json(parsed).equals(compilation.canonicalDocument()) ||
             !VclCanonical.documentDigest(parsed).equals(compilation.documentDigest()) ||
             !VclCanonical.semanticDigest(parsed).equals(compilation.semanticDigest())
-        ) throw new VclException("BUNDLE_INVALID", "");
+        ) {
+            throw new VclException("BUNDLE_INVALID", "");
+        }
         verifyGraph(document.path("spec"), compilation);
         verifyDependencies(compilation);
         validation.verify(
@@ -92,10 +93,9 @@ public final class CompilationBundle {
         root.set("compilation", typed);
         root.set("ownerValidation", PlainJson.MAPPER.valueToTree(validation));
         String payload = VclCanonical.encode(root);
-        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new VclException(
-            "BUNDLE_SIZE",
-            ""
-        );
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new VclException("BUNDLE_SIZE", "");
+        }
         return new CompilationBundle(
             accountId,
             id,
@@ -174,7 +174,9 @@ public final class CompilationBundle {
                 throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
             }
         }
-        if (!targets.isEmpty()) throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
+        if (!targets.isEmpty()) {
+            throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
+        }
     }
 
     /** Hydrates only sealed data. Execution must separately resolve its pinned compiler/operator versions. */
@@ -189,7 +191,9 @@ public final class CompilationBundle {
             payload.length() > MAX_BYTES ||
             payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES ||
             !VclCanonical.sha256(payload).equals(digest)
-        ) throw new VclException("BUNDLE_INTEGRITY", "");
+        ) {
+            throw new VclException("BUNDLE_INTEGRITY", "");
+        }
         try {
             JsonNode json = PlainJson.MAPPER.readTree(payload);
             if (
@@ -201,7 +205,9 @@ public final class CompilationBundle {
                 !"OWNER_VALIDATED_IR".equals(json.path("stage").asText()) ||
                 !accountId.toString().equals(json.path("accountId").asText()) ||
                 !id.toString().equals(json.path("bundleId").asText())
-            ) throw new VclException("BUNDLE_INTEGRITY", "");
+            ) {
+                throw new VclException("BUNDLE_INTEGRITY", "");
+            }
             var compilation = PlainJson.MAPPER.treeToValue(
                 json.path("compilation"),
                 VclCompilation.class
@@ -211,7 +217,9 @@ public final class CompilationBundle {
                 CompilationOwnerValidation.class
             );
             var restored = seal(accountId, id, compilation, validation);
-            if (!restored.payload().equals(payload)) throw new VclException("BUNDLE_INTEGRITY", "");
+            if (!restored.payload().equals(payload)) {
+                throw new VclException("BUNDLE_INTEGRITY", "");
+            }
             return restored;
         } catch (IOException | RuntimeException error) {
             throw new VclException("BUNDLE_INTEGRITY", "");
@@ -260,7 +268,9 @@ public final class CompilationBundle {
 
     public UUID inputGeneration(UUID binding) {
         var generation = ownerValidation.execution().bindingGenerations().get(binding);
-        if (generation == null) throw new VclException("WORKER_SOURCE_NOT_PINNED", "");
+        if (generation == null) {
+            throw new VclException("WORKER_SOURCE_NOT_PINNED", "");
+        }
         return generation;
     }
 

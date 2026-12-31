@@ -50,7 +50,9 @@ public record CompilationOwnerValidation(
         public ResourcePin {
             Objects.requireNonNull(kind);
             Objects.requireNonNull(id);
-            if (revision < 1) throw new IllegalArgumentException("Invalid resource revision");
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid resource revision");
+            }
             digest(snapshotDigest);
         }
     }
@@ -82,15 +84,15 @@ public record CompilationOwnerValidation(
         public ExecutionPins {
             Objects.requireNonNull(grantId);
             bindingGenerations = Map.copyOf(bindingGenerations);
-            if (
-                bindingGenerations.isEmpty() || bindingGenerations.size() > 64
-            ) throw new IllegalArgumentException("Invalid input generations");
+            if (bindingGenerations.isEmpty() || bindingGenerations.size() > 64) {
+                throw new IllegalArgumentException("Invalid input generations");
+            }
             Objects.requireNonNull(startBoundary);
             var boundary = Instant.parse(startBoundary);
             int year = boundary.atOffset(ZoneOffset.UTC).getYear();
-            if (
-                year < 1 || year > 9999 || boundary.getNano() % 1000 != 0
-            ) throw new IllegalArgumentException("Invalid start boundary");
+            if (year < 1 || year > 9999 || boundary.getNano() % 1000 != 0) {
+                throw new IllegalArgumentException("Invalid start boundary");
+            }
             startBoundary = boundary.toString();
             digest(keyDefinitionDigest);
             digest(snapshotSetDigest);
@@ -102,9 +104,9 @@ public record CompilationOwnerValidation(
                     )
                 )
                 .toList();
-            if (
-                resourceRevisions.isEmpty() || resourceRevisions.size() > 128
-            ) throw new IllegalArgumentException("Invalid resource pins");
+            if (resourceRevisions.isEmpty() || resourceRevisions.size() > 128) {
+                throw new IllegalArgumentException("Invalid resource pins");
+            }
             Objects.requireNonNull(spatialKernelVersion);
             operatorVersions = Map.copyOf(operatorVersions);
             if (
@@ -144,9 +146,9 @@ public record CompilationOwnerValidation(
                     .thenComparingLong(check -> check.dependency().revision())
             )
             .toList();
-        if (dependencies.size() > 128) throw new IllegalArgumentException(
-            "Too many owner dependencies"
-        );
+        if (dependencies.size() > 128) {
+            throw new IllegalArgumentException("Too many owner dependencies");
+        }
         Objects.requireNonNull(execution);
         Objects.requireNonNull(cost);
     }
@@ -156,8 +158,9 @@ public record CompilationOwnerValidation(
         require(accessScopeDigest.equals(compilation.accessScopeDigest()), "OWNER_SCOPE_CHANGED");
         require(execution.grantId().equals(grantId), "EXECUTION_GRANT_CHANGED");
         var resources = new HashSet<String>();
-        for (var pin : execution.resourceRevisions())
+        for (var pin : execution.resourceRevisions()) {
             require(resources.add(pin.kind() + ":" + pin.id()), "RESOURCE_PIN_DUPLICATE");
+        }
         require(
             execution
                 .resourceRevisions()
@@ -234,10 +237,12 @@ public record CompilationOwnerValidation(
                 );
             }
             spatialPins(node.config(), resources);
-            if (node.method() == VclGraphMethod.READ_STREAM) bindings.add(
-                UUID.fromString(node.config().path("bindingId").asText())
-            );
-            if (node.method() == VclGraphMethod.LOOKUP_ASOF) verifyLookupIndex(node);
+            if (node.method() == VclGraphMethod.READ_STREAM) {
+                bindings.add(UUID.fromString(node.config().path("bindingId").asText()));
+            }
+            if (node.method() == VclGraphMethod.LOOKUP_ASOF) {
+                verifyLookupIndex(node);
+            }
         }
         require(methods.equals(execution.operatorVersions().keySet()), "OPERATOR_VERSIONS_CHANGED");
         require(
@@ -283,12 +288,14 @@ public record CompilationOwnerValidation(
     }
 
     private static void digest(String value) {
-        if (value == null || !value.matches("[0-9a-f]{64}")) throw new IllegalArgumentException(
-            "Invalid manifest digest"
-        );
+        if (value == null || !value.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid manifest digest");
+        }
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

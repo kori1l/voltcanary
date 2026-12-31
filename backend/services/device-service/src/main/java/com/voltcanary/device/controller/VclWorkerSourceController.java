@@ -109,10 +109,9 @@ public final class VclWorkerSourceController {
             body
         );
         var request = VclObservationRead.parse(body);
-        if (!scope.account().equals(request.pin().accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        if (!scope.account().equals(request.pin().accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         return observations.read(actor(scope), id, request);
     }
 
@@ -132,10 +131,9 @@ public final class VclWorkerSourceController {
             body
         );
         var pin = VclObservationReadiness.parsePin(body);
-        if (!scope.account().equals(pin.accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        if (!scope.account().equals(pin.accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         return observations.coverage(actor(scope), id, pin, proof);
     }
 
@@ -154,14 +152,16 @@ public final class VclWorkerSourceController {
             body
         );
         var request = VclCoverageSearch.parse(body);
-        if (!scope.account().equals(request.pin().accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        if (!scope.account().equals(request.pin().accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         UUID proof = observations.findQualifiedCoverage(actor(scope), id, request);
         var result = JsonNodeFactory.instance.objectNode();
-        if (proof == null) result.putNull("proofId");
-        else result.put("proofId", proof.toString());
+        if (proof == null) {
+            result.putNull("proofId");
+        } else {
+            result.put("proofId", proof.toString());
+        }
         return result;
     }
 
@@ -173,7 +173,9 @@ public final class VclWorkerSourceController {
         String path,
         byte[] body
     ) {
-        if (verifier == null) throw denied();
+        if (verifier == null) {
+            throw denied();
+        }
         try {
             return verifier.verify(
                 assertion,

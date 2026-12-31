@@ -40,7 +40,9 @@ public final class PrimaryPromptProjection {
     private PrimaryPromptProjection() {}
 
     public static void changeContext(ObjectNode request) {
-        if (!request.path("kind").asText().equals("step.request")) return;
+        if (!request.path("kind").asText().equals("step.request")) {
+            return;
+        }
         var change = request.putObject("changeRequest");
         change.set("sourceMessageId", request.path("messageId").deepCopy());
         change.set("text", request.path("message").deepCopy());
@@ -53,17 +55,20 @@ public final class PrimaryPromptProjection {
             loadedIndex++;
             if (loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT)) {
                 var requestedName = loaded.at("/data/context/requestedDashboardName");
-                if (requestedName.isTextual()) change.set(
-                    "requestedName",
-                    requestedName.deepCopy()
-                );
+                if (requestedName.isTextual()) {
+                    change.set("requestedName", requestedName.deepCopy());
+                }
             }
-            if (!loaded.path("loaderId").asText().equals("review.base")) continue;
+            if (!loaded.path("loaderId").asText().equals("review.base")) {
+                continue;
+            }
             change.set("baseReviewId", loaded.at("/data/reviewId").deepCopy());
             int actionIndex = -1;
             for (var action : loaded.at("/data/actions")) {
                 actionIndex++;
-                if (!DASHBOARD_TOOLS.contains(action.path("tool").asText())) continue;
+                if (!DASHBOARD_TOOLS.contains(action.path("tool").asText())) {
+                    continue;
+                }
                 acceptedDashboard(
                     change,
                     action,
@@ -92,17 +97,21 @@ public final class PrimaryPromptProjection {
         var goalSources = request.objectNode();
         var retainedRequests = new LinkedHashMap<String, ObjectNode>();
         for (var goal : request.at("/context/goals")) {
-            if (!GoalDisposition.PENDING.name().equals(goal.path("disposition").asText())) continue;
+            if (!GoalDisposition.PENDING.name().equals(goal.path("disposition").asText())) {
+                continue;
+            }
             String source = goal.path("sourceMessageId").asText();
             String pointer = request.path("messageId").asText().equals(source)
                 ? "/changeRequest"
                 : sources.get(source);
-            if (pointer == null) continue;
+            if (pointer == null) {
+                continue;
+            }
             String goalId = goal.path("goalId").asText();
             goalSources.put(goalId, pointer);
-            if (
-                pointer.equals("/changeRequest") || !request.at(pointer).path("text").isTextual()
-            ) continue;
+            if (pointer.equals("/changeRequest") || !request.at(pointer).path("text").isTextual()) {
+                continue;
+            }
             var retained = retainedRequests.computeIfAbsent(source, id -> {
                 var entry = request.objectNode().put("sourceMessageId", id);
                 entry.set("text", request.at(pointer).path("text").deepCopy());
@@ -110,7 +119,9 @@ public final class PrimaryPromptProjection {
             });
             retained.withArray("goalIds").add(goalId);
         }
-        if (!goalSources.isEmpty()) change.set("pendingGoalSources", goalSources);
+        if (!goalSources.isEmpty()) {
+            change.set("pendingGoalSources", goalSources);
+        }
         if (!retainedRequests.isEmpty()) {
             var retained = change.putArray("retainedRequests");
             retainedRequests.values().forEach(retained::add);
@@ -132,13 +143,17 @@ public final class PrimaryPromptProjection {
                 (!role.equals("CURRENT") && !role.equals("HISTORY")) ||
                 !field.isTextual() ||
                 !key.isTextual()
-            ) continue;
+            ) {
+                continue;
+            }
             index
                 .withObjectProperty(role)
                 .withArrayProperty(field.textValue())
                 .add(key.textValue());
         }
-        if (!index.isEmpty()) change.set("widgetKeysByRoleAndField", index);
+        if (!index.isEmpty()) {
+            change.set("widgetKeysByRoleAndField", index);
+        }
     }
 
     public static JsonNode skillContract(JsonNode contract) {
@@ -147,7 +162,9 @@ public final class PrimaryPromptProjection {
             object.remove(List.of("commandSchema", "bindings", "resolvedInputs", "trustPolicy"));
             // A loader's input contract is needed to request it; its output schema is server validation metadata.
             for (var loader : object.path("loaders")) {
-                if (loader instanceof ObjectNode value) value.remove("resultSchema");
+                if (loader instanceof ObjectNode value) {
+                    value.remove("resultSchema");
+                }
             }
         }
         return result;
@@ -159,14 +176,14 @@ public final class PrimaryPromptProjection {
                 !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof ObjectNode context) ||
                 context.has("dashboardViewSets")
-            ) continue;
+            ) {
+                continue;
+            }
             var counts = new LinkedHashMap<JsonNode, Integer>();
             for (var choice : context.path("dashboardDataChoices")) {
-                if (choice.path("views").isArray()) counts.merge(
-                    choice.path("views"),
-                    1,
-                    Integer::sum
-                );
+                if (choice.path("views").isArray()) {
+                    counts.merge(choice.path("views"), 1, Integer::sum);
+                }
             }
             var refs = new LinkedHashMap<JsonNode, String>();
             for (var entry : counts.entrySet()) {
@@ -174,7 +191,9 @@ public final class PrimaryPromptProjection {
                     refs.put(entry.getKey(), "views" + (refs.size() + 1));
                 }
             }
-            if (refs.isEmpty()) continue;
+            if (refs.isEmpty()) {
+                continue;
+            }
             var sets = context.putObject("dashboardViewSets");
             refs.forEach((views, ref) -> sets.set(ref, views.deepCopy()));
             for (var choice : context.path("dashboardDataChoices")) {
@@ -190,12 +209,16 @@ public final class PrimaryPromptProjection {
     public static void dashboardBase(ObjectNode request) {
         boolean acceptedDefinition = false;
         for (var loaded : request.path("loadResults")) {
-            if (!loaded.path("loaderId").asText().equals("review.base")) continue;
+            if (!loaded.path("loaderId").asText().equals("review.base")) {
+                continue;
+            }
             for (var action : loaded.at("/data/actions")) {
                 if (
                     !DASHBOARD_TOOLS.contains(action.path("tool").asText()) ||
                     !action.at("/parameters/definition").isObject()
-                ) continue;
+                ) {
+                    continue;
+                }
                 // The compiled accepted definition is the authoritative snapshot, not its historical generator inputs.
                 ((ObjectNode) action.path("parameters")).retain("definition");
                 if (action.path("currentWidgetInventory") instanceof ObjectNode inventory) {
@@ -220,7 +243,9 @@ public final class PrimaryPromptProjection {
                     request.at("/context/baseReviewId").equals(loaded.at("/data/reviewId"));
             }
         }
-        if (!acceptedDefinition) return;
+        if (!acceptedDefinition) {
+            return;
+        }
         for (var loaded : request.path("loadResults")) {
             if (
                 loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) &&

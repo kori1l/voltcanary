@@ -86,12 +86,14 @@ public class EvidencePolicyController {
                 EvidencePolicyReviewStatus.APPLYING,
                 EvidencePolicyReviewStatus.UNKNOWN
             ).contains(value.status())
-        ) return ResponseEntity.accepted()
-            .header(
-                HttpHeaders.RETRY_AFTER,
-                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
-            )
-            .body(value);
+        ) {
+            return ResponseEntity.accepted()
+                .header(
+                    HttpHeaders.RETRY_AFTER,
+                    Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+                )
+                .body(value);
+        }
         return ResponseEntity.status(
             value.status() == EvidencePolicyReviewStatus.FAILED
                 ? HttpStatus.CONFLICT

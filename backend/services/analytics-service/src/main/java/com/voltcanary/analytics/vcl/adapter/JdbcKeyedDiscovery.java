@@ -32,9 +32,9 @@ final class JdbcKeyedDiscovery {
 
     public List<DueTimer> dueTimers(UUID accountId, int limit) {
         Objects.requireNonNull(accountId);
-        if (limit < 1 || limit > 128) throw new IllegalArgumentException(
-            "Invalid timer discovery limit"
-        );
+        if (limit < 1 || limit > 128) {
+            throw new IllegalArgumentException("Invalid timer discovery limit");
+        }
         try (var connection = store.connection()) {
             return JdbcKeyedTimers.due(
                 connection,
@@ -62,9 +62,9 @@ final class JdbcKeyedDiscovery {
         Objects.requireNonNull(accountId);
         Objects.requireNonNull(ruleId);
         Objects.requireNonNull(deploymentEpoch);
-        if (limit < 1 || limit > 128) throw new IllegalArgumentException(
-            "Invalid timer discovery limit"
-        );
+        if (limit < 1 || limit > 128) {
+            throw new IllegalArgumentException("Invalid timer discovery limit");
+        }
         if (
             after != null &&
             (!accountId.equals(after.key().accountId()) ||
@@ -162,10 +162,14 @@ final class JdbcKeyedDiscovery {
     Optional<DurableZoneSession.GeometryPin> zonePin(Key key) {
         try (var connection = store.connection()) {
             var snapshot = store.load(connection, key, false).snapshot();
-            if (snapshot.revision() == 0) return Optional.empty();
+            if (snapshot.revision() == 0) {
+                return Optional.empty();
+            }
             return Optional.of(DurableZoneSession.geometryPin(key, snapshot.state()));
         } catch (VclException missing) {
-            if ("KEY_UNAVAILABLE".equals(missing.code())) return Optional.empty();
+            if ("KEY_UNAVAILABLE".equals(missing.code())) {
+                return Optional.empty();
+            }
             throw missing;
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
@@ -176,7 +180,9 @@ final class JdbcKeyedDiscovery {
         try (var connection = store.connection()) {
             return store.load(connection, key, false).snapshot().revision() > 0;
         } catch (VclException missing) {
-            if ("KEY_UNAVAILABLE".equals(missing.code())) return false;
+            if ("KEY_UNAVAILABLE".equals(missing.code())) {
+                return false;
+            }
             throw missing;
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);

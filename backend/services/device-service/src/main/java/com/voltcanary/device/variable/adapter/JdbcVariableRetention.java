@@ -25,7 +25,9 @@ public final class JdbcVariableRetention implements VariableRetentionReads {
             (row, index) -> bindings.paths(row.getString(1)),
             source
         );
-        if (dependencies.isEmpty()) return new Snapshot(List.of(), Map.of());
+        if (dependencies.isEmpty()) {
+            return new Snapshot(List.of(), Map.of());
+        }
         String mapping = jdbc.queryForObject(
             "select mapping_json from data_sources where id=?",
             String.class,

@@ -54,7 +54,7 @@ public class DashboardEvidenceExecution {
 
     private List<Object> scopeFingerprint(List<Prepared> prepared) {
         List<Object> fingerprint = new ArrayList<>();
-        for (Prepared panel : prepared)
+        for (Prepared panel : prepared) {
             fingerprint.add(
                 panel.scope() == null
                     ? panel.failure().code()
@@ -65,6 +65,7 @@ public class DashboardEvidenceExecution {
                           String.valueOf(panel.scope().authorizationFingerprint())
                       )
             );
+        }
         return fingerprint;
     }
 
@@ -110,15 +111,20 @@ public class DashboardEvidenceExecution {
         boolean businessValid = true;
         for (Prepared panel : prepared) {
             EvidenceOwner owner = businessOwner(panel.widget().kind());
-            if (panel.failure() != null || owner == null) continue;
+            if (panel.failure() != null || owner == null) {
+                continue;
+            }
             var read = panelReads.request(actor, panel);
             var versionKey = new QueryReadScheduler.Key(owner, read);
             try {
                 JsonNode version = businessVersions.computeIfAbsent(versionKey, ignored ->
                     panelReads.businessVersion(authorization, actor, read, owner)
                 );
-                if (version == null) businessValid = false;
-                else fingerprint.add(List.of(panel.widget().id(), version));
+                if (version == null) {
+                    businessValid = false;
+                } else {
+                    fingerprint.add(List.of(panel.widget().id(), version));
+                }
             } catch (DashboardFailure failure) {
                 businessValid = false;
             }
@@ -160,17 +166,21 @@ public class DashboardEvidenceExecution {
                 int index = reads.next();
                 Panel finished = panel(run, contextHash, prepared.get(index), reads, index);
                 panels.add(finished);
-                if (progress != null) progress.accept(
-                    compact.compact(
-                        run.actor(),
-                        run.request(),
-                        batch(run, contextHash, List.of(finished))
-                    )
-                );
+                if (progress != null) {
+                    progress.accept(
+                        compact.compact(
+                            run.actor(),
+                            run.request(),
+                            batch(run, contextHash, List.of(finished))
+                        )
+                    );
+                }
             }
         }
         var order = new HashMap<String, Integer>();
-        for (int i = 0; i < prepared.size(); i++) order.put(prepared.get(i).widget().id(), i);
+        for (int i = 0; i < prepared.size(); i++) {
+            order.put(prepared.get(i).widget().id(), i);
+        }
         panels.sort(Comparator.comparingInt(panel -> order.get(panel.widgetId())));
         return batch(run, contextHash, List.copyOf(panels));
     }
@@ -182,7 +192,9 @@ public class DashboardEvidenceExecution {
         PanelReads.Running reads,
         int index
     ) {
-        if (panel.failure() != null) return failed(panel, contextHash, panel.failure());
+        if (panel.failure() != null) {
+            return failed(panel, contextHash, panel.failure());
+        }
         try {
             return ready(panel, contextHash, reads.evidence(index));
         } catch (InterruptedException interrupted) {
@@ -200,8 +212,9 @@ public class DashboardEvidenceExecution {
 
     private static DashboardFailure typed(Exception exception) {
         Throwable cause = exception;
-        while (cause.getCause() != null && !(cause instanceof DashboardFailure))
+        while (cause.getCause() != null && !(cause instanceof DashboardFailure)) {
             cause = cause.getCause();
+        }
         return cause instanceof DashboardFailure typed
             ? typed
             : new DashboardFailure(
@@ -265,8 +278,11 @@ public class DashboardEvidenceExecution {
             .put("scopeHash", scopeHash(panel));
         evidence.forEach((owner, value) -> {
             ObjectNode metadata = mapper.createObjectNode();
-            for (String field : PROVENANCE_FIELDS)
-                if (value.has(field)) metadata.set(field, value.get(field));
+            for (String field : PROVENANCE_FIELDS) {
+                if (value.has(field)) {
+                    metadata.set(field, value.get(field));
+                }
+            }
             provenance.set(owner.wireValue(), metadata);
         });
         return provenance;

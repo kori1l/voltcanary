@@ -54,7 +54,9 @@ public class OperationalRepository {
         Instant from,
         Instant to
     ) {
-        if (devices.isEmpty()) return List.of();
+        if (devices.isEmpty()) {
+            return List.of();
+        }
         List<Object> arguments = new ArrayList<>(List.of(account));
         arguments.addAll(devices);
         arguments.addAll(List.of(Timestamp.from(to), Timestamp.from(from), MAX_FACTS_PER_READ + 1));
@@ -125,7 +127,9 @@ public class OperationalRepository {
 
     /** Every revision; a device keeps at most {@link #MAX_SCHEDULE_REVISIONS} of them. */
     public List<OperatingSchedule> schedules(UUID account, Collection<UUID> devices) {
-        if (devices.isEmpty()) return List.of();
+        if (devices.isEmpty()) {
+            return List.of();
+        }
         List<Object> arguments = new ArrayList<>(List.of(account));
         arguments.addAll(devices);
         arguments.add(devices.size() * (MAX_SCHEDULE_REVISIONS + 1));

@@ -58,7 +58,9 @@ public class AnalyticsOutboxPublisher {
 
     @Scheduled(fixedDelayString = "${app.analytics.outbox.publish-delay:5s}")
     public void publishPending() {
-        if (!publishEnabled) return;
+        if (!publishEnabled) {
+            return;
+        }
         publisher.publishPending();
     }
 }

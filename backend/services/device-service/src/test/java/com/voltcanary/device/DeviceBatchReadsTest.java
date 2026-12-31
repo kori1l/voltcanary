@@ -222,11 +222,12 @@ class DeviceBatchReadsTest extends SignedUserTest {
             List.<PositionSources.Target>of(),
             Collections.nCopies(101, target),
             List.of(new PositionSources.Target(null, "source"))
-        ))
+        )) {
             assertThatThrownBy(() -> positionSources(targets))
                 .isInstanceOf(ApplicationFailure.class)
                 .extracting(failure -> ((ApplicationFailure) failure).code())
                 .isEqualTo(DeviceFailure.POSITION_SOURCE_TARGETS_INVALID);
+        }
         assertThat(positionSources(Collections.nCopies(100, target))).isEmpty();
     }
 

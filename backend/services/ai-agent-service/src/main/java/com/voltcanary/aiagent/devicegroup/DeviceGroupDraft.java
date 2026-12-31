@@ -43,7 +43,9 @@ record DeviceGroupDraft(
 
     private int position(int number) {
         for (int index = 0; index < rows.size(); index++) {
-            if (rows.get(index).number() == number) return index;
+            if (rows.get(index).number() == number) {
+                return index;
+            }
         }
         throw new IllegalArgumentException("Row " + number + " is not in the current device list");
     }

@@ -47,7 +47,9 @@ final class NativeReferenceGuards {
         NativeDataset target,
         Set<UUID> records
     ) throws SQLException {
-        if (!records.isEmpty()) deleting(connection, target, records, true);
+        if (!records.isEmpty()) {
+            deleting(connection, target, records, true);
+        }
     }
 
     private static void deleting(
@@ -56,16 +58,17 @@ final class NativeReferenceGuards {
         Set<UUID> records,
         boolean replacement
     ) throws SQLException {
-        if (
-            records.size() > MAX_CHECKED_RECORDS || (!replacement && records.size() != 1)
-        ) throw new VclException("REFERENCE_CHECK_LIMIT", "");
+        if (records.size() > MAX_CHECKED_RECORDS || (!replacement && records.size() != 1)) {
+            throw new VclException("REFERENCE_CHECK_LIMIT", "");
+        }
         var incoming = incoming(connection, target);
-        if (incoming.size() > MAX_INCOMING_REFERENCES) throw new VclException(
-            "REFERENCE_CHECK_LIMIT",
-            ""
-        );
+        if (incoming.size() > MAX_INCOMING_REFERENCES) {
+            throw new VclException("REFERENCE_CHECK_LIMIT", "");
+        }
         for (var reference : incoming) {
-            if (replacement && reference.dataset().equals(target.schema().id())) continue;
+            if (replacement && reference.dataset().equals(target.schema().id())) {
+                continue;
+            }
             requireUnreferenced(connection, target, reference, records);
         }
     }
@@ -124,10 +127,9 @@ final class NativeReferenceGuards {
             reference.revision(),
             true
         ).orElseThrow();
-        if (!source.schema().indexes().contains(reference.field())) throw new VclException(
-            "INDEX_REQUIRED",
-            ""
-        );
+        if (!source.schema().indexes().contains(reference.field())) {
+            throw new VclException("INDEX_REQUIRED", "");
+        }
         NativeCatalogReadiness.verify(connection, new NativeSqlLayout(source));
         String sql =
             "SELECT 1 FROM " +
@@ -141,13 +143,16 @@ final class NativeReferenceGuards {
             " LIMIT 1";
         try (var query = connection.prepareStatement(sql)) {
             int parameter = 1;
-            for (UUID record : records) query.setObject(parameter++, record);
-            if (reference.dataset().equals(target.schema().id())) query.setObject(
-                parameter,
-                records.iterator().next()
-            );
+            for (UUID record : records) {
+                query.setObject(parameter++, record);
+            }
+            if (reference.dataset().equals(target.schema().id())) {
+                query.setObject(parameter, records.iterator().next());
+            }
             try (var rows = query.executeQuery()) {
-                if (rows.next()) throw new VclException("ROW_REFERENCED", "");
+                if (rows.next()) {
+                    throw new VclException("ROW_REFERENCED", "");
+                }
             }
         }
     }

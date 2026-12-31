@@ -67,9 +67,9 @@ public final class JdbcOutboxPublisher {
         Clock clock
     ) {
         this.clock = clock;
-        if (!TABLE_NAME.matcher(table).matches()) throw new IllegalArgumentException(
-            "Invalid outbox table"
-        );
+        if (!TABLE_NAME.matcher(table).matches()) {
+            throw new IllegalArgumentException("Invalid outbox table");
+        }
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = transactionTemplate;
         this.table = table;
@@ -80,7 +80,9 @@ public final class JdbcOutboxPublisher {
 
     public void publishPending() {
         for (OutboxMessage event : claimPending()) {
-            if (!renewClaim(event)) continue;
+            if (!renewClaim(event)) {
+                continue;
+            }
             try {
                 sender.send(event.topic(), event.messageKey(), event.payloadJson());
                 markPublished(event);
@@ -244,10 +246,9 @@ public final class JdbcOutboxPublisher {
                 event.attempts()
             )
         );
-        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) metric.accept(
-            event.topic(),
-            OutboxPublishOutcome.FAILED
-        );
+        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) {
+            metric.accept(event.topic(), OutboxPublishOutcome.FAILED);
+        }
     }
 
     private String placeholders(int size) {

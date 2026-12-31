@@ -10,7 +10,9 @@ public final class SourceRuntimeJson {
     private SourceRuntimeJson() {}
 
     public static Map<String, Object> objectMap(ObjectMapper objectMapper, String json) {
-        if (json == null || json.isBlank()) return Map.of();
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
         try {
             return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (JsonProcessingException failure) {
@@ -19,7 +21,9 @@ public final class SourceRuntimeJson {
     }
 
     public static Map<String, String> stringMap(ObjectMapper objectMapper, String json) {
-        if (json == null || json.isBlank()) return Map.of();
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
         try {
             return objectMapper.readValue(json, new TypeReference<Map<String, String>>() {});
         } catch (JsonProcessingException failure) {

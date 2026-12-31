@@ -37,9 +37,13 @@ final class PreparedExchangeFactory {
         var envelope = mapper.readTree(body);
         var instructions = envelope.path("instructions");
         var input = envelope.path("input");
-        if (!instructions.isTextual() || !input.isTextual()) throw invalid();
+        if (!instructions.isTextual() || !input.isTextual()) {
+            throw invalid();
+        }
         var payload = mapper.readTree(input.textValue());
-        if (payload == null || !payload.isObject()) throw invalid();
+        if (payload == null || !payload.isObject()) {
+            throw invalid();
+        }
         UUID planId = payload.has("planId")
             ? UUID.fromString(payload.path("planId").asText())
             : null;
@@ -47,10 +51,14 @@ final class PreparedExchangeFactory {
         String tool = null;
         switch (mode) {
             case JSON_TEXT -> {
-                if (envelope.has("tools") || envelope.has("text")) throw invalid();
+                if (envelope.has("tools") || envelope.has("text")) {
+                    throw invalid();
+                }
             }
             case STRICT_JSON -> {
-                if (envelope.has("tools")) throw invalid();
+                if (envelope.has("tools")) {
+                    throw invalid();
+                }
                 schema = envelope.at("/text/format/schema");
             }
             case NATIVE_TOOLS -> {
@@ -64,13 +72,17 @@ final class PreparedExchangeFactory {
                     throw invalid();
                 }
                 tool = envelope.at("/tools/0/name").asText();
-                if (!tool.equals(envelope.at("/tool_choice/name").asText())) throw invalid();
+                if (!tool.equals(envelope.at("/tool_choice/name").asText())) {
+                    throw invalid();
+                }
                 DashboardProposalTools.description(tool);
                 schema = envelope.at("/tools/0/parameters");
             }
             default -> throw invalid();
         }
-        if (schema != null && !schema.isObject()) throw invalid();
+        if (schema != null && !schema.isObject()) {
+            throw invalid();
+        }
         return new Exchange(
             SkillRegistry.digest(body),
             instructions.textValue(),

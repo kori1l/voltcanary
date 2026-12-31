@@ -458,13 +458,9 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
     @Test
     void reservationQuotaDoesNotMintAnOverflowIdentityAndExpiredReplayKeepsIds() {
         var f = fixture();
-        for (int i = 0; i < 99; i++) policies.reserve(
-            f.account(),
-            f.actor(),
-            f.grant(),
-            1,
-            "policy-quota-" + i
-        );
+        for (int i = 0; i < 99; i++) {
+            policies.reserve(f.account(), f.actor(), f.grant(), 1, "policy-quota-" + i);
+        }
         assertEquals(
             HttpStatus.TOO_MANY_REQUESTS,
             post(

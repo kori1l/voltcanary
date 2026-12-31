@@ -42,7 +42,9 @@ public final class VclDatasetDescriptions {
                 !json.path("dataVersion").canConvertToLong() ||
                 !json.path("liveQueryReady").isBoolean() ||
                 !json.path("historyReady").isBoolean()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var value = VclJson.PLAIN.treeToValue(json, VclDatasetDescription.class);
             var definition = (ObjectNode) value.definition();
             if (
@@ -54,7 +56,9 @@ public final class VclDatasetDescriptions {
                 definition.path("dataVersion").asLong() != value.dataVersion() ||
                 !value.storageProfile().equals("native-dense-1") ||
                 !VclStorageMode.NATIVE.matches(definition.at("/storage/mode"))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var systemId = UUID.fromString(definition.at("/systemFields/recordIdFieldId").asText());
             var logical = new HashSet<UUID>();
             definition
@@ -69,7 +73,9 @@ public final class VclDatasetDescriptions {
                 !logical.containsAll(declared) ||
                 !declared.containsAll(value.readyIndexedFields()) ||
                 json.path("readyIndexedFields").size() != value.readyIndexedFields().size()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             definition.remove(List.of("generation", "dataVersion", "systemFields"));
             var collection = VclJson.PLAIN.createObjectNode()
                 .put("language", "VCL/1")
@@ -79,7 +85,9 @@ public final class VclDatasetDescriptions {
                 !value
                     .schemaDigest()
                     .equals(VclCanonical.documentDigest(PARSER.parse(collection.toString())))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             return value;
         } catch (
             IOException

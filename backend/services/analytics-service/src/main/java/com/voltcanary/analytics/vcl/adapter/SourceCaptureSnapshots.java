@@ -46,11 +46,12 @@ public class SourceCaptureSnapshots {
         long revision,
         RuleStartCheckpoint.JournalCut cut
     ) {
-        if (actor == null || account == null) throw new VclException(
-            "OWNER_AUTHENTICATION_REQUIRED",
-            ""
-        );
-        if (binding == null || revision < 1) throw new VclException("OWNER_TARGET_INVALID", "");
+        if (actor == null || account == null) {
+            throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+        }
+        if (binding == null || revision < 1) {
+            throw new VclException("OWNER_TARGET_INVALID", "");
+        }
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         var initial = describe(authorization, actor, account, binding, revision, deadline);
         return new SourceCaptureSnapshot(
@@ -62,10 +63,9 @@ public class SourceCaptureSnapshots {
                     var page = VclObservationPage.parse(
                         reads.sourceObservations(authorization, binding, request.bytes(), deadline)
                     );
-                    if (!request.equals(page.request())) throw new VclException(
-                        "OWNER_SNAPSHOT_INVALID",
-                        ""
-                    );
+                    if (!request.equals(page.request())) {
+                        throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+                    }
                     return page;
                 } catch (ConfigurableOwnerReads.Failure failure) {
                     throw new VclException(failure.code().name(), "");
@@ -107,11 +107,12 @@ public class SourceCaptureSnapshots {
             ) {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
-            if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
-            if (!value.capture().journalReady()) throw new VclException(
-                "SOURCE_CAPTURE_UNAVAILABLE",
-                ""
-            );
+            if (!source.sourceActive()) {
+                throw new VclException("SOURCE_NOT_ACTIVE", "");
+            }
+            if (!value.capture().journalReady()) {
+                throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+            }
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");

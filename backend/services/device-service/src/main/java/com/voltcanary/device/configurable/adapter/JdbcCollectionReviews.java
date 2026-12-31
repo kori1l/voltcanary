@@ -249,7 +249,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
     ) {
         return transaction(account, actor, connection -> {
             var review = locked(connection, account, actor, id);
-            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()
@@ -300,7 +302,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
         require(code != null && code.matches("[A-Z][A-Z0-9_]{0,63}"), "INVALID_DIAGNOSTIC");
         return transaction(account, actor, connection -> {
             var review = locked(connection, account, actor, id);
-            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()
@@ -445,7 +449,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     @FunctionalInterface

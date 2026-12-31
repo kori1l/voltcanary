@@ -116,16 +116,18 @@ public class QueryReadScheduler {
             telemetry && request.projections().equals(Set.of(TelemetryProjection.LATEST));
         boolean seriesRead =
             telemetry && request.projections().contains(TelemetryProjection.SERIES);
-        if (latestOnly) frame = new QueryTypes.Frame(
-            frame.asOf().minus(LATEST_ONLY_LOOKBACK),
-            frame.asOf(),
-            frame.asOf(),
-            "UTC",
-            false,
-            null,
-            null,
-            ComparisonIntervalBasis.NONE
-        );
+        if (latestOnly) {
+            frame = new QueryTypes.Frame(
+                frame.asOf().minus(LATEST_ONLY_LOOKBACK),
+                frame.asOf(),
+                frame.asOf(),
+                "UTC",
+                false,
+                null,
+                null,
+                ComparisonIntervalBasis.NONE
+            );
+        }
         return new ReadRequest(
             request.deviceIds(),
             request.accountId(),

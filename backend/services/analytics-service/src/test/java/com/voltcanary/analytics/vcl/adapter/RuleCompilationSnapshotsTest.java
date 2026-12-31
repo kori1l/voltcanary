@@ -217,7 +217,9 @@ class RuleCompilationSnapshotsTest {
                 path.endsWith("/query-asof-manifest") ||
                 path.contains("/coverage/");
             assertEquals(post ? "POST" : "GET", exchange.getRequestMethod());
-            if (post) assertTrue(exchange.getRequestBody().readAllBytes().length > 0);
+            if (post) {
+                assertTrue(exchange.getRequestBody().readAllBytes().length > 0);
+            }
             var response = responses.get(path);
             byte[] body =
                 response == null
@@ -779,7 +781,9 @@ class RuleCompilationSnapshotsTest {
             .put("subjectKey", "subject")
             .put("occurrenceKey", "occurrence");
         var grantFields = (ArrayNode) grant.at("/definition/sourceBindings/0/fieldIds");
-        for (var id : List.of(zoneField, position, occurrence)) grantFields.add(id.toString());
+        for (var id : List.of(zoneField, position, occurrence)) {
+            grantFields.add(id.toString());
+        }
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").textValue());
         source.put("definitionDigest", hash(definition));
@@ -1354,7 +1358,9 @@ class RuleCompilationSnapshotsTest {
         var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         var reads = new AtomicInteger();
         afterJournalRead = () -> {
-            if (reads.incrementAndGet() == 2) grant.put("status", "REVOKED").put("epoch", "2");
+            if (reads.incrementAndGet() == 2) {
+                grant.put("status", "REVOKED").put("epoch", "2");
+            }
         };
         code("AUTOMATION_GRANT_INACTIVE", () -> batch.readRetainedInput(100_000));
         assertEquals(2, reads.get());
@@ -1734,7 +1740,9 @@ class RuleCompilationSnapshotsTest {
             for (long index = after + 1; index <= through; index++) {
                 var row = observationRow(request, Long.toString(index));
                 var at = Instant.parse(row.path("eventTime").textValue());
-                if (at.isBefore(from) || !at.isBefore(until)) continue;
+                if (at.isBefore(from) || !at.isBefore(until)) {
+                    continue;
+                }
                 if (matches.size() == limit) {
                     return VclObservationPage.ranged(
                         request,
@@ -1751,9 +1759,9 @@ class RuleCompilationSnapshotsTest {
         }
         int count = (int) Math.min(through - after, Math.min(journalPageSize, request.limit()));
         var rows = new ArrayList<JsonNode>(count);
-        for (int index = 1; index <= count; index++) rows.add(
-            observationRow(request, Long.toString(after + index))
-        );
+        for (int index = 1; index <= count; index++) {
+            rows.add(observationRow(request, Long.toString(after + index)));
+        }
         return VclObservationPage.of(
             request,
             rows,

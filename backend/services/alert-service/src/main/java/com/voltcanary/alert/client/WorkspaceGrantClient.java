@@ -48,10 +48,12 @@ public class WorkspaceGrantClient {
             account == null ||
             user == null ||
             devices.size() > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
-        ) throw new ApplicationFailure(
-            AlertFailure.WORKSPACE_ACTION_DENIED,
-            "Explicit signed workspace action required"
-        );
+        ) {
+            throw new ApplicationFailure(
+                AlertFailure.WORKSPACE_ACTION_DENIED,
+                "Explicit signed workspace action required"
+            );
+        }
         try {
             var body = Map.of(
                 "mode",
@@ -80,18 +82,22 @@ public class WorkspaceGrantClient {
                 !response.path("userId").asText().equals(user.toString()) ||
                 !response.path("accountId").asText().equals(account.toString()) ||
                 !response.path("devices").isArray()
-            ) throw new ApplicationFailure(
-                AlertFailure.WORKSPACE_ACTION_DENIED,
-                "Current workspace actor mismatch"
-            );
+            ) {
+                throw new ApplicationFailure(
+                    AlertFailure.WORKSPACE_ACTION_DENIED,
+                    "Current workspace actor mismatch"
+                );
+            }
             Set<UUID> permitted = new HashSet<>();
             response
                 .path("devices")
                 .forEach(device -> permitted.add(UUID.fromString(device.path("id").asText())));
-            if (!devices.containsAll(permitted)) throw new ApplicationFailure(
-                AlertFailure.WORKSPACE_ACTION_DENIED,
-                "Unexpected workspace resource subset"
-            );
+            if (!devices.containsAll(permitted)) {
+                throw new ApplicationFailure(
+                    AlertFailure.WORKSPACE_ACTION_DENIED,
+                    "Unexpected workspace resource subset"
+                );
+            }
             return Set.copyOf(permitted);
         } catch (HttpClientErrorException denied) {
             throw new ApplicationFailure(

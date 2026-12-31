@@ -69,24 +69,24 @@ final class RuleLookupPreparation {
         long deadline = RuleCompilationSnapshot.referenceReadDeadline();
         reauthorize.run();
         for (var declaration : document.spec().path("nodes")) {
-            if (!VclGraphMethod.LOOKUP_ASOF.matches(declaration.path("method"))) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(declaration.path("method"))) {
+                continue;
+            }
             String nodeId = declaration.path("id").textValue();
             var selection = selections.get(nodeId);
-            if (selection == null || datasets == null) throw new VclException(
-                "ASOF_SNAPSHOT_REQUIRED",
-                ""
-            );
+            if (selection == null || datasets == null) {
+                throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
+            }
             var config = declaration.path("config");
             var manifest = manifest(config, selection, owner, transport, deadline);
-            if (
-                pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null
-            ) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+            if (pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null) {
+                throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+            }
             preparedDatasets.add(datasetId(config));
         }
-        if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) throw new VclException(
-            "ASOF_OPERATOR_REQUIRED",
-            ""
-        );
+        if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) {
+            throw new VclException("ASOF_OPERATOR_REQUIRED", "");
+        }
         var compiled = compiler.compile(
             document,
             metadata.apply(preparedDatasets, lookupScope(pins))
@@ -107,10 +107,9 @@ final class RuleLookupPreparation {
         UUID dataset = datasetId(config);
         long revision = target.path("schemaRevision").longValue();
         var query = selection.query().spec();
-        if (!target.equals(query.path("target"))) throw new VclException(
-            "ASOF_PROJECTION_CONFLICT",
-            ""
-        );
+        if (!target.equals(query.path("target"))) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         var keys = new ArrayList<UUID>();
         config
             .path("keyPairs")
@@ -155,7 +154,9 @@ final class RuleLookupPreparation {
             .spec()
             .path("select")
             .forEach(field -> selected.add(UUID.fromString(field.textValue())));
-        if (!expected.equals(selected)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        if (!expected.equals(selected)) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         return selected;
     }
 

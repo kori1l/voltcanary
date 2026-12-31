@@ -27,7 +27,9 @@ public final class SourceBindingSnapshot implements VclMetadata {
                 .values()
                 .stream()
                 .anyMatch(value -> !scope.equals(value.accessScopeDigest()))
-        ) throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        ) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
     }
 
     @Override
@@ -39,7 +41,9 @@ public final class SourceBindingSnapshot implements VclMetadata {
     public Optional<VclSourceBindingDescription> description(UUID id, long revision) {
         var target = new SourceBindingSnapshots.Target(id, revision);
         var value = values.get(target);
-        if (value != null) reauthorize(target, value);
+        if (value != null) {
+            reauthorize(target, value);
+        }
         return Optional.ofNullable(value);
     }
 
@@ -48,11 +52,12 @@ public final class SourceBindingSnapshot implements VclMetadata {
         VclSourceBindingDescription original
     ) {
         var current = refresh.apply(target);
-        if (!scope.equals(current.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
-        if (!original.equals(current)) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!scope.equals(current.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
+        if (!original.equals(current)) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
     }
 
     /** Metadata and latest-sample delivery cannot attest the normalized temporal capture contract. */
@@ -63,7 +68,9 @@ public final class SourceBindingSnapshot implements VclMetadata {
                 .values()
                 .stream()
                 .anyMatch(value -> !value.ruleExecutionReady())
-        ) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        ) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
     }
 
     @Override

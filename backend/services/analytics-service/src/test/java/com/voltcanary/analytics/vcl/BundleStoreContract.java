@@ -158,7 +158,9 @@ abstract class BundleStoreContract {
                 )
                 .toList();
             start.countDown();
-            for (var call : calls) assertEquals(bundle.digest(), call.get(20, TimeUnit.SECONDS));
+            for (var call : calls) {
+                assertEquals(bundle.digest(), call.get(20, TimeUnit.SECONDS));
+            }
         }
         assertEquals(
             1,
@@ -195,7 +197,9 @@ abstract class BundleStoreContract {
                 )
                 .toList();
             start.countDown();
-            for (var call : calls) outcomes.add(call.get(20, TimeUnit.SECONDS));
+            for (var call : calls) {
+                outcomes.add(call.get(20, TimeUnit.SECONDS));
+            }
         }
         assertEquals(
             1L,

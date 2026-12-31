@@ -75,7 +75,9 @@ public class NativeCollectionReviews {
                 if (
                     !target.equals(schema.id()) &&
                     catalog.ready(account, target, INITIAL_SCHEMA_REVISION).isEmpty()
-                ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                ) {
+                    throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                }
             }
         }
         return view(reviews.prepare(account, actor.id(), request.reservationId(), schema));
@@ -107,31 +109,37 @@ public class NativeCollectionReviews {
                 NativeReviewStatus.UNKNOWN,
                 NativeReviewStatus.SUCCEEDED
             ).contains(review.status())
-        ) throw new VclException("REVIEW_STATE_CONFLICT", "");
+        ) {
+            throw new VclException("REVIEW_STATE_CONFLICT", "");
+        }
         return dispatch(account, actor.id(), review);
     }
 
     private View dispatch(UUID account, UUID actor, NativeCollectionReview review) {
-        if (review.status() == NativeReviewStatus.SUCCEEDED) return view(review);
+        if (review.status() == NativeReviewStatus.SUCCEEDED) {
+            return view(review);
+        }
         try {
             var existing = catalog.ready(account, review.resourceId(), INITIAL_SCHEMA_REVISION);
-            if (existing.isPresent()) return view(
-                reviews.complete(account, actor, review.id(), existing.get())
-            );
+            if (existing.isPresent()) {
+                return view(reviews.complete(account, actor, review.id(), existing.get()));
+            }
             // Reconciliation may inspect a committed outcome after expiry, but cannot authorize fresh DDL.
-            if (!clock.instant().isBefore(review.expiresAt())) return view(
-                reviews.unknown(account, actor, review.id(), "REVIEW_EXPIRED")
-            );
+            if (!clock.instant().isBefore(review.expiresAt())) {
+                return view(reviews.unknown(account, actor, review.id(), "REVIEW_EXPIRED"));
+            }
             var metadata = ownerMetadata.forActor(account, actor);
-            if (!metadata.accessScopeDigest().equals(review.scopeDigest())) return view(
-                reviews.unknown(account, actor, review.id(), "ACCESS_SCOPE_CHANGED")
-            );
+            if (!metadata.accessScopeDigest().equals(review.scopeDigest())) {
+                return view(reviews.unknown(account, actor, review.id(), "ACCESS_SCOPE_CHANGED"));
+            }
             var schema = NativeSchema.compile(review.canonicalDocument(), metadata);
             catalog.register(account, actor, review.generation(), review.recordIdFieldId(), schema);
             var result = catalog.provision(account, review.resourceId());
             return view(reviews.complete(account, actor, review.id(), result));
         } catch (VclException failure) {
-            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) throw failure;
+            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) {
+                throw failure;
+            }
             return view(reviews.unknown(account, actor, review.id(), failure.code()));
         }
     }
@@ -140,10 +148,9 @@ public class NativeCollectionReviews {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
-        if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
-            ""
-        );
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new VclException(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED, "");
+        }
         return account.getId();
     }
 

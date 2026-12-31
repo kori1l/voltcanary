@@ -113,7 +113,9 @@ public class AnalyticsInputReader {
         Instant from,
         Instant to
     ) {
-        if (metrics.isEmpty()) return Map.of();
+        if (metrics.isEmpty()) {
+            return Map.of();
+        }
         return telemetry.readings(
             metrics
                 .stream()

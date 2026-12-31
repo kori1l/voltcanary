@@ -8,7 +8,9 @@ import java.util.UUID;
 
 public record DashboardRuleMeasure(UUID epoch, UUID measure) {
     public static DashboardRuleMeasure parse(JsonNode query) {
-        if (query == null || !query.isObject() || query.size() != 2) throw invalid();
+        if (query == null || !query.isObject() || query.size() != 2) {
+            throw invalid();
+        }
         try {
             return new DashboardRuleMeasure(uuid(query.path("epoch")), uuid(query.path("measure")));
         } catch (IllegalArgumentException failure) {
@@ -38,7 +40,9 @@ public record DashboardRuleMeasure(UUID epoch, UUID measure) {
     private static UUID uuid(JsonNode value) {
         var text = value.asText();
         var id = UUID.fromString(text);
-        if (!id.toString().equals(text)) throw invalid();
+        if (!id.toString().equals(text)) {
+            throw invalid();
+        }
         return id;
     }
 

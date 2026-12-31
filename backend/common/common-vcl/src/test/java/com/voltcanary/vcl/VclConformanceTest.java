@@ -58,7 +58,9 @@ class VclConformanceTest {
                     .put("type", "BOOLEAN")
                     .put("value", false);
             }
-            if (operation.equals("DELETE")) spec.putArray("values");
+            if (operation.equals("DELETE")) {
+                spec.putArray("values");
+            }
             var document = parser.parse(value.toString());
             assertEquals(operation, document.mutationOperation().name());
             ((ObjectNode) document.spec()).put("operation", "NOT_A_MUTATION");
@@ -305,13 +307,19 @@ class VclConformanceTest {
                 .replace("~1", "/")
                 .replace("~0", "~");
             if (parent.isObject()) {
-                if (edit.path("op").asText().equals("remove")) ((ObjectNode) parent).remove(key);
-                else ((ObjectNode) parent).set(key, edit.path("value").deepCopy());
+                if (edit.path("op").asText().equals("remove")) {
+                    ((ObjectNode) parent).remove(key);
+                } else {
+                    ((ObjectNode) parent).set(key, edit.path("value").deepCopy());
+                }
             } else {
                 var array = (ArrayNode) parent;
                 int index = Integer.parseInt(key);
-                if (index == array.size()) array.add(edit.path("value").deepCopy());
-                else array.set(index, edit.path("value").deepCopy());
+                if (index == array.size()) {
+                    array.add(edit.path("value").deepCopy());
+                } else {
+                    array.set(index, edit.path("value").deepCopy());
+                }
             }
         }
         return result;

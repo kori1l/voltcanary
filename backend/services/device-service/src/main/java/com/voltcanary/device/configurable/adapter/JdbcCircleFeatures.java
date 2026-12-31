@@ -134,7 +134,9 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
             id,
             revision
         );
-        if (rows.isEmpty()) throw new VclException("SPATIAL_FEATURE_UNAVAILABLE", "");
+        if (rows.isEmpty()) {
+            throw new VclException("SPATIAL_FEATURE_UNAVAILABLE", "");
+        }
         return rows.getFirst();
     }
 
@@ -145,10 +147,9 @@ public class JdbcCircleFeatures implements CircleFeatureStore {
             actor,
             AccountStatus.ACTIVE.name()
         );
-        if (rows.size() != EXPECTED_ACCOUNT_MATCHES) throw new VclException(
-            "OWNER_ACCESS_REVOKED",
-            ""
-        );
+        if (rows.size() != EXPECTED_ACCOUNT_MATCHES) {
+            throw new VclException("OWNER_ACCESS_REVOKED", "");
+        }
         return rows.getFirst();
     }
 }

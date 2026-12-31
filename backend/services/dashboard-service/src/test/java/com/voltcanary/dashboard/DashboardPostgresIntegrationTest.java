@@ -637,7 +637,7 @@ class DashboardPostgresIntegrationTest {
         String owner = actor();
         var body = body("Progressive notes");
         var widgets = (ArrayNode) body.path("definition").path("widgets");
-        for (String name : List.of("first", "second"))
+        for (String name : List.of("first", "second")) {
             widgets
                 .addObject()
                 .put("id", name)
@@ -646,6 +646,7 @@ class DashboardPostgresIntegrationTest {
                 .put("title", name)
                 .putObject("payload")
                 .put("text", "Recorded context " + name);
+        }
         String id = request(post("/dashboards"), owner, body, "progressive-create", null, 201)
             .path("id")
             .asText();
@@ -1394,10 +1395,18 @@ class DashboardPostgresIntegrationTest {
         String ifMatch,
         int expectedStatus
     ) throws Exception {
-        if (authorization != null) request.header("Authorization", authorization);
-        if (key != null) request.header("Idempotency-Key", key);
-        if (ifMatch != null) request.header("If-Match", ifMatch);
-        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body.toString());
+        if (authorization != null) {
+            request.header("Authorization", authorization);
+        }
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        if (ifMatch != null) {
+            request.header("If-Match", ifMatch);
+        }
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(body.toString());
+        }
         var response = mvc.perform(request).andReturn().getResponse();
         assertThat(response.getStatus())
             .withFailMessage(response.getContentAsString())

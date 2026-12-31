@@ -31,11 +31,11 @@ public class DashboardMaintenanceReads {
         String authorization,
         DashboardOwnerReadRequest request
     ) {
-        if (
-            request == null || !workspace.equals(request.workspaceId())
-        ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
-            "Explicit workspace context required"
-        );
+        if (request == null || !workspace.equals(request.workspaceId())) {
+            throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
+                "Explicit workspace context required"
+            );
+        }
         return read(serviceToken, authorization, request);
     }
 
@@ -56,7 +56,9 @@ public class DashboardMaintenanceReads {
     public ObjectNode read(String token, String authorization, DashboardOwnerReadRequest request) {
         internal.require(token);
         HttpHeaders signedOnly = new HttpHeaders();
-        if (authorization != null) signedOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        if (authorization != null) {
+            signedOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        }
         var user = users.resolve(signedOnly);
         if (
             request == null ||

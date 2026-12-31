@@ -16,17 +16,25 @@ final class DashboardWidgetReferences {
 
     DashboardWidgetReferences(JsonNode request) {
         for (var load : request.path("loadResults")) {
-            if (!"review.base".equals(load.path("loaderId").asText())) continue;
+            if (!"review.base".equals(load.path("loaderId").asText())) {
+                continue;
+            }
             if (
                 !request.at("/context/baseReviewId").isTextual() ||
                 !request.at("/context/baseReviewId").equals(load.at("/data/reviewId"))
-            ) continue;
+            ) {
+                continue;
+            }
             for (var action : load.at("/data/actions")) {
                 var widgets = action.at("/currentWidgetInventory/widgets");
-                if (!widgets.isArray() || widgets.isEmpty()) continue;
+                if (!widgets.isArray() || widgets.isEmpty()) {
+                    continue;
+                }
                 var keys = new LinkedHashSet<String>();
                 for (var widget : widgets) {
-                    if (widget.path("key").isTextual()) keys.add(widget.path("key").asText());
+                    if (widget.path("key").isTextual()) {
+                        keys.add(widget.path("key").asText());
+                    }
                 }
                 int index = 0;
                 for (String key : keys) {
@@ -67,7 +75,9 @@ final class DashboardWidgetReferences {
                     StreamSupport.stream(values.spliterator(), false).anyMatch(value ->
                         entry.getValue().equals(value.asText())
                     )
-                ) values.add(entry.getKey());
+                ) {
+                    values.add(entry.getKey());
+                }
             }
         }
         addNestedAliases(schema);
@@ -76,23 +86,32 @@ final class DashboardWidgetReferences {
     private void addNestedAliases(JsonNode schema) {
         for (String branch : List.of("items", "anyOf", "oneOf")) {
             var child = schema.path(branch);
-            if (child.isArray()) child.forEach(this::addAliases);
-            else if (child.isObject()) addAliases(child);
+            if (child.isArray()) {
+                child.forEach(this::addAliases);
+            } else if (child.isObject()) {
+                addAliases(child);
+            }
         }
     }
 
     JsonNode lower(JsonNode proposal) {
         var result = proposal.deepCopy();
         for (var operation : result.at("/command/payload/operations")) {
-            if (!(operation instanceof ObjectNode object)) continue;
+            if (!(operation instanceof ObjectNode object)) {
+                continue;
+            }
             for (String field : List.of("anchor", "widgetKey", "target")) {
                 String key = aliases.get(object.path(field).asText());
-                if (key != null) object.put(field, key);
+                if (key != null) {
+                    object.put(field, key);
+                }
             }
             if (object.path("targets") instanceof ArrayNode targets) {
                 for (int i = 0; i < targets.size(); i++) {
                     String key = aliases.get(targets.get(i).asText());
-                    if (key != null) targets.set(i, object.textNode(key));
+                    if (key != null) {
+                        targets.set(i, object.textNode(key));
+                    }
                 }
             }
         }

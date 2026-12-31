@@ -99,8 +99,12 @@ public final class WorkerDatasetAsOfReads {
     }
 
     NativeAsOfOwner.Transport transport(UUID account, UUID epoch) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
-        if (account == null || epoch == null) throw new VclException("WORKER_TARGET_INVALID", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
+        if (account == null || epoch == null) {
+            throw new VclException("WORKER_TARGET_INVALID", "");
+        }
         return new NativeAsOfOwner.Transport() {
             public byte[] manifest(UUID dataset, byte[] body, long deadline) {
                 return read(account, epoch, dataset, body, deadline, Request.MANIFEST);
@@ -127,7 +131,9 @@ public final class WorkerDatasetAsOfReads {
         long deadline,
         Request requestKind
     ) {
-        if (System.nanoTime() - deadline >= 0) throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        if (System.nanoTime() - deadline >= 0) {
+            throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        }
         var active = deployments
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
@@ -253,14 +259,20 @@ public final class WorkerDatasetAsOfReads {
     ) {
         var selected = ids(query.spec().path("select"));
         var interval = request.path("intervalFieldId").textValue();
-        if (interval == null) return false;
+        if (interval == null) {
+            return false;
+        }
         for (var node : compilation.path("graph")) {
-            if (!VclGraphMethod.LOOKUP_ASOF.matches(node.path("method"))) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(node.path("method"))) {
+                continue;
+            }
             var config = node.path("config");
             if (
                 !dataset.toString().equals(config.at("/target/datasetId").textValue()) ||
                 revision != config.at("/target/schemaRevision").longValue()
-            ) continue;
+            ) {
+                continue;
+            }
             VclLookupTemporalMode mode;
             try {
                 mode = VclLookupTemporalMode.fromWire(config.at("/temporal/mode").textValue());
@@ -270,20 +282,23 @@ public final class WorkerDatasetAsOfReads {
             if (
                 (requestKind == Request.POINT && mode != VclLookupTemporalMode.EVENT_TIME) ||
                 (requestKind == Request.SPLIT && mode != VclLookupTemporalMode.INTERVAL_SPLIT)
-            ) continue;
+            ) {
+                continue;
+            }
             var keys = new HashSet<String>();
             config.path("keyPairs").forEach(pair -> keys.add(pair.path("recordFieldId").asText()));
             var providedKeys = new HashSet<String>();
-            if (request.has("keyFieldIds")) request
-                .path("keyFieldIds")
-                .forEach(id -> providedKeys.add(id.asText()));
-            else request
-                .path("keys")
-                .forEach(key -> providedKeys.add(key.path("fieldId").asText()));
+            if (request.has("keyFieldIds")) {
+                request.path("keyFieldIds").forEach(id -> providedKeys.add(id.asText()));
+            } else {
+                request.path("keys").forEach(key -> providedKeys.add(key.path("fieldId").asText()));
+            }
             var projection = ids(config.path("select"));
             projection.addAll(keys);
             projection.add(interval);
-            if (keys.equals(providedKeys) && selected.equals(projection)) return true;
+            if (keys.equals(providedKeys) && selected.equals(projection)) {
+                return true;
+            }
         }
         return false;
     }

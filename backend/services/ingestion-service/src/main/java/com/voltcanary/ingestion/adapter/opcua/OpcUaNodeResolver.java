@@ -20,14 +20,18 @@ final class OpcUaNodeResolver {
         var namespaces = client.getNamespaceTable();
         var uri = mapping.namespaceUri();
         var index = uri == null ? null : namespaces.getIndex(uri);
-        if (uri != null && index == null) throw new IllegalArgumentException("namespaceUri");
+        if (uri != null && index == null) {
+            throw new IllegalArgumentException("namespaceUri");
+        }
         if (mapping.nodeId() != null) {
             var id = NodeId.parse(mapping.nodeId());
             return index == null ? id : id.withNamespaceIndex(index);
         }
         var elements = Arrays.stream(mapping.browsePath().split("/", -1))
             .map(segment -> {
-                if (segment.isBlank()) throw new IllegalArgumentException("browsePath");
+                if (segment.isBlank()) {
+                    throw new IllegalArgumentException("browsePath");
+                }
                 var name =
                     index != null && !segment.contains(":")
                         ? new QualifiedName(index, segment)

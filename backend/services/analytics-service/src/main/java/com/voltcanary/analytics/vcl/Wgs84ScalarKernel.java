@@ -32,9 +32,9 @@ public final class Wgs84ScalarKernel {
             b.longitude(),
             GeodesicMask.DISTANCE
         ).s12;
-        if (!Double.isFinite(distance) || distance < 0) throw new ArithmeticException(
-            "Invalid geodesic result"
-        );
+        if (!Double.isFinite(distance) || distance < 0) {
+            throw new ArithmeticException("Invalid geodesic result");
+        }
         var result = BigDecimal.valueOf(distance).setScale(OUTPUT_SCALE, RoundingMode.HALF_EVEN);
         return result.signum() == 0 ? BigDecimal.ZERO : result.stripTrailingZeros();
     }
@@ -44,15 +44,17 @@ public final class Wgs84ScalarKernel {
         SpatialFeatureSnapshot.Circle circle,
         BigDecimal accuracyMetres
     ) {
-        if (accuracyMetres.signum() < 0) throw new IllegalArgumentException(
-            "Negative spatial accuracy"
-        );
+        if (accuracyMetres.signum() < 0) {
+            throw new IllegalArgumentException("Negative spatial accuracy");
+        }
         var distance = distanceMetres(point, circle.centre());
         var uncertainty = accuracyMetres.add(ERROR_BOUND_METRES);
-        if (distance.add(uncertainty).compareTo(circle.radiusMetres()) <= 0) return Region.INSIDE;
-        if (
-            distance.subtract(uncertainty).compareTo(circle.radiusMetres()) > 0
-        ) return Region.OUTSIDE;
+        if (distance.add(uncertainty).compareTo(circle.radiusMetres()) <= 0) {
+            return Region.INSIDE;
+        }
+        if (distance.subtract(uncertainty).compareTo(circle.radiusMetres()) > 0) {
+            return Region.OUTSIDE;
+        }
         return Region.UNCERTAIN;
     }
 }

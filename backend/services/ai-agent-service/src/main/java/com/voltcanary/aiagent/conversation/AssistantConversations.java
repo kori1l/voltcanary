@@ -94,7 +94,9 @@ public class AssistantConversations {
         var safe = ConversationRedaction.value(request, ConversationContracts.Submit.class, mapper);
         var scope = contexts.scope(user, authorization);
         var attempt = store.begin(scope, id, request, hash(request));
-        if (!attempt.claimed()) return detail(user, id, authorization);
+        if (!attempt.claimed()) {
+            return detail(user, id, authorization);
+        }
         try (
             var trace = AssistantTrace.open(traces, traces.input(scope, id, safe.requestId()));
             var turn = AssistantTrace.start("TURN", Map.of("requestId", safe.requestId()))
@@ -102,7 +104,9 @@ public class AssistantConversations {
             UUID parentId = safe.parentPlanId();
             // A dashboard after device setup is a new task even when an older client sends the device review as parent.
             boolean newDashboard = startsDashboard(user, safe, authorization);
-            if (newDashboard) parentId = null;
+            if (newDashboard) {
+                parentId = null;
+            }
             var metadata = metadata(safe, newDashboard);
             var resolved =
                 parentId == null
@@ -183,14 +187,16 @@ public class AssistantConversations {
         ConversationContracts.Submit safe,
         boolean newDashboard
     ) {
-        if (newDashboard) return new DashboardTurnMetadata(
-            safe.requestId(),
-            safe.requestId(),
-            safe.requestId(),
-            0L,
-            null,
-            safe.automatic()
-        );
+        if (newDashboard) {
+            return new DashboardTurnMetadata(
+                safe.requestId(),
+                safe.requestId(),
+                safe.requestId(),
+                0L,
+                null,
+                safe.automatic()
+            );
+        }
         var input = safe.metadata();
         return new DashboardTurnMetadata(
             safe.requestId(),
@@ -223,10 +229,13 @@ public class AssistantConversations {
             response.explanation(),
             failed ? ConversationCompletion.FAILED : ConversationCompletion.COMPLETED
         );
-        if (failed) turn.failure("PREPARATION_FAILED", Map.of("reviewId", response.planId()));
-        else turn.success(
-            Map.of("reviewId", response.planId(), "planningStatus", response.planningStatus())
-        );
+        if (failed) {
+            turn.failure("PREPARATION_FAILED", Map.of("reviewId", response.planId()));
+        } else {
+            turn.success(
+                Map.of("reviewId", response.planId(), "planningStatus", response.planningStatus())
+            );
+        }
     }
 
     private static String explanation(RuntimeException failure) {

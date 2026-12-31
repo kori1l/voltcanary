@@ -33,7 +33,9 @@ public class PendingVariableEvents {
         initialDelay = VariablePendingPolicy.RETRY_INTERVAL_MILLIS
     )
     public void retryPending() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         for (UUID id : store.pending(VariablePendingPolicy.RETRY_BATCH_ROWS)) {
             try {
                 transactions.executeWithoutResult(status -> {
@@ -41,7 +43,9 @@ public class PendingVariableEvents {
                     if (
                         parked.isEmpty() ||
                         parked.get().status() != PendingVariableEventStatus.PENDING
-                    ) return;
+                    ) {
+                        return;
+                    }
                     TelemetryReceivedEvent event = decode(parked.get().payload());
                     if (parked.get().attempts() >= VariablePendingPolicy.MAX_ATTEMPTS) {
                         deadLetters.publish(

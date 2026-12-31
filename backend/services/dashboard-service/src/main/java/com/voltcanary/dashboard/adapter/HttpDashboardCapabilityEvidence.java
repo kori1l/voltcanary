@@ -54,10 +54,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
     public Device read(String authorization, UUID deviceId) {
         var device = catalogue.read(authorization, deviceId);
         JsonNode response = get("/telemetry/devices/" + deviceId + "/fields", authorization);
-        if (response == null || !response.isArray()) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Recorded field metadata is unavailable"
-        );
+        if (response == null || !response.isArray()) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Recorded field metadata is unavailable"
+            );
+        }
         if (response.size() > MAX_RECORDED_FIELD_METADATA) {
             throw new DashboardFailure(
                 DashboardFailureCode.LIMIT_EXCEEDED,
@@ -98,12 +100,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         }
         var sources = new ArrayList<Source>();
         for (var source : device.sources()) {
-            if (
-                source.sourceId() == null || source.sourceId().isBlank()
-            ) throw new DashboardFailure(
-                DashboardFailureCode.INVALID_READ_RESPONSE,
-                "Recorded source identity is unavailable"
-            );
+            if (source.sourceId() == null || source.sourceId().isBlank()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Recorded source identity is unavailable"
+                );
+            }
             CapabilitySourceFreshness freshness = CapabilitySourceFreshness.UNKNOWN;
             if (device.type().equals(DeviceTypeCodes.VEHICLE)) {
                 JsonNode latest = get(
@@ -111,10 +113,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                     authorization,
                     source.sourceId()
                 );
-                if (latest == null) throw new DashboardFailure(
-                    DashboardFailureCode.INVALID_READ_RESPONSE,
-                    "Source availability response is unavailable"
-                );
+                if (latest == null) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.INVALID_READ_RESPONSE,
+                        "Source availability response is unavailable"
+                    );
+                }
                 freshness = sourceFreshness(latest);
             }
             sources.add(new Source(source.id(), source.sourceId(), freshness));
@@ -149,9 +153,13 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
     }
 
     private CapabilitySourceFreshness sourceFreshness(JsonNode latest) {
-        if (!latest.isObject()) throw invalidFreshness();
+        if (!latest.isObject()) {
+            throw invalidFreshness();
+        }
         JsonNode value = latest.get("freshness");
-        if (value == null || value.isNull()) return CapabilitySourceFreshness.UNKNOWN;
+        if (value == null || value.isNull()) {
+            return CapabilitySourceFreshness.UNKNOWN;
+        }
         if (value.isTextual()) {
             try {
                 return CapabilitySourceFreshness.fromWire(value.textValue());

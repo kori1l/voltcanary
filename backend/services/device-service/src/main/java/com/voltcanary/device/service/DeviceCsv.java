@@ -58,7 +58,9 @@ public class DeviceCsv {
                 columns.length >= REQUIRED_CSV_COLUMNS &&
                 "name".equalsIgnoreCase(columns[CSV_NAME_COLUMN].trim()) &&
                 "type".equalsIgnoreCase(columns[CSV_TYPE_COLUMN].trim())
-            ) continue;
+            ) {
+                continue;
+            }
             if (columns.length < REQUIRED_CSV_COLUMNS) {
                 errors.add(
                     "line " + (index + CSV_LINE_NUMBER_OFFSET) + ": expected at least name,type"
@@ -87,9 +89,9 @@ public class DeviceCsv {
         if (!requests.isEmpty()) {
             Account account = accounts.currentAccount(user);
             var batch = admission.csv(account.getId(), user.id(), requests.size(), csv);
-            if (batch != null) requests.forEach(request ->
-                devices.create(user, request, account, batch)
-            );
+            if (batch != null) {
+                requests.forEach(request -> devices.create(user, request, account, batch));
+            }
         }
         return new DeviceImportResponse(requests.size(), List.of());
     }
@@ -155,9 +157,11 @@ public class DeviceCsv {
                 (request.manufacturer() != null &&
                     request.manufacturer().length() > MAX_DEVICE_TEXT_LENGTH) ||
                 (request.model() != null && request.model().length() > MAX_DEVICE_TEXT_LENGTH)
-            ) throw new IllegalArgumentException(
-                "Device text fields must be at most " + MAX_DEVICE_TEXT_LENGTH + " characters"
-            );
+            ) {
+                throw new IllegalArgumentException(
+                    "Device text fields must be at most " + MAX_DEVICE_TEXT_LENGTH + " characters"
+                );
+            }
         } catch (RuntimeException exception) {
             errors.add("line " + line + ": " + exception.getMessage());
         }

@@ -33,7 +33,9 @@ public class ThresholdTransitions {
 
     @Transactional
     public void apply(ThresholdWindowEvent window, UUID account) {
-        if (account == null || !deletions.writable(window.deviceId())) return;
+        if (account == null || !deletions.writable(window.deviceId())) {
+            return;
+        }
         var rule = rules.lockOwned(window.ruleId(), account).orElse(null);
         if (
             rule == null ||
@@ -54,11 +56,15 @@ public class ThresholdTransitions {
                 : previous;
         for (var observation : window.observations()) {
             var at = observation.at().truncatedTo(ChronoUnit.MICROS);
-            if (!at.isAfter(cursor.at())) continue;
+            if (!at.isAfter(cursor.at())) {
+                continue;
+            }
             UUID active = cursor.active();
             if (observation.exceeded() && active == null) {
                 var opened = creation.thresholdExceeded(rule, at);
-                if (opened != null) active = opened.getId();
+                if (opened != null) {
+                    active = opened.getId();
+                }
             } else if (!observation.exceeded() && active != null) {
                 recover(active, account, window, at);
                 active = null;
@@ -72,12 +78,16 @@ public class ThresholdTransitions {
 
     private void recover(UUID id, UUID account, ThresholdWindowEvent window, Instant at) {
         var alert = alerts.lockById(id).orElseThrow();
-        if (alert.getStatus() == AlertStatus.RESOLVED) return;
+        if (alert.getStatus() == AlertStatus.RESOLVED) {
+            return;
+        }
         if (
             !account.equals(alert.getAccountId()) ||
             !window.deviceId().equals(alert.getDeviceId()) ||
             !window.ruleId().toString().equals(alert.getRuleId())
-        ) throw new IllegalStateException();
+        ) {
+            throw new IllegalStateException();
+        }
         alert.setStatus(AlertStatus.RESOLVED);
         alert.setResolvedAt(at);
         var type = NotificationEventType.ALERT_RECOVERED;

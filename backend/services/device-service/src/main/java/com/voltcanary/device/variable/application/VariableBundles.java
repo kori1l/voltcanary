@@ -64,7 +64,9 @@ public class VariableBundles {
         if (
             bindings.size() > SourceProcessingConfigEvent.MAX_BINDINGS ||
             nodes > SourceProcessingConfigEvent.MAX_EXPRESSION_NODES
-        ) throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
+        ) {
+            throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
+        }
         long generation = store.desiredGeneration(source.sourceId()) + 1;
         boolean enabled = source.active() && !bindings.isEmpty();
         String digest = digest(List.of(source.sourceId(), generation, enabled, bindings));
@@ -99,7 +101,9 @@ public class VariableBundles {
         Map<String, String> paths
     ) {
         var mapping = SourceRuntimeJson.objectMap(mapper, source.mappingJson());
-        if (!mapping.containsKey("telemetryPolicy")) return paths;
+        if (!mapping.containsKey("telemetryPolicy")) {
+            return paths;
+        }
         var policy = mapper.convertValue(
             mapping.get("telemetryPolicy"),
             TelemetryFieldPolicy.class

@@ -164,9 +164,9 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 terminal && collaboration != null
                     ? arbitrateConsultationQuestion(token, state)
                     : state;
-            if (
-                terminal && collaboration != null && updated == state
-            ) synchronizeRequirementQuestion(token, state);
+            if (terminal && collaboration != null && updated == state) {
+                synchronizeRequirementQuestion(token, state);
+            }
             return commits.commit(
                 token,
                 updated,
@@ -180,20 +180,24 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         IntentPlans.Token token,
         IntentPlans.State state
     ) {
-        if (!PlanQuestions.canArbitrate(state)) return state;
+        if (!PlanQuestions.canArbitrate(state)) {
+            return state;
+        }
         rows.lockConversation(token.owner(), token.conversationId());
         var snapshot = collaboration.readInTransaction(token.owner(), token.planId());
         var decision = questions.arbitrate(token, state, snapshot, rows.instant());
-        if (decision == null) return state;
+        if (decision == null) {
+            return state;
+        }
         collaboration.updateInTransaction(
             token,
             snapshot.revision(),
             "consultation-question:" + token.requestId(),
             SkillRegistry.digest(rows.json(decision.question())),
             (before, time) -> {
-                if (!decision.question().expiresAt().isAfter(time)) throw conflict(
-                    "QUESTION_EXPIRED"
-                );
+                if (!decision.question().expiresAt().isAfter(time)) {
+                    throw conflict("QUESTION_EXPIRED");
+                }
                 return new CollaborationStore.State(
                     before.revision() + COLLABORATION_REVISION_STEP,
                     decision.requirements(),
@@ -208,11 +212,15 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
     private void synchronizeRequirementQuestion(IntentPlans.Token token, IntentPlans.State state) {
         rows.lockConversation(token.owner(), token.conversationId());
         var current = rows.read(token.owner(), token.planId());
-        if (!PlanQuestions.shouldSynchronize(token, state, current)) return;
+        if (!PlanQuestions.shouldSynchronize(token, state, current)) {
+            return;
+        }
         var snapshot = collaboration.readInTransaction(token.owner(), token.planId());
         if (
             !PlanQuestions.supportsNameQuestion(state) && snapshot.requirements().question() == null
-        ) return;
+        ) {
+            return;
+        }
         collaboration.updateInTransaction(
             token,
             snapshot.revision(),
@@ -270,9 +278,9 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         JsonNode body
     ) {
         validator.validate("collab.RequirementsAnswer", body);
-        if (!planId.toString().equals(body.get("planId").textValue())) throw Requirements.invalid(
-            "REQUIREMENT_PLAN_CHANGED"
-        );
+        if (!planId.toString().equals(body.get("planId").textValue())) {
+            throw Requirements.invalid("REQUIREMENT_PLAN_CHANGED");
+        }
         UUID request = UUID.fromString(body.get("requestId").textValue());
         var answer = body.get("answer");
         String display = answer.get("kind").textValue().equals("TEXT")
@@ -320,7 +328,9 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             ConversationMessageRole.USER.wireValue(),
             LATEST_INPUT_ROWS
         );
-        if (messages.isEmpty()) throw IntentPlans.reject("SOURCE_MESSAGE_UNAVAILABLE");
+        if (messages.isEmpty()) {
+            throw IntentPlans.reject("SOURCE_MESSAGE_UNAVAILABLE");
+        }
         return messages.getFirst();
     }
 
@@ -334,16 +344,17 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 if (
                     OrchestrationRequestKind.fromStored(row.getString(2)) ==
                     OrchestrationRequestKind.TURN
-                ) ((ObjectNode) document).put("message", row.getString(3));
+                ) {
+                    ((ObjectNode) document).put("message", row.getString(3));
+                }
                 return document.toString();
             },
             plan,
             request
         );
-        if (requests.isEmpty()) throw new IntentPlans.Rejected(
-            FailureKind.NOT_FOUND,
-            "TURN_UNAVAILABLE"
-        );
+        if (requests.isEmpty()) {
+            throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "TURN_UNAVAILABLE");
+        }
         return requests.getFirst();
     }
 

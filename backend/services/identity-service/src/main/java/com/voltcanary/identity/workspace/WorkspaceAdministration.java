@@ -189,7 +189,9 @@ public class WorkspaceAdministration {
     }
 
     private Snapshot manager(UUID actor, UUID workspace, boolean lock) {
-        if (lock) require(repository.get(workspace, true) != null, WORKSPACE_NOT_FOUND);
+        if (lock) {
+            require(repository.get(workspace, true) != null, WORKSPACE_NOT_FOUND);
+        }
         Snapshot snapshot = snapshot(actor, workspace);
         require(snapshot.role().canManage(), WORKSPACE_ACCESS_DENIED);
         return snapshot;
@@ -203,7 +205,9 @@ public class WorkspaceAdministration {
     }
 
     private void require(boolean valid, IdentityFailure failure) {
-        if (!valid) throw denied(failure);
+        if (!valid) {
+            throw denied(failure);
+        }
     }
 
     private ApplicationFailure denied(IdentityFailure failure) {

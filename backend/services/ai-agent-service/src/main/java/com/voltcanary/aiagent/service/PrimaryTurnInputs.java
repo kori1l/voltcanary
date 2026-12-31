@@ -53,25 +53,29 @@ public final class PrimaryTurnInputs {
         for (var row : rows) {
             var selected = new ArrayList<String>();
             for (var item : row) {
-                if (item.field().equals("deviceId")) selected.add(
-                    UUID.fromString(item.ref()).toString()
-                );
+                if (item.field().equals("deviceId")) {
+                    selected.add(UUID.fromString(item.ref()).toString());
+                }
             }
-            if (selected.size() > MAX_SELECTED_DEVICES) throw IntentPlans.reject(
-                "SELECTED_DEVICE_LIMIT"
-            );
-            if (!selected.isEmpty()) return selected.stream().distinct().toList();
+            if (selected.size() > MAX_SELECTED_DEVICES) {
+                throw IntentPlans.reject("SELECTED_DEVICE_LIMIT");
+            }
+            if (!selected.isEmpty()) {
+                return selected.stream().distinct().toList();
+            }
         }
-        if (rows.size() == SELECTION_HISTORY_LIMIT) throw IntentPlans.reject(
-            "SELECTION_HISTORY_REQUIRES_NARROWING"
-        );
+        if (rows.size() == SELECTION_HISTORY_LIMIT) {
+            throw IntentPlans.reject("SELECTION_HISTORY_REQUIRES_NARROWING");
+        }
         return List.of();
     }
 
     PlanStore.Stored base(IntentPlans.ModelInput input, Session session) {
         var request = submitted(input, session);
         String id = request.path("selectedReviewId").asText(input.state().focus().reviewId());
-        if (id == null) return null;
+        if (id == null) {
+            return null;
+        }
         var value = reviews.find(UUID.fromString(id), session.owner());
         authority.revalidate(value.refs(), session.authorization());
         return value;

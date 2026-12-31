@@ -27,24 +27,32 @@ public final class ReviewedDeviceBatch {
                 a -> a.tool() == AgentTool.CREATE_DEVICE || a.tool() == AgentTool.CREATE_DEMO_DEVICE
             )
             .count();
-        if (devices < DeviceGroup.MINIMUM_ROWS) return null;
+        if (devices < DeviceGroup.MINIMUM_ROWS) {
+            return null;
+        }
         var request = new Request(account, plan.id(), Meter.DEVICE, devices, 0, 0, digest);
         var permit = client.require(request);
-        if (permit.phase() != Phase.RESERVED) throw CommercialClient.conflict(Meter.DEVICE);
+        if (permit.phase() != Phase.RESERVED) {
+            throw CommercialClient.conflict(Meter.DEVICE);
+        }
         return plan.id();
     }
 
     public static void bind(UUID id) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             attrs.getRequest().setAttribute(BATCH, id);
-        } else if (id != null) throw CommercialClient.conflict(Meter.DEVICE);
+        } else if (id != null) {
+            throw CommercialClient.conflict(Meter.DEVICE);
+        }
     }
 
     public static void forward(HttpHeaders headers, String proof) {
         if (
             RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs &&
             attrs.getRequest().getAttribute(BATCH) instanceof UUID id
-        ) headers.set(BATCH, id.toString());
+        ) {
+            headers.set(BATCH, id.toString());
+        }
         if (headers.containsHeader(BATCH) || headers.containsHeader(DEMO)) {
             headers.set(OrganizationSelection.AGENT_PROOF, proof);
         }

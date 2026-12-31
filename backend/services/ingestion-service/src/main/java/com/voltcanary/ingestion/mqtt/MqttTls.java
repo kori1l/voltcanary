@@ -36,7 +36,9 @@ final class MqttTls {
     }
 
     static void configure(MqttBroker settings, MqttConnectOptions options) throws Exception {
-        if (!TLS_SCHEME.equals(URI.create(settings.getBrokerUrl()).getScheme())) return;
+        if (!TLS_SCHEME.equals(URI.create(settings.getBrokerUrl()).getScheme())) {
+            return;
+        }
         var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         KeyStore anchors = null;
         if (settings.getTrustList() != null) {

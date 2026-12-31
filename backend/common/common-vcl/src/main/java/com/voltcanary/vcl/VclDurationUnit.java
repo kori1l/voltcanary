@@ -39,7 +39,9 @@ public enum VclDurationUnit {
     @JsonCreator
     public static VclDurationUnit fromWire(String value) {
         var result = value == null ? null : BY_WIRE.get(value);
-        if (result == null) throw new IllegalArgumentException("Unsupported duration unit");
+        if (result == null) {
+            throw new IllegalArgumentException("Unsupported duration unit");
+        }
         return result;
     }
 

@@ -43,7 +43,7 @@ final class NativeSchemaCutover {
             schema.digest(),
             schema.canonical()
         );
-        for (var field : schema.fields())
+        for (var field : schema.fields()) {
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "INSERT INTO cfg_field(dataset_id,schema_revision,field_id,definition_json) VALUES(?,?,?,?)",
@@ -52,7 +52,8 @@ final class NativeSchemaCutover {
                 UUID.fromString(field.path("id").asText()),
                 VclCanonical.encode(field)
             );
-        for (var index : new NativeSqlLayout(next).indexes())
+        }
+        for (var index : new NativeSqlLayout(next).indexes()) {
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "INSERT INTO cfg_index_manifest(dataset_id,schema_revision,field_id,physical_name,status) VALUES(?,?,?,?,?)",
@@ -62,6 +63,7 @@ final class NativeSchemaCutover {
                 index.name(),
                 NativeIndexStatus.READY.name()
             );
+        }
     }
 
     private static void switchHead(
@@ -91,10 +93,9 @@ final class NativeSchemaCutover {
                 previous.physicalId(),
                 NativeDatasetStatus.READY.name(),
             };
-            for (int index = 0; index < parameters.length; index++) update.setObject(
-                index + 1,
-                parameters[index]
-            );
+            for (int index = 0; index < parameters.length; index++) {
+                update.setObject(index + 1, parameters[index]);
+            }
             require(
                 update.executeUpdate() == NativeSchemaMigrationLimits.MATCHED_HEAD_COUNT,
                 "VALIDATION_STALE"
@@ -151,6 +152,8 @@ final class NativeSchemaCutover {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

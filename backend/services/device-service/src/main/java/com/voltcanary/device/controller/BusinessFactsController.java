@@ -177,7 +177,9 @@ public class BusinessFactsController {
                     Set.copyOf(request.deviceIds())
                 )
                 .size() != request.deviceIds().size()
-        ) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tariff scope changed");
+        ) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tariff scope changed");
+        }
         var result = envelope(request);
         result.set(
             "tariffs",

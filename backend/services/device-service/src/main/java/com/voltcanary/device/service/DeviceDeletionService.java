@@ -47,11 +47,11 @@ public class DeviceDeletionService implements DemoDeviceRemoval {
             .filter(row -> row.deviceId().equals(id))
             .findFirst();
         if (prior.isPresent()) {
-            if (
-                prior.get().deleteHistory() != deleteHistory
-            ) throw DeviceFailure.DELETION_ALREADY_CONFIRMED.because(
-                "Deletion history policy is already confirmed"
-            );
+            if (prior.get().deleteHistory() != deleteHistory) {
+                throw DeviceFailure.DELETION_ALREADY_CONFIRMED.because(
+                    "Deletion history policy is already confirmed"
+                );
+            }
             return prior.get();
         }
         var device = registry
@@ -69,7 +69,9 @@ public class DeviceDeletionService implements DemoDeviceRemoval {
             device == null ||
             !deletions.temporaryDemo(id, account) ||
             !sources.lockSimulatorsOnly(id)
-        ) return false;
+        ) {
+            return false;
+        }
         retire(device, new AuthenticatedUser(system, null, DeviceActorRole.USER), true);
         return true;
     }

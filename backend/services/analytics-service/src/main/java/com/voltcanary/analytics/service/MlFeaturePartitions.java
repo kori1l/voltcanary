@@ -49,7 +49,9 @@ public final class MlFeaturePartitions {
                     validation < 0 ||
                     test < 0 ||
                     Math.abs(train + validation + test - 1) > SPLIT_SUM_TOLERANCE
-                ) throw new IllegalArgumentException("Invalid dataset split weights");
+                ) {
+                    throw new IllegalArgumentException("Invalid dataset split weights");
+                }
                 seed = config.path("seed").asLong(DEFAULT_SPLIT_SEED);
             }
         } catch (IOException invalid) {
@@ -61,7 +63,9 @@ public final class MlFeaturePartitions {
                 : dataset.getSplitStrategy();
         var times = rows.stream().map(timestamp).distinct().sorted().toList();
         Map<Instant, Integer> ranks = new HashMap<>();
-        for (int index = 0; index < times.size(); index++) ranks.put(times.get(index), index);
+        for (int index = 0; index < times.size(); index++) {
+            ranks.put(times.get(index), index);
+        }
         Map<UUID, String> assignments = new HashMap<>();
         for (T row : rows) {
             String entity = device.apply(row);

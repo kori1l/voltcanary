@@ -11,9 +11,9 @@ public record FailureRiskDriver(
     RiskDriverDirection direction
 ) {
     public FailureRiskDriver {
-        if (feature == null || feature.isBlank()) throw new IllegalArgumentException(
-            "Risk driver feature is required"
-        );
+        if (feature == null || feature.isBlank()) {
+            throw new IllegalArgumentException("Risk driver feature is required");
+        }
         Objects.requireNonNull(direction, "Risk driver direction is required");
         requireFinite(value);
         requireFinite(weight);
@@ -21,8 +21,8 @@ public record FailureRiskDriver(
     }
 
     private static void requireFinite(Double value) {
-        if (value == null || !Double.isFinite(value)) throw new IllegalArgumentException(
-            "Risk driver value must be finite"
-        );
+        if (value == null || !Double.isFinite(value)) {
+            throw new IllegalArgumentException("Risk driver value must be finite");
+        }
     }
 }

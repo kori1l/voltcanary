@@ -155,7 +155,7 @@ class GeneratedOutputTest {
         ids.add(PrivateKnowledgeSearchLoader.ID);
         ids.add(PrivateKnowledgeSearchLoader.RESOLVE);
         ids.add(NativeSourceCaptureLoader.ID);
-        for (String loader : ids)
+        for (String loader : ids) {
             loaders.add(
                 new ScopedDomainContextLoaders.Definition(
                     loader,
@@ -164,6 +164,7 @@ class GeneratedOutputTest {
                     null
                 )
             );
+        }
         return PrimarySkillPackages.build(mapper, validator, loaders);
     }
 
@@ -370,7 +371,7 @@ class GeneratedOutputTest {
         );
         var calls = new RoutedModelCalls(mapper, validator, registry, ledger, traces, clock);
         var texts = new LinkedHashMap<String, String>();
-        for (var profile : PrimaryExecutionProfile.values())
+        for (var profile : PrimaryExecutionProfile.values()) {
             for (boolean hsl : new boolean[] { false, true }) {
                 when(authority.hslSourceAvailable()).thenReturn(hsl);
                 var policies = new ArrayList<AssistantProtocol.RoutingPolicy>();
@@ -447,6 +448,7 @@ class GeneratedOutputTest {
                 policy.remove("policyVersion");
                 texts.put(profile + (hsl ? ".hsl" : ".ordinary"), policy.toString());
             }
+        }
         GeneratedOutputDigests.verify("routing", texts);
     }
 
@@ -526,12 +528,13 @@ class GeneratedOutputTest {
         );
         if (selected) {
             input.put("deviceIds", List.of(DEVICE, OTHER_DEVICE));
-            for (String device : List.of(DEVICE, OTHER_DEVICE))
+            for (String device : List.of(DEVICE, OTHER_DEVICE)) {
                 respond(
                     server,
                     "http://devices/devices/" + device,
                     "{\"id\":\"" + device + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}"
                 );
+            }
             respond(
                 server,
                 "http://devices/devices/" + DEVICE + "/data-sources",
@@ -552,11 +555,13 @@ class GeneratedOutputTest {
                    "valueType":"number","unit":"m/s","sourceId":"%2$s","externalSourceId":"HSL","views":[]}]}
                 """.formatted(DEVICE, SOURCE)
             );
-        } else respond(
-            server,
-            "http://devices/devices?status=ACTIVE&limit=100&offset=0",
-            "[{\"id\":\"" + DEVICE + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}]"
-        );
+        } else {
+            respond(
+                server,
+                "http://devices/devices?status=ACTIVE&limit=100&offset=0",
+                "[{\"id\":\"" + DEVICE + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}]"
+            );
+        }
         var base = new Prepared(
             OWNER,
             Map.of(
@@ -663,15 +668,17 @@ class GeneratedOutputTest {
     private AgentPlan compile(AgentPlan plan, Map<String, Object> context, int requests) {
         var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
-        for (int request = 0; request < requests; request++) respond(
-            server,
-            "http://dashboards/dashboard-templates/cooling/prepare",
-            """
-            {"status":"READY","digest":"prepared-digest",
-             "definition":{"widgets":[{"title":"Temperature"},{"title":"Power"}],"defaultContext":{"time":{"preset":"LAST_24_HOURS"}}},
-             "devices":[{"id":"%s","sourceIds":["%s"]}]}
-            """.formatted(DEVICE, SOURCE)
-        );
+        for (int request = 0; request < requests; request++) {
+            respond(
+                server,
+                "http://dashboards/dashboard-templates/cooling/prepare",
+                """
+                {"status":"READY","digest":"prepared-digest",
+                 "definition":{"widgets":[{"title":"Temperature"},{"title":"Power"}],"defaultContext":{"time":{"preset":"LAST_24_HOURS"}}},
+                 "devices":[{"id":"%s","sourceIds":["%s"]}]}
+                """.formatted(DEVICE, SOURCE)
+            );
+        }
         var compiled = new DashboardCreationCompiler(properties(), builder, mapper).compile(
             plan,
             new Prepared(OWNER, context, resources()),
@@ -796,7 +803,9 @@ class GeneratedOutputTest {
         var remaining = new ArrayList<>(failures);
         when(compiler.explicitName(anyString(), any(), eq("Pump room"))).thenReturn(true);
         when(compiler.compile(any(), any(), anyBoolean(), anyString())).thenAnswer(call -> {
-            if (!remaining.isEmpty()) throw remaining.removeFirst();
+            if (!remaining.isEmpty()) {
+                throw remaining.removeFirst();
+            }
             return call.getArgument(0);
         });
         var action = dashboard(
@@ -882,9 +891,11 @@ class GeneratedOutputTest {
         });
         when(devices.compile(any(), any())).thenAnswer(call -> call.getArgument(0));
         when(devices.duplicateReview(any(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
-        if (!dashboard) when(compiler.compile(any(), any(), eq(false), anyString())).thenAnswer(
-            call -> call.getArgument(0)
-        );
+        if (!dashboard) {
+            when(compiler.compile(any(), any(), eq(false), anyString())).thenAnswer(call ->
+                call.getArgument(0)
+            );
+        }
         var events = new ArrayList<Object>();
         var names = new ArrayList<String>();
         CreationTaskPlanning.PreparedTask task;

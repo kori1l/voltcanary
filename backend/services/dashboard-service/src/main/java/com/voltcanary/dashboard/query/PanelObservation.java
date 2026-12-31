@@ -35,29 +35,37 @@ final class PanelObservation {
                 data.path("positions").path("latest").path("position").path("recordedAt")
             );
         }
-        if (type == WidgetType.METRIC_SUMMARY) return parseTime(
-            data.path("summary").path("measuredAt")
-        );
-        if (type == WidgetType.LATEST_VALUE) return parseTime(
-            data.path("value").path("measuredAt")
-        );
+        if (type == WidgetType.METRIC_SUMMARY) {
+            return parseTime(data.path("summary").path("measuredAt"));
+        }
+        if (type == WidgetType.LATEST_VALUE) {
+            return parseTime(data.path("value").path("measuredAt"));
+        }
         if (type == WidgetType.TIME_SERIES) {
             Instant latest = null;
-            for (JsonNode series : data.path("series"))
+            for (JsonNode series : data.path("series")) {
                 for (JsonNode bucket : series.path("buckets")) {
                     Instant at = parseTime(bucket.path("lastAt"));
-                    if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+                    if (at != null && (latest == null || at.isAfter(latest))) {
+                        latest = at;
+                    }
                 }
+            }
             return latest;
         }
         Instant latest = null;
-        for (JsonNode source : evidence.values())
-            for (String key : List.of("latest", "summaries", "risks", "predictions"))
-                for (JsonNode row : source.path(key))
+        for (JsonNode source : evidence.values()) {
+            for (String key : List.of("latest", "summaries", "risks", "predictions")) {
+                for (JsonNode row : source.path(key)) {
                     if (row.hasNonNull("measuredAt")) {
                         Instant at = Instant.parse(row.get("measuredAt").asText());
-                        if (latest == null || at.isAfter(latest)) latest = at;
+                        if (latest == null || at.isAfter(latest)) {
+                            latest = at;
+                        }
                     }
+                }
+            }
+        }
         return latest;
     }
 
@@ -66,8 +74,12 @@ final class PanelObservation {
     }
 
     static boolean noData(Prepared panel, JsonNode data, Map<EvidenceOwner, JsonNode> evidence) {
-        if (panel.widget().kind() == WidgetType.CONTEXT_NOTE) return false;
-        if (panel.scope().devices().isEmpty()) return true;
+        if (panel.widget().kind() == WidgetType.CONTEXT_NOTE) {
+            return false;
+        }
+        if (panel.scope().devices().isEmpty()) {
+            return true;
+        }
         return switch (panel.widget().kind()) {
             case VEHICLE_TIMELINE -> data.path("positions")
                 .path("history")

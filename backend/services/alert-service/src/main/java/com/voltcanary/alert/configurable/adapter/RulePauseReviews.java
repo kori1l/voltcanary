@@ -50,7 +50,9 @@ public class RulePauseReviews implements RulePauseConsent {
                         int active = 0;
                         while (rows.next()) {
                             var existing = read(rows);
-                            if (existing.intent().equals(intent)) return existing;
+                            if (existing.intent().equals(intent)) {
+                                return existing;
+                            }
                             require(++active < 128, "REVIEW_QUOTA");
                         }
                     }
@@ -95,7 +97,9 @@ public class RulePauseReviews implements RulePauseConsent {
                 verifyRuleOwner(connection, account, actor, review.intent());
                 Instant now = OwnerDatabaseClock.now(connection);
                 require(now.isBefore(review.expiresAt()), "REVIEW_EXPIRED");
-                if (review.confirmedAt() != null) return review;
+                if (review.confirmedAt() != null) {
+                    return review;
+                }
                 try (
                     var update = connection.prepareStatement(
                         "UPDATE cfg_rule_pause_review SET confirmed_at=? WHERE id=?"
@@ -219,6 +223,8 @@ public class RulePauseReviews implements RulePauseConsent {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -9,7 +9,9 @@ public final class MaintenanceStatusCriteria {
     private MaintenanceStatusCriteria() {}
 
     public static <T> Specification<T> matching(MaintenanceStatus status, Instant now) {
-        if (status == null) return Specification.unrestricted();
+        if (status == null) {
+            return Specification.unrestricted();
+        }
         return (root, query, cb) ->
             switch (status) {
                 case CANCELLED -> cb.isNotNull(root.get("cancelledAt"));

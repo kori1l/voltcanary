@@ -41,9 +41,9 @@ public class VehicleSimulationTarget {
                 .header("X-Internal-Service-Token", token)
                 .retrieve()
                 .body(Owner.class);
-            if (
-                owner != null && deviceId.equals(owner.deviceId()) && owner.accountId() != null
-            ) return owner.accountId();
+            if (owner != null && deviceId.equals(owner.deviceId()) && owner.accountId() != null) {
+                return owner.accountId();
+            }
         } catch (RestClientException failure) {
             throw new ApplicationFailure(
                 SimulationFailure.DEVICE_AUTHORITY_UNAVAILABLE,

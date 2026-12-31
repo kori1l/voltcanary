@@ -11,7 +11,9 @@ public enum EnergyCoverage {
 
     /** Both values use the same unit: seconds, or a fraction of one. */
     public static EnergyCoverage of(double covered, double expected) {
-        if (covered == 0) return UNKNOWN;
+        if (covered == 0) {
+            return UNKNOWN;
+        }
         return covered >= expected - TOLERANCE ? COMPLETE : PARTIAL;
     }
 }

@@ -64,7 +64,9 @@ public class NotificationChannelService {
         Snapshot after
     ) {
         var workspace = OrganizationSelection.current();
-        if (workspace == null) return;
+        if (workspace == null) {
+            return;
+        }
         audit.record(
             workspace,
             channel.getAccountId(),
@@ -200,9 +202,9 @@ public class NotificationChannelService {
                 !Objects.equals(originalCredentials, channel.getCredentialsRef()))
         ) {
             var config = new LinkedHashMap<>(readConfig(channel.getConfigJson()));
-            if (config.remove("configurableRuleIds") != null) channel.setConfigJson(
-                writeConfig(config)
-            );
+            if (config.remove("configurableRuleIds") != null) {
+                channel.setConfigJson(writeConfig(config));
+            }
         }
         if (request.enabled() != null) {
             channel.setEnabled(request.enabled());
@@ -255,7 +257,9 @@ public class NotificationChannelService {
     }
 
     private static boolean isRuleId(Object value) {
-        if (!(value instanceof String id)) return false;
+        if (!(value instanceof String id)) {
+            return false;
+        }
         try {
             return UUID.fromString(id).toString().equals(id);
         } catch (IllegalArgumentException invalid) {

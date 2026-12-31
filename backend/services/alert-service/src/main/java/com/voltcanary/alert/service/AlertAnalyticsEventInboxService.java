@@ -40,7 +40,9 @@ public class AlertAnalyticsEventInboxService {
         if (
             payload.hasNonNull("deviceId") &&
             !deletions.writable(UUID.fromString(payload.get("deviceId").asText()))
-        ) return null;
+        ) {
+            return null;
+        }
         if (eventId == null) {
             AlertAnalyticsEventInboxEntry entry = newEntry(
                 sourceName,
@@ -58,17 +60,23 @@ public class AlertAnalyticsEventInboxService {
     @Transactional
     public AlertAnalyticsEventInboxEntry markProcessing(UUID id) {
         var entry = locked(id);
-        if (entry == null) return null;
+        if (entry == null) {
+            return null;
+        }
         Instant now = clock.instant();
         if (
             entry.getStatus() == AlertAnalyticsEventInboxStatus.PROCESSED ||
             entry.getStatus() == AlertAnalyticsEventInboxStatus.NO_ALERT
-        ) return null;
+        ) {
+            return null;
+        }
         if (
             entry.getStatus() == AlertAnalyticsEventInboxStatus.PROCESSING &&
             entry.getProcessingStartedAt() != null &&
             entry.getProcessingStartedAt().isAfter(now.minus(properties.getProcessingTimeout()))
-        ) return null;
+        ) {
+            return null;
+        }
         entry.setStatus(AlertAnalyticsEventInboxStatus.PROCESSING);
         entry.setAttempts(entry.getAttempts() + 1);
         entry.setProcessingStartedAt(now);
@@ -80,7 +88,9 @@ public class AlertAnalyticsEventInboxService {
     @Transactional
     public boolean markProcessed(AlertAnalyticsEventInboxEntry claim, Alert alert) {
         var entry = owned(claim);
-        if (entry == null) return false;
+        if (entry == null) {
+            return false;
+        }
         Instant now = clock.instant();
         entry.setStatus(
             alert == null
@@ -108,7 +118,9 @@ public class AlertAnalyticsEventInboxService {
     @Transactional
     public void markFailed(AlertAnalyticsEventInboxEntry claim, RuntimeException exception) {
         var entry = owned(claim);
-        if (entry == null) return;
+        if (entry == null) {
+            return;
+        }
         Instant now = clock.instant();
         entry.setStatus(AlertAnalyticsEventInboxStatus.FAILED);
         entry.setProcessingStartedAt(null);
@@ -132,13 +144,17 @@ public class AlertAnalyticsEventInboxService {
             !Objects.equals(started, entry.getProcessingStartedAt()) ||
             started == null ||
             !started.isAfter(clock.instant().minus(properties.getProcessingTimeout()))
-        ) return null;
+        ) {
+            return null;
+        }
         return entry;
     }
 
     private AlertAnalyticsEventInboxEntry locked(UUID id) {
         var snapshot = repository.findById(id).orElse(null);
-        if (snapshot == null || !writable(snapshot)) return null;
+        if (snapshot == null || !writable(snapshot)) {
+            return null;
+        }
         return repository.lockCurrent(id).orElse(null);
     }
 

@@ -187,12 +187,14 @@ class DashboardPlanningContextTest {
             .hasSize(operations ? 3 : 0)
             .allSatisfy(ref -> assertThat(ref.summary()).isEmpty());
         // The operation protocol offers fields only as data choices.
-        if (!operations) assertThat(prepared.context().get("dashboardDevices"))
-            .asInstanceOf(InstanceOfAssertFactories.list(Map.class))
-            .singleElement()
-            .satisfies(choice ->
-                assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
-            );
+        if (!operations) {
+            assertThat(prepared.context().get("dashboardDevices"))
+                .asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+                .singleElement()
+                .satisfies(choice ->
+                    assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
+                );
+        }
         server.verify();
     }
 
@@ -304,8 +306,11 @@ class DashboardPlanningContextTest {
         assertThat(
             widget.at("/capabilities/settingsSchema/properties/showMapNotices/default").asBoolean()
         ).isTrue();
-        if (operations) assertThat(prepared.context()).doesNotContainKey("dashboardTemplates");
-        else assertThat(prepared.context().toString()).contains("My devices");
+        if (operations) {
+            assertThat(prepared.context()).doesNotContainKey("dashboardTemplates");
+        } else {
+            assertThat(prepared.context().toString()).contains("My devices");
+        }
         assertThat(prepared.refs()).hasSize(operations ? 7 : 6);
         String selectedRef = (String) (
             (List<?>) prepared.context().get("selectedDashboardDeviceRefs")

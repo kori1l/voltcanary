@@ -108,7 +108,11 @@ class VclIntervalUnionKernelTest {
                 }
             }
             long expected = 0;
-            for (int cell = 0; cell < 40; cell++) if (work[cell] && !pauses[cell]) expected++;
+            for (int cell = 0; cell < 40; cell++) {
+                if (work[cell] && !pauses[cell]) {
+                    expected++;
+                }
+            }
             Collections.shuffle(inputs, random);
             duration(expected, evaluate(microContext(-20, 20), inputs));
         }
@@ -287,16 +291,16 @@ class VclIntervalUnionKernelTest {
     @Test
     void inputAndEvidenceBudgetsAreHardFailuresWithoutPartialResults() {
         var inputs = new ArrayList<VclIntervalUnionKernel.Input>();
-        for (int n = 1; n <= VclIntervalUnionKernel.MAX_INPUTS; n++) inputs.add(
-            microFact(n, 0, 1, true, false)
-        );
+        for (int n = 1; n <= VclIntervalUnionKernel.MAX_INPUTS; n++) {
+            inputs.add(microFact(n, 0, 1, true, false));
+        }
         duration(1, evaluate(microContext(0, 20), inputs));
         inputs.add(microFact(VclIntervalUnionKernel.MAX_INPUTS + 1, 0, 1, true, false));
         assertEquals("INTERVAL_INPUT_LIMIT", evaluate(microContext(0, 20), inputs).reason());
         inputs.clear();
-        for (int n = 1; n <= 128; n++) inputs.add(
-            new VclIntervalUnionKernel.Input(id(n), NULL, FALSE, TRUE)
-        );
+        for (int n = 1; n <= 128; n++) {
+            inputs.add(new VclIntervalUnionKernel.Input(id(n), NULL, FALSE, TRUE));
+        }
         var result = evaluate(microContext(0, 20), inputs);
         assertEquals(128, result.evidence().size());
         inputs.add(new VclIntervalUnionKernel.Input(id(129), NULL, FALSE, TRUE));
@@ -500,8 +504,11 @@ class VclIntervalUnionKernelTest {
 
     private static ScalarValue interval(String start, String end) {
         var bounds = JSON.createObjectNode().put("start", start);
-        if (end == null) bounds.putNull("end");
-        else bounds.put("end", end);
+        if (end == null) {
+            bounds.putNull("end");
+        } else {
+            bounds.put("end", end);
+        }
         var literal = JSON.createObjectNode().put("type", "INTERVAL");
         literal.set("value", bounds);
         return known(literal.toString());

@@ -142,7 +142,9 @@ public final class DemoDeviceExecutor {
             issued.get("token") == null ||
             prepared == null ||
             prepared.get("yamlConfig") == null
-        ) throw new IllegalStateException("Incomplete demonstration setup");
+        ) {
+            throw new IllegalStateException("Incomplete demonstration setup");
+        }
         simulator
             .put()
             .uri(CONFIG_PATH, device)
@@ -187,9 +189,9 @@ public final class DemoDeviceExecutor {
     }
 
     private static UUID identity(Map<String, Object> created) {
-        if (created == null || created.get("id") == null) throw new IllegalStateException(
-            "Missing created identity"
-        );
+        if (created == null || created.get("id") == null) {
+            throw new IllegalStateException("Missing created identity");
+        }
         return UUID.fromString(created.get("id").toString());
     }
 }

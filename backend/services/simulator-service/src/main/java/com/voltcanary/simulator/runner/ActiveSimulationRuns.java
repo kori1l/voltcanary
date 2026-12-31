@@ -33,7 +33,9 @@ class ActiveSimulationRuns {
         return simulationTransactions.execute(status -> {
             SimulationRun run = runs.findById(runId).orElseThrow();
             boolean owned = history.writable(run.getDeviceId()) && lease.heldFor(run);
-            if (owned && run.getStatus() == SimulationRunStatus.RUNNING) return Optional.of(run);
+            if (owned && run.getStatus() == SimulationRunStatus.RUNNING) {
+                return Optional.of(run);
+            }
             registry.cancel(run.getDeviceId());
             if (owned && run.getStatus() == SimulationRunStatus.STOPPING) {
                 lifecycle.completeStop(run);

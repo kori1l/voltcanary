@@ -112,8 +112,12 @@ class PreparedEnergyCalculatorTest {
                 double value =
                     method == Method.COUNTER_DELTA ? (index % 120) * 50 : random.nextInt(2000);
                 String unit = method == Method.COUNTER_DELTA ? "Wh" : "W";
-                if (index % 31 == 0) value = Double.NaN;
-                if (index % 37 == 0) unit = "unknown";
+                if (index % 31 == 0) {
+                    value = Double.NaN;
+                }
+                if (index % 37 == 0) {
+                    unit = "unknown";
+                }
                 Instant time = base.plusSeconds(index * 60L + (index > 400 ? 3600 : 0));
                 var sample = new Reading(
                     time,
@@ -123,10 +127,12 @@ class PreparedEnergyCalculatorTest {
                     index % 23 == 0 ? "SUSPECT" : "OK"
                 );
                 samples.add(sample);
-                if (index % 19 == 0) samples.add(sample);
-                if (index % 17 == 0) samples.add(
-                    new Reading(time, value + 1, unit, "canonical", "OK")
-                );
+                if (index % 19 == 0) {
+                    samples.add(sample);
+                }
+                if (index % 17 == 0) {
+                    samples.add(new Reading(time, value + 1, unit, "canonical", "OK"));
+                }
             }
             Collections.shuffle(samples, random);
             var events = List.of(

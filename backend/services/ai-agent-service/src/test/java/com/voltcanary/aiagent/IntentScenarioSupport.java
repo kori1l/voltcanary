@@ -121,9 +121,9 @@ final class IntentScenarioSupport {
 
     IntentScenarioSupport(DriverManagerDataSource ds) throws Exception {
         jdbc = new JdbcTemplate(ds);
-        if (ds.getUrl().startsWith("jdbc:h2:")) jdbc.execute(
-            "create domain timestamptz as timestamp with time zone"
-        );
+        if (ds.getUrl().startsWith("jdbc:h2:")) {
+            jdbc.execute("create domain timestamptz as timestamp with time zone");
+        }
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V002__durable_reviewed_plans.sql"),
             new ClassPathResource("db/migration/V004__assistant_conversations.sql"),
@@ -148,9 +148,9 @@ final class IntentScenarioSupport {
         when(contexts.scope(session.user(), session.authorization())).thenReturn(session.owner());
         doAnswer(call -> {
             List<AuthorizedPlanningContext.ResourceRef> refs = call.getArgument(0);
-            if (
-                refs.stream().anyMatch(ref -> deletedResources.contains(ref.resourceId()))
-            ) throw AiAgentFailure.RESOURCE_UNAVAILABLE.because("fixture deleted resource");
+            if (refs.stream().anyMatch(ref -> deletedResources.contains(ref.resourceId()))) {
+                throw AiAgentFailure.RESOURCE_UNAVAILABLE.because("fixture deleted resource");
+            }
             return null;
         })
             .when(contexts)
@@ -161,11 +161,14 @@ final class IntentScenarioSupport {
             var saved = reviews.find(id, session.owner());
             var action = saved.plan().actions().getFirst();
             boolean reconciliation = saved.status() == ReviewedPlanStatus.UNKNOWN;
-            if (reconciliation) reviews.claimReconciliation(saved, session.owner());
-            else {
+            if (reconciliation) {
+                reviews.claimReconciliation(saved, session.owner());
+            } else {
                 if (
                     !reviews.claim(saved, session.owner(), call.getArgument(4), call.getArgument(5))
-                ) return saved.execution();
+                ) {
+                    return saved.execution();
+                }
                 mutations
                     .computeIfAbsent(action.tool(), key -> new AtomicInteger())
                     .incrementAndGet();
@@ -189,14 +192,12 @@ final class IntentScenarioSupport {
                         id.toString().getBytes(StandardCharsets.UTF_8)
                     ).toString()
                 );
-                if (action.parameters().containsKey("deviceId")) result.put(
-                    "deviceId",
-                    action.parameters().get("deviceId")
-                );
-                if (action.parameters().containsKey("name")) result.put(
-                    "name",
-                    action.parameters().get("name")
-                );
+                if (action.parameters().containsKey("deviceId")) {
+                    result.put("deviceId", action.parameters().get("deviceId"));
+                }
+                if (action.parameters().containsKey("name")) {
+                    result.put("name", action.parameters().get("name"));
+                }
             }
             var receipt = new ActionExecutionResponse(
                 action.id(),
@@ -513,7 +514,9 @@ final class IntentScenarioSupport {
             } else {
                 field.put("type", "string").put("minLength", 1);
             }
-            if (rule.required()) required.add(rule.field());
+            if (rule.required()) {
+                required.add(rule.field());
+            }
         }
         return new SkillRegistry.Package(
             mapper.valueToTree(skill),

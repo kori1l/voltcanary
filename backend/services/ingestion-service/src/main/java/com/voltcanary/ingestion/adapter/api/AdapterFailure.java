@@ -22,9 +22,15 @@ public final class AdapterFailure extends IllegalStateException {
     }
 
     public static Code classify(RuntimeException failure) {
-        if (failure instanceof AdapterFailure known) return known.code;
-        if (failure instanceof IllegalArgumentException) return Code.INVALID_CONFIGURATION_OR_DATA;
-        if (failure instanceof SecurityException) return Code.ACCESS_DENIED;
+        if (failure instanceof AdapterFailure known) {
+            return known.code;
+        }
+        if (failure instanceof IllegalArgumentException) {
+            return Code.INVALID_CONFIGURATION_OR_DATA;
+        }
+        if (failure instanceof SecurityException) {
+            return Code.ACCESS_DENIED;
+        }
         return Code.OPERATION_FAILED;
     }
 }

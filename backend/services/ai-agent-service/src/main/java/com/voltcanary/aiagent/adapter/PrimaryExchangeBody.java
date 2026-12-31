@@ -32,12 +32,15 @@ record PrimaryExchangeBody(String text, StrictOutputProjection projection) {
                 "max_output_tokens",
                 configured == null ? MAX_OUTPUT_TOKENS : Math.min(MAX_OUTPUT_TOKENS, configured)
             );
-        if (model.getTemperature() != null) body.put("temperature", model.getTemperature());
-        if (model.getTopP() != null) body.put("top_p", model.getTopP());
-        if (mode == ModelOutputMode.JSON_TEXT) return new PrimaryExchangeBody(
-            body.toString(),
-            null
-        );
+        if (model.getTemperature() != null) {
+            body.put("temperature", model.getTemperature());
+        }
+        if (model.getTopP() != null) {
+            body.put("top_p", model.getTopP());
+        }
+        if (mode == ModelOutputMode.JSON_TEXT) {
+            return new PrimaryExchangeBody(body.toString(), null);
+        }
         var projection = new StrictOutputProjection(mapper, schema);
         body.put(
             "instructions",

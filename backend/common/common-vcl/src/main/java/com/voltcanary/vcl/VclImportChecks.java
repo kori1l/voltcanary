@@ -44,7 +44,9 @@ final class VclImportChecks {
             "UNIQUE_TARGET_KEY_REQUIRED",
             "/spec/keyFields"
         );
-        for (var key : keys) VclExpressionTypes.field(fields, key, "/spec/keyFields");
+        for (var key : keys) {
+            VclExpressionTypes.field(fields, key, "/spec/keyFields");
+        }
         if (mode.isAtomic()) {
             VclException.require(
                 spec.at("/limits/maxRows").asLong() <= VclImportProfile.MAX_ATOMIC_ROWS,
@@ -53,11 +55,13 @@ final class VclImportChecks {
             );
         }
         for (var column : spec.path("columns")) {
-            if (format == VclImportFormat.CSV) VclException.require(
-                VclType.Kind.valueOf(column.path("sourceType").asText()) == VclType.Kind.TEXT,
-                "SOURCE_TYPE_MISMATCH",
-                "/spec/columns"
-            );
+            if (format == VclImportFormat.CSV) {
+                VclException.require(
+                    VclType.Kind.valueOf(column.path("sourceType").asText()) == VclType.Kind.TEXT,
+                    "SOURCE_TYPE_MISMATCH",
+                    "/spec/columns"
+                );
+            }
             var target = VclExpressionTypes.field(
                 fields,
                 column.path("targetFieldId").asText(),
@@ -106,8 +110,9 @@ final class VclImportChecks {
             path
         );
         VclType current = source;
-        for (var conversion : column.path("conversions"))
+        for (var conversion : column.path("conversions")) {
             current = conversion(current, conversion, path);
+        }
         target.compatible(current, path);
         VclException.require(
             VclImportEmptyValue.parse(column.path("emptyValue").textValue(), path) !=

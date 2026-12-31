@@ -20,9 +20,13 @@ public class VariableRetentionGuard {
     private final ObjectMapper mapper;
 
     public void check(UUID sourceId, Map<String, Object> mapping) {
-        if (sourceId == null) return;
+        if (sourceId == null) {
+            return;
+        }
         var snapshot = reads.lockAndRead(sourceId);
-        if (snapshot.inputPaths().isEmpty()) return;
+        if (snapshot.inputPaths().isEmpty()) {
+            return;
+        }
         TelemetryFieldPolicy policy = policy(mapping);
         TelemetryFieldPolicy current = policy(snapshot.currentMapping());
         for (var paths : snapshot.inputPaths()) {
@@ -63,9 +67,9 @@ public class VariableRetentionGuard {
     }
 
     public TelemetryFieldPolicy policy(Map<String, Object> mapping) {
-        if (
-            mapping == null || !mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)
-        ) return null;
+        if (mapping == null || !mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
+            return null;
+        }
         return mapper.convertValue(
             mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
             TelemetryFieldPolicy.class

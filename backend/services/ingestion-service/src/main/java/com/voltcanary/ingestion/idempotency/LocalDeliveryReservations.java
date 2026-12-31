@@ -56,19 +56,13 @@ final class LocalDeliveryReservations implements IdempotencyService {
         Delivery existing = deliveries.get(key);
         UUID owner = UUID.randomUUID();
         if (existing != null && now.isBefore(existing.expiresAt())) {
-            if (existing instanceof Published) return new Reservation(
-                key,
-                owner,
-                Status.PUBLISHED,
-                candidate
-            );
+            if (existing instanceof Published) {
+                return new Reservation(key, owner, Status.PUBLISHED, candidate);
+            }
             var pending = (Pending) existing;
-            if (now.isBefore(pending.leaseUntil())) return new Reservation(
-                key,
-                owner,
-                Status.IN_FLIGHT,
-                pending.event()
-            );
+            if (now.isBefore(pending.leaseUntil())) {
+                return new Reservation(key, owner, Status.IN_FLIGHT, pending.event());
+            }
             candidate = pending.event();
         }
         // Copy nested metric maps as well as the envelope, like the Redis serialization boundary.

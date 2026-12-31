@@ -198,9 +198,11 @@ class AlertServiceApiTest extends SignedUserTest {
                 var finalAlert = alertRepository.findById(alert.getId()).orElseThrow();
                 assertThat(finalAlert.getStatus()).isEqualTo(AlertStatus.RESOLVED);
                 assertThat(finalAlert.getResolvedAt()).isNotNull();
-                if (finalAlert.getAcknowledgedAt() != null) assertThat(
-                    finalAlert.getAcknowledgedAt()
-                ).isBeforeOrEqualTo(finalAlert.getResolvedAt());
+                if (finalAlert.getAcknowledgedAt() != null) {
+                    assertThat(finalAlert.getAcknowledgedAt()).isBeforeOrEqualTo(
+                        finalAlert.getResolvedAt()
+                    );
+                }
                 assertThat(alertEventRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId()))
                     .filteredOn(event -> event.getEventType() == AlertEventType.RESOLVED)
                     .hasSize(1);
@@ -282,8 +284,9 @@ class AlertServiceApiTest extends SignedUserTest {
                 "severity=WRONG",
                 "from=yesterday",
                 "to=tomorrow"
-            ))
+            )) {
                 assertStatus(path + "?" + broken, HttpStatus.BAD_REQUEST);
+            }
         }
         assertStatus("/alerts?limit=x", HttpStatus.BAD_REQUEST);
         assertStatus("/alerts/page?limit=x", HttpStatus.OK);
@@ -327,7 +330,9 @@ class AlertServiceApiTest extends SignedUserTest {
     ) {
         var names = new ArrayList<String>();
         for (var parameter : paths.path(path).path("get").path("parameters")) {
-            if (!"query".equals(parameter.path("in").asText())) continue;
+            if (!"query".equals(parameter.path("in").asText())) {
+                continue;
+            }
             assertThat(parameter.path("required").asBoolean()).isFalse();
             names.add(parameter.path("name").asText());
         }

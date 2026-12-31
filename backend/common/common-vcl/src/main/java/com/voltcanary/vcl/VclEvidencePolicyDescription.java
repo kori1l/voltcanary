@@ -39,11 +39,13 @@ public record VclEvidencePolicyDescription(
             !grantDefinitionDigest.matches("[0-9a-f]{64}") ||
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !(usable ? "ACTIVE" : "INACTIVE").equals(status)
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         int year = expiresAt.atOffset(ZoneOffset.UTC).getYear();
-        if (
-            year < 1 || year > 9999 || expiresAt.getNano() % 1000 != 0
-        ) throw new IllegalArgumentException();
+        if (year < 1 || year > 9999 || expiresAt.getNano() % 1000 != 0) {
+            throw new IllegalArgumentException();
+        }
         definition = definition.deepCopy();
         fields(definition, Set.of("mode", "retentionDays", "maxObservationReferences"));
         if (
@@ -51,7 +53,9 @@ public record VclEvidencePolicyDescription(
             !bounded(definition.path("retentionDays"), 30) ||
             !bounded(definition.path("maxObservationReferences"), 100) ||
             !definitionDigest.equals(VclCanonical.sha256(VclCanonical.encode(definition)))
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     @Override
@@ -92,11 +96,13 @@ public record VclEvidencePolicyDescription(
                 value.path("revision").asLong() != 1 ||
                 !value.path("grantEpoch").isTextual() ||
                 !value.path("usable").isBoolean()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var expiry = Instant.parse(value.path("expiresAt").textValue());
-            if (
-                !expiry.toString().equals(value.path("expiresAt").textValue())
-            ) throw new IllegalArgumentException();
+            if (!expiry.toString().equals(value.path("expiresAt").textValue())) {
+                throw new IllegalArgumentException();
+            }
             return new VclEvidencePolicyDescription(
                 uuid(value.path("id")),
                 uuid(value.path("accountId")),
@@ -117,9 +123,13 @@ public record VclEvidencePolicyDescription(
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         var id = UUID.fromString(value.textValue());
-        if (!id.toString().equals(value.textValue())) throw new IllegalArgumentException();
+        if (!id.toString().equals(value.textValue())) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
@@ -135,6 +145,8 @@ public record VclEvidencePolicyDescription(
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !actual.equals(expected)) throw new IllegalArgumentException();
+        if (!node.isObject() || !actual.equals(expected)) {
+            throw new IllegalArgumentException();
+        }
     }
 }

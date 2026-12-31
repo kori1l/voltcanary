@@ -151,8 +151,11 @@ class VclScalarEvaluatorTest {
                     .asBoolean()
             );
             var result = EVALUATOR.evaluate(program, Map.of(A, unknown), REJECT, SCOPE);
-            if (method.equals("is_known")) assertFalse(result.literal().path("value").asBoolean());
-            else assertEquals(List.of(A), result.evidence());
+            if (method.equals("is_known")) {
+                assertFalse(result.literal().path("value").asBoolean());
+            } else {
+                assertEquals(List.of(A), result.evidence());
+            }
             var denied = ScalarValue.failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_REVOKED");
             assertEquals(denied, EVALUATOR.evaluate(program, Map.of(A, denied), REJECT, SCOPE));
         }
@@ -505,7 +508,9 @@ class VclScalarEvaluatorTest {
             assertThrows(VclException.class, () -> compile(expression, Map.of()));
         }
         String expression = constant("BOOLEAN", true);
-        for (int i = 0; i < 16; i++) expression = call("not", expression);
+        for (int i = 0; i < 16; i++) {
+            expression = call("not", expression);
+        }
         String tooDeep = expression;
         assertEquals(
             "EXPRESSION_LIMIT",

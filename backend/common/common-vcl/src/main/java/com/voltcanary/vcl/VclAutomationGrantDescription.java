@@ -33,7 +33,9 @@ public record VclAutomationGrantDescription(
             !epoch.matches("[1-9][0-9]{0,18}") ||
             Long.parseLong(epoch) < 1 ||
             !Set.of("ACTIVE", "EXPIRED", "REVOKED").contains(status)
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         instant(expiresAt.toString());
         definition = definition.deepCopy();
         fields(definition, Set.of("sourceBindings", "datasets", "expiresAt"));
@@ -43,7 +45,9 @@ public record VclAutomationGrantDescription(
             !expiresAt.equals(instant(definition.path("expiresAt").textValue())) ||
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !definitionDigest.equals(VclCanonical.sha256(VclCanonical.encode(definition)))
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     @Override
@@ -84,7 +88,9 @@ public record VclAutomationGrantDescription(
                 !"ALERT".equals(value.path("effects").path(0).textValue()) ||
                 !value.path("deliveryChannels").isArray() ||
                 !value.path("deliveryChannels").isEmpty()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             return new VclAutomationGrantDescription(
                 uuid(value.path("id")),
                 uuid(value.path("accountId")),
@@ -108,23 +114,28 @@ public record VclAutomationGrantDescription(
             case DATASET -> "datasets";
             default -> null;
         };
-        if (list == null || resource == null || field == null) return false;
+        if (list == null || resource == null || field == null) {
+            return false;
+        }
         for (var entry : definition.path(list)) {
             if (
                 entry.path("id").asText().equals(resource.toString()) &&
                 entry.path("schemaRevision").asLong() == revision
             ) {
-                for (var id : entry.path("fieldIds"))
-                    if (id.asText().equals(field.toString())) return true;
+                for (var id : entry.path("fieldIds")) {
+                    if (id.asText().equals(field.toString())) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
     }
 
     private static void resources(JsonNode values, boolean required) {
-        if (
-            !values.isArray() || values.size() > 16 || (required && values.isEmpty())
-        ) throw new IllegalArgumentException();
+        if (!values.isArray() || values.size() > 16 || (required && values.isEmpty())) {
+            throw new IllegalArgumentException();
+        }
         var ids = new HashSet<UUID>();
         for (var entry : values) {
             fields(entry, Set.of("id", "schemaRevision", "fieldIds"));
@@ -136,17 +147,26 @@ public record VclAutomationGrantDescription(
                 !entry.path("fieldIds").isArray() ||
                 entry.path("fieldIds").isEmpty() ||
                 entry.path("fieldIds").size() > 64
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var fieldIds = new HashSet<UUID>();
-            for (var field : entry.path("fieldIds"))
-                if (!fieldIds.add(uuid(field))) throw new IllegalArgumentException();
+            for (var field : entry.path("fieldIds")) {
+                if (!fieldIds.add(uuid(field))) {
+                    throw new IllegalArgumentException();
+                }
+            }
         }
     }
 
     private static UUID uuid(JsonNode node) {
-        if (!node.isTextual()) throw new IllegalArgumentException();
+        if (!node.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         var id = UUID.fromString(node.textValue());
-        if (!id.toString().equals(node.textValue())) throw new IllegalArgumentException();
+        if (!id.toString().equals(node.textValue())) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
@@ -158,13 +178,17 @@ public record VclAutomationGrantDescription(
             year > 9999 ||
             instant.getNano() % 1000 != 0 ||
             !instant.toString().equals(text)
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         return instant;
     }
 
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !expected.equals(actual)) throw new IllegalArgumentException();
+        if (!node.isObject() || !expected.equals(actual)) {
+            throw new IllegalArgumentException();
+        }
     }
 }

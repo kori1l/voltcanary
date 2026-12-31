@@ -85,7 +85,9 @@ abstract class NativeCatalogContract {
                         "%"
                     )
             ) {
-                while (rows.next()) columns++;
+                while (rows.next()) {
+                    columns++;
+                }
             }
             assertEquals(layout.columns().size() + 5, columns);
         }

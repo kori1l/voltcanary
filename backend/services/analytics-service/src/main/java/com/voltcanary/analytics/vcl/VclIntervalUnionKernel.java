@@ -44,16 +44,16 @@ public final class VclIntervalUnionKernel {
 
     public record Context(String kernelVersion, String scopeDigest, VclWindowPlan.Window window) {
         public Context {
-            if (
-                kernelVersion == null || !kernelVersion.matches("[A-Za-z0-9._/-]{1,128}")
-            ) throw new IllegalArgumentException("Invalid interval kernel version");
-            if (
-                scopeDigest == null || !scopeDigest.matches("[0-9a-f]{64}")
-            ) throw new IllegalArgumentException("Invalid interval scope");
+            if (kernelVersion == null || !kernelVersion.matches("[A-Za-z0-9._/-]{1,128}")) {
+                throw new IllegalArgumentException("Invalid interval kernel version");
+            }
+            if (scopeDigest == null || !scopeDigest.matches("[0-9a-f]{64}")) {
+                throw new IllegalArgumentException("Invalid interval scope");
+            }
             Objects.requireNonNull(window);
-            if (
-                micros(window.startInclusive(), window.endExclusive()) > MAX_WINDOW_US
-            ) throw new IllegalArgumentException("Interval window limit");
+            if (micros(window.startInclusive(), window.endExclusive()) > MAX_WINDOW_US) {
+                throw new IllegalArgumentException("Interval window limit");
+            }
         }
 
         @Override
@@ -71,40 +71,36 @@ public final class VclIntervalUnionKernel {
     }
 
     public ScalarValue evaluate(Context context, List<Input> inputs, String authorizedScopeDigest) {
-        if (!context.scopeDigest().equals(authorizedScopeDigest)) return failure(
-            ScalarValue.Status.ACCESS_REVOKED,
-            "ACCESS_SCOPE_CHANGED"
-        );
-        if (!VERSION.equals(context.kernelVersion())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "INTERVAL_KERNEL_UNAVAILABLE"
-        );
-        if (inputs == null) return failure(
-            ScalarValue.Status.INVALID_INPUT,
-            "INTERVAL_INPUT_REQUIRED"
-        );
-        if (inputs.size() > MAX_INPUTS) return failure(
-            ScalarValue.Status.STATE_LIMIT,
-            "INTERVAL_INPUT_LIMIT"
-        );
+        if (!context.scopeDigest().equals(authorizedScopeDigest)) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
+        if (!VERSION.equals(context.kernelVersion())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "INTERVAL_KERNEL_UNAVAILABLE");
+        }
+        if (inputs == null) {
+            return failure(ScalarValue.Status.INVALID_INPUT, "INTERVAL_INPUT_REQUIRED");
+        }
+        if (inputs.size() > MAX_INPUTS) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "INTERVAL_INPUT_LIMIT");
+        }
         var snapshot = new ArrayList<Input>(inputs.size());
         var ids = new HashSet<UUID>();
         for (var input : inputs) {
-            if (input == null) return failure(
-                ScalarValue.Status.INVALID_INPUT,
-                "INTERVAL_INPUT_REQUIRED"
-            );
-            if (!ids.add(input.observationId())) return failure(
-                ScalarValue.Status.INVALID_INPUT,
-                "INTERVAL_INPUT_DUPLICATE"
-            );
+            if (input == null) {
+                return failure(ScalarValue.Status.INVALID_INPUT, "INTERVAL_INPUT_REQUIRED");
+            }
+            if (!ids.add(input.observationId())) {
+                return failure(ScalarValue.Status.INVALID_INPUT, "INTERVAL_INPUT_DUPLICATE");
+            }
             snapshot.add(input);
         }
         snapshot.sort(Comparator.comparing(input -> input.observationId().toString()));
         // Infrastructure errors remain errors even when another predicate is false or unknown.
         for (var input : snapshot) {
             for (var value : List.of(input.interval(), input.included(), input.excluded())) {
-                if (value.isFailure()) return value;
+                if (value.isFailure()) {
+                    return value;
+                }
             }
         }
         return reduce(context, snapshot);
@@ -121,29 +117,43 @@ public final class VclIntervalUnionKernel {
                 Truth exclude = truth(input.excluded());
                 // Validate known interval values even if neither predicate selects this row.
                 Span span = interval(input.interval());
-                if (include == Truth.FALSE && exclude == Truth.FALSE) continue;
+                if (include == Truth.FALSE && exclude == Truth.FALSE) {
+                    continue;
+                }
                 boolean unresolved =
                     include == Truth.UNKNOWN || exclude == Truth.UNKNOWN || span == null;
                 if (unresolved) {
                     unknown = true;
                     evidence.add(input.observationId());
-                    for (var value : List.of(input.interval(), input.included(), input.excluded()))
+                    for (var value : List.of(
+                        input.interval(),
+                        input.included(),
+                        input.excluded()
+                    )) {
                         evidence.addAll(value.evidence());
-                    if (evidence.size() > 128) return failure(
-                        ScalarValue.Status.STATE_LIMIT,
-                        "EVIDENCE_LIMIT"
-                    );
+                    }
+                    if (evidence.size() > 128) {
+                        return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
+                    }
                     continue;
                 }
                 Span clipped = clip(span, context.window());
-                if (clipped == null) continue;
-                if (include == Truth.TRUE) included.add(clipped);
-                if (exclude == Truth.TRUE) excluded.add(clipped);
+                if (clipped == null) {
+                    continue;
+                }
+                if (include == Truth.TRUE) {
+                    included.add(clipped);
+                }
+                if (exclude == Truth.TRUE) {
+                    excluded.add(clipped);
+                }
             }
         } catch (VclException error) {
             return failure(ScalarValue.Status.INVALID_INPUT, error.code());
         }
-        if (unknown) return ScalarValue.unknown("INTERVAL_INPUT_UNKNOWN", List.copyOf(evidence));
+        if (unknown) {
+            return ScalarValue.unknown("INTERVAL_INPUT_UNKNOWN", List.copyOf(evidence));
+        }
         var work = union(included);
         var breaks = union(excluded);
         long durationUs = durationWithout(work, breaks);
@@ -162,10 +172,10 @@ public final class VclIntervalUnionKernel {
         for (var span : work) {
             durationUs += micros(span.start(), span.end());
             while (
-                    firstBreak < breaks.size() &&
-                    !breaks.get(firstBreak).end().isAfter(span.start())
-                )
+                firstBreak < breaks.size() && !breaks.get(firstBreak).end().isAfter(span.start())
+            ) {
                 firstBreak++;
+            }
             for (
                 int i = firstBreak;
                 i < breaks.size() && breaks.get(i).start().isBefore(span.end());
@@ -174,36 +184,46 @@ public final class VclIntervalUnionKernel {
                 var pause = breaks.get(i);
                 Instant start = later(span.start(), pause.start());
                 Instant end = earlier(span.end(), pause.end());
-                if (start.isBefore(end)) durationUs -= micros(start, end);
+                if (start.isBefore(end)) {
+                    durationUs -= micros(start, end);
+                }
             }
         }
         return durationUs;
     }
 
     private static Truth truth(ScalarValue value) {
-        if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
+        if (value.status() == ScalarValue.Status.UNKNOWN) {
+            return Truth.UNKNOWN;
+        }
         var literal = PARSER.literal(value.literal().toString());
-        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
-        if (!ScalarValue.hasType(literal, VclType.Kind.BOOLEAN)) throw new VclException(
-            "TYPE_MISMATCH",
-            ""
-        );
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
+            return Truth.UNKNOWN;
+        }
+        if (!ScalarValue.hasType(literal, VclType.Kind.BOOLEAN)) {
+            throw new VclException("TYPE_MISMATCH", "");
+        }
         return literal.path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;
     }
 
     /** null means unknown, explicit null or open end; none is a finite observed interval. */
     private static Span interval(ScalarValue value) {
-        if (value.status() == ScalarValue.Status.UNKNOWN) return null;
+        if (value.status() == ScalarValue.Status.UNKNOWN) {
+            return null;
+        }
         var literal = PARSER.literal(value.literal().toString());
-        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return null;
-        if (!ScalarValue.hasType(literal, VclType.Kind.INTERVAL)) throw new VclException(
-            "TYPE_MISMATCH",
-            ""
-        );
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
+            return null;
+        }
+        if (!ScalarValue.hasType(literal, VclType.Kind.INTERVAL)) {
+            throw new VclException("TYPE_MISMATCH", "");
+        }
         var bounds = literal.path("value");
         Instant start = Instant.parse(bounds.path("start").asText());
         VclWindowPlan.micros(start);
-        if (bounds.path("end").isNull()) return null;
+        if (bounds.path("end").isNull()) {
+            return null;
+        }
         Instant end = Instant.parse(bounds.path("end").asText());
         // Enforce the same UTC bounds as window assignment after closed-literal validation.
         VclWindowPlan.micros(end);
@@ -220,8 +240,9 @@ public final class VclIntervalUnionKernel {
         input.sort(Comparator.comparing(Span::start).thenComparing(Span::end));
         var result = new ArrayList<Span>();
         for (var span : input) {
-            if (result.isEmpty() || result.getLast().end().isBefore(span.start())) result.add(span);
-            else {
+            if (result.isEmpty() || result.getLast().end().isBefore(span.start())) {
+                result.add(span);
+            } else {
                 var previous = result.removeLast();
                 result.add(new Span(previous.start(), later(previous.end(), span.end())));
             }

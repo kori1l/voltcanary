@@ -75,7 +75,9 @@ final class JdbcOpeningCheckpoints {
             query.setObject(1, deployment.account());
             query.setObject(2, deployment.epoch());
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return initial;
+                if (!rows.next()) {
+                    return initial;
+                }
                 JdbcKeyedStateStore.require(
                     generation.equals(rows.getObject(1, UUID.class)) && rows.getLong(2) >= initial,
                     "WINDOW_INPUT_GENERATION_CHANGED"
@@ -102,10 +104,12 @@ final class JdbcOpeningCheckpoints {
             if (
                 referenceRevision != null &&
                 referenceRevision != referenceCorrectionRevision(connection, deployment)
-            ) return false;
-            if (
-                openingCheckpoint(connection, deployment, generation, initial) != expected
-            ) return false;
+            ) {
+                return false;
+            }
+            if (openingCheckpoint(connection, deployment, generation, initial) != expected) {
+                return false;
+            }
             try (
                 var update = JdbcKeyedStateStore.prepare(
                     connection,
@@ -117,7 +121,9 @@ final class JdbcOpeningCheckpoints {
                 update.setLong(1, next);
                 update.setObject(2, deployment.account());
                 update.setObject(3, deployment.epoch());
-                if (update.executeUpdate() == 1) return true;
+                if (update.executeUpdate() == 1) {
+                    return true;
+                }
             }
             try (
                 var insert = JdbcKeyedStateStore.prepare(

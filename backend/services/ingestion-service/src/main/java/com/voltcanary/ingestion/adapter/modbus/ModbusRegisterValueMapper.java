@@ -53,7 +53,9 @@ public class ModbusRegisterValueMapper {
 
     private Number scale(double value, ModbusRegisterMapping mapping) {
         double scaled = value * mapping.scale() + mapping.offset();
-        if (!Double.isFinite(scaled)) throw new IllegalArgumentException(mapping.metric());
+        if (!Double.isFinite(scaled)) {
+            throw new IllegalArgumentException(mapping.metric());
+        }
         if (Math.rint(scaled) == scaled && scaled <= Long.MAX_VALUE && scaled >= Long.MIN_VALUE) {
             return (long) scaled;
         }
@@ -71,7 +73,9 @@ public class ModbusRegisterValueMapper {
 
     private int register(int value, ModbusRegisterMapping mapping) {
         short word = (short) value;
-        if (mapping.byteOrder() == ModbusByteOrder.LITTLE_ENDIAN) word = Short.reverseBytes(word);
+        if (mapping.byteOrder() == ModbusByteOrder.LITTLE_ENDIAN) {
+            word = Short.reverseBytes(word);
+        }
         return Short.toUnsignedInt(word);
     }
 }

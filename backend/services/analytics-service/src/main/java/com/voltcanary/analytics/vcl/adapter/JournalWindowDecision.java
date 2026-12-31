@@ -100,10 +100,9 @@ record JournalWindowDecision(
                 Set.of(VclGraphMethod.FILTER, VclGraphMethod.LOOKUP_ASOF).contains(node.method())
             )
             .count();
-        if (compilation.graph().size() != 4 + projections) throw new VclException(
-            "WINDOW_GRAPH_UNSUPPORTED",
-            ""
-        );
+        if (compilation.graph().size() != 4 + projections) {
+            throw new VclException("WINDOW_GRAPH_UNSUPPORTED", "");
+        }
         var compare = compilation
             .graph()
             .stream()

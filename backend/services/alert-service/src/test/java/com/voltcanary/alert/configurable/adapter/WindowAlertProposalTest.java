@@ -68,8 +68,9 @@ class WindowAlertProposalTest {
             "measure",
             "coverageProof",
             "binding",
-        })
+        }) {
             value.put(field, UUID.randomUUID().toString());
+        }
         for (String field : new String[] {
             "bundleDigest",
             "grantDigest",
@@ -77,8 +78,9 @@ class WindowAlertProposalTest {
             "measureDigest",
             "coverageDigest",
             "subjectDigest",
-        })
+        }) {
             value.put(field, "a".repeat(64));
+        }
         value
             .put("grantEpoch", "1")
             .put("schemaRevision", "1")

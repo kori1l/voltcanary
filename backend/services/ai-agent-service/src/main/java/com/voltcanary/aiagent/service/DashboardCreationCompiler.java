@@ -55,14 +55,21 @@ public class DashboardCreationCompiler {
             .stream()
             .filter(action -> action.tool() == AgentTool.CREATE_DASHBOARD)
             .toList();
-        if (!requested && creates.isEmpty()) return plan;
+        if (!requested && creates.isEmpty()) {
+            return plan;
+        }
         AssistantMessages refusal = refusal(plan, creates);
-        if (refusal != null) return question(plan, refusal.text());
-        if (creates.isEmpty()) return plan;
+        if (refusal != null) {
+            return question(plan, refusal.text());
+        }
+        if (creates.isEmpty()) {
+            return plan;
+        }
         var proposed = creates.getFirst();
         var operations = operations(plan, context, proposed);
-        if (operations != null) proposed = proposed.withParameters(operations.intent());
-        else if (changesPreviousDashboard(context, proposed)) {
+        if (operations != null) {
+            proposed = proposed.withParameters(operations.intent());
+        } else if (changesPreviousDashboard(context, proposed)) {
             if (!(context.context().get("previousDashboardIntent") instanceof Map<?, ?> previous)) {
                 return question(
                     plan,
@@ -73,13 +80,9 @@ public class DashboardCreationCompiler {
             proposed = plan.actions().getFirst();
         }
         proposed = withRememberedName(plan, context, proposed);
-        if (proposed.parameters().containsKey("widgets")) return composition(
-            plan,
-            context,
-            proposed,
-            operations,
-            authorization
-        );
+        if (proposed.parameters().containsKey("widgets")) {
+            return composition(plan, context, proposed, operations, authorization);
+        }
         if (context.context().containsKey("dashboardWidgetTypes")) {
             throw new DashboardPreparationRejected(
                 "A dashboard composition requires name, deviceRefs and a nonempty widgets list. Do not return empty parameters or select legacy templates. Preserve all original requirements and the known name."
@@ -89,17 +92,21 @@ public class DashboardCreationCompiler {
     }
 
     private static AssistantMessages refusal(AgentPlan plan, List<AgentAction> creates) {
-        if (
-            UNSAFE.matcher(plan.userMessage()).find()
-        ) return AssistantMessages.ONE_PRIVATE_DRAFT_IS_SUPPORTED_WITHOUT_PUBLISHING_CHANGING_PERMISSIONS;
+        if (UNSAFE.matcher(plan.userMessage()).find()) {
+            return AssistantMessages.ONE_PRIVATE_DRAFT_IS_SUPPORTED_WITHOUT_PUBLISHING_CHANGING_PERMISSIONS;
+        }
         if (
             Pattern.compile(AssistantLanguage.PATTERN_MULTIPLE_DASHBOARDS.value())
                 .matcher(plan.userMessage())
                 .find()
-        ) return AssistantMessages.SELECT_ONE_DASHBOARD_EACH_DRAFT_IS_CONFIRMED_SEPARATELY;
-        if (creates.isEmpty()) return plan.actions().isEmpty()
-            ? null
-            : AssistantMessages.SELECT_A_TEMPLATE_AND_PERSONAL_DEVICES_FOR_A_SEPARATE;
+        ) {
+            return AssistantMessages.SELECT_ONE_DASHBOARD_EACH_DRAFT_IS_CONFIRMED_SEPARATELY;
+        }
+        if (creates.isEmpty()) {
+            return plan.actions().isEmpty()
+                ? null
+                : AssistantMessages.SELECT_A_TEMPLATE_AND_PERSONAL_DEVICES_FOR_A_SEPARATE;
+        }
         return creates.size() == SINGLE_RESOURCE_ACTION &&
             plan.actions().size() == SINGLE_RESOURCE_ACTION
             ? null
@@ -116,22 +123,26 @@ public class DashboardCreationCompiler {
             context.context().get("dashboardPlanningProtocol")
         );
         if (!proposed.parameters().containsKey("protocol")) {
-            if (enabled) throw new DashboardPreparationRejected(
-                "Use only dashboard-operations-v1 operations; raw recomposition is not a fallback"
-            );
+            if (enabled) {
+                throw new DashboardPreparationRejected(
+                    "Use only dashboard-operations-v1 operations; raw recomposition is not a fallback"
+                );
+            }
             return null;
         }
-        if (!enabled) throw new DashboardPreparationRejected(
-            "Semantic operations are disabled for new planning"
-        );
+        if (!enabled) {
+            throw new DashboardPreparationRejected(
+                "Semantic operations are disabled for new planning"
+            );
+        }
         var operations = DashboardOperationCompiler.compile(
             DashboardOperationProtocol.parse(proposed.parameters(), mapper),
             context,
             String.valueOf(context.context().getOrDefault("dashboardTurnId", plan.id().toString()))
         );
-        if (operations.restoreSteps() != null) throw new DashboardPreparationRejected(
-            "Restore requires an authorized saved review"
-        );
+        if (operations.restoreSteps() != null) {
+            throw new DashboardPreparationRejected("Restore requires an authorized saved review");
+        }
         return operations;
     }
 
@@ -180,7 +191,9 @@ public class DashboardCreationCompiler {
             (proposed.parameters().get("name") instanceof String text &&
                 !text.isBlank() &&
                 explicitName(plan.userMessage(), context, text))
-        ) return proposed;
+        ) {
+            return proposed;
+        }
         var parameters = new LinkedHashMap<>(proposed.parameters());
         parameters.put("name", rememberedName);
         return proposed.withParameters(Map.copyOf(parameters));
@@ -197,9 +210,13 @@ public class DashboardCreationCompiler {
         if (
             !(name instanceof String text) ||
             !DashboardTaskName.confirmed(plan.userMessage(), context.context(), text)
-        ) return nameQuestion(plan, name);
+        ) {
+            return nameQuestion(plan, name);
+        }
         var compiled = compositions.compile(plan, context, proposed, authorization);
-        if (operations == null) return compiled;
+        if (operations == null) {
+            return compiled;
+        }
         var action = compiled.actions().getFirst();
         var parameters = StableOrder.copy(action.parameters());
         parameters.put("planningProtocol", DashboardOperationProtocol.VERSION);
@@ -234,7 +251,9 @@ public class DashboardCreationCompiler {
             !(suggestedValue instanceof String value) ||
             value.isBlank() ||
             value.length() > MAX_DASHBOARD_NAME_CHARACTERS
-        ) return result;
+        ) {
+            return result;
+        }
         String field = "name";
         return result.revised(
             result.summary(),

@@ -89,7 +89,9 @@ class DeviceGroupWorkflowTest {
                 ).getInputStream()
             )
             .path("cases")) {
-            if (item.path("id").asText().equals("MON-INVENTORY-01")) example = item;
+            if (item.path("id").asText().equals("MON-INVENTORY-01")) {
+                example = item;
+            }
         }
         var source = new DriverManagerDataSource(
             "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",

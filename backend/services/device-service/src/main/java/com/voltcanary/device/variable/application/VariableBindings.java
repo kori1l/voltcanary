@@ -90,7 +90,9 @@ public class VariableBindings {
         if (edit == null || edit.variableId() == null || edit.inputPaths() == null) {
             throw new InvalidRequestException(DeviceMessages.VARIABLE_BINDING_REQUIRED);
         }
-        if (edit.enabled()) inputs.requireProcessing();
+        if (edit.enabled()) {
+            inputs.requireProcessing();
+        }
         VariableDefinition definition = variables.get(
             source.accountId(),
             source.deviceType(),
@@ -119,7 +121,9 @@ public class VariableBindings {
             throw DeviceFailure.VARIABLE_BINDING_CHANGED.because("Binding changed; reload");
         }
         inputs.requireRetained(source.mappingJson(), revision.contract(), edit);
-        if (edit.enabled() && (previous == null || !previous.enabled())) requireCapacity(bound);
+        if (edit.enabled() && (previous == null || !previous.enabled())) {
+            requireCapacity(bound);
+        }
         rows.save(
             actor,
             new VariableBinding(
@@ -140,9 +144,11 @@ public class VariableBindings {
         if (
             bound.stream().filter(VariableBinding::enabled).count() >=
             VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        ) throw new InvalidRequestException(
-            DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
-            VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        );
+        ) {
+            throw new InvalidRequestException(
+                DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
+                VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
+            );
+        }
     }
 }

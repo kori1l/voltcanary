@@ -21,18 +21,18 @@ final class PanelPresentation {
             WidgetSettingKey.SHOW_TITLE.wireValue(),
             panel.showTitle() == null ? type != WidgetType.VEHICLE_MAP : panel.showTitle()
         );
-        if (panel.compact() != null) presentation.put(
-            WidgetSettingKey.COMPACT.wireValue(),
-            panel.compact()
-        );
+        if (panel.compact() != null) {
+            presentation.put(WidgetSettingKey.COMPACT.wireValue(), panel.compact());
+        }
     }
 
     void position(Panel panel, ObjectNode presentation) {
-        if (panel.vehicleField() != null) presentation.put("vehicleField", panel.vehicleField());
-        if (panel.showMapNotices() != null) presentation.put(
-            WidgetSettingKey.SHOW_MAP_NOTICES.wireValue(),
-            panel.showMapNotices()
-        );
+        if (panel.vehicleField() != null) {
+            presentation.put("vehicleField", panel.vehicleField());
+        }
+        if (panel.showMapNotices() != null) {
+            presentation.put(WidgetSettingKey.SHOW_MAP_NOTICES.wireValue(), panel.showMapNotices());
+        }
         presentation
             .put(
                 WidgetSettingKey.SHOW_MAP_DETAILS.wireValue(),
@@ -50,15 +50,18 @@ final class PanelPresentation {
         separateFields.put(WidgetSettingKey.SHOW_MAP_NOTICES, panel.showMapNotices());
         separateFields.put(WidgetSettingKey.COMPACT, panel.compact());
         separateFields.forEach((key, value) -> {
-            if (
-                value != null && settings.has(key.wireValue())
-            ) throw CompositionPanelCompiler.invalid(
-                "Do not supply the same setting in both settings and legacy fields"
-            );
+            if (value != null && settings.has(key.wireValue())) {
+                throw CompositionPanelCompiler.invalid(
+                    "Do not supply the same setting in both settings and legacy fields"
+                );
+            }
         });
         settings.fields().forEachRemaining(entry -> {
-            if (entry.getValue().isNull()) reset(panel, presentation, entry.getKey());
-            else presentation.set(entry.getKey(), entry.getValue());
+            if (entry.getValue().isNull()) {
+                reset(panel, presentation, entry.getKey());
+            } else {
+                presentation.set(entry.getKey(), entry.getValue());
+            }
         });
     }
 
@@ -71,7 +74,10 @@ final class PanelPresentation {
             .findFirst()
             .map(WidgetCapabilities.Setting::defaultValue)
             .orElse(null);
-        if (fallback == null) presentation.remove(key);
-        else presentation.set(key, mapper.valueToTree(fallback));
+        if (fallback == null) {
+            presentation.remove(key);
+        } else {
+            presentation.set(key, mapper.valueToTree(fallback));
+        }
     }
 }

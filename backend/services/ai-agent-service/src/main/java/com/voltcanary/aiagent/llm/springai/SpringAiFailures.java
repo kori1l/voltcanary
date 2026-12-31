@@ -12,13 +12,21 @@ public final class SpringAiFailures {
 
     public static Integer status(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof OpenAIServiceException openai) return openai.statusCode();
-            if (cause instanceof AnthropicServiceException anthropic) return anthropic.statusCode();
-            if (cause instanceof ApiException google) return google.code();
-            if (cause instanceof RestClientResponseException http) return http
-                .getStatusCode()
-                .value();
-            if (cause == cause.getCause()) break;
+            if (cause instanceof OpenAIServiceException openai) {
+                return openai.statusCode();
+            }
+            if (cause instanceof AnthropicServiceException anthropic) {
+                return anthropic.statusCode();
+            }
+            if (cause instanceof ApiException google) {
+                return google.code();
+            }
+            if (cause instanceof RestClientResponseException http) {
+                return http.getStatusCode().value();
+            }
+            if (cause == cause.getCause()) {
+                break;
+            }
         }
         return null;
     }

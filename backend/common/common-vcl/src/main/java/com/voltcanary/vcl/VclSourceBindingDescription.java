@@ -38,7 +38,9 @@ public record VclSourceBindingDescription(
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !accessScopeDigest.matches("[0-9a-f]{64}") ||
             !sourceStateDigest.matches("[0-9a-f]{64}")
-        ) throw new IllegalArgumentException("Invalid source binding snapshot");
+        ) {
+            throw new IllegalArgumentException("Invalid source binding snapshot");
+        }
         definition = definition.deepCopy();
         VclSourceBindingProfile.sampleHoldUs(definition);
         VclSourceBindingProfile.intervalFields(definition);

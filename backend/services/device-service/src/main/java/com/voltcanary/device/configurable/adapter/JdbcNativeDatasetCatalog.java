@@ -76,7 +76,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                         !existing.get().schema().digest().equals(schema.digest()) ||
                         !existing.get().generation().equals(generation) ||
                         !existing.get().recordIdFieldId().equals(recordIdFieldId)
-                    ) throw new VclException("DATASET_ID_REUSED", "");
+                    ) {
+                        throw new VclException("DATASET_ID_REUSED", "");
+                    }
                     connection.commit();
                     return;
                 }
@@ -108,7 +110,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             lock.setObject(1, account);
             lock.setObject(2, actor);
             try (var rows = lock.executeQuery()) {
-                if (!rows.next()) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+                if (!rows.next()) {
+                    throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+                }
             }
         }
     }
@@ -122,9 +126,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             count.setObject(1, account);
             try (var rows = count.executeQuery()) {
                 rows.next();
-                if (
-                    rows.getLong(1) >= NativeCatalogLimits.MAX_ACCOUNT_DATASETS
-                ) throw new VclException("DATASET_QUOTA", "");
+                if (rows.getLong(1) >= NativeCatalogLimits.MAX_ACCOUNT_DATASETS) {
+                    throw new VclException("DATASET_QUOTA", "");
+                }
             }
         }
     }
@@ -140,9 +144,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     VclReferenceTarget.Dataset reference
             ) {
                 UUID target = reference.datasetId();
-                if (
-                    !target.equals(schema.id()) && !ownedReady(connection, account, target)
-                ) throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                if (!target.equals(schema.id()) && !ownedReady(connection, account, target)) {
+                    throw new VclException("REFERENCE_TARGET_UNAVAILABLE", "");
+                }
             }
         }
     }
@@ -193,7 +197,7 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             schema.digest(),
             schema.canonical()
         );
-        for (var field : schema.fields())
+        for (var field : schema.fields()) {
             execute(
                 connection,
                 "INSERT INTO cfg_field(dataset_id,schema_revision,field_id,definition_json) VALUES(?,?,?,?)",
@@ -202,7 +206,8 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                 UUID.fromString(field.path("id").asText()),
                 VclCanonical.encode(field)
             );
-        for (var index : layout.indexes())
+        }
+        for (var index : layout.indexes()) {
             execute(
                 connection,
                 "INSERT INTO cfg_index_manifest(dataset_id,schema_revision,field_id,physical_name,status) VALUES(?,?,?,?,?)",
@@ -212,6 +217,7 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                 index.name(),
                 NativeIndexStatus.PLANNED.name()
             );
+        }
     }
 
     @Override
@@ -230,7 +236,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     lock.setObject(1, datasetId);
                     lock.setObject(2, account);
                     try (var rows = lock.executeQuery()) {
-                        if (!rows.next()) throw new VclException("DATASET_UNAVAILABLE", "");
+                        if (!rows.next()) {
+                            throw new VclException("DATASET_UNAVAILABLE", "");
+                        }
                         status = NativeDatasetStatus.valueOf(rows.getString(1));
                     }
                 }
@@ -248,8 +256,12 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     return dataset;
                 }
                 execute(connection, layout.createTable());
-                if (dataset.schema().history()) execute(connection, layout.createHistory());
-                for (var index : layout.indexes()) execute(connection, layout.createIndex(index));
+                if (dataset.schema().history()) {
+                    execute(connection, layout.createHistory());
+                }
+                for (var index : layout.indexes()) {
+                    execute(connection, layout.createIndex(index));
+                }
                 NativeCatalogReadiness.verify(connection, layout);
                 NativeHistoryCapture.ensure(connection, dataset);
                 execute(
@@ -292,10 +304,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
     public Optional<NativeDataset> ready(UUID account, UUID id, long revision) {
         try (var connection = source.getConnection()) {
             var dataset = definition(connection, account, id, revision, true);
-            if (dataset.isPresent()) NativeCatalogReadiness.verify(
-                connection,
-                new NativeSqlLayout(dataset.get())
-            );
+            if (dataset.isPresent()) {
+                NativeCatalogReadiness.verify(connection, new NativeSqlLayout(dataset.get()));
+            }
             return dataset;
         } catch (SQLException failure) {
             throw storage(failure);
@@ -357,7 +368,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
     public List<NativeDataset> list(UUID account, int limit) {
         if (
             limit < NativeCatalogLimits.MIN_LIST_ROWS || limit > NativeCatalogLimits.MAX_LIST_ROWS
-        ) throw new VclException("QUERY_LIMIT", "");
+        ) {
+            throw new VclException("QUERY_LIMIT", "");
+        }
         try (
             var connection = source.getConnection();
             var query = connection.prepareStatement(
@@ -373,7 +386,7 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             query.setInt(4, limit);
             var result = new ArrayList<NativeDataset>();
             try (var rows = query.executeQuery()) {
-                while (rows.next())
+                while (rows.next()) {
                     definition(
                         connection,
                         account,
@@ -381,6 +394,7 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                         rows.getLong(2),
                         true
                     ).ifPresent(result::add);
+                }
             }
             return List.copyOf(result);
         } catch (SQLException failure) {
@@ -415,7 +429,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
         if (
             revision != NativeRowTransactions.CURRENT_SCHEMA_REVISION &&
             result.schema().revision() != revision
-        ) throw new VclException("SCHEMA_UNAVAILABLE", "");
+        ) {
+            throw new VclException("SCHEMA_UNAVAILABLE", "");
+        }
         return result;
     }
 
@@ -436,7 +452,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
             LEFT JOIN cfg_native_generation g ON g.dataset_id=d.id AND g.account_id=d.account_id AND g.generation=d.generation
             WHERE d.id=? AND d.account_id=? AND (d.schema_revision=? OR ?=?) AND a.status=?
             """ + (ready ? " AND d.status=?" : " AND d.status<>?");
-        if (lockHead) sql = NativeCatalogReadiness.withLockedHead(sql + " FOR UPDATE OF d");
+        if (lockHead) {
+            sql = NativeCatalogReadiness.withLockedHead(sql + " FOR UPDATE OF d");
+        }
         try (var query = connection.prepareStatement(sql)) {
             query.setObject(1, id);
             query.setObject(2, account);
@@ -449,10 +467,14 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                 (ready ? NativeDatasetStatus.READY : NativeDatasetStatus.ARCHIVED).name()
             );
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
                 String document = rows.getString("canonical_document");
                 if (document == null) {
-                    if (lockHead) throw new VclException("SCHEMA_UNAVAILABLE", "");
+                    if (lockHead) {
+                        throw new VclException("SCHEMA_UNAVAILABLE", "");
+                    }
                     return Optional.empty();
                 }
                 var generationStatus =
@@ -474,10 +496,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                 var schema = SCHEMAS.get(
                     new StoredSchema(account, id, document, rows.getString("document_digest"))
                 );
-                if (schema.revision() != rows.getLong("schema_revision")) throw new VclException(
-                    "SCHEMA_INTEGRITY",
-                    ""
-                );
+                if (schema.revision() != rows.getLong("schema_revision")) {
+                    throw new VclException("SCHEMA_INTEGRITY", "");
+                }
                 var dataset = new NativeDataset(
                     account,
                     rows.getObject("generation", UUID.class),
@@ -486,10 +507,12 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
                     schema,
                     rows.getObject("physical_id", UUID.class)
                 );
-                if (lockHead) NativeCatalogReadiness.verifyLockedHead(
-                    rows.getString("physical_catalog"),
-                    new NativeSqlLayout(dataset)
-                );
+                if (lockHead) {
+                    NativeCatalogReadiness.verifyLockedHead(
+                        rows.getString("physical_catalog"),
+                        new NativeSqlLayout(dataset)
+                    );
+                }
                 return Optional.of(dataset);
             }
         }
@@ -536,7 +559,9 @@ public final class JdbcNativeDatasetCatalog implements NativeDatasetCatalog {
 
     static void execute(Connection connection, String sql, Object... values) throws SQLException {
         try (var statement = connection.prepareStatement(sql)) {
-            for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+            for (int i = 0; i < values.length; i++) {
+                statement.setObject(i + 1, values[i]);
+            }
             statement.executeUpdate();
         }
     }

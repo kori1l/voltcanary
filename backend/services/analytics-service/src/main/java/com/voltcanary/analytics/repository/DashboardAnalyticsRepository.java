@@ -49,7 +49,9 @@ public class DashboardAnalyticsRepository {
         ArrayNode risks = result.putArray("risks");
         ArrayNode predictions = result.putArray("predictions");
         ArrayNode exclusions = result.putArray("maintenanceIntervals");
-        if (allowed.isEmpty()) return result;
+        if (allowed.isEmpty()) {
+            return result;
+        }
         readRisks(risks, request, allowed);
         readPredictions(predictions, request, allowed);
         readMaintenance(exclusions, request, allowed);
@@ -181,7 +183,9 @@ public class DashboardAnalyticsRepository {
                 if (value == null && "horizonDays".equals(key)) {
                     value = firstPresent(source, "failureHorizonDays", "failure_horizon_days");
                 }
-                if (value != null && value.isValueNode()) target.set(key, value);
+                if (value != null && value.isValueNode()) {
+                    target.set(key, value);
+                }
             }
         } catch (JsonProcessingException | IllegalArgumentException unreadable) {
             log.warn(
@@ -194,7 +198,9 @@ public class DashboardAnalyticsRepository {
 
     private static JsonNode firstPresent(JsonNode source, String... names) {
         for (String name : names) {
-            if (source.has(name)) return source.get(name);
+            if (source.has(name)) {
+                return source.get(name);
+            }
         }
         return null;
     }
@@ -210,8 +216,11 @@ public class DashboardAnalyticsRepository {
 
     private void number(ObjectNode node, ResultSet row, String column) throws SQLException {
         double value = row.getDouble(column);
-        if (row.wasNull() || !Double.isFinite(value)) node.putNull(column);
-        else node.put(column, value);
+        if (row.wasNull() || !Double.isFinite(value)) {
+            node.putNull(column);
+        } else {
+            node.put(column, value);
+        }
     }
 
     private void time(
@@ -221,8 +230,11 @@ public class DashboardAnalyticsRepository {
         String field
     ) throws SQLException {
         Timestamp value = row.getTimestamp(column);
-        if (value == null) node.putNull(field);
-        else node.put(field, value.toInstant().toString());
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value.toInstant().toString());
+        }
     }
 
     private String placeholders(int count) {

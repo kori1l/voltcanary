@@ -59,10 +59,12 @@ final class NativeRowDml {
     ) throws SQLException {
         NativeHistoryCapture.ensure(connection, dataset);
         var values = new LinkedHashMap<UUID, JsonNode>();
-        for (var pair : spec.path("key"))
+        for (var pair : spec.path("key")) {
             values.put(UUID.fromString(pair.path("fieldId").asText()), pair.path("literal"));
-        for (var pair : spec.path("values"))
+        }
+        for (var pair : spec.path("values")) {
             values.put(UUID.fromString(pair.path("fieldId").asText()), pair.path("literal"));
+        }
         VclMutationOperation operation = VclMutationOperation.fromWire(
             spec.path("operation").asText()
         );
@@ -87,14 +89,19 @@ final class NativeRowDml {
             long expected = requireExpected(dataset, previous, tuple, spec);
             recordId = previous.recordId();
             version = Math.addExact(expected, RECORD_VERSION_STEP);
-            if (delete) deleteRow(connection, dataset, recordId, expected);
-            else updateRow(connection, dataset, spec, recordId, expected);
+            if (delete) {
+                deleteRow(connection, dataset, recordId, expected);
+            } else {
+                updateRow(connection, dataset, spec, recordId, expected);
+            }
         }
         if (dataset.schema().history()) {
             history(connection, dataset, recordId, version, delete, previous);
             NativeHistoryCapture.mutation(connection, dataset, recordId, version, delete);
         }
-        if (advanceHead) advanceHead(connection, dataset);
+        if (advanceHead) {
+            advanceHead(connection, dataset);
+        }
         return new Result(recordId, version, dataset.dataVersion() + DATA_VERSION_STEP, delete);
     }
 
@@ -113,7 +120,9 @@ final class NativeRowDml {
         NativeRow previous = indexArbitrates
             ? null
             : find(connection, dataset, row.keys(), row.hash());
-        if (previous != null) rejectInsert(dataset, previous, row.tuple());
+        if (previous != null) {
+            rejectInsert(dataset, previous, row.tuple());
+        }
         var columns = new ArrayList<String>(List.of("record_id", "record_version", "external_key"));
         var parameters = new ArrayList<Object>();
         parameters.add(recordId);
@@ -161,17 +170,22 @@ final class NativeRowDml {
         String tuple,
         JsonNode spec
     ) {
-        if (previous == null) throw new VclException("ROW_UNAVAILABLE", "");
+        if (previous == null) {
+            throw new VclException("ROW_UNAVAILABLE", "");
+        }
         if (
             tuple != null &&
             !NativeRowCodec.keyTuple(dataset.schema(), previous.values()).equals(tuple)
-        ) throw new VclException("KEY_IDENTITY_COLLISION", "");
+        ) {
+            throw new VclException("KEY_IDENTITY_COLLISION", "");
+        }
         long expected = Long.parseLong(spec.path("expectedRowVersion").asText());
-        if (!previous.recordVersion().equals(Long.toString(expected))) throw new VclException(
-            "ROW_CONFLICT",
-            ""
-        );
-        if (expected == Long.MAX_VALUE) throw new VclException("ROW_VERSION_LIMIT", "");
+        if (!previous.recordVersion().equals(Long.toString(expected))) {
+            throw new VclException("ROW_CONFLICT", "");
+        }
+        if (expected == Long.MAX_VALUE) {
+            throw new VclException("ROW_VERSION_LIMIT", "");
+        }
         return expected;
     }
 
@@ -200,8 +214,9 @@ final class NativeRowDml {
         var parameters = new ArrayList<Object>();
         for (var pair : spec.path("values")) {
             UUID id = UUID.fromString(pair.path("fieldId").asText());
-            for (String column : NativeRowCodec.columns(dataset, id))
+            for (String column : NativeRowCodec.columns(dataset, id)) {
                 assignments.add(NativeSqlLayout.identifier(column) + "=?");
+            }
             parameters.addAll(NativeRowCodec.encode(dataset.schema(), id, pair.path("literal")));
         }
         assignments.add("record_version=?");
@@ -225,20 +240,21 @@ final class NativeRowDml {
     }
 
     private static void rejectInsert(NativeDataset dataset, NativeRow existing, String tuple) {
-        if (existing == null) throw new VclException("ROW_CONFLICT", "");
-        if (
-            !NativeRowCodec.keyTuple(dataset.schema(), existing.values()).equals(tuple)
-        ) throw new VclException("KEY_IDENTITY_COLLISION", "");
+        if (existing == null) {
+            throw new VclException("ROW_CONFLICT", "");
+        }
+        if (!NativeRowCodec.keyTuple(dataset.schema(), existing.values()).equals(tuple)) {
+            throw new VclException("KEY_IDENTITY_COLLISION", "");
+        }
         throw new VclException("ROW_IDENTITY_CONFLICT", "");
     }
 
     static void advanceHead(Connection connection, NativeDataset dataset) throws SQLException {
         NativeHistoryCapture.ensure(connection, dataset);
         NativeHistoryCapture.seal(connection, dataset, dataset.dataVersion() + DATA_VERSION_STEP);
-        if (dataset.dataVersion() >= JsonIntegerRange.MAX_SAFE_INTEGER) throw new VclException(
-            "DATA_VERSION_LIMIT",
-            ""
-        );
+        if (dataset.dataVersion() >= JsonIntegerRange.MAX_SAFE_INTEGER) {
+            throw new VclException("DATA_VERSION_LIMIT", "");
+        }
         try (
             var head = connection.prepareStatement(
                 "UPDATE cfg_dataset SET data_version=data_version+?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND account_id=? AND generation=? AND data_version=? AND status=?"
@@ -250,10 +266,9 @@ final class NativeRowDml {
             head.setObject(4, dataset.generation());
             head.setLong(5, dataset.dataVersion());
             head.setString(6, NativeDatasetStatus.READY.name());
-            if (head.executeUpdate() != EXPECTED_CHANGED_ROWS) throw new VclException(
-                "TARGET_CONFLICT",
-                ""
-            );
+            if (head.executeUpdate() != EXPECTED_CHANGED_ROWS) {
+                throw new VclException("TARGET_CONFLICT", "");
+            }
         }
     }
 
@@ -266,7 +281,9 @@ final class NativeRowDml {
         String condition;
         Object key;
         if (dataset.schema().keys().isEmpty()) {
-            if (keys.isEmpty()) return null;
+            if (keys.isEmpty()) {
+                return null;
+            }
             condition = "record_id=?";
             key = UUID.fromString(keys.get(0).at("/literal/value").asText());
         } else {
@@ -361,10 +378,9 @@ final class NativeRowDml {
         String sql,
         List<Object> parameters
     ) throws SQLException {
-        if (update(connection, sql, parameters) != EXPECTED_CHANGED_ROWS) throw new VclException(
-            "ROW_CONFLICT",
-            ""
-        );
+        if (update(connection, sql, parameters) != EXPECTED_CHANGED_ROWS) {
+            throw new VclException("ROW_CONFLICT", "");
+        }
     }
 
     private static int update(
@@ -373,10 +389,9 @@ final class NativeRowDml {
         List<Object> parameters
     ) throws SQLException {
         try (var statement = connection.prepareStatement(sql)) {
-            for (int i = 0; i < parameters.size(); i++) statement.setObject(
-                i + 1,
-                parameters.get(i)
-            );
+            for (int i = 0; i < parameters.size(); i++) {
+                statement.setObject(i + 1, parameters.get(i));
+            }
             return statement.executeUpdate();
         }
     }

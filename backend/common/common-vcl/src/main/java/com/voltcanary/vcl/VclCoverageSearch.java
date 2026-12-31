@@ -54,9 +54,13 @@ public record VclCoverageSearch(
 
     public static VclCoverageSearch parse(byte[] body) {
         try {
-            if (body.length > 8192) throw new IllegalArgumentException();
+            if (body.length > 8192) {
+                throw new IllegalArgumentException();
+            }
             var value = PARSER.readJson(body);
-            if (!value.isObject() || value.size() != 5) throw new IllegalArgumentException();
+            if (!value.isObject() || value.size() != 5) {
+                throw new IllegalArgumentException();
+            }
             var request = new VclCoverageSearch(
                 VclObservationReadiness.parsePin(
                     VclCanonical.encode(value.path("pin")).getBytes(StandardCharsets.UTF_8)
@@ -66,7 +70,9 @@ public record VclCoverageSearch(
                 Instant.parse(value.path("until").textValue()),
                 VclObservationReadiness.checkpoint(value.path("minimumCheckpoint").textValue())
             );
-            if (!Arrays.equals(body, request.bytes())) throw new IllegalArgumentException();
+            if (!Arrays.equals(body, request.bytes())) {
+                throw new IllegalArgumentException();
+            }
             return request;
         } catch (RuntimeException invalid) {
             throw new VclException("SOURCE_COVERAGE_SEARCH_INVALID", "");
@@ -76,13 +82,17 @@ public record VclCoverageSearch(
     public static UUID parseResult(byte[] body) {
         try {
             var value = PARSER.readJson(body);
-            if (
-                !value.isObject() || value.size() != 1 || !value.has("proofId")
-            ) throw new IllegalArgumentException();
+            if (!value.isObject() || value.size() != 1 || !value.has("proofId")) {
+                throw new IllegalArgumentException();
+            }
             var id = value.path("proofId");
-            if (id.isNull()) return null;
+            if (id.isNull()) {
+                return null;
+            }
             UUID result = UUID.fromString(id.textValue());
-            if (!result.toString().equals(id.textValue())) throw new IllegalArgumentException();
+            if (!result.toString().equals(id.textValue())) {
+                throw new IllegalArgumentException();
+            }
             return result;
         } catch (RuntimeException invalid) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");

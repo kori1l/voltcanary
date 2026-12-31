@@ -56,7 +56,9 @@ final class BatchReport {
     }
 
     private Status status() {
-        if (rejected == 0) return Status.ACCEPTED;
+        if (rejected == 0) {
+            return Status.ACCEPTED;
+        }
         return accepted == 0 && duplicate == 0 ? Status.REJECTED : Status.PARTIAL;
     }
 }

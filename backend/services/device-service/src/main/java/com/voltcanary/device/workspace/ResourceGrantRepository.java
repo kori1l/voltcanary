@@ -205,7 +205,9 @@ public class ResourceGrantRepository {
                 .map(Grant::resourceId)
                 .distinct()
                 .toList();
-            if (resources.isEmpty()) continue;
+            if (resources.isEmpty()) {
+                continue;
+            }
             ids.addAll(
                 named.queryForList(
                     switch (kind) {

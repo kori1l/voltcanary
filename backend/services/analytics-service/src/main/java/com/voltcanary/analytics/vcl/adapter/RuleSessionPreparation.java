@@ -66,15 +66,17 @@ final class RuleSessionPreparation {
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var at = Instant.parse(event.path("eventTime").textValue());
         var recorded = Instant.parse(event.path("recordedAt").textValue());
-        if (
-            timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        if (timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE) {
+            return Optional.empty();
+        }
         var subject = ObservationFields.identity(event, subjectField, id);
         var occurrence = ObservationFields.identity(event, occurrenceField, id);
         if (
             (subject != null && occurrence != null) ||
             input.select(ObservationFields.all(event, id)) == VclJournalInputPlan.Selection.EXCLUDED
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         return Optional.of(
             new UnresolvedSessionInput(subject, occurrence, at, maximumAgeUs, timing)
         );
@@ -99,7 +101,9 @@ final class RuleSessionPreparation {
             source.config().path("schemaRevision").longValue()
         );
         var journal = snapshot.journals.get(target);
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         var plan = VclWindowSessionKernel.compile(compilation, nodeId, snapshot.metadata());
         return new RuleSessionBatch(
             snapshot,
@@ -118,9 +122,12 @@ final class RuleSessionPreparation {
         Function<JsonNode, Optional<T>> route
     ) {
         var boundary = deployment.start().boundary();
-        if (deployment.resumeFrom() != null && deployment.resumeFrom().isAfter(boundary)) boundary =
-            deployment.resumeFrom();
-        if (from.isBefore(boundary)) from = boundary;
+        if (deployment.resumeFrom() != null && deployment.resumeFrom().isAfter(boundary)) {
+            boundary = deployment.resumeFrom();
+        }
+        if (from.isBefore(boundary)) {
+            from = boundary;
+        }
         var until = through.plus(1, ChronoUnit.MICROS);
         var result = new ArrayList<T>();
         JournalRangeReader.read(
@@ -159,7 +166,9 @@ final class RuleSessionPreparation {
             source.config().path("schemaRevision").longValue()
         );
         var journal = snapshot.journals.get(target);
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         return new RuleZoneBatch(snapshot, compilation, node, journal, input);
     }
 
@@ -182,16 +191,20 @@ final class RuleSessionPreparation {
 
     List<UUID> retainedWindowReferences(JsonNode result, Instant windowStart, Instant now) {
         snapshot.reauthorize();
-        if (
-            !now.isBefore(windowStart.plus(snapshot.policy.retentionDays(), ChronoUnit.DAYS))
-        ) return List.of();
+        if (!now.isBefore(windowStart.plus(snapshot.policy.retentionDays(), ChronoUnit.DAYS))) {
+            return List.of();
+        }
         var evidence = result.path("evidence");
-        if (!evidence.isArray()) throw new VclException("WINDOW_MEASURE_CHANGED", "");
+        if (!evidence.isArray()) {
+            throw new VclException("WINDOW_MEASURE_CHANGED", "");
+        }
         var references = new LinkedHashSet<UUID>();
         try {
             for (var item : evidence) {
                 references.add(UUID.fromString(item.textValue()));
-                if (references.size() >= snapshot.policy.observationReferenceLimit()) break;
+                if (references.size() >= snapshot.policy.observationReferenceLimit()) {
+                    break;
+                }
             }
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new VclException("WINDOW_MEASURE_CHANGED", "");
@@ -219,7 +232,9 @@ final class RuleSessionPreparation {
         var plans = zone
             ? zonePlans(compilation, absence.id(), metadata, circles)
             : List.of(VclSessionAbsenceKernel.compile(compilation, absence.id(), metadata, null));
-        if (plans.isEmpty()) throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
+        if (plans.isEmpty()) {
+            throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
+        }
         var digests = plans
             .stream()
             .map(plan ->
@@ -340,7 +355,9 @@ final class RuleSessionPreparation {
             if (
                 !VclGraphMethod.EMIT_ALERT.matches(node.path("method")) ||
                 !nodeId.equals(node.at("/inputs/decisions").textValue())
-            ) continue;
+            ) {
+                continue;
+            }
             var config = node.path("config");
             if (
                 !"RULE_SUBJECT_OCCURRENCE".equals(config.path("dedup").textValue()) ||
@@ -376,7 +393,9 @@ final class RuleSessionPreparation {
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         var facts = readSessionAbsenceInput(
             plan,
             key,
@@ -396,12 +415,16 @@ final class RuleSessionPreparation {
         VclWindowPlan.Window window,
         UUID proofId
     ) {
-        if (proofId == null) return null;
+        if (proofId == null) {
+            return null;
+        }
         var source = plan.source();
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         return journal.coverage(
             proofId,
             window.startInclusive(),

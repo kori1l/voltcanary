@@ -92,7 +92,9 @@ public class TelemetryMeasurementRepository {
         Instant to
     ) {
         Map<MetricSeries, List<SeriesValue>> found = new HashMap<>();
-        if (series.isEmpty()) return found;
+        if (series.isEmpty()) {
+            return found;
+        }
         Timestamp start = Timestamp.from(from);
         Timestamp end = Timestamp.from(to);
         List<Object> arguments = new ArrayList<>(
@@ -121,9 +123,14 @@ public class TelemetryMeasurementRepository {
             row -> {
                 var values = found.computeIfAbsent(series(row), ignored -> new ArrayList<>());
                 // Several sources can share the time of the last value that fits.
-                if (values.size() < SERIES_PAGE_ROWS) values.add(
-                    new SeriesValue(toInstant(row, "recorded_at"), row.getDouble("metric_value"))
-                );
+                if (values.size() < SERIES_PAGE_ROWS) {
+                    values.add(
+                        new SeriesValue(
+                            toInstant(row, "recorded_at"),
+                            row.getDouble("metric_value")
+                        )
+                    );
+                }
             },
             arguments.toArray()
         );
@@ -174,7 +181,9 @@ public class TelemetryMeasurementRepository {
         ObservationProvenance observation
     ) {
         List<TelemetryMeasurement> batch = List.copyOf(measurements);
-        if (batch.isEmpty()) return 0;
+        if (batch.isEmpty()) {
+            return 0;
+        }
         return jdbcTemplate.execute(
             (ConnectionCallback<Integer>) connection -> {
                 boolean postgres =
@@ -198,13 +207,15 @@ public class TelemetryMeasurementRepository {
                             tuples +
                             " on conflict do nothing returning 1) select count(*) from inserted";
                         try (var statement = connection.prepareStatement(sql)) {
-                            for (int index = 0; index < chunk.size(); index++) bind(
-                                statement,
-                                index * BINDINGS_PER_MEASUREMENT,
-                                chunk.get(index),
-                                accountId,
-                                observation
-                            );
+                            for (int index = 0; index < chunk.size(); index++) {
+                                bind(
+                                    statement,
+                                    index * BINDINGS_PER_MEASUREMENT,
+                                    chunk.get(index),
+                                    accountId,
+                                    observation
+                                );
+                            }
                             try (var result = statement.executeQuery()) {
                                 result.next();
                                 total += result.getInt(1);
@@ -224,9 +235,11 @@ public class TelemetryMeasurementRepository {
                                 statement.addBatch();
                             }
                             for (int count : statement.executeBatch()) {
-                                if (count < 0) throw new SQLException(
-                                    "Database did not report an exact telemetry insert count"
-                                );
+                                if (count < 0) {
+                                    throw new SQLException(
+                                        "Database did not report an exact telemetry insert count"
+                                    );
+                                }
                                 total += count;
                             }
                         }
@@ -579,7 +592,9 @@ public class TelemetryMeasurementRepository {
     /** @param from null, together with {@code to}, searches the whole stored history */
     public Map<UUID, List<String>> findMetricNames(List<UUID> devices, Instant from, Instant to) {
         Map<UUID, List<String>> names = new HashMap<>();
-        if (devices.isEmpty()) return names;
+        if (devices.isEmpty()) {
+            return names;
+        }
         List<Object> arguments = new ArrayList<>(devices);
         if (from != null) {
             arguments.add(Timestamp.from(from));

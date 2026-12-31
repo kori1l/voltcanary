@@ -23,7 +23,9 @@ final class PrimaryPlannerBindings {
             for (var rule : registry
                 .manifest(intent.intentId(), authority.authorized(), authority.capabilities())
                 .parameterRules()) {
-                if (intent.inputKeys().contains(rule.field())) types.put(rule.field(), rule.type());
+                if (intent.inputKeys().contains(rule.field())) {
+                    types.put(rule.field(), rule.type());
+                }
             }
             inputs.put(intent.intentId(), types);
         }

@@ -107,7 +107,9 @@ final class RuleDeploymentRows {
             query.setObject(1, account);
             query.setObject(2, predecessor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
                 var reservation = new BoundaryReservation(
                     rows.getObject(1, UUID.class),
                     rows.getObject(2, OffsetDateTime.class).toInstant()
@@ -153,7 +155,9 @@ final class RuleDeploymentRows {
     static RuleDeployment read(ResultSet row) throws SQLException {
         try {
             var actor = row.getObject("actor_id", UUID.class);
-            if (actor == null) throw invalid("DEPLOYMENT_ACTOR_UNAVAILABLE");
+            if (actor == null) {
+                throw invalid("DEPLOYMENT_ACTOR_UNAVAILABLE");
+            }
             var drain = row.getObject("drain_before", OffsetDateTime.class);
             var starts = row.getObject("starts_at", OffsetDateTime.class);
             var resumed = row.getObject("resume_from", OffsetDateTime.class);
@@ -166,10 +170,13 @@ final class RuleDeploymentRows {
                           row.getString("start_checkpoint_digest")
                       );
             var state = RuleDeploymentState.valueOf(row.getString("state"));
-            if (row.getObject("paused_at") != null) state = RuleDeploymentState.PAUSED;
-            else if (drain != null) state = RuleDeploymentState.DRAINING;
-            else if (state == RuleDeploymentState.STAGED && start != null) state =
-                RuleDeploymentState.ACTIVATING;
+            if (row.getObject("paused_at") != null) {
+                state = RuleDeploymentState.PAUSED;
+            } else if (drain != null) {
+                state = RuleDeploymentState.DRAINING;
+            } else if (state == RuleDeploymentState.STAGED && start != null) {
+                state = RuleDeploymentState.ACTIVATING;
+            }
             return new RuleDeployment(
                 actor,
                 row.getObject("account_id", UUID.class),
@@ -192,7 +199,9 @@ final class RuleDeploymentRows {
     private RuleDeploymentRows() {}
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw invalid(code);
+        if (!valid) {
+            throw invalid(code);
+        }
     }
 
     private static VclException invalid(String code) {

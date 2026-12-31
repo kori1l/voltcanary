@@ -33,7 +33,9 @@ public record LocalModelCapture(Path directory, UUID attemptId) {
     }
 
     public static Optional<LocalModelCapture> current() {
-        if (!LOCAL_PROFILE.equals(System.getenv(ACTIVE_PROFILE_ENV))) return Optional.empty();
+        if (!LOCAL_PROFILE.equals(System.getenv(ACTIVE_PROFILE_ENV))) {
+            return Optional.empty();
+        }
         String account = System.getenv(ACCOUNT_ENV);
         String directory = System.getenv(DIRECTORY_ENV);
         if (account == null || account.isBlank() || directory == null || directory.isBlank()) {

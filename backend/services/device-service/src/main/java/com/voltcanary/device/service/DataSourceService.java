@@ -74,7 +74,9 @@ public class DataSourceService {
         Device device = owned.lock(user, deviceId);
         UUID id = key == null ? UUID.randomUUID() : requestedId(user, device, key);
         var replay = sources.findById(id);
-        if (replay.isPresent()) return replayed(replay.get(), device, request);
+        if (replay.isPresent()) {
+            return replayed(replay.get(), device, request);
+        }
 
         connections.requireNew(device, request, null);
         Instant now = clock.instant();
@@ -246,7 +248,9 @@ public class DataSourceService {
         }
         runtimeMappings.apply(source, request);
         // enabled records owner intent. Explicit disable clears it and cannot be undone by editing.
-        if (source.getStatus() == null) source.setEnabled(true);
+        if (source.getStatus() == null) {
+            source.setEnabled(true);
+        }
         if (
             source.getStatus() == null ||
             (source.getStatus() == SourceStatus.DISABLED && source.isEnabled())

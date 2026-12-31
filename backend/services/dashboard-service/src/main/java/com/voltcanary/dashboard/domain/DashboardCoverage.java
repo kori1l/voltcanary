@@ -10,7 +10,9 @@ public enum DashboardCoverage {
     MIXED_CURRENCY;
 
     public static DashboardCoverage of(double measured, double expected) {
-        if (measured == 0) return UNKNOWN;
+        if (measured == 0) {
+            return UNKNOWN;
+        }
         return measured < expected ? PARTIAL : COMPLETE;
     }
 

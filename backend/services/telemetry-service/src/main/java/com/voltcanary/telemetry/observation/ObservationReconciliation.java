@@ -28,7 +28,9 @@ public class ObservationReconciliation {
         initialDelay = INITIAL_RECONCILE_DELAY_MS
     )
     public void reconcile() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         for (UUID id : jdbc.queryForList(
             "SELECT event_id FROM cfg_observation_input WHERE status=? AND retry_after<=CURRENT_TIMESTAMP ORDER BY retry_after,event_id LIMIT ?",
             UUID.class,

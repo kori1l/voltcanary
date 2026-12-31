@@ -87,21 +87,21 @@ public sealed interface VclReferenceTarget {
     }
 
     static VclReferenceTarget from(JsonNode target) {
-        if (!target.isObject()) throw new IllegalArgumentException(
-            "Reference target must be an object"
-        );
+        if (!target.isObject()) {
+            throw new IllegalArgumentException("Reference target must be an object");
+        }
         Kind kind = Kind.valueOf(target.path("kind").asText());
         Set<String> fields = switch (kind) {
             case DATASET -> Set.of("kind", "datasetId");
             case RESOURCE -> Set.of("kind", "resourceKind");
         };
-        if (target.size() != fields.size()) throw new IllegalArgumentException(
-            "Invalid reference target fields"
-        );
+        if (target.size() != fields.size()) {
+            throw new IllegalArgumentException("Invalid reference target fields");
+        }
         target.fieldNames().forEachRemaining(field -> {
-            if (!fields.contains(field)) throw new IllegalArgumentException(
-                "Invalid reference target field"
-            );
+            if (!fields.contains(field)) {
+                throw new IllegalArgumentException("Invalid reference target field");
+            }
         });
         return switch (kind) {
             case DATASET -> dataset(canonicalUuid(target.path("datasetId").asText()));
@@ -115,7 +115,9 @@ public sealed interface VclReferenceTarget {
     static VclReferenceTarget fromTypeKey(String key) {
         Objects.requireNonNull(key);
         int separator = key.indexOf(TYPE_KEY_SEPARATOR);
-        if (separator < 0) throw new IllegalArgumentException("Invalid reference type key");
+        if (separator < 0) {
+            throw new IllegalArgumentException("Invalid reference type key");
+        }
         Kind kind = Kind.valueOf(key.substring(0, separator));
         String identity = key.substring(separator + TYPE_KEY_SEPARATOR.length());
         return switch (kind) {
@@ -126,9 +128,9 @@ public sealed interface VclReferenceTarget {
 
     private static UUID canonicalUuid(String value) {
         UUID id = UUID.fromString(value);
-        if (!id.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException(
-            "Invalid dataset UUID"
-        );
+        if (!id.toString().equalsIgnoreCase(value)) {
+            throw new IllegalArgumentException("Invalid dataset UUID");
+        }
         return id;
     }
 }

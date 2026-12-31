@@ -39,10 +39,9 @@ public final class JdbcContextHistory implements ContextSources.History {
             session.owner().accountId(),
             Timestamp.from(clock.instant())
         );
-        if (count == null || count != 1) throw new IntentPlans.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONVERSATION_UNAVAILABLE"
-        );
+        if (count == null || count != 1) {
+            throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "CONVERSATION_UNAVAILABLE");
+        }
     }
 
     @Override
@@ -74,10 +73,12 @@ public final class JdbcContextHistory implements ContextSources.History {
         Set<String> ids
     ) {
         check(session, conversation);
-        if (ids.isEmpty()) return List.of();
-        if (ids.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES) throw IntentPlans.reject(
-            "MANDATORY_DIALOGUE_REQUIRES_NARROWING"
-        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        if (ids.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES) {
+            throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
+        }
         var args = new ArrayList<Object>(List.of(conversation, through));
         ids.forEach(id -> args.add(UUID.fromString(id)));
         String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
@@ -88,7 +89,9 @@ public final class JdbcContextHistory implements ContextSources.History {
             (row, index) -> message(row),
             args.toArray()
         );
-        if (rows.size() != ids.size()) throw IntentPlans.reject("MANDATORY_DIALOGUE_UNAVAILABLE");
+        if (rows.size() != ids.size()) {
+            throw IntentPlans.reject("MANDATORY_DIALOGUE_UNAVAILABLE");
+        }
         return rows;
     }
 
@@ -131,9 +134,9 @@ public final class JdbcContextHistory implements ContextSources.History {
     }
 
     private static void limit(int limit) {
-        if (
-            limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_DATABASE_ROWS
-        ) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        if (limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_DATABASE_ROWS) {
+            throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        }
     }
 
     private DialogueMessagesItem message(ResultSet row) throws SQLException {
@@ -145,9 +148,9 @@ public final class JdbcContextHistory implements ContextSources.History {
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             throw IntentPlans.reject("CONTEXT_HISTORY_KIND_UNSUPPORTED");
         }
-        if (storedKind.role() != storedRole) throw IntentPlans.reject(
-            "CONTEXT_HISTORY_KIND_UNSUPPORTED"
-        );
+        if (storedKind.role() != storedRole) {
+            throw IntentPlans.reject("CONTEXT_HISTORY_KIND_UNSUPPORTED");
+        }
         DialogueMessageKind kind = switch (storedKind) {
             case EXECUTION -> DialogueMessageKind.EXECUTION_RESULT;
             case CONFIRMATION, CONTROL, INPUT -> DialogueMessageKind.INPUT;

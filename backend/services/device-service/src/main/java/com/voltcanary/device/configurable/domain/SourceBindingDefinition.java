@@ -25,7 +25,9 @@ public final class SourceBindingDefinition {
 
     public static List<TelemetryFieldPolicy.Field> fields(DataSource source) {
         var mapping = object(source.getMappingJson());
-        if (!mapping.has(TelemetryFieldPolicy.CONFIGURATION_KEY)) return List.of();
+        if (!mapping.has(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
+            return List.of();
+        }
         try {
             return PlainJson.MAPPER.treeToValue(
                 mapping.path(TelemetryFieldPolicy.CONFIGURATION_KEY),
@@ -74,7 +76,9 @@ public final class SourceBindingDefinition {
         var unsupported = definition.putArray("unsupportedFields");
         for (var field : fields(source)) {
             UUID id = ids.get(field.key());
-            if (id == null) throw new VclException("BINDING_FIELD_IDENTITY_UNAVAILABLE", "");
+            if (id == null) {
+                throw new VclException("BINDING_FIELD_IDENTITY_UNAVAILABLE", "");
+            }
             VclSourceFieldType type = VclSourceFieldType.project(field.type());
             boolean unitSupported = unitSupported(type, field.unit());
             var mapping = mappings
@@ -129,7 +133,9 @@ public final class SourceBindingDefinition {
     }
 
     private static boolean unitSupported(VclSourceFieldType type, String unit) {
-        if (type != VclSourceFieldType.DECIMAL) return true;
+        if (type != VclSourceFieldType.DECIMAL) {
+            return true;
+        }
         try {
             VclUnits.standard().require(unit, "");
             return true;
@@ -149,15 +155,15 @@ public final class SourceBindingDefinition {
             .put("label", field.label())
             .put("type", type.name())
             .put("nullable", true);
-        if (type == VclSourceFieldType.TEXT) typed.put(
-            "maxLength",
-            TelemetryFieldConstraints.MAX_TEXT_LENGTH
-        );
-        if (type == VclSourceFieldType.DECIMAL) typed.put("unit", field.unit());
-        if (type == VclSourceFieldType.REF) typed.set(
-            "target",
-            VclReferenceTarget.SPATIAL_FEATURE.json()
-        );
+        if (type == VclSourceFieldType.TEXT) {
+            typed.put("maxLength", TelemetryFieldConstraints.MAX_TEXT_LENGTH);
+        }
+        if (type == VclSourceFieldType.DECIMAL) {
+            typed.put("unit", field.unit());
+        }
+        if (type == VclSourceFieldType.REF) {
+            typed.set("target", VclReferenceTarget.SPATIAL_FEATURE.json());
+        }
     }
 
     public static JsonNode capabilities() {
@@ -165,10 +171,14 @@ public final class SourceBindingDefinition {
     }
 
     private static JsonNode object(String json) {
-        if (json == null || json.isBlank()) return PlainJson.MAPPER.createObjectNode();
+        if (json == null || json.isBlank()) {
+            return PlainJson.MAPPER.createObjectNode();
+        }
         try {
             var value = PlainJson.MAPPER.readTree(json);
-            if (!value.isObject()) throw new VclException("BINDING_CONFIGURATION_INVALID", "");
+            if (!value.isObject()) {
+                throw new VclException("BINDING_CONFIGURATION_INVALID", "");
+            }
             return value;
         } catch (IOException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");

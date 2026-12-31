@@ -5,7 +5,9 @@ public enum VclSourceMappingGap {
     UNIT_MAPPING_REQUIRED;
 
     public static VclSourceMappingGap fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Source mapping gap is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Source mapping gap is required");
+        }
         return valueOf(value);
     }
 }

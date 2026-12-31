@@ -13,9 +13,11 @@ record EnergyReadDeadline(long nanoTime) {
     }
 
     void check() {
-        if (System.nanoTime() >= nanoTime) throw new ApplicationFailure(
-            TelemetryFailure.ENERGY_READ_BUDGET_EXCEEDED,
-            "Energy full-scope read exceeded its budget"
-        );
+        if (System.nanoTime() >= nanoTime) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ENERGY_READ_BUDGET_EXCEEDED,
+                "Energy full-scope read exceeded its budget"
+            );
+        }
     }
 }

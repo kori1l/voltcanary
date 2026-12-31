@@ -114,7 +114,9 @@ public final class BudgetedEmbedding {
         ) {
             throw new ModelRouting.Stop("INVALID_KNOWLEDGE_SEARCH");
         }
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         String version = "private-knowledge-v1:" + generation;
         String context =
             "private-knowledge:" +
@@ -136,9 +138,9 @@ public final class BudgetedEmbedding {
             ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING,
             List.of(query)
         );
-        if (
-            vectors.size() != QUERY_VECTOR_COUNT || vectors.getFirst() == null
-        ) throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
+        if (vectors.size() != QUERY_VECTOR_COUNT || vectors.getFirst() == null) {
+            throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
+        }
         return knowledge.searchHybrid(scope, query, generation, vectors.getFirst(), limit);
     }
 
@@ -213,13 +215,9 @@ public final class BudgetedEmbedding {
             );
             span.success(Map.of("usage", UsageKnowledge.UNKNOWN.name()));
         } catch (ModelRouting.Stop stopped) {
-            if ("LATE_RESULT".equals(stopped.getMessage())) ledger.finish(
-                turn,
-                call,
-                ModelAttemptOutcome.UNCERTAIN,
-                unknownUsage,
-                null
-            );
+            if ("LATE_RESULT".equals(stopped.getMessage())) {
+                ledger.finish(turn, call, ModelAttemptOutcome.UNCERTAIN, unknownUsage, null);
+            }
             throw stopped;
         }
         return vectors;
@@ -243,9 +241,9 @@ public final class BudgetedEmbedding {
             ModelAttemptOutputMode.EMBEDDING,
             null
         );
-        if (policy.unknownCostUpperBoundMicros() == null) throw new ModelRouting.Stop(
-            "EMBEDDING_COST_BOUND_REQUIRED"
-        );
+        if (policy.unknownCostUpperBoundMicros() == null) {
+            throw new ModelRouting.Stop("EMBEDDING_COST_BOUND_REQUIRED");
+        }
         return new ModelRouting.Route(
             candidate,
             size,
@@ -256,9 +254,9 @@ public final class BudgetedEmbedding {
     }
 
     private static List<float[]> replayed(ObjectMapper mapper, AttemptLedger.Receipt reservation) {
-        if (reservation.status() != ModelAttemptStatus.SUCCEEDED) throw new ModelRouting.Stop(
-            "EMBEDDING_REPLAY_UNAVAILABLE"
-        );
+        if (reservation.status() != ModelAttemptStatus.SUCCEEDED) {
+            throw new ModelRouting.Stop("EMBEDDING_REPLAY_UNAVAILABLE");
+        }
         try {
             return mapper.readValue(
                 reservation.responseJson(),

@@ -26,7 +26,9 @@ public final class VehicleGpsYamlValidation {
     ) {
         JsonNode gps = root.path("gps");
         validateFields(gps, errors);
-        if (gps.has("waypoints")) validateWaypoints(gps.path("waypoints"), errors);
+        if (gps.has("waypoints")) {
+            validateWaypoints(gps.path("waypoints"), errors);
+        }
         validateRoute(gps, errors);
         require(
             errors,
@@ -200,9 +202,9 @@ public final class VehicleGpsYamlValidation {
         List<ValidationError> errors
     ) {
         Set<String> names = new HashSet<>(METRICS);
-        if (gps.path("vehicleMetrics").asBoolean(false)) names.addAll(
-            Set.of("ignition", "fuelPercent", "odometerKm")
-        );
+        if (gps.path("vehicleMetrics").asBoolean(false)) {
+            names.addAll(Set.of("ignition", "fuelPercent", "odometerKm"));
+        }
         require(
             errors,
             "metrics",

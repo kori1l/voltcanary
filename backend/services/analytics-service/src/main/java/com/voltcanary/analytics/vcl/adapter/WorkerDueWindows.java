@@ -130,7 +130,9 @@ public final class WorkerDueWindows {
             sustainedOffsets.remove(candidate.epoch());
         } else {
             sustainedOffsets.put(candidate.epoch(), sustainedOffset + limit);
-            if (sustainedOffsets.size() > MAX_TIMER_CURSORS) sustainedOffsets.pollFirstEntry();
+            if (sustainedOffsets.size() > MAX_TIMER_CURSORS) {
+                sustainedOffsets.pollFirstEntry();
+            }
         }
         for (var pending : measures) {
             try {
@@ -181,7 +183,9 @@ public final class WorkerDueWindows {
             timerCursors.remove(scope);
         } else {
             timerCursors.put(scope, timers.getLast());
-            if (timerCursors.size() > MAX_TIMER_CURSORS) timerCursors.pollFirstEntry();
+            if (timerCursors.size() > MAX_TIMER_CURSORS) {
+                timerCursors.pollFirstEntry();
+            }
         }
         return timers;
     }

@@ -16,12 +16,14 @@ public class MqttTopicResolver {
             return Optional.empty();
         }
         var match = TELEMETRY_TOPIC.matcher(topic);
-        if (!match.matches()) return Optional.empty();
+        if (!match.matches()) {
+            return Optional.empty();
+        }
         String source = match.group("source");
         // Normalization must never turn a different broker topic into this source.
-        if (
-            !source.equals(source.trim()) || !source.equals(source.strip())
-        ) return Optional.empty();
+        if (!source.equals(source.trim()) || !source.equals(source.strip())) {
+            return Optional.empty();
+        }
         return Optional.of(source);
     }
 }

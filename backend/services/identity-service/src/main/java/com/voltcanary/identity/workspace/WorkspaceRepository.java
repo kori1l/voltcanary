@@ -139,11 +139,13 @@ public class WorkspaceRepository {
             role.name(),
             status.name()
         );
-        if (status == WorkspaceMemberStatus.REMOVED) jdbc.update(
-            "DELETE FROM workspace_team_members WHERE workspace_id=? AND user_id=?",
-            workspace,
-            user
-        );
+        if (status == WorkspaceMemberStatus.REMOVED) {
+            jdbc.update(
+                "DELETE FROM workspace_team_members WHERE workspace_id=? AND user_id=?",
+                workspace,
+                user
+            );
+        }
     }
 
     public List<UUID> teamIds(UUID workspace, UUID user) {
@@ -189,7 +191,9 @@ public class WorkspaceRepository {
 
     /** Those of the users that are active and belong to the workspace now. */
     public Set<UUID> activeMembers(UUID workspace, Collection<UUID> users) {
-        if (users.isEmpty()) return Set.of();
+        if (users.isEmpty()) {
+            return Set.of();
+        }
         List<Object> arguments = new ArrayList<>(
             List.of(workspace, WorkspaceMemberStatus.ACTIVE.name(), UserStatus.ACTIVE.name())
         );

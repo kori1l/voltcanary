@@ -117,7 +117,9 @@ public enum DeviceMessages {
     }
 
     private static String fill(String pattern, Object[] arguments) {
-        if (arguments.length == 0) return pattern;
+        if (arguments.length == 0) {
+            return pattern;
+        }
         // Numbers are limits and take no grouping separators.
         return MessageFormat.format(
             pattern,

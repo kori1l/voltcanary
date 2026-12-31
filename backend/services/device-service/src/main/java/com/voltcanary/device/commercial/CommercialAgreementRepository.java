@@ -209,7 +209,9 @@ public class CommercialAgreementRepository {
     /** The newest allocation that has started, for every account that has one. */
     Map<UUID, Allocation> at(Set<UUID> accounts, Instant now) {
         Map<UUID, Allocation> newest = new HashMap<>();
-        if (accounts.isEmpty()) return newest;
+        if (accounts.isEmpty()) {
+            return newest;
+        }
         named.query(
             """
             select a.account_id,r.* from usage_revision r join usage_allocation a on a.revision_id=r.id

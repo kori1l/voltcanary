@@ -24,14 +24,18 @@ class AlertRuleChecks {
     }
 
     void verify(AlertRule rule, String userId, Integer expectedVersion) {
-        if (OrganizationSelection.current() != null) access.requireRuleResource(rule);
+        if (OrganizationSelection.current() != null) {
+            access.requireRuleResource(rule);
+        }
         destinations.validate(rule, false);
         variableRules.validate(rule, userId, expectedVersion);
     }
 
     /** An editor of a variable rule must name the version that it changes. */
     void requireExpectedVersion(AlertRule rule, UpdateAlertRuleRequest request) {
-        if (!usesVariable(rule)) return;
+        if (!usesVariable(rule)) {
+            return;
+        }
         Object expected =
             request == null || request.config() == null
                 ? null

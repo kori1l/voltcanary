@@ -35,11 +35,15 @@ final class JournalWindowCoverage {
             )
             .put("coverageReason", reason(proof))
             .put("finalized", false);
-        if (selectedProof != null) result.put("coverageProof", selectedProof.toString());
+        if (selectedProof != null) {
+            result.put("coverageProof", selectedProof.toString());
+        }
     }
 
     private static String reason(VclSourceCoverage proof) {
-        if (proof == null) return VclCaptureCoverageReason.PROOF_UNAVAILABLE.name();
+        if (proof == null) {
+            return VclCaptureCoverageReason.PROOF_UNAVAILABLE.name();
+        }
         return proof.reason() == null ? null : proof.reason().name();
     }
 
@@ -57,7 +61,9 @@ final class JournalWindowCoverage {
             .put("status", frontier.status().name())
             .put("reason", frontier.reason());
         watermark.set("literal", frontier.literal());
-        if (frontier.status() != ScalarValue.Status.OK) return null;
+        if (frontier.status() != ScalarValue.Status.OK) {
+            return null;
+        }
         String scope = watermarkScope(
             rule,
             progressScope,
@@ -90,11 +96,12 @@ final class JournalWindowCoverage {
             .put("sequence", evidence.position().sequence())
             .put("from", evidence.from().toString())
             .put("until", evidence.until().toString());
-        if (proof.acceptedAt() != null) pin.put("acceptedAt", proof.acceptedAt().toString());
-        if (evidence.eventTimeBasis() != null) pin.put(
-            "eventTimeBasis",
-            evidence.eventTimeBasis().name()
-        );
+        if (proof.acceptedAt() != null) {
+            pin.put("acceptedAt", proof.acceptedAt().toString());
+        }
+        if (evidence.eventTimeBasis() != null) {
+            pin.put("eventTimeBasis", evidence.eventTimeBasis().name());
+        }
         if (!evidence.parts().isEmpty()) {
             var parts = pin.putArray("coverageParts");
             evidence.parts().forEach(id -> parts.add(id.toString()));

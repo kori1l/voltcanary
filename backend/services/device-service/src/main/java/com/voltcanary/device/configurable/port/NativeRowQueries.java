@@ -45,7 +45,9 @@ public interface NativeRowQueries {
             case KNOWN -> reason == null && row != null;
             case UNKNOWN -> reason != null && row == null;
         };
-        if (!valid) throw new IllegalArgumentException("As-of outcome is inconsistent");
+        if (!valid) {
+            throw new IllegalArgumentException("As-of outcome is inconsistent");
+        }
     }
 
     record AsOfSplit(List<AsOfSegment> segments, NativeQueryPage.ReadManifest readManifest) {

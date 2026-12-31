@@ -31,9 +31,9 @@ public final class RuleReservationRequests {
         ) {
             throw new VclException("REQUEST_FIELDS_INVALID", "");
         }
-        if (
-            !json.path("outputKeys").isArray() || json.path("outputKeys").size() > 64
-        ) throw new VclException("OUTPUT_KEYS_INVALID", "/outputKeys");
+        if (!json.path("outputKeys").isArray() || json.path("outputKeys").size() > 64) {
+            throw new VclException("OUTPUT_KEYS_INVALID", "/outputKeys");
+        }
         var keys = new ArrayList<String>();
         for (var value : json.path("outputKeys")) {
             if (

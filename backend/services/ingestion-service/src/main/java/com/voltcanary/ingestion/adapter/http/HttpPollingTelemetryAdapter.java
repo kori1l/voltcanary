@@ -83,7 +83,9 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
             exchange.cancel(true);
             throw new AdapterFailure(AdapterFailure.Code.TIMEOUT, exception);
         } catch (ExecutionException exception) {
-            if (exception.getCause() instanceof AdapterFailure failure) throw failure;
+            if (exception.getCause() instanceof AdapterFailure failure) {
+                throw failure;
+            }
             var code =
                 exception.getCause() instanceof HttpTimeoutException
                     ? AdapterFailure.Code.TIMEOUT

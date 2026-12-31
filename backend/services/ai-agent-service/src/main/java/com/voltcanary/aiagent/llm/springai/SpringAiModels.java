@@ -117,12 +117,16 @@ public final class SpringAiModels {
             .topP(settings.topP())
             .maxRetries(0)
             .timeout(settings.timeout());
-        if (schema != null && !tools) options.outputSchema(schema);
-        if (tools) options.toolChoice(
-            com.anthropic.models.messages.ToolChoice.ofAny(
-                ToolChoiceAny.builder().disableParallelToolUse(true).build()
-            )
-        );
+        if (schema != null && !tools) {
+            options.outputSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice(
+                com.anthropic.models.messages.ToolChoice.ofAny(
+                    ToolChoiceAny.builder().disableParallelToolUse(true).build()
+                )
+            );
+        }
         return new Lease(
             AnthropicChatModel.builder()
                 .anthropicClient(client)
@@ -151,15 +155,17 @@ public final class SpringAiModels {
             .maxOutputTokens(settings.output())
             .temperature(settings.temperature())
             .topP(settings.topP());
-        if (schema != null && !tools) options
-            .responseMimeType("application/json")
-            .responseSchema(schema);
-        if (tools) options.toolChoice(
-            new GoogleGenAiChatOptions.ToolChoice(
-                GoogleGenAiChatOptions.ToolChoice.Mode.ANY,
-                List.of()
-            )
-        );
+        if (schema != null && !tools) {
+            options.responseMimeType("application/json").responseSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice(
+                new GoogleGenAiChatOptions.ToolChoice(
+                    GoogleGenAiChatOptions.ToolChoice.Mode.ANY,
+                    List.of()
+                )
+            );
+        }
         return new Lease(
             GoogleGenAiChatModel.builder()
                 .genAiClient(client)
@@ -198,12 +204,17 @@ public final class SpringAiModels {
             .topP(settings.topP())
             .maxRetries(0)
             .timeout(settings.timeout());
-        if (selected.provider().getProviderType() == AiModelProviderType.OPENAI) options
-            .maxCompletionTokens(settings.output())
-            .store(false);
-        else options.maxTokens(settings.output());
-        if (schema != null && !tools) options.outputSchema(schema);
-        if (tools) options.toolChoice("required").parallelToolCalls(false).strict(true);
+        if (selected.provider().getProviderType() == AiModelProviderType.OPENAI) {
+            options.maxCompletionTokens(settings.output()).store(false);
+        } else {
+            options.maxTokens(settings.output());
+        }
+        if (schema != null && !tools) {
+            options.outputSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice("required").parallelToolCalls(false).strict(true);
+        }
         return new Lease(
             OpenAiChatModel.builder()
                 .openAiClient(client)

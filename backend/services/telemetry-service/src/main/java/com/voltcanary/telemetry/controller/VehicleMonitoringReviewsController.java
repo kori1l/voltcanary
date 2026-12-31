@@ -50,19 +50,24 @@ public class VehicleMonitoringReviewsController {
             !settings.path("speedLimitKmh").isNumber() ||
             !settings.path("idleMinutes").isIntegralNumber() ||
             !settings.path("zones").isArray()
-        ) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Expected typed monitoring numbers and zones"
-        );
-        for (var zone : settings.path("zones"))
+        ) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Expected typed monitoring numbers and zones"
+            );
+        }
+        for (var zone : settings.path("zones")) {
             if (
                 !zone.path("latitude").isNumber() ||
                 !zone.path("longitude").isNumber() ||
                 !zone.path("radiusMetres").isNumber()
-            ) throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Expected numeric zone geometry"
-            );
+            ) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Expected numeric zone geometry"
+                );
+            }
+        }
         return monitoring.prepare(
             user,
             device,

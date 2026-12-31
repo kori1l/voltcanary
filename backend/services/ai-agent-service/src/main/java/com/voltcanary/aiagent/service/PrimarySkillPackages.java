@@ -76,7 +76,9 @@ public final class PrimarySkillPackages {
     ) {
         var skills = new PrimarySkillPackages(mapper, validator, domain);
         var packages = new ArrayList<SkillRegistry.Package>();
-        for (var tool : AgentTool.values()) packages.add(skills.forTool(tool));
+        for (var tool : AgentTool.values()) {
+            packages.add(skills.forTool(tool));
+        }
         packages.add(skills.declared(DashboardSkillContract.REFINE, AgentTool.CREATE_DASHBOARD));
         packages.add(DeviceGroupSkill.create(mapper, validator));
         return packages;
@@ -95,10 +97,9 @@ public final class PrimarySkillPackages {
         boolean dashboard = DashboardSkillContract.supports(id);
         String version = dashboard ? DashboardSkillContract.VERSION : INITIAL_VERSION;
         var fields = fields(tool);
-        if (dashboard && !id.equals(DashboardSkillContract.CREATE)) fields.put(
-            "widgetKeys",
-            "array"
-        );
+        if (dashboard && !id.equals(DashboardSkillContract.CREATE)) {
+            fields.put("widgetKeys", "array");
+        }
         var input = mapper
             .createObjectNode()
             .put("type", "object")
@@ -169,34 +170,46 @@ public final class PrimarySkillPackages {
         String type
     ) {
         schema.put("type", type.endsWith("-id") ? "string" : type);
-        if (field.endsWith("Id")) schema.put("format", "uuid");
-        if (type.equals("array")) schema.putObject("items").put("type", "string");
+        if (field.endsWith("Id")) {
+            schema.put("format", "uuid");
+        }
+        if (type.equals("array")) {
+            schema.putObject("items").put("type", "string");
+        }
         if (field.equals("period")) {
             var values = schema.putArray("enum");
-            for (var period : DashboardOperationValues.Period.values())
+            for (var period : DashboardOperationValues.Period.values()) {
                 values.add(period.wireValue());
+            }
         }
-        if (field.equals("name")) schema.put(
-            "maxLength",
-            tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT
-                ? DashboardCompositionLimits.MAX_NAME_CHARACTERS
-                : PrimarySkillLimits.MAX_GENERAL_NAME_CHARACTERS
-        );
+        if (field.equals("name")) {
+            schema.put(
+                "maxLength",
+                tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT
+                    ? DashboardCompositionLimits.MAX_NAME_CHARACTERS
+                    : PrimarySkillLimits.MAX_GENERAL_NAME_CHARACTERS
+            );
+        }
         if (
             tool == AgentTool.CREATE_DEVICE &&
             (field.equals("manufacturer") || field.equals("model"))
-        ) schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
-        if (field.equals(ThresholdWindowEvent.OPENING_DELAY_SECONDS)) schema
-            .put("minimum", 0)
-            .put("maximum", ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS);
+        ) {
+            schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
+        }
+        if (field.equals(ThresholdWindowEvent.OPENING_DELAY_SECONDS)) {
+            schema.put("minimum", 0).put("maximum", ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS);
+        }
         if (field.equals("ruleType")) {
             var values = schema.putArray("enum");
-            for (var ruleType : AlertRuleType.values()) values.add(ruleType.name());
+            for (var ruleType : AlertRuleType.values()) {
+                values.add(ruleType.name());
+            }
         }
         if (field.equals("conditionType")) {
             var values = schema.putArray("enum");
-            for (var conditionType : AlertRuleConditionType.values())
+            for (var conditionType : AlertRuleConditionType.values()) {
                 values.add(conditionType.name());
+            }
         }
     }
 
@@ -237,7 +250,9 @@ public final class PrimarySkillPackages {
                     ? HslReviewTarget.CREATE_KEY_FIELD
                     : HslReviewTarget.SOURCE_KEY_FIELD;
             var modes = ((ObjectNode) commandFields.path(modeField)).putArray("enum");
-            for (var mode : HslReviewTarget.Mode.values()) modes.add(mode.wireValue());
+            for (var mode : HslReviewTarget.Mode.values()) {
+                modes.add(mode.wireValue());
+            }
             ((ObjectNode) commandFields.path(keyField)).put(
                 "pattern",
                 HslReviewTarget.VEHICLE_KEY_PATTERN
@@ -402,7 +417,9 @@ public final class PrimarySkillPackages {
     }
 
     private static String workflowDescription(String intent, AgentTool tool, JsonNode command) {
-        if (!DashboardSkillContract.supports(intent)) return description(tool);
+        if (!DashboardSkillContract.supports(intent)) {
+            return description(tool);
+        }
         var operations = new ArrayList<String>();
         for (var variant : command.at("/properties/operations/items/anyOf")) {
             operations.add(variant.at("/properties/op/enum/0").asText());
@@ -416,9 +433,9 @@ public final class PrimarySkillPackages {
     }
 
     private static String description(AgentTool tool) {
-        if (
-            tool == AgentTool.UPDATE_DASHBOARD_DRAFT
-        ) return "Change an actual already-created dashboard draft on the same dashboardId. Requires an executed reviewed base and fresh current draft/revision. Never substitute CREATE_DASHBOARD or a copy. Use this for edits after creation, not refinement of an unexecuted review.";
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            return "Change an actual already-created dashboard draft on the same dashboardId. Requires an executed reviewed base and fresh current draft/revision. Never substitute CREATE_DASHBOARD or a copy. Use this for edits after creation, not refinement of an unexecuted review.";
+        }
         return switch (tool) {
             case UPDATE_VEHICLE_MONITORING -> "Change monitoring in Vehicles through shared owner reviews.";
             case CREATE_NATIVE_TABLE -> "Create a new native data table through reviewed owner schema creation.";
@@ -565,14 +582,18 @@ public final class PrimarySkillPackages {
             case START_SIMULATION, STOP_SIMULATION -> new String[] { "deviceId" };
         };
         var result = new LinkedHashMap<String, String>();
-        for (String name : names) result.put(name, parameterType(tool, name));
+        for (String name : names) {
+            result.put(name, parameterType(tool, name));
+        }
         return result;
     }
 
     private static String parameterType(AgentTool tool, String name) {
         boolean dashboard =
             tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT;
-        if (dashboard && name.equals("sourceId")) return "source-id";
+        if (dashboard && name.equals("sourceId")) {
+            return "source-id";
+        }
         return switch (name) {
             case "deviceId" -> "device-id";
             case "dataSourceId" -> "source-id";
@@ -580,8 +601,12 @@ public final class PrimarySkillPackages {
             case "alertId" -> "alert-id";
             case "locationId" -> "location-id";
             default -> {
-                if (ARRAY_FIELDS.contains(name)) yield "array";
-                if (NUMBER_FIELDS.contains(name)) yield "number";
+                if (ARRAY_FIELDS.contains(name)) {
+                    yield "array";
+                }
+                if (NUMBER_FIELDS.contains(name)) {
+                    yield "number";
+                }
                 yield BOOLEAN_FIELDS.contains(name) ? "boolean" : "string";
             }
         };

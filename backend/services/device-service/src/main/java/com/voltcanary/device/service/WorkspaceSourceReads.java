@@ -54,7 +54,11 @@ public class WorkspaceSourceReads {
                 .devices()
                 .stream()
                 .noneMatch(d -> d.id().equals(device))
-        ) throw DeviceFailure.DEVICE_ACCESS_DENIED.because("Current device capability unavailable");
+        ) {
+            throw DeviceFailure.DEVICE_ACCESS_DENIED.because(
+                "Current device capability unavailable"
+            );
+        }
         return sources
             .findByDeviceId(device)
             .stream()

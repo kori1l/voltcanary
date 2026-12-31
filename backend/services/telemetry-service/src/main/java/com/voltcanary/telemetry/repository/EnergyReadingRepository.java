@@ -45,7 +45,9 @@ public class EnergyReadingRepository {
 
     public Map<UUID, List<StoredReading>> readSelected(UUID accountId, List<Range> ranges) {
         Map<UUID, List<StoredReading>> result = new HashMap<>();
-        if (ranges.isEmpty()) return result;
+        if (ranges.isEmpty()) {
+            return result;
+        }
         jdbc.execute(STATEMENT_TIMEOUT_SQL);
         ReadQuery query = selectedQuery(accountId, ranges);
         int[] count = { 0 };
@@ -61,7 +63,9 @@ public class EnergyReadingRepository {
                     );
                 }
                 double value = row.getDouble("metric_value");
-                if (row.wasNull()) value = Double.NaN;
+                if (row.wasNull()) {
+                    value = Double.NaN;
+                }
                 var reading = new Reading(
                     row.getTimestamp("recorded_at").toInstant(),
                     value,

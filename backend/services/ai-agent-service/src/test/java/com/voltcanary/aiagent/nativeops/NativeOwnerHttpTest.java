@@ -78,13 +78,12 @@ class NativeOwnerHttpTest {
             int code = 200;
             if (path.equals("/data/language")) {
                 var language = NativeAuthoringFixtures.language();
-                if (mode.equals("REGISTRY_CHANGED")) ((ObjectNode) language.path("registry")).put(
-                    "registryDigest",
-                    "f".repeat(64)
-                );
-                if (mode.equals("REGISTRY_BODY_CHANGED")) (
-                    (ObjectNode) language.path("registry")
-                ).putArray("operators");
+                if (mode.equals("REGISTRY_CHANGED")) {
+                    ((ObjectNode) language.path("registry")).put("registryDigest", "f".repeat(64));
+                }
+                if (mode.equals("REGISTRY_BODY_CHANGED")) {
+                    ((ObjectNode) language.path("registry")).putArray("operators");
+                }
                 response = language;
             } else if (path.endsWith("/capture")) {
                 response = sourceCapture;
@@ -118,15 +117,15 @@ class NativeOwnerHttpTest {
                     response = JSON.createObjectNode().put("private", "upstream-secret");
                 } else {
                     var view = NativeAuthoringFixtures.view(status);
-                    if (mode.equals("RETARGET")) view.put(
-                        "resourceId",
-                        UUID.randomUUID().toString()
-                    );
-                    if (mode.equals("REVIEW_CHANGED")) view.put("reviewDigest", "f".repeat(64));
-                    if (mode.equals("CONTRADICTORY_RECEIPT")) view.put(
-                        "outcomeCode",
-                        "OUTCOME_UNKNOWN"
-                    );
+                    if (mode.equals("RETARGET")) {
+                        view.put("resourceId", UUID.randomUUID().toString());
+                    }
+                    if (mode.equals("REVIEW_CHANGED")) {
+                        view.put("reviewDigest", "f".repeat(64));
+                    }
+                    if (mode.equals("CONTRADICTORY_RECEIPT")) {
+                        view.put("outcomeCode", "OUTCOME_UNKNOWN");
+                    }
                     if (mode.equals("FIELD_RESERVATION_CHANGED")) {
                         var fields = (ObjectNode) view.path("fieldIdsByKey");
                         fields.put(fields.fieldNames().next(), UUID.randomUUID().toString());
@@ -135,13 +134,12 @@ class NativeOwnerHttpTest {
                 }
             } else if (path.startsWith("/data/datasets/")) {
                 var dataset = NativeAuthoringFixtures.dataset();
-                if (mode.equals("DATASET_CHANGED")) ((ObjectNode) dataset.path("definition")).put(
-                    "label",
-                    "Substituted table"
-                );
-                if (mode.equals("INDEX_METADATA_CHANGED")) dataset
-                    .putArray("readyIndexedFields")
-                    .add(UUID.randomUUID().toString());
+                if (mode.equals("DATASET_CHANGED")) {
+                    ((ObjectNode) dataset.path("definition")).put("label", "Substituted table");
+                }
+                if (mode.equals("INDEX_METADATA_CHANGED")) {
+                    dataset.putArray("readyIndexedFields").add(UUID.randomUUID().toString());
+                }
                 response = dataset;
             } else {
                 code = 500;
@@ -155,13 +153,14 @@ class NativeOwnerHttpTest {
                 }
             }
             byte[] bytes = JSON.writeValueAsBytes(response);
-            if (mode.equals("DUPLICATE_JSON") && path.startsWith("/data/reviews/")) bytes =
-                "{\"reviewId\":\"a\",\"reviewId\":\"b\"}".getBytes(StandardCharsets.UTF_8);
-            if (mode.equals("OVERSIZED") && path.startsWith("/data/reviews/")) bytes = (
-                "{\"private\":\"" +
-                "x".repeat(1_048_576) +
-                "\"}"
-            ).getBytes(StandardCharsets.UTF_8);
+            if (mode.equals("DUPLICATE_JSON") && path.startsWith("/data/reviews/")) {
+                bytes = "{\"reviewId\":\"a\",\"reviewId\":\"b\"}".getBytes(StandardCharsets.UTF_8);
+            }
+            if (mode.equals("OVERSIZED") && path.startsWith("/data/reviews/")) {
+                bytes = ("{\"private\":\"" + "x".repeat(1_048_576) + "\"}").getBytes(
+                    StandardCharsets.UTF_8
+                );
+            }
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(code, bytes.length);
             try (var output = exchange.getResponseBody()) {

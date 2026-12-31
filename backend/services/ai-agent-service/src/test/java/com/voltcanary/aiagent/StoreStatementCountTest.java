@@ -370,16 +370,18 @@ class StoreStatementCountTest {
 
     private AgentPlan plan(int actions) {
         var values = new ArrayList<AgentAction>();
-        for (int index = 0; index < actions; index++) values.add(
-            new AgentAction(
-                UUID.randomUUID(),
-                AgentTool.CREATE_DEVICE,
-                "Device",
-                "Device",
-                true,
-                Map.of("name", "Device " + index)
-            )
-        );
+        for (int index = 0; index < actions; index++) {
+            values.add(
+                new AgentAction(
+                    UUID.randomUUID(),
+                    AgentTool.CREATE_DEVICE,
+                    "Device",
+                    "Device",
+                    true,
+                    Map.of("name", "Device " + index)
+                )
+            );
+        }
         return new AgentPlan(
             UUID.randomUUID(),
             owner.userId(),
@@ -394,14 +396,16 @@ class StoreStatementCountTest {
 
     private List<ResourceRef> references(int count) {
         var values = new ArrayList<ResourceRef>();
-        for (int index = 0; index < count; index++) values.add(
-            new ResourceRef(
-                "device-" + index,
-                PlanningResourceKind.DEVICE,
-                "resource-" + index,
-                Map.of("name", "Device " + index)
-            )
-        );
+        for (int index = 0; index < count; index++) {
+            values.add(
+                new ResourceRef(
+                    "device-" + index,
+                    PlanningResourceKind.DEVICE,
+                    "resource-" + index,
+                    Map.of("name", "Device " + index)
+                )
+            );
+        }
         return values;
     }
 }

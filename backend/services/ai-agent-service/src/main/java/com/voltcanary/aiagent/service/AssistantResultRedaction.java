@@ -39,16 +39,24 @@ final class AssistantResultRedaction {
     }
 
     private static Object item(Object value, int depth) {
-        if (depth > 8) return "[truncated]";
-        if (value instanceof Map<?, ?> object) return map(object, depth);
-        if (value instanceof Collection<?> array) return array
-            .stream()
-            .limit(100)
-            .map(child -> item(child, depth + 1))
-            .toList();
-        if (value instanceof String text) return TOKEN.matcher(text).find()
-            ? "[redacted]"
-            : text.substring(0, Math.min(text.length(), 8000));
+        if (depth > 8) {
+            return "[truncated]";
+        }
+        if (value instanceof Map<?, ?> object) {
+            return map(object, depth);
+        }
+        if (value instanceof Collection<?> array) {
+            return array
+                .stream()
+                .limit(100)
+                .map(child -> item(child, depth + 1))
+                .toList();
+        }
+        if (value instanceof String text) {
+            return TOKEN.matcher(text).find()
+                ? "[redacted]"
+                : text.substring(0, Math.min(text.length(), 8000));
+        }
         return value;
     }
 }

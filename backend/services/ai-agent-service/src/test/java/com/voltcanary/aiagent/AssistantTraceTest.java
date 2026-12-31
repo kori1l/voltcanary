@@ -283,9 +283,9 @@ class AssistantTraceTest {
             duration,
             details
         ) -> {
-            if (status != TraceStatus.STARTED) throw new IllegalStateException(
-                "outcome unavailable"
-            );
+            if (status != TraceStatus.STARTED) {
+                throw new IllegalStateException("outcome unavailable");
+            }
         };
         try (
             var session = AssistantTrace.open(failAfterStart, correlation);
@@ -348,15 +348,17 @@ class AssistantTraceTest {
     @Test
     void paginationLimitsAndRetentionKeepTraceVolumeFinite() {
         properties.setMaxEvents(16);
-        for (int index = 0; index < 15; index++) traces.append(
-            correlation,
-            UUID.randomUUID(),
-            index == 0 ? "MODEL_CALL" : "CHECK",
-            index == 0 ? TraceStatus.STARTED : TraceStatus.OBSERVED,
-            null,
-            null,
-            Map.of("index", index)
-        );
+        for (int index = 0; index < 15; index++) {
+            traces.append(
+                correlation,
+                UUID.randomUUID(),
+                index == 0 ? "MODEL_CALL" : "CHECK",
+                index == 0 ? TraceStatus.STARTED : TraceStatus.OBSERVED,
+                null,
+                null,
+                Map.of("index", index)
+            );
+        }
         assertThatThrownBy(() ->
             traces.append(
                 correlation,

@@ -73,15 +73,17 @@ public record VclObservationRead(
             .put("throughCheckpoint", throughCheckpoint)
             .put("limit", limit);
         value.set("pin", VclJson.PLAIN.valueToTree(pin));
-        if (eventFrom != null) value.put("eventFrom", eventFrom).put("eventUntil", eventUntil);
+        if (eventFrom != null) {
+            value.put("eventFrom", eventFrom).put("eventUntil", eventUntil);
+        }
         return VclCanonical.encode(value).getBytes(StandardCharsets.UTF_8);
     }
 
     public static VclObservationRead parse(byte[] bytes) {
         try {
-            if (
-                bytes == null || bytes.length > MAX_REQUEST_BYTES
-            ) throw new IllegalArgumentException();
+            if (bytes == null || bytes.length > MAX_REQUEST_BYTES) {
+                throw new IllegalArgumentException();
+            }
             var value = PARSER.readJson(bytes);
             var fields = new HashSet<String>();
             value.fieldNames().forEachRemaining(fields::add);
@@ -89,7 +91,9 @@ public record VclObservationRead(
                 Set.of("pin", "inputGeneration", "afterCheckpoint", "throughCheckpoint", "limit")
             );
             boolean ranged = value.has("eventFrom") || value.has("eventUntil");
-            if (ranged) required.addAll(Set.of("eventFrom", "eventUntil"));
+            if (ranged) {
+                required.addAll(Set.of("eventFrom", "eventUntil"));
+            }
             if (
                 !value.isObject() ||
                 !fields.equals(required) ||
@@ -101,11 +105,13 @@ public record VclObservationRead(
                 !value.path("throughCheckpoint").isTextual() ||
                 !value.path("limit").isIntegralNumber() ||
                 !value.path("limit").canConvertToInt()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             UUID generation = UUID.fromString(value.path("inputGeneration").textValue());
-            if (
-                !generation.toString().equals(value.path("inputGeneration").textValue())
-            ) throw new IllegalArgumentException();
+            if (!generation.toString().equals(value.path("inputGeneration").textValue())) {
+                throw new IllegalArgumentException();
+            }
             var pin = VclObservationReadiness.parsePin(
                 VclCanonical.encode(value.path("pin")).getBytes(StandardCharsets.UTF_8)
             );

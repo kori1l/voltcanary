@@ -126,8 +126,12 @@ public class TelemetryClient {
                 .get()
                 .uri(uri -> {
                     var path = uri.path("/internal/telemetry/devices/{deviceId}/metrics");
-                    if (from != null) path.queryParam("from", from);
-                    if (to != null) path.queryParam("to", to);
+                    if (from != null) {
+                        path.queryParam("from", from);
+                    }
+                    if (to != null) {
+                        path.queryParam("to", to);
+                    }
                     return path.build(deviceId);
                 })
                 .headers(this::identify)
@@ -167,7 +171,9 @@ public class TelemetryClient {
                 .body(request)
                 .retrieve()
                 .body(answer);
-            if (body == null) throw unavailable(null);
+            if (body == null) {
+                throw unavailable(null);
+            }
             return body;
         });
     }

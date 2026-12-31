@@ -58,7 +58,9 @@ public class VariableTelemetry {
         SourceProcessingConfigEvent bundle,
         boolean inputAccepted
     ) {
-        if (!fence.writable(event.deviceId())) return 0;
+        if (!fence.writable(event.deviceId())) {
+            return 0;
+        }
         var evaluated = new Evaluated(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         if (inputAccepted && bundle.enabled()) {
             var configured = ConfiguredFields.values(event.metrics());
@@ -69,7 +71,9 @@ public class VariableTelemetry {
         store.insertLineages(event, bundle, eligibility(event), evaluated.lineages());
         int inserted = measurements.insertAll(event.accountId(), evaluated.rows());
         store.markProcessed(event.eventId(), bundle.dataSourceId());
-        if (!evaluated.accepted().isEmpty()) announce(event, bundle, evaluated.accepted());
+        if (!evaluated.accepted().isEmpty()) {
+            announce(event, bundle, evaluated.accepted());
+        }
         return inserted;
     }
 
@@ -81,10 +85,12 @@ public class VariableTelemetry {
         Map<String, Double> inputs = new LinkedHashMap<>();
         for (var entry : binding.inputPaths().entrySet()) {
             Object value = event.metrics().get(entry.getValue());
-            if (value == null && configured.containsKey(entry.getValue())) value = configured
-                .get(entry.getValue())
-                .get("value");
-            if (value instanceof Number number) inputs.put(entry.getKey(), number.doubleValue());
+            if (value == null && configured.containsKey(entry.getValue())) {
+                value = configured.get(entry.getValue()).get("value");
+            }
+            if (value instanceof Number number) {
+                inputs.put(entry.getKey(), number.doubleValue());
+            }
         }
         return inputs;
     }
@@ -114,7 +120,9 @@ public class VariableTelemetry {
                     result.status()
                 )
             );
-        if (result.status() != VariableEvaluationStatus.OK) return;
+        if (result.status() != VariableEvaluationStatus.OK) {
+            return;
+        }
         target
             .rows()
             .add(

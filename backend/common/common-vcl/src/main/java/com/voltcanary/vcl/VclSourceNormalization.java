@@ -17,8 +17,9 @@ public final class VclSourceNormalization {
         Map<String, Object> mapping
     ) {
         Map<String, Object> metrics = new LinkedHashMap<>();
-        for (var entry : input.entrySet())
+        for (var entry : input.entrySet()) {
             metrics.put(entry.getKey().trim(), normalizeValue(entry.getValue()));
+        }
         if (mapping != null && mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
             try {
                 var policy = VclJson.PLAIN.convertValue(
@@ -32,10 +33,12 @@ public final class VclSourceNormalization {
                 metrics = new LinkedHashMap<>(
                     policy.select(metrics, (field, value) -> {
                         var tokens = conversions.get(field.key());
-                        if (tokens == null) return value;
-                        if (!(value instanceof String text)) throw new IllegalArgumentException(
-                            "Reviewed mapping requires text"
-                        );
+                        if (tokens == null) {
+                            return value;
+                        }
+                        if (!(value instanceof String text)) {
+                            throw new IllegalArgumentException("Reviewed mapping requires text");
+                        }
                         return tokens.evaluate(text, "");
                     })
                 );
@@ -50,11 +53,13 @@ public final class VclSourceNormalization {
         Object value,
         TelemetryFieldPolicy policy
     ) {
-        if (value == null) return Map.of();
+        if (value == null) {
+            return Map.of();
+        }
         var json = VclJson.PLAIN.valueToTree(value);
-        if (
-            !json.isObject() || json.size() > TelemetryFieldConstraints.MAX_FIELDS
-        ) throw new IllegalArgumentException("Invalid reviewed mapping configuration");
+        if (!json.isObject() || json.size() > TelemetryFieldConstraints.MAX_FIELDS) {
+            throw new IllegalArgumentException("Invalid reviewed mapping configuration");
+        }
         var result = new LinkedHashMap<String, VclBooleanTokens>();
         json.fields().forEachRemaining(entry -> {
             if (
@@ -67,7 +72,9 @@ public final class VclSourceNormalization {
                             field.type() == TelemetryFieldType.BOOLEAN &&
                             field.key().equals(entry.getKey())
                     )
-            ) throw new IllegalArgumentException("Invalid reviewed mapping field");
+            ) {
+                throw new IllegalArgumentException("Invalid reviewed mapping field");
+            }
             result.put(entry.getKey(), VclBooleanTokens.parse(entry.getValue(), ""));
         });
         return result;

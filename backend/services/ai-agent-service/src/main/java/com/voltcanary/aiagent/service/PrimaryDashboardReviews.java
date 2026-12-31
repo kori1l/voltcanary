@@ -75,7 +75,9 @@ public final class PrimaryDashboardReviews {
         String authorization,
         Object pinnedDraftTarget
     ) {
-        if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        if (prior == null) {
+            throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        }
         Map<String, Object> restore =
             steps == 0 ? Map.of("keepReview", true) : Map.of("restoreSteps", steps);
         plan = replace(
@@ -114,7 +116,9 @@ public final class PrimaryDashboardReviews {
             compiled.intent()
         );
         plan = compositions.compile(plan, context, proposed, authorization);
-        if (plan.actions().size() != 1) throw new DashboardPreparationRejected(plan.explanation());
+        if (plan.actions().size() != 1) {
+            throw new DashboardPreparationRejected(plan.explanation());
+        }
         PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
         var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
         metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
@@ -142,9 +146,9 @@ public final class PrimaryDashboardReviews {
         Object pinnedDraftTarget
     ) {
         var target = draftTarget.load(prior, authorization);
-        if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-            "DASHBOARD_DRAFT_VERSION_CHANGED"
-        );
+        if (!target.equals(pinnedDraftTarget)) {
+            throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        }
         var prepared = plan.actions().getFirst();
         var values = new LinkedHashMap<>(prepared.parameters());
         values.putAll(target);

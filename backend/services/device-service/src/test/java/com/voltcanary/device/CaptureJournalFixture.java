@@ -105,9 +105,13 @@ final class CaptureJournalFixture {
                     value = MAPPER.valueToTree(readiness);
                 }
                 var change = mutate;
-                if (change != null) change.accept(value);
+                if (change != null) {
+                    change.accept(value);
+                }
                 Runnable after = AFTER_READ.getAndSet(null);
-                if (after != null) after.run();
+                if (after != null) {
+                    after.run();
+                }
                 byte[] bytes =
                     status == 200
                         ? MAPPER.writeValueAsBytes(value)

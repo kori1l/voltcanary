@@ -103,15 +103,17 @@ public class AutomationGrantController {
             EnumSet.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
                 value.status()
             )
-        ) return ResponseEntity.accepted()
-            .header(
-                HttpHeaders.RETRY_AFTER,
-                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
-            )
-            .body(value);
-        if (value.status() == GrantReviewStatus.FAILED) return ResponseEntity.status(
-            HttpStatus.CONFLICT
-        ).body(value);
+        ) {
+            return ResponseEntity.accepted()
+                .header(
+                    HttpHeaders.RETRY_AFTER,
+                    Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+                )
+                .body(value);
+        }
+        if (value.status() == GrantReviewStatus.FAILED) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(value);
+        }
         return ResponseEntity.ok(value);
     }
 
@@ -122,15 +124,17 @@ public class AutomationGrantController {
             EnumSet.of(GrantRevocationStatus.PENDING, GrantRevocationStatus.UNKNOWN).contains(
                 value.status()
             )
-        ) return ResponseEntity.accepted()
-            .header(
-                HttpHeaders.RETRY_AFTER,
-                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
-            )
-            .body(value);
-        if (value.status() == GrantRevocationStatus.FAILED) return ResponseEntity.status(
-            HttpStatus.CONFLICT
-        ).body(value);
+        ) {
+            return ResponseEntity.accepted()
+                .header(
+                    HttpHeaders.RETRY_AFTER,
+                    Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+                )
+                .body(value);
+        }
+        if (value.status() == GrantRevocationStatus.FAILED) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(value);
+        }
         return ResponseEntity.ok(value);
     }
 }

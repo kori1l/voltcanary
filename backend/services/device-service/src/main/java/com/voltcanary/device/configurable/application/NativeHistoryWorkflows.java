@@ -191,6 +191,8 @@ public class NativeHistoryWorkflows {
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new VclException("HISTORY_REQUEST_INVALID", "");
+        if (!condition) {
+            throw new VclException("HISTORY_REQUEST_INVALID", "");
+        }
     }
 }

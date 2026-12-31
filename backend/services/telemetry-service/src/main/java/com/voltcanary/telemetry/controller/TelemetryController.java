@@ -163,10 +163,12 @@ public class TelemetryController {
             internalServiceToken
         );
         window.requireAccepted(from, to);
-        if (buckets < 1 || buckets > MAX_ENVELOPE_BUCKETS) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "buckets must be between 1 and 250"
-        );
+        if (buckets < 1 || buckets > MAX_ENVELOPE_BUCKETS) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "buckets must be between 1 and 250"
+            );
+        }
         return telemetryQueryService.envelope(deviceId, metric, from, to, buckets);
     }
 
@@ -240,7 +242,9 @@ public class TelemetryController {
             correlationId,
             internalServiceToken
         );
-        if (from == null && to == null) return telemetryQueryService.getMetrics(deviceId);
+        if (from == null && to == null) {
+            return telemetryQueryService.getMetrics(deviceId);
+        }
         var range = window.resolve(from, to);
         return telemetryQueryService.getMetrics(deviceId, range.from(), range.to());
     }

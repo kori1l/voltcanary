@@ -106,16 +106,18 @@ public final class DurableWindowSession {
         Replay history,
         boolean included
     ) {
-        if (!included) return transactions.observe(
-            observation.id(),
-            VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
-            holder,
-            null,
-            stored -> {
-                var state = decode(stored);
-                return update(state, state);
-            }
-        );
+        if (!included) {
+            return transactions.observe(
+                observation.id(),
+                VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
+                holder,
+                null,
+                stored -> {
+                    var state = decode(stored);
+                    return update(state, state);
+                }
+            );
+        }
         return transactions.observe(
             observation.id(),
             digest(observation),
@@ -138,8 +140,9 @@ public final class DurableWindowSession {
                     reorder || timedOut
                         ? replay(before, observation, history)
                         : kernel.observe(plan, before, observation, plan.scope());
-                if (timedOut && after.phase() != VclWindowSessionKernel.Phase.CLOSED) after =
-                    before;
+                if (timedOut && after.phase() != VclWindowSessionKernel.Phase.CLOSED) {
+                    after = before;
+                }
                 return update(before, after);
             }
         );
@@ -151,7 +154,9 @@ public final class DurableWindowSession {
         Replay history
     ) {
         var from = before.firstAt().minus(plan.maxDurationUs(), ChronoUnit.MICROS);
-        if (observation.eventTime().isBefore(from)) from = observation.eventTime();
+        if (observation.eventTime().isBefore(from)) {
+            from = observation.eventTime();
+        }
         var through = observation.eventTime().isAfter(before.lastAt())
             ? observation.eventTime()
             : before.lastAt();
@@ -320,6 +325,8 @@ public final class DurableWindowSession {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -222,7 +222,9 @@ class CommercialPostgresTest {
         var request = HttpRequest.newBuilder(
             URI.create("http://127.0.0.1:" + port + "/internal/commercial/accounts/" + account)
         ).timeout(HISTORY_TIMEOUT);
-        if (credential != null) request.header(OPERATOR_HEADER, credential);
+        if (credential != null) {
+            request.header(OPERATOR_HEADER, credential);
+        }
         try (var client = HttpClient.newBuilder().connectTimeout(HISTORY_TIMEOUT).build()) {
             return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
         }
@@ -667,10 +669,11 @@ class CommercialPostgresTest {
         assertThat(ledger.reserve(one(id, Meter.SIMULATOR)).decision().allowed()).isTrue();
         try {
             policy.getGlobal().put(Meter.INGRESS, 0L);
-            for (var account : List.of(id, other))
+            for (var account : List.of(id, other)) {
                 assertThat(
                     ledger.reserve(one(account, Meter.INGRESS)).decision().reason()
                 ).isEqualTo(Reason.GLOBAL_LIMIT);
+            }
         } finally {
             policy.getGlobal().put(Meter.INGRESS, original);
         }

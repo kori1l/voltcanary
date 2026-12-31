@@ -58,16 +58,18 @@ public final class ConsultationPolicy {
             !tree.planId().equals(requirements.planId()) ||
             !allowedGoals.containsAll(request.goalIds()) ||
             !authorizedInputs.containsAll(request.inputRefs())
-        ) throw invalid("CONSULTATION_SCOPE_CHANGED");
+        ) {
+            throw invalid("CONSULTATION_SCOPE_CHANGED");
+        }
         String digest = digest(request);
         for (var existing : tree.tasks().values()) {
             if (
                 existing.request().parentTaskId().equals(request.parentTaskId()) &&
                 existing.request().requestKey().equals(request.requestKey())
             ) {
-                if (!existing.requestDigest().equals(digest)) throw conflict(
-                    "CONSULTATION_REQUEST_KEY_CONFLICT"
-                );
+                if (!existing.requestDigest().equals(digest)) {
+                    throw conflict("CONSULTATION_REQUEST_KEY_CONFLICT");
+                }
                 return tree;
             }
         }
@@ -77,7 +79,9 @@ public final class ConsultationPolicy {
             parent = delegatingParent(tree, request);
             depth = parent.depth() + 1;
         }
-        if (depth > MAX_DELEGATION_DEPTH) throw invalid("DELEGATION_DEPTH_EXCEEDED");
+        if (depth > MAX_DELEGATION_DEPTH) {
+            throw invalid("DELEGATION_DEPTH_EXCEEDED");
+        }
         if (
             request.requirementsRevision() != requirements.revision() &&
             (parent == null ||
@@ -159,9 +163,13 @@ public final class ConsultationPolicy {
         }
         boolean declared = false;
         for (var child : parent.result().path("requests")) {
-            if (request.equals(decodeChild(child))) declared = true;
+            if (request.equals(decodeChild(child))) {
+                declared = true;
+            }
         }
-        if (!declared) throw invalid("UNDECLARED_CHILD_CONSULTATION");
+        if (!declared) {
+            throw invalid("UNDECLARED_CHILD_CONSULTATION");
+        }
         return parent;
     }
 
@@ -178,7 +186,9 @@ public final class ConsultationPolicy {
                 ? null
                 : task(tree, ancestor.request().parentTaskId())
         ) {
-            if (ancestor.obligationDigest().equals(obligation)) throw invalid("DELEGATION_CYCLE");
+            if (ancestor.obligationDigest().equals(obligation)) {
+                throw invalid("DELEGATION_CYCLE");
+            }
         }
         if (
             tree
@@ -191,7 +201,9 @@ public final class ConsultationPolicy {
         ) {
             throw invalid("CONSULTATION_LIMIT_REACHED");
         }
-        if (tree.tasks().size() >= MAX_TASKS) throw invalid("CONSULTATION_NODE_LIMIT");
+        if (tree.tasks().size() >= MAX_TASKS) {
+            throw invalid("CONSULTATION_NODE_LIMIT");
+        }
         if (
             tree
                 .tasks()
@@ -218,21 +230,22 @@ public final class ConsultationPolicy {
     ) {
         tree = expireAssignments(tree, now);
         var old = task(tree, taskId);
-        if (!tree.planId().equals(requirements.planId())) throw invalid(
-            "CONSULTATION_SCOPE_CHANGED"
-        );
-        if (old.revision() != expectedRevision || old.status() != Status.QUEUED) throw conflict(
-            "CONSULTATION_NOT_QUEUED_OR_STALE"
-        );
+        if (!tree.planId().equals(requirements.planId())) {
+            throw invalid("CONSULTATION_SCOPE_CHANGED");
+        }
+        if (old.revision() != expectedRevision || old.status() != Status.QUEUED) {
+            throw conflict("CONSULTATION_NOT_QUEUED_OR_STALE");
+        }
         if (
             lease.compareTo(Duration.ofSeconds(10)) < 0 ||
             lease.compareTo(Duration.ofSeconds(120)) > 0
-        ) throw invalid("INVALID_CONSULTATION_LEASE");
+        ) {
+            throw invalid("INVALID_CONSULTATION_LEASE");
+        }
         Instant deadline = tree.deadline().isBefore(turnDeadline) ? tree.deadline() : turnDeadline;
-        if (!deadline.isAfter(now)) throw new Requirements.Rejected(
-            FailureKind.EXPIRED,
-            "CONSULTATION_EXPIRED"
-        );
+        if (!deadline.isAfter(now)) {
+            throw new Requirements.Rejected(FailureKind.EXPIRED, "CONSULTATION_EXPIRED");
+        }
         if (
             tree
                 .tasks()
@@ -240,7 +253,9 @@ public final class ConsultationPolicy {
                 .stream()
                 .filter(task -> task.status() == Status.RUNNING)
                 .count() >= MAX_RUNNING_TASKS
-        ) throw conflict("CONSULTATION_CONCURRENCY_LIMIT");
+        ) {
+            throw conflict("CONSULTATION_CONCURRENCY_LIMIT");
+        }
         int lineageExchanges = tree
             .tasks()
             .values()
@@ -248,9 +263,9 @@ public final class ConsultationPolicy {
             .filter(task -> task.obligationDigest().equals(old.obligationDigest()))
             .mapToInt(Task::exchanges)
             .sum();
-        if (
-            old.exchanges() >= MAX_LINEAGE_EXCHANGES || lineageExchanges >= MAX_LINEAGE_EXCHANGES
-        ) throw invalid("CONSULTATION_LIMIT_REACHED");
+        if (old.exchanges() >= MAX_LINEAGE_EXCHANGES || lineageExchanges >= MAX_LINEAGE_EXCHANGES) {
+            throw invalid("CONSULTATION_LIMIT_REACHED");
+        }
         var role = contracts.role(old.request());
         var manifest = reads(
             requirements,
@@ -297,7 +312,9 @@ public final class ConsultationPolicy {
         var next = tree;
         for (var task : tree.tasks().values()) {
             var assignment = task.assignment();
-            if (task.status() != Status.RUNNING || assignment.leaseUntil().isAfter(now)) continue;
+            if (task.status() != Status.RUNNING || assignment.leaseUntil().isAfter(now)) {
+                continue;
+            }
             var diagnostic = mapper
                 .createObjectNode()
                 .put("taskId", task.id().toString())
@@ -326,9 +343,9 @@ public final class ConsultationPolicy {
         Instant now
     ) {
         var old = task(tree, id);
-        if (!tree.planId().equals(requirements.planId())) throw invalid(
-            "CONSULTATION_SCOPE_CHANGED"
-        );
+        if (!tree.planId().equals(requirements.planId())) {
+            throw invalid("CONSULTATION_SCOPE_CHANGED");
+        }
         var assignment = old.assignment();
         if (
             old.status() != Status.RUNNING ||
@@ -339,9 +356,9 @@ public final class ConsultationPolicy {
         ) {
             throw conflict("STALE_CONSULTATION_ATTEMPT");
         }
-        if (
-            !assignment.deadline().isAfter(now) || !assignment.leaseUntil().isAfter(now)
-        ) throw conflict("CONSULTATION_LEASE_OR_DEADLINE_EXPIRED");
+        if (!assignment.deadline().isAfter(now) || !assignment.leaseUntil().isAfter(now)) {
+            throw conflict("CONSULTATION_LEASE_OR_DEADLINE_EXPIRED");
+        }
         contracts.assignment(old, response);
         ReadSet current;
         try {
@@ -359,7 +376,9 @@ public final class ConsultationPolicy {
                     "CONSULTATION_INPUT_REVOKED",
                     "CONSULTATION_REQUIREMENT_PATH_UNAVAILABLE"
                 ).contains(revoked.getMessage())
-            ) throw revoked;
+            ) {
+                throw revoked;
+            }
             return tree.replace(
                 old.transition(Status.STALE, assignment, old.children(), null, null)
             );
@@ -429,12 +448,16 @@ public final class ConsultationPolicy {
         String authorityEpoch
     ) {
         var parent = task(tree, parentId);
-        if (parent.status() != Status.WAITING_CHILD) return tree;
+        if (parent.status() != Status.WAITING_CHILD) {
+            return tree;
+        }
         var next = tree;
         var keys = new HashSet<String>();
         for (var declaration : parent.result().path("requests")) {
             var child = decodeChild(declaration);
-            if (!keys.add(child.requestKey())) throw invalid("CONSULTATION_DUPLICATE_CHILD_KEY");
+            if (!keys.add(child.requestKey())) {
+                throw invalid("CONSULTATION_DUPLICATE_CHILD_KEY");
+            }
             next = request(
                 next,
                 child,
@@ -460,9 +483,13 @@ public final class ConsultationPolicy {
             parent.status() != Status.WAITING_CHILD ||
             parent.result() == null ||
             !ConsultationOutcome.DELEGATE.isOutcomeOf(parent.result())
-        ) return false;
+        ) {
+            return false;
+        }
         var requests = parent.result().path("requests");
-        if (requests.isEmpty() || parent.children().size() != requests.size()) return false;
+        if (requests.isEmpty() || parent.children().size() != requests.size()) {
+            return false;
+        }
         var completed = new HashSet<String>();
         for (UUID id : parent.children()) {
             var child = tree.tasks().get(id);
@@ -470,7 +497,9 @@ public final class ConsultationPolicy {
                 child == null ||
                 !parent.id().equals(child.request().parentTaskId()) ||
                 !Consultations.TERMINAL.contains(child.status())
-            ) return false;
+            ) {
+                return false;
+            }
             completed.add(child.request().requestKey());
         }
         return (
@@ -528,8 +557,11 @@ public final class ConsultationPolicy {
                             .allMatch(entry ->
                                 entry.getValue().equals(artifacts.get(entry.getKey()))
                             );
-                    if (fresh) result.set("payload", child.result().path("payload"));
-                    else result.put("status", Status.STALE.name());
+                    if (fresh) {
+                        result.set("payload", child.result().path("payload"));
+                    } else {
+                        result.put("status", Status.STALE.name());
+                    }
                 }
                 return (JsonNode) result;
             })
@@ -573,7 +605,9 @@ public final class ConsultationPolicy {
                     slot.status() == Requirements.Status.CONFIRMED
                 );
             })
-        ) return tree;
+        ) {
+            return tree;
+        }
         return wake(tree, id, expectedRevision);
     }
 
@@ -596,10 +630,12 @@ public final class ConsultationPolicy {
             !assignment.attemptId().equals(attemptId) ||
             assignment.continuationEpoch() != old.continuationEpoch() ||
             assignment.cancellationEpoch() != old.cancellationEpoch()
-        ) throw conflict("STALE_CONSULTATION_ATTEMPT");
-        if (
-            !assignment.leaseUntil().isAfter(now) || !assignment.deadline().isAfter(now)
-        ) throw conflict("CONSULTATION_LEASE_OR_DEADLINE_EXPIRED");
+        ) {
+            throw conflict("STALE_CONSULTATION_ATTEMPT");
+        }
+        if (!assignment.leaseUntil().isAfter(now) || !assignment.deadline().isAfter(now)) {
+            throw conflict("CONSULTATION_LEASE_OR_DEADLINE_EXPIRED");
+        }
         ReadSet current;
         try {
             current = reads(
@@ -616,20 +652,26 @@ public final class ConsultationPolicy {
                     "CONSULTATION_INPUT_REVOKED",
                     "CONSULTATION_REQUIREMENT_PATH_UNAVAILABLE"
                 ).contains(revoked.getMessage())
-            ) throw revoked;
+            ) {
+                throw revoked;
+            }
             return tree.replace(
                 old.transition(Status.STALE, assignment, old.children(), null, null)
             );
         }
-        if (!current.equals(assignment.reads())) return tree.replace(
-            old.transition(Status.STALE, assignment, old.children(), null, null)
-        );
+        if (!current.equals(assignment.reads())) {
+            return tree.replace(
+                old.transition(Status.STALE, assignment, old.children(), null, null)
+            );
+        }
         return tree;
     }
 
     public static Tree cancel(Tree tree, UUID id, long expectedRevision) {
         var target = task(tree, id);
-        if (target.revision() != expectedRevision) throw conflict("CONSULTATION_REVISION_CHANGED");
+        if (target.revision() != expectedRevision) {
+            throw conflict("CONSULTATION_REVISION_CHANGED");
+        }
         var cancelled = new HashSet<UUID>();
         cancelled.add(id);
         boolean expanded;
@@ -639,11 +681,13 @@ public final class ConsultationPolicy {
                 if (
                     cancelled.contains(candidate.request().parentTaskId()) &&
                     cancelled.add(candidate.id())
-                ) expanded = true;
+                ) {
+                    expanded = true;
+                }
             }
         } while (expanded);
         var next = tree;
-        for (var task : tree.tasks().values())
+        for (var task : tree.tasks().values()) {
             if (cancelled.contains(task.id()) && !Consultations.TERMINAL.contains(task.status())) {
                 next = next.replace(
                     new Task(
@@ -665,6 +709,7 @@ public final class ConsultationPolicy {
                     )
                 );
             }
+        }
         return next;
     }
 
@@ -683,14 +728,14 @@ public final class ConsultationPolicy {
             .stream()
             .filter(slot -> paths.contains(slot.path()))
             .forEach(slot -> slots.put(slot.id(), slot.revision()));
-        if (slots.size() != paths.size()) throw invalid(
-            "CONSULTATION_REQUIREMENT_PATH_UNAVAILABLE"
-        );
+        if (slots.size() != paths.size()) {
+            throw invalid("CONSULTATION_REQUIREMENT_PATH_UNAVAILABLE");
+        }
         var selected = new LinkedHashMap<UUID, String>();
         for (UUID id : references) {
-            if (
-                !admissionOnly && (!artifacts.containsKey(id) || artifacts.get(id).isBlank())
-            ) throw invalid("CONSULTATION_INPUT_REVOKED");
+            if (!admissionOnly && (!artifacts.containsKey(id) || artifacts.get(id).isBlank())) {
+                throw invalid("CONSULTATION_INPUT_REVOKED");
+            }
             selected.put(id, artifacts.getOrDefault(id, "ADMISSION_ONLY"));
         }
         return new ReadSet(
@@ -703,10 +748,9 @@ public final class ConsultationPolicy {
 
     private static Task task(Tree tree, UUID id) {
         var task = tree.tasks().get(id);
-        if (task == null) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONSULTATION_UNAVAILABLE"
-        );
+        if (task == null) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "CONSULTATION_UNAVAILABLE");
+        }
         return task;
     }
 

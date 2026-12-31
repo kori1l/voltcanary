@@ -130,7 +130,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 query.setString(4, NativeGenerationStatus.RETIRED.name());
                 query.setString(5, NativeGenerationStatus.ARCHIVED.name());
                 int parameter = 6;
-                if (afterGeneration != null) query.setObject(parameter++, afterGeneration);
+                if (afterGeneration != null) {
+                    query.setObject(parameter++, afterGeneration);
+                }
                 query.setInt(parameter, limit + NativeHistoryReadLimits.NEXT_PAGE_PROBE_ROWS);
                 query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
@@ -201,7 +203,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
     }
 
     public static boolean ready(DataSource source, NativeDataset dataset) {
-        if (!dataset.schema().history()) return false;
+        if (!dataset.schema().history()) {
+            return false;
+        }
         try (var connection = source.getConnection()) {
             NativeHistoryCatalog.verify(connection, new NativeSqlLayout(dataset));
             NativeHistoryEvidence.verifyPoint(
@@ -414,7 +418,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             NativeHistoryState.verify(connection, pinned, state);
             var rows = select(connection, pinned, state, spec, position.recordId());
             boolean more = rows.size() > spec.path("limit").intValue();
-            if (more) rows.removeLast();
+            if (more) {
+                rows.removeLast();
+            }
             String next = more
                 ? cursors.encode(
                       actor,
@@ -599,15 +605,22 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         try (var query = connection.prepareStatement(sql)) {
             query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
             int parameter = 1;
-            for (Object value : state.parameters()) query.setObject(parameter++, value);
-            for (Object value : builder.parameters()) query.setObject(parameter++, value);
-            if (after != null) query.setObject(parameter++, after);
+            for (Object value : state.parameters()) {
+                query.setObject(parameter++, value);
+            }
+            for (Object value : builder.parameters()) {
+                query.setObject(parameter++, value);
+            }
+            if (after != null) {
+                query.setObject(parameter++, after);
+            }
             query.setInt(parameter, spec.path("limit").intValue() + 1);
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     var row = NativeRowCodec.read(rows, dataset, fields);
-                    if (result.size() < spec.path("limit").intValue()) bytes +=
-                        NativeHistoryCapture.bytes(row) + 1;
+                    if (result.size() < spec.path("limit").intValue()) {
+                        bytes += NativeHistoryCapture.bytes(row) + 1;
+                    }
                     require(bytes <= NativeQuerySnapshots.MAX_BYTES, "HISTORY_BUDGET_EXCEEDED");
                     result.add(row);
                 }
@@ -629,7 +642,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         NativeReadScope access,
         NativeDataset retained
     ) throws SQLException {
-        if (access.policy() == null) return;
+        if (access.policy() == null) {
+            return;
+        }
         var current = NativeRowTransactions.head(
             connection,
             retained.accountId(),
@@ -640,6 +655,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

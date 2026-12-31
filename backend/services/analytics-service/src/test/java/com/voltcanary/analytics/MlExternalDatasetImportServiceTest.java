@@ -484,22 +484,25 @@ class MlExternalDatasetImportServiceTest {
         );
         for (boolean json : List.of(false, true)) {
             Assertions.assertThatThrownBy(() -> {
-                if (json) service.importJsonl(
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    "outage",
-                    null,
-                    jsonFile,
-                    mapping()
-                );
-                else service.importCsv(
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    "outage",
-                    null,
-                    csvFile,
-                    mapping()
-                );
+                if (json) {
+                    service.importJsonl(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "outage",
+                        null,
+                        jsonFile,
+                        mapping()
+                    );
+                } else {
+                    service.importCsv(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "outage",
+                        null,
+                        csvFile,
+                        mapping()
+                    );
+                }
             })
                 .isInstanceOf(ApplicationFailure.class)
                 .satisfies(error ->

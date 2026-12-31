@@ -142,7 +142,9 @@ public class IdentityExceptionHandler {
 
     /** Only a reason of this service is shown; a text of a library may be technical. */
     private static String userText(Exception exception) {
-        if (exception instanceof UserFacing reason) return reason.userMessage().text();
+        if (exception instanceof UserFacing reason) {
+            return reason.userMessage().text();
+        }
         log.warn("Request refused without a text for the user: {}", exception.toString());
         return IdentityMessages.REQUEST_FAILED.text();
     }

@@ -104,7 +104,9 @@ public class PositionRepository {
     ) {
         Map<PositionTarget, PositionPoint> points = new HashMap<>();
         List<PositionTarget> streams = targets.stream().distinct().toList();
-        if (streams.isEmpty()) return points;
+        if (streams.isEmpty()) {
+            return points;
+        }
         List<Object> arguments = new ArrayList<>();
         arguments.add(Timestamp.from(asOf));
         arguments.add(PositionReadPolicy.LATEST_ROWS);
@@ -142,7 +144,9 @@ public class PositionRepository {
     ) {
         Map<PositionTarget, List<PositionPoint>> points = new HashMap<>();
         List<PositionTarget> streams = targets.stream().distinct().toList();
-        if (streams.isEmpty()) return points;
+        if (streams.isEmpty()) {
+            return points;
+        }
         List<Object> arguments = new ArrayList<>();
         bind(arguments, streams);
         arguments.add(Timestamp.from(from));
@@ -238,7 +242,9 @@ public class PositionRepository {
     }
 
     private Map<String, Map<String, Object>> decodeFields(String json) throws SQLException {
-        if (json == null) return Map.of();
+        if (json == null) {
+            return Map.of();
+        }
         try {
             return mapper.readValue(json, new TypeReference<Map<String, Map<String, Object>>>() {});
         } catch (JsonProcessingException failure) {
@@ -248,7 +254,9 @@ public class PositionRepository {
 
     private String encodeContext(Map<String, Object> metrics) {
         var context = TransportContext.fromMetrics(metrics);
-        if (context == null) return null;
+        if (context == null) {
+            return null;
+        }
         try {
             return mapper.writeValueAsString(context);
         } catch (JsonProcessingException invalid) {
@@ -257,7 +265,9 @@ public class PositionRepository {
     }
 
     private TransportContext decodeContext(String json) throws SQLException {
-        if (json == null) return null;
+        if (json == null) {
+            return null;
+        }
         try {
             return mapper.readValue(json, TransportContext.class);
         } catch (JsonProcessingException invalid) {

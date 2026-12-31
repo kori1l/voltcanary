@@ -44,10 +44,12 @@ public class AlertRuleClient {
                 })
                 .retrieve()
                 .body(AlertRuleSnapshot[].class);
-            if (response == null) throw new ApplicationFailure(
-                AnalyticsFailure.ALERT_RULES_UNAVAILABLE,
-                "Alert rule snapshot unavailable"
-            );
+            if (response == null) {
+                throw new ApplicationFailure(
+                    AnalyticsFailure.ALERT_RULES_UNAVAILABLE,
+                    "Alert rule snapshot unavailable"
+                );
+            }
             return Arrays.asList(response);
         } catch (RestClientException exception) {
             log.warn(
@@ -69,7 +71,9 @@ public class AlertRuleClient {
             .header("X-Internal-Service-Token", internalServiceToken)
             .retrieve()
             .body(AlertRuleSnapshot[].class);
-        if (response == null) throw new IllegalStateException("Rule snapshot unavailable");
+        if (response == null) {
+            throw new IllegalStateException("Rule snapshot unavailable");
+        }
         return Arrays.asList(response);
     }
 }

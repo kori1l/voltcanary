@@ -54,11 +54,15 @@ public class ProcessingReconciliation {
         initialDelay = INITIAL_RECONCILE_DELAY_MILLIS
     )
     public void reconcile() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         try {
             long after = cursor.current();
             Entry[] page = page(after);
-            if (page == null || page.length == 0) return;
+            if (page == null || page.length == 0) {
+                return;
+            }
             transaction.executeWithoutResult(status -> apply(after, page));
         } catch (RuntimeException failure) {
             LoggerFactory.getLogger(getClass()).warn(
@@ -84,7 +88,9 @@ public class ProcessingReconciliation {
 
     private void apply(long after, Entry[] page) {
         // Another worker applied this page while it was being read. The next run continues there.
-        if (cursor.lock() != after) return;
+        if (cursor.lock() != after) {
+            return;
+        }
         for (Entry entry : page) {
             bundles.apply(entry.bundle());
         }

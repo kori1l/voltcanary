@@ -291,7 +291,9 @@ class DashboardTemplatePreparationTest {
             service().prepare(actor, "Bearer current", "refrigeration", changed).status()
         ).isEqualTo(PreparationStatus.NEEDS_INPUT);
         List<UUID> ids = new ArrayList<>();
-        for (int i = 0; i < 12; i++) ids.add(device("Fixture " + i).id());
+        for (int i = 0; i < 12; i++) {
+            ids.add(device("Fixture " + i).id());
+        }
         assertThatThrownBy(() ->
             service().prepare(actor, "Bearer current", "my-devices", request(ids))
         ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
@@ -315,7 +317,9 @@ class DashboardTemplatePreparationTest {
             var names = new ArrayList<String>();
             widget.query().fieldNames().forEachRemaining(names::add);
             Collections.reverse(names);
-            for (var name : names) query.set(name, widget.query().get(name));
+            for (var name : names) {
+                query.set(name, widget.query().get(name));
+            }
             reversed.add(
                 new DashboardDefinition.Widget(
                     widget.id(),

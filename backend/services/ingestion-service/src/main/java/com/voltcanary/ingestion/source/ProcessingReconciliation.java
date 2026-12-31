@@ -39,7 +39,9 @@ public class ProcessingReconciliation {
 
     @Scheduled(fixedDelay = 15000, initialDelay = 5000)
     public synchronized void reconcile() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         try {
             Entry[] page = client
                 .get()
@@ -47,7 +49,9 @@ public class ProcessingReconciliation {
                 .header("X-Internal-Service-Token", properties.getInternalServiceToken())
                 .retrieve()
                 .body(Entry[].class);
-            if (page == null) return;
+            if (page == null) {
+                return;
+            }
             for (Entry entry : page) {
                 projection.apply(entry.bundle());
                 cursor = entry.cursor();

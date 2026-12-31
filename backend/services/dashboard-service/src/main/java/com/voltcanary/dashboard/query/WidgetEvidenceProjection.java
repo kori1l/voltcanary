@@ -62,16 +62,20 @@ public class WidgetEvidenceProjection {
     }
 
     private static void requireSameScope(ScopeSnapshot scope, JsonNode source) {
-        if (source.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Resource access changed during the read"
-        );
+        if (source.path("deniedBindingCount").asLong() > 0) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Resource access changed during the read"
+            );
+        }
         if (
             source.path("evaluatedCount").asLong(UNKNOWN_EVALUATED_COUNT) != scope.devices().size()
-        ) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Owner evaluated a different scope"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Owner evaluated a different scope"
+            );
+        }
         var expected = scope
             .devices()
             .stream()
@@ -83,10 +87,12 @@ public class WidgetEvidenceProjection {
             !source.path("authorizedDeviceIds").isArray() ||
             actual.size() != source.path("authorizedDeviceIds").size() ||
             !actual.equals(expected)
-        ) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Owner response resource IDs differ from the authorized scope"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Owner response resource IDs differ from the authorized scope"
+            );
+        }
     }
 
     public ObjectNode project(
@@ -96,7 +102,9 @@ public class WidgetEvidenceProjection {
         ScopeSnapshot scope,
         Map<EvidenceOwner, JsonNode> evidence
     ) {
-        for (JsonNode source : evidence.values()) requireSameScope(scope, source);
+        for (JsonNode source : evidence.values()) {
+            requireSameScope(scope, source);
+        }
         var kind = kind(widget.type());
         String resultType = kind.name();
         ObjectNode result = mapper
@@ -119,7 +127,9 @@ public class WidgetEvidenceProjection {
             }
             sources.set(owner.wireValue(), qualified);
         });
-        if (kind.registeredMetric()) registered(config, evidence.get(EvidenceOwner.TELEMETRY));
+        if (kind.registeredMetric()) {
+            registered(config, evidence.get(EvidenceOwner.TELEMETRY));
+        }
         switch (kind) {
             case POSITIONS -> {
                 result.set("positions", evidence.get(EvidenceOwner.POSITIONS).path("positions"));
@@ -174,10 +184,12 @@ public class WidgetEvidenceProjection {
 
     private void energy(ObjectNode result, JsonNode source) {
         JsonNode period = source.path("period");
-        if (!period.isObject()) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Energy owner period is missing"
-        );
+        if (!period.isObject()) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Energy owner period is missing"
+            );
+        }
         result.set("energy", period);
         Double current = energyNumber(period, "energyKWh");
         JsonNode previous = source.path("baseline");
@@ -189,23 +201,27 @@ public class WidgetEvidenceProjection {
     }
 
     private Double energyNumber(JsonNode period, String key) {
-        if (!period.hasNonNull(key)) return null;
+        if (!period.hasNonNull(key)) {
+            return null;
+        }
         JsonNode value = period.path(key);
-        if (
-            !value.isNumber() || !Double.isFinite(value.asDouble()) || value.asDouble() < 0
-        ) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Energy evidence must be finite nonnegative recorded values"
-        );
+        if (!value.isNumber() || !Double.isFinite(value.asDouble()) || value.asDouble() < 0) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Energy evidence must be finite nonnegative recorded values"
+            );
+        }
         return value.asDouble();
     }
 
     private void note(ObjectNode result, Widget widget) {
         String text = widget.payload() == null ? "" : widget.payload().path("text").asText();
-        if (text.length() > WidgetLimits.MAX_NOTE_CHARACTERS) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Notes are limited to " + WidgetLimits.MAX_NOTE_CHARACTERS + " characters"
-        );
+        if (text.length() > WidgetLimits.MAX_NOTE_CHARACTERS) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Notes are limited to " + WidgetLimits.MAX_NOTE_CHARACTERS + " characters"
+            );
+        }
         result.put("text", text).put("format", NOTE_FORMAT);
         result.set(
             "navigation",
@@ -228,18 +244,24 @@ public class WidgetEvidenceProjection {
                 "Metric key is not registered by the telemetry owner"
             );
         }
-        if (config.unit() != null) for (JsonNode metric : source.path("registeredMetrics")) {
-            if (
-                (metric.path("key").asText().equals(config.metric()) ||
-                    config
-                        .series()
-                        .stream()
-                        .anyMatch(series -> series.metric().equals(metric.path("key").asText()))) &&
-                !config.unit().equals(metric.path("unit").asText())
-            ) throw new DashboardFailure(
-                DashboardFailureCode.VALIDATION_ERROR,
-                "Selected unit differs from the registered canonical unit"
-            );
+        if (config.unit() != null) {
+            for (JsonNode metric : source.path("registeredMetrics")) {
+                if (
+                    (metric.path("key").asText().equals(config.metric()) ||
+                        config
+                            .series()
+                            .stream()
+                            .anyMatch(series ->
+                                series.metric().equals(metric.path("key").asText())
+                            )) &&
+                    !config.unit().equals(metric.path("unit").asText())
+                ) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.VALIDATION_ERROR,
+                        "Selected unit differs from the registered canonical unit"
+                    );
+                }
+            }
         }
     }
 }

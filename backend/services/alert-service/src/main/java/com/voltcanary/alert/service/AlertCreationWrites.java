@@ -53,7 +53,9 @@ public class AlertCreationWrites {
 
     @Transactional
     public Alert handleAnomaly(AnomalyDetectedEvent event, UUID accountId) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         AlertSeverity severity = AnalyticsLevel.parse(
             event.severity(),
             AnalyticsLevel.MEDIUM
@@ -98,7 +100,9 @@ public class AlertCreationWrites {
 
     @Transactional
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event, UUID accountId) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         AlertSeverity severity = AnalyticsLevel.parse(
             event.riskLevel(),
             AnalyticsLevel.LOW
@@ -167,7 +171,9 @@ public class AlertCreationWrites {
                 observedAt,
                 observedAt
             )
-        ) return null;
+        ) {
+            return null;
+        }
         var alert = new Alert();
         alert.setAccountId(rule.getAccountId());
         alert.setDeviceId(rule.getScopeId());
@@ -241,7 +247,9 @@ public class AlertCreationWrites {
     private Alert open(Alert alert, AlertEventType eventType, Object payload) {
         alert.setId(UUID.randomUUID());
         alert.setStatus(AlertStatus.OPEN);
-        if (alert.getCreatedAt() == null) alert.setCreatedAt(clock.instant());
+        if (alert.getCreatedAt() == null) {
+            alert.setCreatedAt(clock.instant());
+        }
         Alert saved = alertRepository.saveAndFlush(alert);
         UUID alertEventId = events.saveEvent(saved, eventType, null, null, payload);
         recordCreated(saved, eventType);

@@ -10,7 +10,9 @@ public enum VclLookupTemporalMode {
 
     @JsonCreator
     public static VclLookupTemporalMode fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("LookupTemporalMode is required");
+        if (value == null) {
+            throw new IllegalArgumentException("LookupTemporalMode is required");
+        }
         return valueOf(value);
     }
 

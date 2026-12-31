@@ -268,7 +268,9 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                     NativeReviewStatus.UNKNOWN,
                     NativeReviewStatus.FAILED
                 ).contains(review.status())
-            ) return review;
+            ) {
+                return review;
+            }
             require(clock.instant().isBefore(review.expiresAt()), "REVIEW_EXPIRED");
             require(review.status() == NativeReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
             require(scope.equals(review.scopeDigest()), "ACCESS_SCOPE_CHANGED");
@@ -310,7 +312,9 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                 List.of(NativeReviewStatus.SUCCEEDED, NativeReviewStatus.FAILED).contains(
                     review.status()
                 )
-            ) return review;
+            ) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()

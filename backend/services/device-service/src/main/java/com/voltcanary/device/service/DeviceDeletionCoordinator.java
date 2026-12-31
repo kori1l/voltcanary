@@ -38,7 +38,9 @@ public class DeviceDeletionCoordinator {
                 continue;
             }
             Answer answer = complete(participant, deletion);
-            if (answer != Answer.COMPLETED) lastError = describe(participant, answer);
+            if (answer != Answer.COMPLETED) {
+                lastError = describe(participant, answer);
+            }
         }
         if (deletion.completed().size() < DeviceDeletionParticipant.values().length) {
             deletions.postpone(deletion.device(), lastError);
@@ -56,7 +58,9 @@ public class DeviceDeletionCoordinator {
         try {
             if (participant != DeviceDeletionParticipant.HSL || deletion.usesHsl()) {
                 Answer answer = cleanup.request(participant, deletion.device());
-                if (answer != Answer.COMPLETED) return answer;
+                if (answer != Answer.COMPLETED) {
+                    return answer;
+                }
             }
             deletion.completed().add(participant);
             deletions.saveCompletedSteps(deletion.device(), deletion.completed());

@@ -39,7 +39,9 @@ public class MlDatasetTimeline {
         }
         List<UUID> selectedDeviceIds = support.normalizedDeviceIds(request.deviceIds());
         Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = new LinkedHashMap<>();
-        for (UUID deviceId : selectedDeviceIds) windowsByDevice.put(deviceId, new ArrayList<>());
+        for (UUID deviceId : selectedDeviceIds) {
+            windowsByDevice.put(deviceId, new ArrayList<>());
+        }
         for (var window : maintenanceWindowRepository.findActiveOverlappingDevices(
             selectedDeviceIds,
             from,

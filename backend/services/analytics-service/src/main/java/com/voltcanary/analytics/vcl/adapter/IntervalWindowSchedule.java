@@ -67,19 +67,28 @@ final class IntervalWindowSchedule {
                 .put("start", window.startInclusive().toString())
                 .put("end", window.endExclusive().toString())
                 .put("dueAt", dueAt.toString());
-            if (subjectLiteral != null) value.put("subject", subjectLiteral);
-            if (prefixIndex != 0) value.put("prefix", Integer.toString(prefixIndex));
-            if (earlyMeasure != null) value.put("earlyMeasure", earlyMeasure.toString());
-            if (minimumCheckpoint != 0) value.put(
-                "minimumCheckpoint",
-                Long.toString(minimumCheckpoint)
-            );
-            if (previousFinal != null) value.put("previousFinal", previousFinal.toString());
+            if (subjectLiteral != null) {
+                value.put("subject", subjectLiteral);
+            }
+            if (prefixIndex != 0) {
+                value.put("prefix", Integer.toString(prefixIndex));
+            }
+            if (earlyMeasure != null) {
+                value.put("earlyMeasure", earlyMeasure.toString());
+            }
+            if (minimumCheckpoint != 0) {
+                value.put("minimumCheckpoint", Long.toString(minimumCheckpoint));
+            }
+            if (previousFinal != null) {
+                value.put("previousFinal", previousFinal.toString());
+            }
             return KeyedStateStore.State.parse(VclCanonical.encode(value));
         }
 
         Instant measuredThrough() {
-            if (prefixIndex == 0) return window.endExclusive();
+            if (prefixIndex == 0) {
+                return window.endExclusive();
+            }
             long micros = ChronoUnit.MICROS.between(window.startInclusive(), window.endExclusive());
             return window
                 .startInclusive()
@@ -263,14 +272,20 @@ final class IntervalWindowSchedule {
         String pins
     ) {
         var observed = store.inspect(key, pins);
-        if (recipe(observed.state()).minimumCheckpoint() >= checkpoint) return;
+        if (recipe(observed.state()).minimumCheckpoint() >= checkpoint) {
+            return;
+        }
         var lease = store.acquire(key, pins, holder);
         var current = recipe(lease.snapshot().state());
-        if (current.minimumCheckpoint() >= checkpoint) return;
+        if (current.minimumCheckpoint() >= checkpoint) {
+            return;
+        }
         UUID previous = current.previousFinal();
         if (lease.snapshot().revision() > 0 && lease.timers().isEmpty()) {
             var latest = store.latestSessionMeasure(key, lease).orElse(null);
-            if (latest == null) return;
+            if (latest == null) {
+                return;
+            }
             var result = PARSER.readJson(
                 latest.output().payload().payload().getBytes(StandardCharsets.UTF_8)
             );
@@ -278,7 +293,9 @@ final class IntervalWindowSchedule {
                 !terminalMeasure(result) ||
                 checkpoint <=
                     VclObservationReadiness.checkpoint(result.path("checkpoint").textValue())
-            ) return;
+            ) {
+                return;
+            }
             previous = latest.output().id();
         }
         var next = current.advance(checkpoint, previous);
@@ -394,7 +411,9 @@ final class IntervalWindowSchedule {
             );
         }
         var saved = store.inspectOutput(sourceKey, pins, outputId);
-        if (!saved.output().equals(output)) throw new VclException("WINDOW_ROUTE_CHANGED", "");
+        if (!saved.output().equals(output)) {
+            throw new VclException("WINDOW_ROUTE_CHANGED", "");
+        }
         route.reauthorize().run();
         store.consumeWindowRoute(
             sourceKey,

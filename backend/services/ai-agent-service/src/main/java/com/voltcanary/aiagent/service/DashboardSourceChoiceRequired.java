@@ -57,9 +57,11 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
                     : option.getKey() + " (" + option.getValue() + ")"
             )
             .toList();
-        if (labels.size() < 2) throw new DashboardPreparationRejected(
-            "Source ambiguity metadata is unavailable; refresh the data choices"
-        );
+        if (labels.size() < 2) {
+            throw new DashboardPreparationRejected(
+                "Source ambiguity metadata is unavailable; refresh the data choices"
+            );
+        }
     }
 
     AgentPlan question(AgentPlan plan) {
@@ -100,7 +102,9 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
             (plan.clarification() != null && !plan.clarification().requiresExplicitChoice()) ||
             !(context.context().get("name") instanceof String) ||
             PlanningFailure.fromNotes(plan.safetyNotes()).isPresent()
-        ) return plan;
+        ) {
+            return plan;
+        }
         var options = new LinkedHashMap<String, String>();
         context
             .refs()
@@ -118,7 +122,9 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
                     String.valueOf(choice.get("externalSourceId"))
                 )
             );
-        if (options.size() < 2) return plan;
+        if (options.size() < 2) {
+            return plan;
+        }
         String offered = options
             .entrySet()
             .stream()

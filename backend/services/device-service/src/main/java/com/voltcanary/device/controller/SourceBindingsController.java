@@ -119,10 +119,9 @@ public class SourceBindingsController {
             Set.of("schemaRevision", "fieldId", "conversion", "mappingDigest")
         );
         var digest = request.path("mappingDigest").textValue();
-        if (digest == null || !SHA256_DIGEST.matcher(digest).matches()) throw new VclException(
-            "REVIEW_DIGEST_INVALID",
-            ""
-        );
+        if (digest == null || !SHA256_DIGEST.matcher(digest).matches()) {
+            throw new VclException("REVIEW_DIGEST_INVALID", "");
+        }
         return confirmations.confirm(
             actor,
             id,
@@ -185,7 +184,9 @@ public class SourceBindingsController {
         try {
             String raw = request.path("schemaSnapshotId").asText();
             snapshot = UUID.fromString(raw);
-            if (!snapshot.toString().equalsIgnoreCase(raw)) throw new IllegalArgumentException();
+            if (!snapshot.toString().equalsIgnoreCase(raw)) {
+                throw new IllegalArgumentException();
+            }
         } catch (IllegalArgumentException invalid) {
             throw new VclException("TARGET_INVALID", "/schemaSnapshotId");
         }
@@ -200,10 +201,9 @@ public class SourceBindingsController {
 
     private static long mappingRevision(JsonNode request) {
         var revision = request.path("schemaRevision");
-        if (!revision.isIntegralNumber() || revision.longValue() < 1) throw new VclException(
-            "BINDING_REVISION_INVALID",
-            ""
-        );
+        if (!revision.isIntegralNumber() || revision.longValue() < 1) {
+            throw new VclException("BINDING_REVISION_INVALID", "");
+        }
         return revision.longValue();
     }
 
@@ -212,7 +212,9 @@ public class SourceBindingsController {
         UUID fieldId;
         try {
             fieldId = UUID.fromString(field);
-            if (!fieldId.toString().equalsIgnoreCase(field)) throw new IllegalArgumentException();
+            if (!fieldId.toString().equalsIgnoreCase(field)) {
+                throw new IllegalArgumentException();
+            }
         } catch (IllegalArgumentException invalid) {
             throw new VclException("FIELD_KEYS_INVALID", "");
         }

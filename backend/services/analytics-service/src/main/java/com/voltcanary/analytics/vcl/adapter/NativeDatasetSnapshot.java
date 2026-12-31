@@ -46,10 +46,9 @@ public final class NativeDatasetSnapshot implements VclMetadata {
     void reauthorizeSealedSchema() {
         descriptions.forEach((target, original) -> {
             var current = refresh.apply(target);
-            if (!scope.equals(current.accessScopeDigest())) throw new VclException(
-                "ACCESS_SCOPE_CHANGED",
-                ""
-            );
+            if (!scope.equals(current.accessScopeDigest())) {
+                throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            }
             if (!original.schemaDigest().equals(current.schemaDigest())) {
                 throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
             }
@@ -65,11 +64,12 @@ public final class NativeDatasetSnapshot implements VclMetadata {
 
     private void reauthorize(NativeDatasetSnapshots.Target target, VclDatasetDescription original) {
         var current = refresh.apply(target);
-        if (!scope.equals(current.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
-        if (!original.equals(current)) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!scope.equals(current.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
+        if (!original.equals(current)) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
     }
 
     @Override
@@ -82,7 +82,9 @@ public final class NativeDatasetSnapshot implements VclMetadata {
     public Optional<VclDatasetDescription> description(UUID id, long schemaRevision) {
         var target = new NativeDatasetSnapshots.Target(id, schemaRevision);
         var original = descriptions.get(target);
-        if (original != null) reauthorize(target, original);
+        if (original != null) {
+            reauthorize(target, original);
+        }
         return Optional.ofNullable(original);
     }
 

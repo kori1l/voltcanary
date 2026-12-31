@@ -25,7 +25,9 @@ final class DeviceOutputNormalization {
     private DeviceOutputNormalization() {}
 
     static LlmPlanDraft normalize(LlmPlanDraft draft, Map<String, Object> context) {
-        if (draft.actions() == null) return draft;
+        if (draft.actions() == null) {
+            return draft;
+        }
         var actions = draft
             .actions()
             .stream()
@@ -45,13 +47,17 @@ final class DeviceOutputNormalization {
         if (
             !AgentTool.CREATE_DEVICE.name().equalsIgnoreCase(action.tool()) ||
             action.parameters() == null
-        ) return action;
+        ) {
+            return action;
+        }
         var parameters = new LinkedHashMap<>(action.parameters());
         var changed = new ArrayList<String>();
         renameAliases(parameters, changed);
         resolveType(parameters, context, changed);
         dropRepeatedConnection(parameters, context, changed);
-        if (changed.isEmpty()) return action;
+        if (changed.isEmpty()) {
+            return action;
+        }
         AssistantTrace.event(
             "DEVICE_NORMALIZATION",
             TraceStatus.SUCCEEDED,

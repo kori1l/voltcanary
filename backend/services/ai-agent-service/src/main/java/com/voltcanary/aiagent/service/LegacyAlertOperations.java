@@ -36,9 +36,9 @@ public final class LegacyAlertOperations {
             .body(alertRuleBody(action.parameters()))
             .retrieve()
             .body(Map.class);
-        if (created == null || created.get("id") == null) throw new IllegalStateException(
-            "The alert owner returned no rule id"
-        );
+        if (created == null || created.get("id") == null) {
+            throw new IllegalStateException("The alert owner returned no rule id");
+        }
         Object id = created.get("id");
         return resultWith("ruleId", id, "rule", readBack(id, authorization));
     }
@@ -53,7 +53,9 @@ public final class LegacyAlertOperations {
                 .header("Authorization", authorization)
                 .retrieve()
                 .body(Map.class);
-            if (stored != null && id.equals(stored.get("id"))) return stored;
+            if (stored != null && id.equals(stored.get("id"))) {
+                return stored;
+            }
         } catch (RestClientResponseException unreadable) {
             throw new IllegalStateException("The saved alert rule is unreadable", unreadable);
         }

@@ -72,16 +72,17 @@ public final class SourceCaptureSnapshot implements VclMetadata {
 
     private VclSourceCaptureDescription current() {
         var current = refresh.get();
-        if (
-            !original.source().accessScopeDigest().equals(current.source().accessScopeDigest())
-        ) throw new VclException("ACCESS_SCOPE_CHANGED", "");
-        if (!original.source().equals(current.source())) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
+        if (!original.source().accessScopeDigest().equals(current.source().accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
+        if (!original.source().equals(current.source())) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         var a = original.capture();
         var b = current.capture();
-        if (!a.pin().equals(b.pin())) throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        if (!a.pin().equals(b.pin())) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         if (
             !a.inputGeneration().equals(b.inputGeneration()) ||
             !a.generationStartCheckpoint().equals(b.generationStartCheckpoint()) ||
@@ -182,7 +183,9 @@ public final class SourceCaptureSnapshot implements VclMetadata {
             throw new VclException("OBSERVATION_READ_INVALID", "");
         }
         var value = reader.apply(request);
-        if (!request.equals(value.request())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        if (!request.equals(value.request())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         value.requireSchema(original.source().definition());
         reauthorize();
         return value;
@@ -198,9 +201,9 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     }
 
     VclSourceCoverage coverage(UUID proof, Instant from, Instant until, boolean allowNewerCut) {
-        if (
-            proof == null || from == null || until == null || !from.isBefore(until)
-        ) throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        if (proof == null || from == null || until == null || !from.isBefore(until)) {
+            throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        }
         reauthorize();
         var result = coverageReader.apply(proof);
         var capture = original.capture();
@@ -211,11 +214,12 @@ public final class SourceCaptureSnapshot implements VclMetadata {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
         var latest = current();
-        if (result.coverage() != VclSourceCoverageStatus.COVERED) return result;
-        if (!capture.inputGeneration().equals(result.inputGeneration())) throw new VclException(
-            "CAPTURE_GENERATION_CHANGED",
-            ""
-        );
+        if (result.coverage() != VclSourceCoverageStatus.COVERED) {
+            return result;
+        }
+        if (!capture.inputGeneration().equals(result.inputGeneration())) {
+            throw new VclException("CAPTURE_GENERATION_CHANGED", "");
+        }
         String limit = allowNewerCut ? latest.capture().headCheckpoint() : capturedHead;
         if (
             VclObservationReadiness.checkpoint(result.requiredCheckpoint()) >
@@ -247,7 +251,9 @@ public final class SourceCaptureSnapshot implements VclMetadata {
         ) {
             throw new VclException("WINDOW_COVERAGE_CHANGED", "");
         }
-        if (required <= VclObservationReadiness.checkpoint(capturedHead)) return this;
+        if (required <= VclObservationReadiness.checkpoint(capturedHead)) {
+            return this;
+        }
         // Use exactly the proof checkpoint, even when the live journal has grown further.
         var pinned = new SourceCaptureSnapshot(
             latest,
@@ -337,9 +343,9 @@ public final class SourceCaptureSnapshot implements VclMetadata {
 
     @Override
     public Optional<Snapshot> binding(UUID id, long revision) {
-        if (
-            !original.source().id().equals(id) || original.source().schemaRevision() != revision
-        ) return Optional.empty();
+        if (!original.source().id().equals(id) || original.source().schemaRevision() != revision) {
+            return Optional.empty();
+        }
         reauthorize();
         return Optional.of(new Snapshot(id, revision, original.source().definition()));
     }

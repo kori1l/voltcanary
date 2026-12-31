@@ -117,8 +117,12 @@ public record OpcUaAdapterConfig(
         }
         String endpointReference = clean(string(config, "endpointReference", null));
         if (endpointReference != null) {
-            if (clean(endpointUrl) != null) throw new IllegalArgumentException("endpointReference");
-            if (provider == null) throw new SecurityException("endpointReference");
+            if (clean(endpointUrl) != null) {
+                throw new IllegalArgumentException("endpointReference");
+            }
+            if (provider == null) {
+                throw new SecurityException("endpointReference");
+            }
             endpointUrl = provider
                 .endpoint(endpointReference, source.accountId(), source.dataSourceId())
                 .orElseThrow(SecurityException::new)
@@ -245,7 +249,9 @@ public record OpcUaAdapterConfig(
                 throw new IllegalArgumentException("OPC UA node mapping entries must be objects");
             }
             var mappingEntry = node(raw);
-            if (!metrics.add(mappingEntry.metric())) throw new IllegalArgumentException("metric");
+            if (!metrics.add(mappingEntry.metric())) {
+                throw new IllegalArgumentException("metric");
+            }
             nodes.add(mappingEntry);
         }
         return List.copyOf(nodes);

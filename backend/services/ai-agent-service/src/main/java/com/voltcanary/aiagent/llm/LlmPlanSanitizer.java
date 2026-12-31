@@ -343,9 +343,9 @@ public class LlmPlanSanitizer {
     }
 
     private Map<String, Object> fallbackParameters(AgentTool tool, AgentPlan fallback) {
-        if (
-            tool == AgentTool.CREATE_DEVICE || tool == AgentTool.CREATE_DASHBOARD
-        ) return new LinkedHashMap<>();
+        if (tool == AgentTool.CREATE_DEVICE || tool == AgentTool.CREATE_DASHBOARD) {
+            return new LinkedHashMap<>();
+        }
         return fallback
             .actions()
             .stream()

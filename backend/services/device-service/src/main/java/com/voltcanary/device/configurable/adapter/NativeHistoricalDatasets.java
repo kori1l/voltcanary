@@ -42,9 +42,13 @@ final class NativeHistoricalDatasets {
             query.setString(7, NativeGenerationStatus.RETIRED.name());
             query.setString(8, NativeGenerationStatus.ARCHIVED.name());
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new VclException("HISTORY_GENERATION_UNAVAILABLE", "");
+                if (!row.next()) {
+                    throw new VclException("HISTORY_GENERATION_UNAVAILABLE", "");
+                }
                 String canonical = row.getString(6);
-                if (canonical == null) throw new VclException("HISTORY_INTEGRITY", "");
+                if (canonical == null) {
+                    throw new VclException("HISTORY_INTEGRITY", "");
+                }
                 var schema = NativeSchema.compileRevision(
                     canonical,
                     JdbcNativeDatasetCatalog.emptyMetadata(account)
@@ -56,7 +60,9 @@ final class NativeHistoricalDatasets {
                 ) {
                     throw new VclException("HISTORY_INTEGRITY", "");
                 }
-                if (!schema.history()) throw new VclException("HISTORY_DISABLED", "");
+                if (!schema.history()) {
+                    throw new VclException("HISTORY_DISABLED", "");
+                }
                 var result = new NativeDataset(
                     account,
                     generation,

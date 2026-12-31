@@ -10,7 +10,9 @@ public enum VclAsOfStatus {
 
     @JsonCreator
     public static VclAsOfStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("AsOfStatus is required");
+        if (value == null) {
+            throw new IllegalArgumentException("AsOfStatus is required");
+        }
         return valueOf(value);
     }
 

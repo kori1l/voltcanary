@@ -25,9 +25,13 @@ public final class LatestTelemetryRead {
         UUID device = UUID.fromString(String.valueOf(parameters.get("deviceId")));
         var choices = TelemetryWindowMetrics.choices(owner.metrics(device, authorization));
         Instant asOf = clock.instant();
-        if (choices.isEmpty()) return noData(device, asOf);
+        if (choices.isEmpty()) {
+            return noData(device, asOf);
+        }
         Object requested = parameters.get("metric");
-        if (requested == null) throw new IllegalArgumentException("TELEMETRY_METRIC_REQUIRED");
+        if (requested == null) {
+            throw new IllegalArgumentException("TELEMETRY_METRIC_REQUIRED");
+        }
         TelemetryWindowMetrics.require(requested, choices);
         String metric = (String) requested;
         var metadata = choices
@@ -45,9 +49,9 @@ public final class LatestTelemetryRead {
             throw new IllegalArgumentException("TELEMETRY_OWNER_EVIDENCE_INVALID");
         }
         double value = observation.path("readings").path(metric).doubleValue();
-        if (!Double.isFinite(value)) throw new IllegalArgumentException(
-            "TELEMETRY_OWNER_EVIDENCE_INVALID"
-        );
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("TELEMETRY_OWNER_EVIDENCE_INVALID");
+        }
         Instant observed = Instant.parse(observation.path("timestamp").textValue());
         // Capture after the owner response: network time is part of the evidence age.
         asOf = clock.instant();
@@ -106,7 +110,9 @@ public final class LatestTelemetryRead {
     }
 
     private static Freshness freshness(Duration age) {
-        if (age.isNegative()) return Freshness.FUTURE;
+        if (age.isNegative()) {
+            return Freshness.FUTURE;
+        }
         return age.compareTo(STALE_AFTER) > 0 ? Freshness.STALE : Freshness.FRESH;
     }
 }

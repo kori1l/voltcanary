@@ -121,9 +121,9 @@ public class SupportDelegation {
     @Transactional
     public void revoke(UUID actor, UUID workspace, UUID id) {
         UUID account = owner(actor, workspace);
-        if (
-            !grants.revoke(workspace, account, id)
-        ) throw DeviceFailure.SUPPORT_GRANT_NOT_FOUND.because("Support grant not found");
+        if (!grants.revoke(workspace, account, id)) {
+            throw DeviceFailure.SUPPORT_GRANT_NOT_FOUND.because("Support grant not found");
+        }
         audit.record(
             workspace,
             account,
@@ -161,7 +161,9 @@ public class SupportDelegation {
             null,
             null
         );
-        if (!allowed) throw DeviceFailure.SUPPORT_ACCESS_DENIED.because("Support access denied");
+        if (!allowed) {
+            throw DeviceFailure.SUPPORT_ACCESS_DENIED.because("Support access denied");
+        }
         var current = devices
             .findByIdAndAccountId(device, account.getId())
             .orElseThrow(() ->

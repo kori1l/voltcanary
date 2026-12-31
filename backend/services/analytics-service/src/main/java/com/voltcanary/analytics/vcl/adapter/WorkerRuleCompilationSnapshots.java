@@ -99,7 +99,9 @@ public final class WorkerRuleCompilationSnapshots {
         RuleDeployment active,
         VclCompiler compiler
     ) {
-        if (checkpoints == null) throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        if (checkpoints == null) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         return checkpoints.restoreWindowReferences(active, compiler);
     }
 
@@ -210,7 +212,9 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     WorkerCircleReads circles() {
-        if (circles == null) throw new VclException("WORKER_SPATIAL_OWNER_UNAVAILABLE", "");
+        if (circles == null) {
+            throw new VclException("WORKER_SPATIAL_OWNER_UNAVAILABLE", "");
+        }
         return circles;
     }
 

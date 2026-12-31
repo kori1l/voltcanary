@@ -48,15 +48,17 @@ public final class LegacyAssistantContinuation {
         String digest = SkillRegistry.digest(mapper.valueToTree(request).toString());
         transactions.executeWithoutResult(transaction -> {
             var imported = conversations.begin(owner, conversation, request, digest);
-            if (imported.claimed()) conversations.finish(
-                owner,
-                conversation,
-                requestId,
-                reviewId,
-                null,
-                saved.plan().explanation(),
-                ConversationCompletion.COMPLETED
-            );
+            if (imported.claimed()) {
+                conversations.finish(
+                    owner,
+                    conversation,
+                    requestId,
+                    reviewId,
+                    null,
+                    saved.plan().explanation(),
+                    ConversationCompletion.COMPLETED
+                );
+            }
         });
         return conversation;
     }

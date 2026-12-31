@@ -31,10 +31,9 @@ public class RuleAlertEvidence {
         int retentionDays,
         Instant admittedAt
     ) throws SQLException {
-        if (retentionDays < 1 || retentionDays > 30) throw new VclException(
-            "EVIDENCE_POLICY_CHANGED",
-            ""
-        );
+        if (retentionDays < 1 || retentionDays > 30) {
+            throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        }
         try (
             var insert = connection.prepareStatement(
                 """

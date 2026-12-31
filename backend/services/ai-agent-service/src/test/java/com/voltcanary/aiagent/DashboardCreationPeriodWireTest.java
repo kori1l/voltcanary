@@ -259,7 +259,9 @@ class DashboardCreationPeriodWireTest {
                 for (String line : DashboardSkillGuide.render(mapper, DashboardSkillContract.CREATE)
                     .lines()
                     .toList()) {
-                    if (!line.startsWith("{\"version\"")) continue;
+                    if (!line.startsWith("{\"version\"")) {
+                        continue;
+                    }
                     validator.validateRegistered(
                         wireSchema,
                         mapper.createObjectNode().set("proposal", mapper.readTree(line))
@@ -274,10 +276,11 @@ class DashboardCreationPeriodWireTest {
                 .<ObjectNode>deepCopy();
             var payload = (ObjectNode) value.at("/command/payload");
             payload.put("dashboardPeriod", "LAST_6_HOURS");
-            for (var operation : payload.path("operations"))
-                if (operation.path("op").asText().equals("show_history")) (
-                    (ObjectNode) operation
-                ).put("period", "LAST_1_HOUR");
+            for (var operation : payload.path("operations")) {
+                if (operation.path("op").asText().equals("show_history")) {
+                    ((ObjectNode) operation).put("period", "LAST_1_HOUR");
+                }
+            }
             var before = value.deepCopy();
             if (mode != ModelOutputMode.JSON_TEXT) {
                 var wireSchema = mapper

@@ -19,7 +19,9 @@ public class TelemetryQualityFlagRepository {
     private final JdbcTemplate jdbcTemplate;
 
     public void saveAll(UUID accountId, List<TelemetryQualityFlag> flags) {
-        if (flags.isEmpty()) return;
+        if (flags.isEmpty()) {
+            return;
+        }
         jdbcTemplate.batchUpdate(
             """
             insert into telemetry_quality_flags (account_id, id, reading_id, device_id, flag, message, created_at)

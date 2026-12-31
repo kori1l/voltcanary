@@ -250,16 +250,20 @@ public class AiAgentOrchestrator {
         PlanningStatus planning = plan.actions().isEmpty()
             ? PlanningStatus.NEEDS_INPUT
             : PlanningStatus.READY;
-        if (failed) planning = PlanningStatus.FAILED;
+        if (failed) {
+            planning = PlanningStatus.FAILED;
+        }
         ExecutePlanResponse execution = saved.execution();
         if (
             execution == null &&
             List.of(ReviewedPlanStatus.RUNNING, ReviewedPlanStatus.UNKNOWN).contains(saved.status())
-        ) execution = new ExecutePlanResponse(
-            plan.id(),
-            saved.status(),
-            planStore.actionResults(plan)
-        );
+        ) {
+            execution = new ExecutePlanResponse(
+                plan.id(),
+                saved.status(),
+                planStore.actionResults(plan)
+            );
+        }
         return new PlanResponse(
             plan.id(),
             plan.summary(),

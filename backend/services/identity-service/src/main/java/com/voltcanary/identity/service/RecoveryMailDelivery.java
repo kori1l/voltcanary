@@ -38,7 +38,9 @@ public class RecoveryMailDelivery {
     public void deliverDue() {
         for (int count = 0; count < MAX_DELIVERIES_PER_SCAN; count++) {
             var claim = queue.claim();
-            if (claim == null) return;
+            if (claim == null) {
+                return;
+            }
             try {
                 var payload = cipher.decrypt(claim.ciphertext());
                 var message = new SimpleMailMessage();

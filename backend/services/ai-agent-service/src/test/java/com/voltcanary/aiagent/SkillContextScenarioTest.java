@@ -320,28 +320,30 @@ class SkillContextScenarioTest {
                 sent.add(request);
                 int call = network.incrementAndGet();
                 AssistantProtocol.StepResponse response;
-                if (call == 1) response = question(
-                    f,
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample1"
-                    ),
-                    "period",
-                    "LAST_24_HOURS"
-                );
-                else if (call == 3) response = question(
-                    f,
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample2"
-                    ),
-                    "name",
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample3"
-                    )
-                );
-                else {
+                if (call == 1) {
+                    response = question(
+                        f,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample1"
+                        ),
+                        "period",
+                        "LAST_24_HOURS"
+                    );
+                } else if (call == 3) {
+                    response = question(
+                        f,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample2"
+                        ),
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample3"
+                        )
+                    );
+                } else {
                     String cursor = request.at("/context/dialogue/historyCursor").asText(null);
                     response = new AssistantProtocol.StepResponseNeedContext(
                         "assistant-v2",
@@ -793,23 +795,29 @@ class SkillContextScenarioTest {
                 long timeout
             ) throws Exception {
                 int call = correctedCalls.incrementAndGet();
-                if (call == 1) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    f.mapper.writeValueAsString(
-                        f.prepared("CREATE_DEVICE", f.mapper.createObjectNode().put("name", 7))
-                    ),
-                    null
-                );
-                if (invalidJson.get() && call % 2 == 1) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    "not a JSON proposal",
-                    null
-                );
-                if (call % 2 == 1 || rejectCorrection.get()) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    "{\"unexpected\":\"untrusted-content\"}",
-                    null
-                );
+                if (call == 1) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        f.mapper.writeValueAsString(
+                            f.prepared("CREATE_DEVICE", f.mapper.createObjectNode().put("name", 7))
+                        ),
+                        null
+                    );
+                }
+                if (invalidJson.get() && call % 2 == 1) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        "not a JSON proposal",
+                        null
+                    );
+                }
+                if (call % 2 == 1 || rejectCorrection.get()) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        "{\"unexpected\":\"untrusted-content\"}",
+                        null
+                    );
+                }
                 assertTrue(body.contains("untrustedCorrection"));
                 return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
@@ -1048,7 +1056,9 @@ class SkillContextScenarioTest {
                             List.of()
                         );
                     }
-                    if (!value.state().steps().isEmpty()) return f.continued("b");
+                    if (!value.state().steps().isEmpty()) {
+                        return f.continued("b");
+                    }
                     return f.plan(
                         value,
                         List.of(
@@ -1212,16 +1222,18 @@ class SkillContextScenarioTest {
             Long.class,
             f.conversation
         );
-        for (int index = 0; index < count; index++) f.jdbc.update(
-            "insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,created_at) values(?,?,?,?,?,'REPLY',?,false,?)",
-            UUID.randomUUID(),
-            f.conversation,
-            ++sequence,
-            UUID.randomUUID(),
-            "assistant",
-            "actual earlier message " + index,
-            Timestamp.from(f.now)
-        );
+        for (int index = 0; index < count; index++) {
+            f.jdbc.update(
+                "insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,created_at) values(?,?,?,?,?,'REPLY',?,false,?)",
+                UUID.randomUUID(),
+                f.conversation,
+                ++sequence,
+                UUID.randomUUID(),
+                "assistant",
+                "actual earlier message " + index,
+                Timestamp.from(f.now)
+            );
+        }
         f.jdbc.update(
             "update ai_conversations set revision=? where id=?",
             sequence,

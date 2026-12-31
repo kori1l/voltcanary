@@ -33,11 +33,15 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
             plans.request(session.owner(), input.state().planId(), input.token().requestId())
         );
         String selected = submitted.path("selectedReviewId").asText(null);
-        if (selected == null) selected = input.state().focus().reviewId();
-        if (selected == null) return null;
-        if (
-            !session.owner().equals(authority.scope(session.user(), session.authorization()))
-        ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
+        if (selected == null) {
+            selected = input.state().focus().reviewId();
+        }
+        if (selected == null) {
+            return null;
+        }
+        if (!session.owner().equals(authority.scope(session.user(), session.authorization()))) {
+            throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "CONTEXT_SCOPE_CHANGED");
+        }
         var review = reviews.find(UUID.fromString(selected), session.owner());
         authority.revalidate(review.refs(), session.authorization());
         var data = mapper
@@ -52,9 +56,9 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
             var parameters = mapper.valueToTree(action.parameters());
             validator.parse(parameters.toString());
             var safe = ConversationRedaction.value(parameters, JsonNode.class, mapper);
-            if (!safe.equals(parameters)) throw IntentPlans.reject(
-                "REVIEW_CONTEXT_CONTAINS_CREDENTIALS"
-            );
+            if (!safe.equals(parameters)) {
+                throw IntentPlans.reject("REVIEW_CONTEXT_CONTAINS_CREDENTIALS");
+            }
             var value = actions
                 .addObject()
                 .put("actionId", action.id().toString())
@@ -64,7 +68,12 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
                 Set.of(AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT).contains(
                     action.tool()
                 )
-            ) value.set("currentWidgetInventory", CurrentWidgetInventory.from(mapper, parameters));
+            ) {
+                value.set(
+                    "currentWidgetInventory",
+                    CurrentWidgetInventory.from(mapper, parameters)
+                );
+            }
         }
         validator.parse(data.toString());
         return new ContextSources.BaseReview(selected, review.digest(), data);

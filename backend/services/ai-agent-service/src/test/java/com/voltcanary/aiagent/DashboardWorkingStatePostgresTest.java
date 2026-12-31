@@ -140,23 +140,29 @@ class DashboardWorkingStatePostgresTest {
         var base = accepted.finish(null, false, null);
         tasks.finish(base, completed(first, base));
         List<Callable<Boolean>> contenders = new ArrayList<>();
-        for (int index = 0; index < 8; index++) contenders.add(() -> {
-            try {
-                tasks.accept(
-                    base,
-                    turn(base, UUID.randomUUID(), Instant.now().plusSeconds(900)),
-                    1L,
-                    false
-                );
-                return true;
-            } catch (ApplicationFailure conflict) {
-                assertThat(conflict.kind()).isEqualTo(FailureKind.CONFLICT);
-                return false;
-            }
-        });
+        for (int index = 0; index < 8; index++) {
+            contenders.add(() -> {
+                try {
+                    tasks.accept(
+                        base,
+                        turn(base, UUID.randomUUID(), Instant.now().plusSeconds(900)),
+                        1L,
+                        false
+                    );
+                    return true;
+                } catch (ApplicationFailure conflict) {
+                    assertThat(conflict.kind()).isEqualTo(FailureKind.CONFLICT);
+                    return false;
+                }
+            });
+        }
         try (var executor = Executors.newFixedThreadPool(4)) {
             int winners = 0;
-            for (var result : executor.invokeAll(contenders)) if (result.get()) winners++;
+            for (var result : executor.invokeAll(contenders)) {
+                if (result.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         assertThat(

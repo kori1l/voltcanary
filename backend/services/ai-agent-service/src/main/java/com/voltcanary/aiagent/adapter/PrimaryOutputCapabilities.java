@@ -12,16 +12,20 @@ public final class PrimaryOutputCapabilities {
     public static ModelOutputMode mode(AiResolvedModel selected) {
         var config = selected.modelConfig();
         String format = config.getResponseFormat();
-        if (
-            "json_schema".equals(format) && config.isSupportsJson()
-        ) return ModelOutputMode.STRICT_JSON;
-        if ("tool".equals(format) && config.isSupportsTools()) return ModelOutputMode.NATIVE_TOOLS;
+        if ("json_schema".equals(format) && config.isSupportsJson()) {
+            return ModelOutputMode.STRICT_JSON;
+        }
+        if ("tool".equals(format) && config.isSupportsTools()) {
+            return ModelOutputMode.NATIVE_TOOLS;
+        }
         if (
             format == null ||
             format.isBlank() ||
             "text".equals(format) ||
             "json_object".equals(format)
-        ) return ModelOutputMode.JSON_TEXT;
+        ) {
+            return ModelOutputMode.JSON_TEXT;
+        }
         throw new ModelRouting.Stop("OUTPUT_CAPABILITY_UNSUPPORTED");
     }
 }

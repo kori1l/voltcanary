@@ -87,11 +87,13 @@ final class WorkerStartCheckpoints {
         ) {
             throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
         }
-        if (override.isEmpty()) return new RuleCompilationSnapshots.PreparedStart(
-            restored.checkpoint(),
-            restored.lookups(),
-            restored.lookups().compilation()
-        );
+        if (override.isEmpty()) {
+            return new RuleCompilationSnapshots.PreparedStart(
+                restored.checkpoint(),
+                restored.lookups(),
+                restored.lookups().compilation()
+            );
+        }
         if (!restored.checkpoint().references().keySet().equals(override.keySet())) {
             throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
         }
@@ -103,10 +105,9 @@ final class WorkerStartCheckpoints {
                 references.transport(candidate.account(), candidate.epoch()),
                 RuleStartCheckpointRecipe.selections(override)
             );
-        if (!lookup.referenceStartPins().equals(override)) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!lookup.referenceStartPins().equals(override)) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         return new RuleCompilationSnapshots.PreparedStart(
             restored.checkpoint(),
             lookup,
@@ -153,10 +154,9 @@ final class WorkerStartCheckpoints {
                     pin.revision(),
                     restored.snapshot().sessionScope()
                 );
-                if (!current.circles().containsKey(pin.id())) throw new VclException(
-                    "SPATIAL_REVISION_CHANGED",
-                    ""
-                );
+                if (!current.circles().containsKey(pin.id())) {
+                    throw new VclException("SPATIAL_REVISION_CHANGED", "");
+                }
                 return current;
             })
             .toList();
@@ -257,7 +257,9 @@ final class WorkerStartCheckpoints {
                 cuts.get(target)
             );
             remaining -= journal.retainedObservationCount();
-            if (remaining < 0) throw new VclException("JOURNAL_INPUT_BUDGET_EXCEEDED", "");
+            if (remaining < 0) {
+                throw new VclException("JOURNAL_INPUT_BUDGET_EXCEEDED", "");
+            }
             journals.put(target, journal);
         }
         return journals;

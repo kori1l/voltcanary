@@ -171,9 +171,9 @@ class ConnectorSupervisorTest {
                 if (starts.incrementAndGet() == 1) {
                     started.countDown();
                     try {
-                        if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException(
-                            "Setup was not released"
-                        );
+                        if (!release.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Setup was not released");
+                        }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(interrupted);

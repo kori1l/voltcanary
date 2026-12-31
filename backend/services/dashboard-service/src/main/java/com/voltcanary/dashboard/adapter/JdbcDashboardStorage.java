@@ -117,7 +117,9 @@ public class JdbcDashboardStorage implements DashboardStorage {
             Boolean.class,
             id
         );
-        if (!Boolean.TRUE.equals(shared)) return draft(id);
+        if (!Boolean.TRUE.equals(shared)) {
+            return draft(id);
+        }
         var found = jdbc.query(
             "SELECT * FROM dashboard_author_drafts WHERE dashboard_id=? AND author_user_id=?",
             (row, index) ->
@@ -132,15 +134,19 @@ public class JdbcDashboardStorage implements DashboardStorage {
             id,
             author
         );
-        if (!found.isEmpty()) return found.getFirst();
+        if (!found.isEmpty()) {
+            return found.getFirst();
+        }
         Dashboard dashboard = findAny(id).orElseThrow();
         if (
             dashboard.publishedRevision() == UNPUBLISHED_REVISION &&
             !author.equals(dashboard.ownerUserId())
-        ) throw new DashboardFailure(
-            DashboardFailureCode.CONFLICT,
-            "Initial publication is required before another author's draft"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.CONFLICT,
+                "Initial publication is required before another author's draft"
+            );
+        }
         DashboardDefinition definition =
             dashboard.publishedRevision() > UNPUBLISHED_REVISION
                 ? revision(id, dashboard.publishedRevision()).orElseThrow().definition()

@@ -54,7 +54,9 @@ record ReviewedRuleNodes(
         long operators = Stream.of(aggregate, session, sustained, interval)
             .filter(Objects::nonNull)
             .count();
-        if (policy == null || operators != 1) throw new VclException(UNSUPPORTED, "");
+        if (policy == null || operators != 1) {
+            throw new VclException(UNSUPPORTED, "");
+        }
         return new ReviewedRuleNodes(
             policy,
             aggregate,
@@ -72,7 +74,9 @@ record ReviewedRuleNodes(
     }
 
     private static String only(String earlier, String id, String failure) {
-        if (earlier != null) throw new VclException(failure, "");
+        if (earlier != null) {
+            throw new VclException(failure, "");
+        }
         return id;
     }
 }

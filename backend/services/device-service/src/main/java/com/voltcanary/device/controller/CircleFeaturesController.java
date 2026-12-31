@@ -82,11 +82,15 @@ public class CircleFeaturesController {
         @RequestParam long revision,
         @RequestParam(value = "current", required = false) Boolean current
     ) {
-        if (verifier == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if (verifier == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
         VclWorkerAssertion.Scope scope;
         try {
             String path = "/internal/vcl/spatial-features/" + id + "/circle?revision=" + revision;
-            if (current != null) path += "&current=" + current;
+            if (current != null) {
+                path += "&current=" + current;
+            }
             scope = verifier.verify(
                 assertion,
                 VclWorkerOperation.SPATIAL_CIRCLE,

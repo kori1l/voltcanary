@@ -172,12 +172,9 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
     void retainedSampleLimitRejectsNewInputsWithoutEvictionOrAnotherOutput() {
         var context = context();
         var holder = UUID.randomUUID();
-        for (int i = 1; i <= DurableDurationWitness.MAX_SAMPLES; i++) process(
-            machine(),
-            context,
-            holder,
-            input(context, i, 1, i, false)
-        );
+        for (int i = 1; i <= DurableDurationWitness.MAX_SAMPLES; i++) {
+            process(machine(), context, holder, input(context, i, 1, i, false));
+        }
         code("WITNESS_STATE_INPUT_LIMIT", () ->
             process(machine(), context, holder, input(context, 1000, 1, 1000, false))
         );
@@ -492,9 +489,9 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
                                         (proxy, call, values) -> {
                                             try {
                                                 var returned = call.invoke(statement, values);
-                                                if (
-                                                    call.getName().equals("executeUpdate")
-                                                ) changed.set(true);
+                                                if (call.getName().equals("executeUpdate")) {
+                                                    changed.set(true);
+                                                }
                                                 return returned;
                                             } catch (InvocationTargetException failure) {
                                                 throw failure.getCause();
@@ -506,7 +503,9 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
                                     method.getName().equals("commit") &&
                                     changed.get() &&
                                     once.compareAndSet(false, true)
-                                ) throw new SQLException("lost acknowledgement", "08006");
+                                ) {
+                                    throw new SQLException("lost acknowledgement", "08006");
+                                }
                                 return result;
                             } catch (InvocationTargetException failure) {
                                 throw failure.getCause();
@@ -520,11 +519,11 @@ abstract class KeyedWitnessContract extends KeyedRekeyContract {
 
     private static Plan plan() {
         var document = BundleFixtures.document("durable witness").json();
-        for (var node : document.at("/spec/nodes"))
-            if (node.path("id").asText().equals("action")) ((ObjectNode) node.path("config")).put(
-                "minimumDurationUs",
-                "2000000"
-            );
+        for (var node : document.at("/spec/nodes")) {
+            if (node.path("id").asText().equals("action")) {
+                ((ObjectNode) node.path("config")).put("minimumDurationUs", "2000000");
+            }
+        }
         var compiled = BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(document.toString()),
             BundleFixtures.METADATA

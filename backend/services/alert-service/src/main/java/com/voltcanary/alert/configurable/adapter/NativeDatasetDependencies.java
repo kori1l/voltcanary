@@ -31,7 +31,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
 
     @Override
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
-        if (revision < MIN_SCHEMA_REVISION) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        if (revision < MIN_SCHEMA_REVISION) {
+            throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        }
         var output = JsonNodeFactory.instance
             .objectNode()
             .put("owner", "alerts")
@@ -65,10 +67,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (++scanned > MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         String definition = rows.getString(5);
                         if (
                             definition == null ||
@@ -77,10 +78,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                             throw new VclException("GRANT_STATE_CORRUPT", "");
                         }
                         bytes += definition.getBytes(StandardCharsets.UTF_8).length;
-                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         var scope = AutomationGrantScope.parse(GrantJson.read(definition));
                         if (
                             scope
@@ -91,7 +91,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                                         target.id().equals(dataset) &&
                                         target.schemaRevision() == revision
                                 )
-                        ) continue;
+                        ) {
+                            continue;
+                        }
                         dependencies
                             .addObject()
                             .put("id", rows.getObject(1, UUID.class).toString())
@@ -125,17 +127,17 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (++scanned > MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         String definition = rows.getString(6);
-                        if (definition == null) throw new VclException("GRANT_STATE_CORRUPT", "");
+                        if (definition == null) {
+                            throw new VclException("GRANT_STATE_CORRUPT", "");
+                        }
                         bytes += definition.getBytes(StandardCharsets.UTF_8).length;
-                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         var scope = AutomationGrantScope.parse(GrantJson.read(definition));
                         if (
                             scope
@@ -146,11 +148,12 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                                         target.id().equals(dataset) &&
                                         target.schemaRevision() == revision
                                 )
-                        ) continue;
-                        if (dependencies.size() >= MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        ) {
+                            continue;
+                        }
+                        if (dependencies.size() >= MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         dependencies
                             .addObject()
                             .put("id", rows.getObject(1, UUID.class).toString())

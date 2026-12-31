@@ -44,12 +44,14 @@ public final class PlanningContextRead {
                 trace.failure("CONTEXT_HTTP_" + failure.getStatusCode().value(), Map.of());
                 if (
                     accountSetup && failure.getStatusCode().value() == HttpStatus.CONFLICT.value()
-                ) throw AiAgentFailure.ACCOUNT_SETUP_REQUIRED.because("ACCOUNT_SETUP_REQUIRED");
-                if (
-                    failure.getStatusCode().is4xxClientError()
-                ) throw AiAgentFailure.RESOURCE_UNAVAILABLE.because(
-                    "Resource selection unavailable"
-                );
+                ) {
+                    throw AiAgentFailure.ACCOUNT_SETUP_REQUIRED.because("ACCOUNT_SETUP_REQUIRED");
+                }
+                if (failure.getStatusCode().is4xxClientError()) {
+                    throw AiAgentFailure.RESOURCE_UNAVAILABLE.because(
+                        "Resource selection unavailable"
+                    );
+                }
                 throw AiAgentFailure.CONTEXT_UNAVAILABLE.because("Authorized context unavailable");
             } catch (RestClientException failure) {
                 trace.failure("CONTEXT_UNAVAILABLE", Map.of());
@@ -59,7 +61,9 @@ public final class PlanningContextRead {
     }
 
     private static String responseKind(Object response) {
-        if (response == null) return "EMPTY";
+        if (response == null) {
+            return "EMPTY";
+        }
         return response instanceof JsonNode node
             ? node.getNodeType().name()
             : JsonNodeType.OBJECT.name();

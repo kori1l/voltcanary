@@ -533,9 +533,9 @@ abstract class KeyedRekeyContract extends KeyedOutputContract {
                                         (ignored, call, values) -> {
                                             try {
                                                 var returned = call.invoke(statement, values);
-                                                if (
-                                                    call.getName().equals("executeUpdate")
-                                                ) Thread.sleep(350);
+                                                if (call.getName().equals("executeUpdate")) {
+                                                    Thread.sleep(350);
+                                                }
                                                 return returned;
                                             } catch (InvocationTargetException error) {
                                                 throw error.getCause();

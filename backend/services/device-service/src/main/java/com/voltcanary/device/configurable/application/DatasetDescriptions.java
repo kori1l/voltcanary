@@ -61,27 +61,34 @@ public class DatasetDescriptions {
             NativeDatasetAction.DASHBOARD
         );
         var reasons = new EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
-        if (!dataset.definition().path("keyFieldIds").isEmpty()) actions.add(
-            NativeDatasetAction.IMPORT
-        );
-        else reasons.put(
-            NativeDatasetAction.IMPORT,
-            DeviceMessages.NATIVE_IMPORT_REQUIRES_BUSINESS_KEYS.text()
-        );
-        if (dataset.historyReady()) actions.add(NativeDatasetAction.HISTORY);
-        else reasons.put(
-            NativeDatasetAction.HISTORY,
-            DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
-        );
+        if (!dataset.definition().path("keyFieldIds").isEmpty()) {
+            actions.add(NativeDatasetAction.IMPORT);
+        } else {
+            reasons.put(
+                NativeDatasetAction.IMPORT,
+                DeviceMessages.NATIVE_IMPORT_REQUIRES_BUSINESS_KEYS.text()
+            );
+        }
+        if (dataset.historyReady()) {
+            actions.add(NativeDatasetAction.HISTORY);
+        } else {
+            reasons.put(
+                NativeDatasetAction.HISTORY,
+                DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
+            );
+        }
         if (
             StreamSupport.stream(dataset.definition().path("fields").spliterator(), false).anyMatch(
                 field -> VclType.from(field).kind() == VclType.Kind.INTERVAL
             )
-        ) actions.add(NativeDatasetAction.TEMPORAL_QUERY);
-        else reasons.put(
-            NativeDatasetAction.TEMPORAL_QUERY,
-            DeviceMessages.NATIVE_TEMPORAL_QUERY_REQUIRES_INTERVAL.text()
-        );
+        ) {
+            actions.add(NativeDatasetAction.TEMPORAL_QUERY);
+        } else {
+            reasons.put(
+                NativeDatasetAction.TEMPORAL_QUERY,
+                DeviceMessages.NATIVE_TEMPORAL_QUERY_REQUIRES_INTERVAL.text()
+            );
+        }
         return new Capabilities(
             DATASET_ACTIONS_PROFILE,
             id,
@@ -133,10 +140,9 @@ public class DatasetDescriptions {
                 )
             )
             .toList();
-        if (!scope.equals(metadata.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
+        if (!scope.equals(metadata.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         return result;
     }
 
@@ -151,10 +157,9 @@ public class DatasetDescriptions {
         var account = accounts
             .findByUserId(actor)
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
-        if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            "ACCOUNT_ACCESS_REVOKED",
-            ""
-        );
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+        }
         var metadata = ownerMetadata.forActor(account.getId(), actor);
         String before = metadata.accessScopeDigest();
         var dataset = (
@@ -163,10 +168,9 @@ public class DatasetDescriptions {
                 : catalog.ready(account.getId(), id, revision)
         ).orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
         boolean historyReady = ownerMetadata.historyReady(dataset);
-        if (!before.equals(metadata.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
+        if (!before.equals(metadata.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         return new VclDatasetDescription(
             id,
             dataset.schema().revision(),

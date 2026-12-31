@@ -287,20 +287,12 @@ public final class JdbcNativeImports implements NativeImports {
             NativeImportIntegrity.verify(id, account, actor, saved);
             require(saved.reviewDigest().equals(digest), "REVIEW_CONFLICT");
             require(saved.idempotencyKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
-            if (NativeImportChunks.progress(connection, id) != null) return NativeImportJobs.view(
-                connection,
-                account,
-                actor,
-                datasetId,
-                id
-            );
-            if (saved.status() == NativeImportReviewState.SUCCEEDED) return NativeImportJobs.view(
-                connection,
-                account,
-                actor,
-                datasetId,
-                id
-            );
+            if (NativeImportChunks.progress(connection, id) != null) {
+                return NativeImportJobs.view(connection, account, actor, datasetId, id);
+            }
+            if (saved.status() == NativeImportReviewState.SUCCEEDED) {
+                return NativeImportJobs.view(connection, account, actor, datasetId, id);
+            }
             NativeImportPolicy.requireApplicable(saved, clock.instant(), scope);
             String canonical = saved.canonicalDocument(),
                 plan = saved.canonicalPlan();
@@ -347,7 +339,9 @@ public final class JdbcNativeImports implements NativeImports {
             .put("generation", dataset.generation().toString());
         var receipts = result.putArray("rows");
         for (var row : rows) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             var mutation = PARSER.parse(row.path("document").asText());
             var rowSpec = mutation.spec();
             if (row.has("matchedRowVersion")) {
@@ -423,13 +417,9 @@ public final class JdbcNativeImports implements NativeImports {
             UUID dataset = NativeImportJobs.jobDataset(connection, account, actor, id);
             var saved = NativeImportJobs.job(connection, account, actor, dataset, id);
             NativeImportIntegrity.verify(id, account, actor, saved);
-            if (saved.status() == NativeImportReviewState.SUCCEEDED) return NativeImportJobs.view(
-                connection,
-                account,
-                actor,
-                dataset,
-                id
-            );
+            if (saved.status() == NativeImportReviewState.SUCCEEDED) {
+                return NativeImportJobs.view(connection, account, actor, dataset, id);
+            }
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "UPDATE cfg_import_progress SET status=?,revision=revision+?,outcome_code=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND status IN (?,?,?)",
@@ -545,6 +535,8 @@ public final class JdbcNativeImports implements NativeImports {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

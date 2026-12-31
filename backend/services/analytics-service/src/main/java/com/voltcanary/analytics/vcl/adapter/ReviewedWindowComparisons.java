@@ -58,7 +58,9 @@ final class ReviewedWindowComparisons {
         }
         var window = new VclWindowPlan.Window(request.from(), request.until());
         var subject = ScalarValue.known(parser, request.subjectLiteral());
-        if (subject.isNull()) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        if (subject.isNull()) {
+            throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        }
         var bundle = compilationReads.bundle(request.account(), request.bundle());
         var snapshot = snapshots.verifiedStartSnapshot(
             authorization,
@@ -166,10 +168,14 @@ final class ReviewedWindowComparisons {
             request.corrected() == null ||
             !request.original().keySet().equals(request.corrected().keySet()) ||
             request.original().size() > 2
-        ) throw new VclException("WINDOW_COMPARISON_INVALID", "");
+        ) {
+            throw new VclException("WINDOW_COMPARISON_INVALID", "");
+        }
         var window = new VclWindowPlan.Window(request.from(), request.until());
         var subject = ScalarValue.known(parser, request.subjectLiteral());
-        if (subject.isNull()) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        if (subject.isNull()) {
+            throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        }
         var document = compilationReads.document(
             compilationReads.bundle(request.account(), request.bundle())
         );

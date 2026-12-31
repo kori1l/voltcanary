@@ -197,7 +197,9 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
                 (row, index) -> row.getTimestamp(1).toInstant(),
                 rule.id()
             );
-            if (cursors.contains(marker)) break;
+            if (cursors.contains(marker)) {
+                break;
+            }
             Thread.sleep(POLL_MILLIS);
         } while (Instant.now().isBefore(deadline));
         assertThat(cursors).containsExactly(marker);
@@ -221,17 +223,19 @@ class AlertPostgresKafkaIntegrationTest extends SignedUserTest {
             device = UUID.randomUUID();
         Instant asOf = Instant.parse("2026-10-08T12:00:00Z");
         ArrayList<Object[]> rows = new ArrayList<>();
-        for (int index = 0; index < 250; index++) rows.add(new Object[] {
-            UUID.randomUUID(),
-            device,
-            account,
-            "dashboard-" + UUID.randomUUID(),
-            "Fixture",
-            "Fixture",
-            "CRITICAL",
-            "OPEN",
-            Timestamp.from(asOf.minusSeconds(index + 1)),
-        });
+        for (int index = 0; index < 250; index++) {
+            rows.add(new Object[] {
+                UUID.randomUUID(),
+                device,
+                account,
+                "dashboard-" + UUID.randomUUID(),
+                "Fixture",
+                "Fixture",
+                "CRITICAL",
+                "OPEN",
+                Timestamp.from(asOf.minusSeconds(index + 1)),
+            });
+        }
         jdbc.batchUpdate(
             "insert into alerts(id,device_id,account_id,deduplication_key,title,description,severity,status,created_at) values(?,?,?,?,?,?,?,?,?)",
             rows

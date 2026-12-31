@@ -17,17 +17,17 @@ public final class DispatchPermit {
     }
 
     public void verifyBody(String body) {
-        if (!digest.equals(SkillRegistry.digest(body))) throw new ModelRouting.Stop(
-            "DISPATCH_BODY_MISMATCH"
-        );
+        if (!digest.equals(SkillRegistry.digest(body))) {
+            throw new ModelRouting.Stop("DISPATCH_BODY_MISMATCH");
+        }
     }
 
     public void consume() {
-        if (System.nanoTime() - deadline >= 0) throw new ModelRouting.Stop(
-            "DISPATCH_PERMIT_EXPIRED"
-        );
-        if (!consumed.compareAndSet(false, true)) throw new ModelRouting.Stop(
-            "DISPATCH_PERMIT_CONSUMED"
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new ModelRouting.Stop("DISPATCH_PERMIT_EXPIRED");
+        }
+        if (!consumed.compareAndSet(false, true)) {
+            throw new ModelRouting.Stop("DISPATCH_PERMIT_CONSUMED");
+        }
     }
 }

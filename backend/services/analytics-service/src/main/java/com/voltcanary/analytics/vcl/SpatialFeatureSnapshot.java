@@ -70,9 +70,9 @@ public final class SpatialFeatureSnapshot {
         this.scopeDigest = scopeDigest;
         this.circles = Map.copyOf(circles);
         this.circles.forEach((id, circle) -> {
-            if (!id.equals(circle.id())) throw new IllegalArgumentException(
-                "Spatial identity mismatch"
-            );
+            if (!id.equals(circle.id())) {
+                throw new IllegalArgumentException("Spatial identity mismatch");
+            }
         });
         var json = JsonNodeFactory.instance
             .objectNode()

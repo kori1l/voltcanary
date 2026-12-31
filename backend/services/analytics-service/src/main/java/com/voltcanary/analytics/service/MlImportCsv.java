@@ -20,7 +20,9 @@ public class MlImportCsv {
 
     public Table read(byte[] content) {
         String text = new String(content, StandardCharsets.UTF_8);
-        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        if (text.startsWith("\uFEFF")) {
+            text = text.substring(1);
+        }
         var format = CSVFormat.RFC4180.builder()
             .setHeader()
             .setSkipHeaderRecord(true)
@@ -31,10 +33,12 @@ public class MlImportCsv {
             .get();
         try (var parser = format.parse(new StringReader(text))) {
             var headers = parser.getHeaderNames();
-            if (headers.isEmpty()) throw new ApplicationFailure(
-                AnalyticsFailure.IMPORT_FILE_INVALID,
-                "CSV import file is empty"
-            );
+            if (headers.isEmpty()) {
+                throw new ApplicationFailure(
+                    AnalyticsFailure.IMPORT_FILE_INVALID,
+                    "CSV import file is empty"
+                );
+            }
             return new Table(List.copyOf(headers), parser.getRecords());
         } catch (IOException | UncheckedIOException | IllegalArgumentException exception) {
             throw new ApplicationFailure(

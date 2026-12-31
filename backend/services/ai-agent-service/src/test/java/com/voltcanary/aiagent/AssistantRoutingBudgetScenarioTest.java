@@ -319,23 +319,29 @@ class AssistantRoutingBudgetScenarioTest {
         // Competing repairs share the one remaining call at both levels.
         try (var pool = Executors.newFixedThreadPool(2)) {
             var futures = new ArrayList<Future<Boolean>>();
-            for (int i = 0; i < 2; i++) futures.add(
-                pool.submit(() -> {
-                    try {
-                        return restarted
-                            .reserve(
-                                turn,
-                                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
-                            )
-                            .newlyReserved();
-                    } catch (ModelRouting.Stop exhausted) {
-                        assertEquals("BUDGET_EXHAUSTED", exhausted.getMessage());
-                        return false;
-                    }
-                })
-            );
+            for (int i = 0; i < 2; i++) {
+                futures.add(
+                    pool.submit(() -> {
+                        try {
+                            return restarted
+                                .reserve(
+                                    turn,
+                                    attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
+                                )
+                                .newlyReserved();
+                        } catch (ModelRouting.Stop exhausted) {
+                            assertEquals("BUDGET_EXHAUSTED", exhausted.getMessage());
+                            return false;
+                        }
+                    })
+                );
+            }
             int accepted = 0;
-            for (var future : futures) if (future.get()) accepted++;
+            for (var future : futures) {
+                if (future.get()) {
+                    accepted++;
+                }
+            }
             assertEquals(1, accepted);
         }
         assertThrows(ModelRouting.Stop.class, () ->

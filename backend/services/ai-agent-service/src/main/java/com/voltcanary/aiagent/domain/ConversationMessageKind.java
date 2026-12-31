@@ -19,7 +19,9 @@ public enum ConversationMessageKind {
 
     @JsonCreator
     public static ConversationMessageKind fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Protocol selection is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Protocol selection is required");
+        }
         return valueOf(value);
     }
 

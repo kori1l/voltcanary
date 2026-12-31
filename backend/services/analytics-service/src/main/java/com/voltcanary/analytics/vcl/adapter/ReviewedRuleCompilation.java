@@ -110,10 +110,9 @@ final class ReviewedRuleCompilation {
         var plan = snapshot
             .sessions()
             .prepareSessionAbsence(compiler, request.node(), null, geometry, request.circle());
-        if ((plan.zoneReplay() != null) != (geometry != null)) throw new VclException(
-            "SESSION_PREVIEW_INVALID",
-            ""
-        );
+        if ((plan.zoneReplay() != null) != (geometry != null)) {
+            throw new VclException("SESSION_PREVIEW_INVALID", "");
+        }
         var key = sessionKey(request, document, bundle.id());
         var window = new VclWindowPlan.Window(request.from(), request.until());
         var facts = snapshot.sessions().sessionPreviewFacts(plan, key, window, request.proof());
@@ -209,19 +208,25 @@ final class ReviewedRuleCompilation {
         RuleCompilationSnapshot snapshot,
         UUID id
     ) {
-        if (id == null) return null;
+        if (id == null) {
+            return null;
+        }
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
             if (
                 !ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) ||
                 !id.toString().equals(pin.path("id").textValue())
-            ) continue;
+            ) {
+                continue;
+            }
             var revision = circle(
                 authorization,
                 bundle.accountId(),
                 id,
                 pin.path("revision").longValue()
             );
-            if (!revision.digest().equals(pin.path("snapshotDigest").textValue())) break;
+            if (!revision.digest().equals(pin.path("snapshotDigest").textValue())) {
+                break;
+            }
             var shape = revision.geometry();
             var geometry = new SpatialFeatureSnapshot.Circle(
                 id,
@@ -312,7 +317,9 @@ final class ReviewedRuleCompilation {
         UUID account,
         JsonNode readSet
     ) {
-        if (!readSet.has("circles")) return List.of();
+        if (!readSet.has("circles")) {
+            return List.of();
+        }
         var entries = readSet.path("circles");
         if (!entries.isArray() || entries.isEmpty() || entries.size() > 16) {
             throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
@@ -336,7 +343,9 @@ final class ReviewedRuleCompilation {
             } catch (IllegalArgumentException invalid) {
                 throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
             }
-            if (!ids.add(id)) throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
+            if (!ids.add(id)) {
+                throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
+            }
             circles.add(circle(authorization, account, id, entry.path("revision").longValue()));
         }
         return List.copyOf(circles);
@@ -358,7 +367,9 @@ final class ReviewedRuleCompilation {
 
     void verifyBundleCircles(String authorization, CompilationBundle bundle) {
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
-            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) continue;
+            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) {
+                continue;
+            }
             var current = circle(
                 authorization,
                 bundle.accountId(),
@@ -373,10 +384,9 @@ final class ReviewedRuleCompilation {
 
     VclCircleRevision circle(String authorization, UUID account, UUID id, long revision) {
         var circle = ownedCircle(authorization, id, revision);
-        if (!account.equals(circle.accountId())) throw new VclException(
-            "SPATIAL_REVISION_CHANGED",
-            ""
-        );
+        if (!account.equals(circle.accountId())) {
+            throw new VclException("SPATIAL_REVISION_CHANGED", "");
+        }
         return circle;
     }
 
@@ -400,7 +410,9 @@ final class ReviewedRuleCompilation {
     }
 
     Map<String, RuleCompilationSnapshot.LookupSelection> compilationLookups(JsonNode readSet) {
-        if (!readSet.has("lookups")) return Map.of();
+        if (!readSet.has("lookups")) {
+            return Map.of();
+        }
         var supplied = readSet.path("lookups");
         if (!supplied.isObject() || supplied.isEmpty() || supplied.size() > 2) {
             throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
@@ -435,18 +447,20 @@ final class ReviewedRuleCompilation {
 
     Map<String, RuleCompilationSnapshot.LookupSelection> selections(Map<String, Lookup> lookups) {
         var selections = new LinkedHashMap<String, RuleCompilationSnapshot.LookupSelection>();
-        if (lookups != null) lookups.forEach((node, lookup) -> {
-            if (lookup == null || lookup.query() == null || lookup.intervalField() == null) {
-                throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            }
-            selections.put(
-                node,
-                new RuleCompilationSnapshot.LookupSelection(
-                    parser.parse(lookup.query()),
-                    lookup.intervalField()
-                )
-            );
-        });
+        if (lookups != null) {
+            lookups.forEach((node, lookup) -> {
+                if (lookup == null || lookup.query() == null || lookup.intervalField() == null) {
+                    throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+                }
+                selections.put(
+                    node,
+                    new RuleCompilationSnapshot.LookupSelection(
+                        parser.parse(lookup.query()),
+                        lookup.intervalField()
+                    )
+                );
+            });
+        }
         return selections;
     }
 

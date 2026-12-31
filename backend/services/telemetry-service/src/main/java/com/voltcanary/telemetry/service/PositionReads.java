@@ -57,7 +57,9 @@ public class PositionReads {
     }
 
     private static PositionFreshness freshness(PositionPoint point, Instant asOf) {
-        if (point == null) return PositionFreshness.NO_DATA;
+        if (point == null) {
+            return PositionFreshness.NO_DATA;
+        }
         Duration age = Duration.between(point.recordedAt(), asOf);
         return age.compareTo(PositionReadPolicy.STALE_AFTER) > 0
             ? PositionFreshness.STALE
@@ -73,7 +75,9 @@ public class PositionReads {
     ) {
         Instant end = asOf.isAfter(to) ? to : asOf;
         Instant start = end.minus(PositionReadPolicy.FLEET_TRACK_WINDOW);
-        if (from.isAfter(start)) start = from;
+        if (from.isAfter(start)) {
+            start = from;
+        }
         List<PositionTarget> streams = new TreeMap<>(targets)
             .entrySet()
             .stream()

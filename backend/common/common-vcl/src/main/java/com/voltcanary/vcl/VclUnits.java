@@ -16,9 +16,9 @@ public final class VclUnits {
         boolean absolute
     ) {
         public Unit {
-            if (factor.signum() <= 0 || divisor.signum() <= 0) throw new IllegalArgumentException(
-                "Unit factors must be positive"
-            );
+            if (factor.signum() <= 0 || divisor.signum() <= 0) {
+                throw new IllegalArgumentException("Unit factors must be positive");
+            }
         }
     }
 

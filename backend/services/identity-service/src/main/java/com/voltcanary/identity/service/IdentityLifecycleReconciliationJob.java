@@ -91,7 +91,9 @@ public class IdentityLifecycleReconciliationJob {
         }
         int repaired = 0;
         for (User user : users) {
-            if (repair(user, statuses.get(user.getId()))) repaired++;
+            if (repair(user, statuses.get(user.getId()))) {
+                repaired++;
+            }
         }
         return repaired;
     }
@@ -102,7 +104,9 @@ public class IdentityLifecycleReconciliationJob {
             AccountStatus expected = IdentityAccountProjection.status(user.getStatus());
             boolean drifted =
                 actual == null ? user.getStatus() != UserStatus.ACTIVE : actual != expected;
-            if (!drifted) return false;
+            if (!drifted) {
+                return false;
+            }
             identityLifecycleOutboxService.enqueueAccountLifecycle(user);
             log.info(
                 "identityLifecycleDriftRepaired userId={} expectedStatus={} actualStatus={}",

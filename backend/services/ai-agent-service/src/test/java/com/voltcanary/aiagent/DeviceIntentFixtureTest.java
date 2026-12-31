@@ -94,9 +94,11 @@ class DeviceIntentFixtureTest {
             assertThat(result.actions().size())
                 .as(row.path("id").asText())
                 .isEqualTo(clear ? 1 : 0);
-            if (clear) assertThat(
-                result.actions().getFirst().parameters()
-            ).containsExactlyInAnyOrderEntriesOf(Map.of("name", name, "type", "FRIDGE"));
+            if (clear) {
+                assertThat(
+                    result.actions().getFirst().parameters()
+                ).containsExactlyInAnyOrderEntriesOf(Map.of("name", name, "type", "FRIDGE"));
+            }
         }
     }
 }

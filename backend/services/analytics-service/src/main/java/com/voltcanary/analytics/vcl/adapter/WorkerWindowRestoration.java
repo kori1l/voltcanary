@@ -107,9 +107,9 @@ final class WorkerWindowRestoration {
                     VclObservationReadiness.checkpoint(journal.capturedHeadCheckpoint())
                 )
         );
-        if (
-            !key.equals(restored.key()) || !pins.equals(restored.pinsDigest())
-        ) throw new VclException("KEY_PINS_CHANGED", "");
+        if (!key.equals(restored.key()) || !pins.equals(restored.pinsDigest())) {
+            throw new VclException("KEY_PINS_CHANGED", "");
+        }
         ownerContext.current(active);
         return restored;
     }
@@ -159,17 +159,18 @@ final class WorkerWindowRestoration {
                     var id = WorkerRuleCompilationSnapshots.uuid(
                         node.at("/config/evidencePolicyId").textValue()
                     );
-                    if (policy != null && !policy.equals(id)) throw new VclException(
-                        "WORKER_POLICY_NOT_PINNED",
-                        ""
-                    );
+                    if (policy != null && !policy.equals(id)) {
+                        throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+                    }
                     policy = id;
                 }
                 default -> {
                 }
             }
         }
-        if (sources != 1 || policy == null) throw new VclException("WINDOW_RECIPE_INVALID", "");
+        if (sources != 1 || policy == null) {
+            throw new VclException("WINDOW_RECIPE_INVALID", "");
+        }
         return policy;
     }
 }

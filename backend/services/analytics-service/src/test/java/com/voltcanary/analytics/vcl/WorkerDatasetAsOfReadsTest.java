@@ -150,7 +150,9 @@ class WorkerDatasetAsOfReadsTest {
             );
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());
-            if (revoke.get()) registry.revoke(account, active.epoch());
+            if (revoke.get()) {
+                registry.revoke(account, active.epoch());
+            }
             var answerNode = (ObjectNode) (
                 operation == VclWorkerOperation.DATASET_ASOF_MANIFEST ? manifest : outcome
             ).deepCopy();

@@ -35,10 +35,9 @@ final class WidgetTypeDescriptions {
             "maxDetailDevices",
             "sizeConstraints"
         )) {
-            if (widget.has(field)) description.put(
-                field,
-                mapper.convertValue(widget.path(field), Object.class)
-            );
+            if (widget.has(field)) {
+                description.put(field, mapper.convertValue(widget.path(field), Object.class));
+            }
         }
         description.put(
             "visualizations",
@@ -52,10 +51,9 @@ final class WidgetTypeDescriptions {
                 .map(JsonNode::asText)
                 .toList()
         );
-        if (widget.path("capabilities").isObject()) description.put(
-            "capabilities",
-            capabilityHint(widget.path("capabilities"))
-        );
+        if (widget.path("capabilities").isObject()) {
+            description.put("capabilities", capabilityHint(widget.path("capabilities")));
+        }
         return description;
     }
 

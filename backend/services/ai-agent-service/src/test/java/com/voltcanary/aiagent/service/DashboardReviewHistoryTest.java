@@ -326,8 +326,9 @@ class DashboardReviewHistoryTest {
         );
         var kept = history.restore(keep, parent, "Bearer current");
         var keptParameters = kept.plan().actions().getFirst().parameters();
-        for (String field : List.of("definition", "prepareIntent", "prepareDigest"))
+        for (String field : List.of("definition", "prepareIntent", "prepareDigest")) {
             assertThat(keptParameters.get(field)).isEqualTo(parameters.get(field));
+        }
         assertThat(keptParameters.get("operationChanges")).isEqualTo(Map.of());
         assertThat(keptParameters.get("expectedOutcomes")).isEqualTo(List.of());
         assertThat(keptParameters.get("responsiveReflow")).isEqualTo(false);

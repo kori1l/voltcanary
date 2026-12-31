@@ -57,10 +57,14 @@ final class GrantOwnerFixture {
                             !IsolatedTestEnvironment.INTERNAL_TOKEN.equals(
                                 exchange.getRequestHeaders().getFirst("X-Internal-Service-Token")
                             )
-                        ) throw new Denied(401);
+                        ) {
+                            throw new Denied(401);
+                        }
                         UUID actor = UUID.fromString(path.split("/")[4]);
                         Owner owner = OWNERS.get(actor);
-                        if (owner == null) throw new Denied(404);
+                        if (owner == null) {
+                            throw new Denied(404);
+                        }
                         result = Map.of(
                             "userId",
                             actor,
@@ -76,18 +80,18 @@ final class GrantOwnerFixture {
                             ).subject()
                         );
                         Owner owner = OWNERS.get(actor);
-                        if (owner == null || !owner.status().equals("ACTIVE")) throw new Denied(
-                            403
-                        );
-                        if (
-                            !"schemaRevision=1".equals(exchange.getRequestURI().getQuery())
-                        ) throw new Denied(404);
+                        if (owner == null || !owner.status().equals("ACTIVE")) {
+                            throw new Denied(403);
+                        }
+                        if (!"schemaRevision=1".equals(exchange.getRequestURI().getQuery())) {
+                            throw new Denied(404);
+                        }
                         UUID id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
                         if (path.startsWith("/data/source-bindings/")) {
                             Binding binding = BINDINGS.get(id);
-                            if (binding == null || !binding.actor.equals(actor)) throw new Denied(
-                                404
-                            );
+                            if (binding == null || !binding.actor.equals(actor)) {
+                                throw new Denied(404);
+                            }
                             result = binding.description();
                         } else {
                             Dataset dataset = DATASETS.get(id);
@@ -95,7 +99,9 @@ final class GrantOwnerFixture {
                                 !path.startsWith("/data/datasets/") ||
                                 dataset == null ||
                                 !dataset.actor.equals(actor)
-                            ) throw new Denied(404);
+                            ) {
+                                throw new Denied(404);
+                            }
                             result = dataset.description();
                         }
                     }

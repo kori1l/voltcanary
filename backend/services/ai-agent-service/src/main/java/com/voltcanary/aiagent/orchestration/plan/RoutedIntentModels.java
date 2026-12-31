@@ -183,7 +183,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         AssistantProtocol.Diagnostic diagnostic,
         AssistantProtocol.Command rejected
     ) {
-        if (!automaticCorrections) throw IntentPlans.reject("DIAGNOSTIC_REPAIR_DISABLED");
+        if (!automaticCorrections) {
+            throw IntentPlans.reject("DIAGNOSTIC_REPAIR_DISABLED");
+        }
         return stepCall(
             input,
             session,
@@ -210,9 +212,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             .put("completeness", "COMPLETE")
             .putNull("nextCursor")
             .set("data", candidate);
-        if (
-            copy.toString().getBytes(StandardCharsets.UTF_8).length > 200_000
-        ) throw IntentPlans.reject("ASSESSMENT_CONTEXT_LIMIT");
+        if (copy.toString().getBytes(StandardCharsets.UTF_8).length > 200_000) {
+            throw IntentPlans.reject("ASSESSMENT_CONTEXT_LIMIT");
+        }
         var result = validator.read(
             "assessmentResponse",
             invoke(input, session, callId, ModelCallPhase.VERIFY, copy),
@@ -222,7 +224,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         if (
             current.revision() != input.token().revision() ||
             current.status() == PlanStatus.CANCELLED
-        ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+        ) {
+            throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+        }
         return result;
     }
 
@@ -234,9 +238,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         ModelCallPhase phase
     ) {
         int limit = requests.maxContextContinuations();
-        if (
-            limit < DISABLED_CONTEXT_CONTINUATIONS || limit > MAX_CONTEXT_CONTINUATIONS
-        ) throw IntentPlans.reject("CONTEXT_CONTINUATION_LIMIT_INVALID");
+        if (limit < DISABLED_CONTEXT_CONTINUATIONS || limit > MAX_CONTEXT_CONTINUATIONS) {
+            throw IntentPlans.reject("CONTEXT_CONTINUATION_LIMIT_INVALID");
+        }
         var work = new ContextWork(callId, request);
         graphRunner.run(
             "call",
@@ -264,9 +268,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                         ) {
                             return AgentGraphRunner.END;
                         }
-                        if (work.round >= limit) throw IntentPlans.reject(
-                            "CONTEXT_CONTINUATION_LIMIT_REACHED"
-                        );
+                        if (work.round >= limit) {
+                            throw IntentPlans.reject("CONTEXT_CONTINUATION_LIMIT_REACHED");
+                        }
                         return "context";
                     },
                     Set.of("context", AgentGraphRunner.END)
@@ -362,7 +366,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             if (
                 !automaticCorrections ||
                 Set.of(ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(phase)
-            ) throw rejected;
+            ) {
+                throw rejected;
+            }
             requireOwned(input, session);
             requests.verifyForDispatch(input, session, request);
             UUID correctionId = UUID.nameUUIDFromBytes(
@@ -391,7 +397,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         if (
             current.revision() != input.token().revision() ||
             current.status() == PlanStatus.CANCELLED
-        ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+        ) {
+            throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+        }
     }
 
     private void requireCurrentInput(
@@ -405,7 +413,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 .asText()
                 .equals(input.currentMessage().messageId().toString()) ||
             !request.path("message").asText().equals(input.currentMessage().text())
-        ) throw IntentPlans.reject("CURRENT_INPUT_MISSING_OR_CHANGED");
+        ) {
+            throw IntentPlans.reject("CURRENT_INPUT_MISSING_OR_CHANGED");
+        }
         JsonNode dialogue =
             phase == ModelCallPhase.PLANNER
                 ? request.path("dialogue")
@@ -418,9 +428,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 question,
                 AssistantProtocol.PendingQuestion.class
             );
-            if (!expected.equals(actual)) throw IntentPlans.reject(
-                "EXACT_QUESTION_CONTEXT_MISSING"
-            );
+            if (!expected.equals(actual)) {
+                throw IntentPlans.reject("EXACT_QUESTION_CONTEXT_MISSING");
+            }
         }
     }
 
@@ -437,7 +447,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             !route.policy().path("policyId").asText().equals(input.state().policyId()) ||
             !route.policy().path("policyVersion").asText().equals(input.state().policyVersion()) ||
             route.selection().phase() != phase
-        ) throw IntentPlans.conflict("MODEL_POLICY_VERSION_CHANGED");
+        ) {
+            throw IntentPlans.conflict("MODEL_POLICY_VERSION_CHANGED");
+        }
         if (submitted.path("kind").asText().equals("turn.submit")) {
             if (
                 !submitted
@@ -449,7 +461,9 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                         .at("/routing/modelConfigId")
                         .asText()
                         .equals(route.policy().path("pinnedModelConfigId").asText()))
-            ) throw IntentPlans.conflict("PINNED_OR_ROUTING_PREFERENCE_CHANGED");
+            ) {
+                throw IntentPlans.conflict("PINNED_OR_ROUTING_PREFERENCE_CHANGED");
+            }
         }
     }
 }

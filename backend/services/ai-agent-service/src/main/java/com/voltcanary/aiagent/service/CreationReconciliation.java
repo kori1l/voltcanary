@@ -63,27 +63,21 @@ public class CreationReconciliation {
         String stableKey,
         boolean inspectOnly
     ) {
-        if (!supports(action)) throw new IllegalArgumentException(
-            "This owning API has no creation receipt"
-        );
-        if (action.tool() == AgentTool.UPDATE_VEHICLE_MONITORING) return executor.reconcile(
-            action,
-            authorization,
-            outputs,
-            stableKey
-        );
-        if (action.tool() == AgentTool.APPLY_SOURCE_MAPPING) return executor.reconcile(
-            action,
-            authorization,
-            outputs,
-            stableKey
-        );
-        if (
-            inspectOnly && action.tool() == AgentTool.CREATE_NATIVE_TABLE
-        ) return executor.inspectNativeOutcome(action, authorization, outputs);
-        if (inspectOnly) throw new IllegalArgumentException(
-            "Read-only recovery is unavailable for this action"
-        );
+        if (!supports(action)) {
+            throw new IllegalArgumentException("This owning API has no creation receipt");
+        }
+        if (action.tool() == AgentTool.UPDATE_VEHICLE_MONITORING) {
+            return executor.reconcile(action, authorization, outputs, stableKey);
+        }
+        if (action.tool() == AgentTool.APPLY_SOURCE_MAPPING) {
+            return executor.reconcile(action, authorization, outputs, stableKey);
+        }
+        if (inspectOnly && action.tool() == AgentTool.CREATE_NATIVE_TABLE) {
+            return executor.inspectNativeOutcome(action, authorization, outputs);
+        }
+        if (inspectOnly) {
+            throw new IllegalArgumentException("Read-only recovery is unavailable for this action");
+        }
         return action.tool() == AgentTool.CREATE_DASHBOARD ||
             action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT ||
             action.tool() == AgentTool.CREATE_NATIVE_TABLE

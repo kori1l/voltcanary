@@ -41,22 +41,18 @@ public final class PrimaryProposalCheck {
                 "DASHBOARD_NAME_BINDING_CHANGED: prepare rename_dashboard using the exact name in the current user message."
             );
         }
-        if (outcome != StepOutcome.PREPARED) return;
-        if (AgentTool.OPEN_TELEMETRY_WINDOW.name().equals(intent)) requireMetrics(
-            input,
-            response,
-            TelemetryWindowMetrics::requirePrepared
-        );
-        else if (LATEST_TELEMETRY_INTENTS.contains(intent)) requireMetrics(
-            input,
-            response,
-            TelemetryWindowMetrics::requireLatestPrepared
-        );
-        else if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) requireSourceDevice(
-            input,
-            response
-        );
-        else if (DashboardSkillContract.supports(intent)) requireDashboard(input, intent, response);
+        if (outcome != StepOutcome.PREPARED) {
+            return;
+        }
+        if (AgentTool.OPEN_TELEMETRY_WINDOW.name().equals(intent)) {
+            requireMetrics(input, response, TelemetryWindowMetrics::requirePrepared);
+        } else if (LATEST_TELEMETRY_INTENTS.contains(intent)) {
+            requireMetrics(input, response, TelemetryWindowMetrics::requireLatestPrepared);
+        } else if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) {
+            requireSourceDevice(input, response);
+        } else if (DashboardSkillContract.supports(intent)) {
+            requireDashboard(input, intent, response);
+        }
     }
 
     private void requireMetrics(
@@ -91,7 +87,9 @@ public final class PrimaryProposalCheck {
 
     private void requireDashboard(IntentPlans.ModelInput input, String intent, JsonNode response) {
         var context = turn.cached(input);
-        if (context == null) throw new ModelRouting.Stop("WORKFLOW_CONTEXT_MISSING");
+        if (context == null) {
+            throw new ModelRouting.Stop("WORKFLOW_CONTEXT_MISSING");
+        }
         requireRequestedName(input, intent, response, context);
         try {
             DashboardSkillContract.validate(

@@ -37,7 +37,9 @@ public class VariableKafkaConfig {
         var errors = new DefaultErrorHandler(recoverer, new FixedBackOff(1000, 2));
         errors.setBackOffFunction((record, exception) -> {
             Throwable cause = exception;
-            while (cause.getCause() != null) cause = cause.getCause();
+            while (cause.getCause() != null) {
+                cause = cause.getCause();
+            }
             return cause instanceof IllegalArgumentException ||
                 cause instanceof JsonProcessingException
                 ? new FixedBackOff(1000, 2)

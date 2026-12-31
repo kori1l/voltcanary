@@ -59,9 +59,11 @@ public class SourcePositionProgress {
             epoch,
             sequence
         );
-        if (!occupied.isEmpty()) throw new ObservationCaptureUnavailable(
-            ObservationFailureCode.SOURCE_POSITION_CONFLICT
-        );
+        if (!occupied.isEmpty()) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.SOURCE_POSITION_CONFLICT
+            );
+        }
         var left = jdbc.queryForList(
             "SELECT first_sequence FROM cfg_source_position_range WHERE " +
                 STREAM +
@@ -84,22 +86,26 @@ public class SourcePositionProgress {
             epoch,
             sequence + SEQUENCE_STEP
         );
-        if (!left.isEmpty()) jdbc.update(
-            "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND last_sequence=?",
-            binding,
-            generation,
-            snapshot,
-            epoch,
-            sequence - SEQUENCE_STEP
-        );
-        if (!right.isEmpty()) jdbc.update(
-            "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND first_sequence=?",
-            binding,
-            generation,
-            snapshot,
-            epoch,
-            sequence + SEQUENCE_STEP
-        );
+        if (!left.isEmpty()) {
+            jdbc.update(
+                "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND last_sequence=?",
+                binding,
+                generation,
+                snapshot,
+                epoch,
+                sequence - SEQUENCE_STEP
+            );
+        }
+        if (!right.isEmpty()) {
+            jdbc.update(
+                "DELETE FROM cfg_source_position_range WHERE " + STREAM + " AND first_sequence=?",
+                binding,
+                generation,
+                snapshot,
+                epoch,
+                sequence + SEQUENCE_STEP
+            );
+        }
         jdbc.update(
             """
             INSERT INTO cfg_source_position_range(binding_id,input_generation,snapshot_id,producer_epoch,first_sequence,last_sequence)
@@ -117,9 +123,11 @@ public class SourcePositionProgress {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Evidence read(VclObservationReadiness.Pin pin, UUID epoch) {
         var journal = readiness.read(pin);
-        if (!journal.journalReady()) throw new ObservationCaptureUnavailable(
-            ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE
-        );
+        if (!journal.journalReady()) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE
+            );
+        }
         UUID generation = journal.inputGeneration();
         var prefix = jdbc.queryForList(
             "SELECT last_sequence FROM cfg_source_position_range WHERE " +

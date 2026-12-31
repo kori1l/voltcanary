@@ -84,18 +84,20 @@ abstract class RuleReservationsContract extends SignedUserTest {
                     } else if (owner.status().equals("UNAVAILABLE")) {
                         status = 503;
                         bytes = "private upstream database detail".getBytes(StandardCharsets.UTF_8);
-                    } else bytes = OWNER_WIRE_OVERRIDES.containsKey(actor)
-                        ? OWNER_WIRE_OVERRIDES.get(actor).getBytes(StandardCharsets.UTF_8)
-                        : MAPPER.writeValueAsBytes(
-                              Map.of(
-                                  "userId",
-                                  actor,
-                                  "accountId",
-                                  owner.accountId(),
-                                  "status",
-                                  owner.status()
-                              )
-                          );
+                    } else {
+                        bytes = OWNER_WIRE_OVERRIDES.containsKey(actor)
+                            ? OWNER_WIRE_OVERRIDES.get(actor).getBytes(StandardCharsets.UTF_8)
+                            : MAPPER.writeValueAsBytes(
+                                  Map.of(
+                                      "userId",
+                                      actor,
+                                      "accountId",
+                                      owner.accountId(),
+                                      "status",
+                                      owner.status()
+                                  )
+                              );
+                    }
                 }
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);
@@ -226,12 +228,9 @@ abstract class RuleReservationsContract extends SignedUserTest {
     void quotaIsSerializedAndExpiredReservationsReleaseOutstandingCapacity() throws Exception {
         UUID actor = actor();
         UUID account = OWNERS.get(actor).accountId();
-        for (int index = 0; index < 100; index++) store.reserve(
-            account,
-            actor,
-            List.of(),
-            "quota-" + index
-        );
+        for (int index = 0; index < 100; index++) {
+            store.reserve(account, actor, List.of(), "quota-" + index);
+        }
         assertEquals(
             HttpStatus.TOO_MANY_REQUESTS,
             reserve(actor, "overflow", List.of()).getStatusCode()

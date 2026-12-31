@@ -55,9 +55,9 @@ public final class ConversationHistoryLoader implements ContextSources.Loader {
         ContextSources.Position position
     ) {
         int limit = arguments.path("limit").asInt(HistoryPagePolicy.DEFAULT_MESSAGES);
-        if (
-            limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_MESSAGES
-        ) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        if (limit < HistoryPagePolicy.MIN_MESSAGES || limit > HistoryPagePolicy.MAX_MESSAGES) {
+            throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
+        }
         long through =
             position == null
                 ? history.through(session, input.state().conversationId())

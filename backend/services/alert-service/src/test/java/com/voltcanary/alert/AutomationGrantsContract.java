@@ -563,12 +563,9 @@ abstract class AutomationGrantsContract extends SignedUserTest {
             ).getStatusCode()
         );
         UUID account = GrantOwnerFixture.OWNERS.get(fixture.actor()).account();
-        for (int index = 0; index < 99; index++) reviews.reserve(
-            account,
-            fixture.actor(),
-            parent,
-            "grant-quota-" + index
-        );
+        for (int index = 0; index < 99; index++) {
+            reviews.reserve(account, fixture.actor(), parent, "grant-quota-" + index);
+        }
         var overflow = GrantOwnerFixture.MAPPER.valueToTree(
             Map.of(
                 "kind",

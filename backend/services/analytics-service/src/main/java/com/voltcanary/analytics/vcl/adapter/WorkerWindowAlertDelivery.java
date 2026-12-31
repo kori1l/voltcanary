@@ -71,7 +71,9 @@ final class WorkerWindowAlertDelivery {
 
     @Scheduled(fixedDelayString = "${app.vcl.worker.delay:5s}")
     public void poll() {
-        if (signer == null) return;
+        if (signer == null) {
+            return;
+        }
         var page = store.pendingAlerts(PAGE_SIZE, offset);
         offset = page.size() < PAGE_SIZE || offset + PAGE_SIZE > 1_000_000 ? 0 : offset + PAGE_SIZE;
         for (var pending : page) {
@@ -240,7 +242,9 @@ final class WorkerWindowAlertDelivery {
             ) {
                 throw new VclException("ALERT_EFFECT_RECEIPT_INVALID", "");
             }
-            if (!receipt.path("alertId").isNull()) uuid(receipt.path("alertId").textValue());
+            if (!receipt.path("alertId").isNull()) {
+                uuid(receipt.path("alertId").textValue());
+            }
             return new KeyedStateStore.Acknowledgement(
                 id,
                 proposal.digest(),
@@ -255,11 +259,13 @@ final class WorkerWindowAlertDelivery {
     private static boolean matchesObservationReferences(JsonNode proposal, JsonNode measure) {
         var references = proposal.path("observationReferences");
         var available = SessionAlertProposal.observationReferences(measure);
-        if (
-            !references.isArray() || references.isEmpty() || references.size() > available.size()
-        ) return false;
+        if (!references.isArray() || references.isEmpty() || references.size() > available.size()) {
+            return false;
+        }
         for (int i = 0; i < references.size(); i++) {
-            if (!available.get(i).equals(references.get(i).textValue())) return false;
+            if (!available.get(i).equals(references.get(i).textValue())) {
+                return false;
+            }
         }
         return true;
     }
@@ -273,9 +279,9 @@ final class WorkerWindowAlertDelivery {
         try {
             return request(key, deployment, id, body, Request.RECEIPT);
         } catch (ConfigurableOwnerReads.Failure missing) {
-            if (
-                missing.code() != OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE
-            ) throw missing;
+            if (missing.code() != OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE) {
+                throw missing;
+            }
             return request(key, deployment, id, body, Request.SETTLEMENT);
         }
     }
@@ -312,7 +318,9 @@ final class WorkerWindowAlertDelivery {
     private static UUID uuid(String text) {
         try {
             var id = UUID.fromString(text);
-            if (!id.toString().equals(text)) throw new IllegalArgumentException();
+            if (!id.toString().equals(text)) {
+                throw new IllegalArgumentException();
+            }
             return id;
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new VclException("ALERT_EFFECT_RECEIPT_INVALID", "");

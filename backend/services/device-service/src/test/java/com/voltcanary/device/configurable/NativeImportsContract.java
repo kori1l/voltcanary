@@ -220,7 +220,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var f = fixture(true);
         String key = UUID.randomUUID().toString();
         StringBuilder csv = new StringBuilder("name,amount\n");
-        for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
+        for (int row = 0; row < 101; row++) {
+            csv.append("key-").append(row).append(",1.5\n");
+        }
         var prepared = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
         assertEquals(NativeImportStatus.PREPARED, prepared.status(), prepared.errors().toString());
         var running = applyImport(f, prepared, key);
@@ -251,7 +253,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var f = fixture(true);
         String key = UUID.randomUUID().toString();
         var csv = new StringBuilder("name,amount\n");
-        for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
+        for (int row = 0; row < 101; row++) {
+            csv.append("key-").append(row).append(",1.5\n");
+        }
         var review = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
         var running = applyImport(f, review, key);
         long firstRevision = running.progress().revision();
@@ -347,7 +351,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             applied.result().path("datasetId").asText()
         );
         assertEquals(2, applied.result().path("dataVersion").asInt());
-        for (var receipt : applied.result().path("rows"))
+        for (var receipt : applied.result().path("rows")) {
             assertTrue(
                 queried
                     .rows()
@@ -356,6 +360,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
                         row.recordId().toString().equals(receipt.path("recordId").asText())
                     )
             );
+        }
     }
 
     @Test
@@ -685,7 +690,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
     void maximumAtomicBatchCommitsAllFiveHundredRowsWithOneHeadVersion() {
         var f = fixture(false);
         var content = new StringBuilder("name,amount\n");
-        for (int i = 0; i < 500; i++) content.append("key-").append(i).append(",1\n");
+        for (int i = 0; i < 500; i++) {
+            content.append("key-").append(i).append(",1\n");
+        }
         String key = UUID.randomUUID().toString();
         var prepared = validate(f, document(f, content.toString(), "CSV", "ATOMIC_INSERT"), key);
         assertEquals(500, prepared.validRows(), prepared.errors().toString());
@@ -1157,9 +1164,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
                     (proxy, method, args) -> {
                         if (method.getName().equals("commit")) {
                             beforeCommit.countDown();
-                            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException(
-                                "test fence timeout"
-                            );
+                            if (!release.await(10, TimeUnit.SECONDS)) {
+                                throw new SQLException("test fence timeout");
+                            }
                         }
                         try {
                             return method.invoke(actual, args);
@@ -1235,7 +1242,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
                 .put("type", "INT64")
                 .put("value", Integer.toString(code));
             var result = apply(f, prepare(f, reserved, mutation));
-            if (code == 2) retained = result.createdRecordId();
+            if (code == 2) {
+                retained = result.createdRecordId();
+            }
         }
         var missing = reserve(f);
         assertEquals(
@@ -1480,8 +1489,12 @@ abstract class NativeImportsContract extends NativeRowsContract {
                             args[0] instanceof String sql &&
                             sql.contains(table)
                         ) {
-                            if (sql.contains("external_key IN (")) batches.incrementAndGet();
-                            if (sql.startsWith("SELECT 1 FROM")) points.incrementAndGet();
+                            if (sql.contains("external_key IN (")) {
+                                batches.incrementAndGet();
+                            }
+                            if (sql.startsWith("SELECT 1 FROM")) {
+                                points.incrementAndGet();
+                            }
                         }
                         try {
                             return method.invoke(actual, args);
@@ -1493,7 +1506,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
             }
         };
         var content = new StringBuilder("name,link\n");
-        for (int i = 0; i < 25; i++) content.append("row-").append(i).append(",destination\n");
+        for (int i = 0; i < 25; i++) {
+            content.append("row-").append(i).append(",destination\n");
+        }
         var imports = new JdbcNativeImports(observed, clock);
         String key = UUID.randomUUID().toString();
         var doc = referenceDocument(target, lookup, content.toString(), "ATOMIC_INSERT");

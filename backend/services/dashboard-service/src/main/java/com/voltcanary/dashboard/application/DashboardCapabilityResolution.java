@@ -65,27 +65,34 @@ public class DashboardCapabilityResolution {
             );
         }
         var choices = new ArrayList<Choice>();
-        for (UUID id : request.deviceIds())
+        for (UUID id : request.deviceIds()) {
             choices.addAll(dataChoices.of(id, evidence.read(authorization, id), request));
+        }
         var diagnostics = new ArrayList<Diagnostic>();
-        if (request.purpose() == null) diagnostics.addAll(unsupported(choices));
+        if (request.purpose() == null) {
+            diagnostics.addAll(unsupported(choices));
+        }
         choices.removeIf(choice -> choice.views().isEmpty());
-        if (choices.size() > MAX_DATA_CHOICES) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Narrow the selection or requested purpose; more than " +
-                MAX_DATA_CHOICES +
-                " data choices"
-        );
+        if (choices.size() > MAX_DATA_CHOICES) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Narrow the selection or requested purpose; more than " +
+                    MAX_DATA_CHOICES +
+                    " data choices"
+            );
+        }
         addAmbiguousSources(diagnostics, choices);
-        if (choices.isEmpty()) diagnostics.add(
-            new Diagnostic(
-                CapabilityDiagnosticCode.NO_KNOWN_CAPABILITY,
-                null,
-                null,
-                List.of(),
-                "No compatible metadata; absence is not a zero reading"
-            )
-        );
+        if (choices.isEmpty()) {
+            diagnostics.add(
+                new Diagnostic(
+                    CapabilityDiagnosticCode.NO_KNOWN_CAPABILITY,
+                    null,
+                    null,
+                    List.of(),
+                    "No compatible metadata; absence is not a zero reading"
+                )
+            );
+        }
         return new Resolution(
             DESCRIPTOR_VERSION,
             DeviceDataChoices.identity(choices.toString()),
@@ -131,7 +138,9 @@ public class DashboardCapabilityResolution {
     /** One diagnostic for each value that several recorded sources of a device offer. */
     private static void addAmbiguousSources(List<Diagnostic> diagnostics, List<Choice> choices) {
         for (var choice : choices) {
-            if (choice.sourceId() == null) continue;
+            if (choice.sourceId() == null) {
+                continue;
+            }
             var matches = choices
                 .stream()
                 .filter(
@@ -152,15 +161,17 @@ public class DashboardCapabilityResolution {
                         choice.deviceId().equals(d.deviceId()) &&
                         Objects.equals(choice.key(), d.key())
                 );
-            if (matches.size() > UNIQUE_DATA_MATCH && !reported) diagnostics.add(
-                new Diagnostic(
-                    CapabilityDiagnosticCode.AMBIGUOUS_SOURCE,
-                    choice.deviceId(),
-                    choice.key(),
-                    matches,
-                    "Choose the recorded source explicitly"
-                )
-            );
+            if (matches.size() > UNIQUE_DATA_MATCH && !reported) {
+                diagnostics.add(
+                    new Diagnostic(
+                        CapabilityDiagnosticCode.AMBIGUOUS_SOURCE,
+                        choice.deviceId(),
+                        choice.key(),
+                        matches,
+                        "Choose the recorded source explicitly"
+                    )
+                );
+            }
         }
     }
 
@@ -171,9 +182,9 @@ public class DashboardCapabilityResolution {
                 new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, "Unsupported widget")
             );
         WidgetDataKind family = manifest.capabilities().dataKind();
-        if (
-            family == WidgetDataKind.DOMAIN_EVIDENCE || family == WidgetDataKind.OPERATOR_TEXT
-        ) return;
+        if (family == WidgetDataKind.DOMAIN_EVIDENCE || family == WidgetDataKind.OPERATOR_TEXT) {
+            return;
+        }
         for (UUID device : devices) {
             var matches = resolution
                 .choices()
@@ -210,7 +221,9 @@ public class DashboardCapabilityResolution {
                 devices
                     .stream()
                     .anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
-            ) continue;
+            ) {
+                continue;
+            }
             if (matches.size() != UNIQUE_DATA_MATCH) {
                 throw new DashboardFailure(
                     DashboardFailureCode.VALIDATION_ERROR,

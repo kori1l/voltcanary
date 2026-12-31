@@ -46,7 +46,9 @@ public class GrantSql {
                 ) {
                     query.setObject(1, account);
                     try (var rows = query.executeQuery()) {
-                        if (!rows.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                        if (!rows.next()) {
+                            throw new VclException("REVIEW_UNAVAILABLE", "");
+                        }
                     }
                 }
                 execute(
@@ -85,7 +87,9 @@ public class GrantSql {
             query.setObject(2, account);
             query.setObject(3, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("REVIEW_UNAVAILABLE", "");
+                }
                 return review(rows);
             }
         }
@@ -121,7 +125,9 @@ public class GrantSql {
             query.setObject(1, id);
             query.setObject(2, actor);
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new VclException("GRANT_UNAVAILABLE", "");
+                if (!row.next()) {
+                    throw new VclException("GRANT_UNAVAILABLE", "");
+                }
                 value = new AutomationGrant(
                     id,
                     row.getObject("account_id", UUID.class),
@@ -150,7 +156,9 @@ public class GrantSql {
             query.setObject(1, id);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("GRANT_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("GRANT_UNAVAILABLE", "");
+                }
                 return rows.getObject(1, UUID.class);
             }
         } catch (SQLException failure) {
@@ -168,7 +176,9 @@ public class GrantSql {
             query.setObject(1, id);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("REVIEW_UNAVAILABLE", "");
+                }
                 return rows.getObject(1, UUID.class);
             }
         } catch (SQLException failure) {
@@ -186,10 +196,9 @@ public class GrantSql {
         Object... arguments
     ) throws SQLException {
         try (var query = connection.prepareStatement(sql)) {
-            for (int index = 0; index < arguments.length; index++) query.setObject(
-                index + 1,
-                arguments[index]
-            );
+            for (int index = 0; index < arguments.length; index++) {
+                query.setObject(index + 1, arguments[index]);
+            }
             query.executeUpdate();
         }
     }

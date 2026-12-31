@@ -122,7 +122,9 @@ public class SourceRuntimeConfigEventPublisher {
     }
 
     public boolean requiresRuntimeRepair(UUID accountId, DataSource source) {
-        if (!publishEnabled) return false;
+        if (!publishEnabled) {
+            return false;
+        }
         return state
             .latestPublication(TOPIC, source.getId().toString())
             .map(this::publishedStatus)

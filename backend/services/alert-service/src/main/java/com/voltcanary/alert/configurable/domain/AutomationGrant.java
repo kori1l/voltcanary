@@ -18,7 +18,9 @@ public record AutomationGrant(
     Instant expiresAt
 ) {
     public AutomationGrant effectiveAt(Instant now) {
-        if (status != AutomationGrantStatus.ACTIVE || now.isBefore(expiresAt)) return this;
+        if (status != AutomationGrantStatus.ACTIVE || now.isBefore(expiresAt)) {
+            return this;
+        }
         return new AutomationGrant(
             id,
             accountId,

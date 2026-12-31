@@ -26,7 +26,9 @@ final class ProviderFailureText {
     static String of(RestClientResponseException failure, URI request) {
         String status = "HTTP " + failure.getStatusCode().value();
         String body = failure.getResponseBodyAsString();
-        if (body.isBlank() || repeatsUrl(body, request)) return status;
+        if (body.isBlank() || repeatsUrl(body, request)) {
+            return status;
+        }
         String text = status + ": " + body.trim();
         return text.length() <= MAX_CHARACTERS ? text : text.substring(0, MAX_CHARACTERS);
     }

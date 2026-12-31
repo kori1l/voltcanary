@@ -60,7 +60,9 @@ public class TelemetryAccessService {
                     throw denied();
                 })
                 .body(JsonNode.class);
-            if (decision == null || !decision.path("allowed").asBoolean(false)) throw denied();
+            if (decision == null || !decision.path("allowed").asBoolean(false)) {
+                throw denied();
+            }
         } catch (ApplicationFailure exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -112,15 +114,19 @@ public class TelemetryAccessService {
         if (
             !(RequestContextHolder.getRequestAttributes() instanceof
                 ServletRequestAttributes request)
-        ) throw new ApplicationFailure(
-            TelemetryFailure.ORGANIZATION_REQUEST_REQUIRED,
-            "Organization access requires a current request"
-        );
+        ) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ORGANIZATION_REQUEST_REQUIRED,
+                "Organization access requires a current request"
+            );
+        }
         String bearer = request.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-        if (bearer == null) throw new ApplicationFailure(
-            TelemetryFailure.ORGANIZATION_TOKEN_REQUIRED,
-            "Organization access requires a user token"
-        );
+        if (bearer == null) {
+            throw new ApplicationFailure(
+                TelemetryFailure.ORGANIZATION_TOKEN_REQUIRED,
+                "Organization access requires a user token"
+            );
+        }
         try {
             Boolean allowed = restClient
                 .get()
@@ -132,10 +138,12 @@ public class TelemetryAccessService {
                 .header(HttpHeaders.AUTHORIZATION, bearer)
                 .retrieve()
                 .body(Boolean.class);
-            if (!Boolean.TRUE.equals(allowed)) throw new ApplicationFailure(
-                TelemetryFailure.ORGANIZATION_ACCESS_DENIED,
-                "Organization device access denied"
-            );
+            if (!Boolean.TRUE.equals(allowed)) {
+                throw new ApplicationFailure(
+                    TelemetryFailure.ORGANIZATION_ACCESS_DENIED,
+                    "Organization device access denied"
+                );
+            }
         } catch (HttpClientErrorException refused) {
             throw new ApplicationFailure(
                 TelemetryFailure.ORGANIZATION_ACCESS_DENIED,

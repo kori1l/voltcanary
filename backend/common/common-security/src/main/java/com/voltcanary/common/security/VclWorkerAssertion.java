@@ -139,9 +139,9 @@ public final class VclWorkerAssertion {
 
     public String sign(Scope scope, int seconds) {
         Objects.requireNonNull(scope);
-        if (
-            seconds < MIN_LIFETIME_SECONDS || seconds > MAX_LIFETIME_SECONDS
-        ) throw new IllegalArgumentException("Invalid worker assertion lifetime");
+        if (seconds < MIN_LIFETIME_SECONDS || seconds > MAX_LIFETIME_SECONDS) {
+            throw new IllegalArgumentException("Invalid worker assertion lifetime");
+        }
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         var claims = new JWTClaimsSet.Builder()
             .issuer(ISSUER)
@@ -178,15 +178,17 @@ public final class VclWorkerAssertion {
         String requestDigest
     ) {
         try {
-            if (
-                serialized == null || serialized.length() > MAX_SERIALIZED_CHARACTERS
-            ) throw new IllegalArgumentException();
+            if (serialized == null || serialized.length() > MAX_SERIALIZED_CHARACTERS) {
+                throw new IllegalArgumentException();
+            }
             var token = SignedJWT.parse(serialized);
             if (
                 !JWSAlgorithm.HS256.equals(token.getHeader().getAlgorithm()) ||
                 !keyId.equals(token.getHeader().getKeyID()) ||
                 !token.verify(new MACVerifier(key))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var claims = token.getJWTClaimsSet();
             Instant now = clock.instant();
             if (
@@ -220,7 +222,9 @@ public final class VclWorkerAssertion {
                 scope.operation() != operation ||
                 !scope.target().equals(target) ||
                 !scope.requestDigest().equals(requestDigest)
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             return scope;
         } catch (Exception failure) {
             throw new IllegalArgumentException("Invalid worker assertion");
@@ -263,7 +267,9 @@ public final class VclWorkerAssertion {
     private static UUID uuid(JWTClaimsSet claims, String name) throws ParseException {
         String raw = claims.getStringClaim(name);
         UUID value = UUID.fromString(raw);
-        if (!value.toString().equals(raw)) throw new IllegalArgumentException();
+        if (!value.toString().equals(raw)) {
+            throw new IllegalArgumentException();
+        }
         return value;
     }
 }

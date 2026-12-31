@@ -102,10 +102,12 @@ final class RuleBasedPlanning {
         if (
             containsAny(normalized, "demo", "sample", "simulated") &&
             containsAny(normalized, "device", "plug", "fridge", "meter")
-        ) wishes.add(Wish.DEMO_DEVICE);
-        if (containsAny(normalized, "device", "sensor", "plug", "fridge", "meter")) wishes.add(
-            Wish.DEVICE
-        );
+        ) {
+            wishes.add(Wish.DEMO_DEVICE);
+        }
+        if (containsAny(normalized, "device", "sensor", "plug", "fridge", "meter")) {
+            wishes.add(Wish.DEVICE);
+        }
         if (
             containsAny(
                 normalized,
@@ -115,11 +117,15 @@ final class RuleBasedPlanning {
                 AssistantLanguage.PATTERN_VALIDATE_VERB.value()
             ) &&
             (normalized.contains("yaml") || contextValue(context, "yamlConfig") != null)
-        ) wishes.add(Wish.YAML_VALIDATION);
+        ) {
+            wishes.add(Wish.YAML_VALIDATION);
+        }
         if (
             !wishes.contains(Wish.YAML_VALIDATION) &&
             containsAny(normalized, "simulator", "simulation", "yaml", "source", "telemetry source")
-        ) wishes.add(Wish.SIMULATOR);
+        ) {
+            wishes.add(Wish.SIMULATOR);
+        }
         if (
             containsAny(
                 normalized,
@@ -129,25 +135,31 @@ final class RuleBasedPlanning {
                 "power spike",
                 "configure alert"
             )
-        ) wishes.add(Wish.RULE);
-        if (containsAny(normalized, "test rule", "simulate rule", "preview rule")) wishes.add(
-            Wish.RULE_TEST
-        );
+        ) {
+            wishes.add(Wish.RULE);
+        }
+        if (containsAny(normalized, "test rule", "simulate rule", "preview rule")) {
+            wishes.add(Wish.RULE_TEST);
+        }
         if (
             containsAny(normalized, "explain alert", "why alert", "alert explanation") ||
             (contextValue(context, "alertId") != null && containsAny(normalized, "explain", "why"))
-        ) wishes.add(Wish.ALERT_EXPLANATION);
+        ) {
+            wishes.add(Wish.ALERT_EXPLANATION);
+        }
         if (
             containsAny(normalized, "open telemetry", "telemetry window", "show telemetry") ||
             (contextValue(context, "deviceId") != null &&
                 containsAny(normalized, "telemetry", "chart", "window"))
-        ) wishes.add(Wish.TELEMETRY);
-        if (containsAny(normalized, "start simulation", "start simulator")) wishes.add(
-            Wish.SIMULATION_START
-        );
-        if (containsAny(normalized, "stop simulation", "stop simulator")) wishes.add(
-            Wish.SIMULATION_STOP
-        );
+        ) {
+            wishes.add(Wish.TELEMETRY);
+        }
+        if (containsAny(normalized, "start simulation", "start simulator")) {
+            wishes.add(Wish.SIMULATION_START);
+        }
+        if (containsAny(normalized, "stop simulation", "stop simulator")) {
+            wishes.add(Wish.SIMULATION_STOP);
+        }
         return wishes;
     }
 

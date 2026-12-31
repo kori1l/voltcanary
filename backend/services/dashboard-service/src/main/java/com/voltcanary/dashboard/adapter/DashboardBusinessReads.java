@@ -45,21 +45,27 @@ public class DashboardBusinessReads {
             return mapper.createObjectNode().set("period", mapper.createObjectNode());
         });
         var requests = List.copyOf(intervals);
-        if (requests.isEmpty()) return calculation.apply(request -> {
-            throw new IllegalStateException("Unexpected interval");
-        });
+        if (requests.isEmpty()) {
+            return calculation.apply(request -> {
+                throw new IllegalStateException("Unexpected interval");
+            });
+        }
         var results = batch.apply(requests);
-        if (results.size() != requests.size()) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Energy batch interval count differs"
-        );
+        if (results.size() != requests.size()) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Energy batch interval count differs"
+            );
+        }
         var memo = new HashMap<ReadRequest, JsonNode>();
         for (int i = 0; i < requests.size(); i++) {
             JsonNode result = results.get(i);
-            if (result.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Energy interval scope changed"
-            );
+            if (result.path("deniedBindingCount").asLong() > 0) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Energy interval scope changed"
+                );
+            }
             var ids = new HashSet<String>();
             result.path("authorizedDeviceIds").forEach(id -> ids.add(id.asText()));
             var expected = requests
@@ -70,10 +76,12 @@ public class DashboardBusinessReads {
                 .collect(Collectors.toSet());
             if (
                 !ids.equals(expected) || result.path("evaluatedCount").asInt(-1) != expected.size()
-            ) throw new DashboardFailure(
-                DashboardFailureCode.INVALID_READ_RESPONSE,
-                "Energy interval scope differs"
-            );
+            ) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Energy interval scope differs"
+                );
+            }
             memo.put(requests.get(i), result);
         }
         return calculation.apply(memo::get);

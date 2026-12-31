@@ -53,16 +53,20 @@ public class CommercialClient {
     public Permit require(Request request) {
         try {
             var permit = client.post().uri("/reserve").body(request).retrieve().body(Permit.class);
-            if (
-                permit == null || permit.decision() == null || permit.decision().reason() == null
-            ) throw unavailable(request.meter());
-            if (!permit.decision().allowed()) throw new UsageDenied(permit.decision());
-            if (permit.phase() == null || permit.deadline() == null) throw unavailable(
-                request.meter()
-            );
+            if (permit == null || permit.decision() == null || permit.decision().reason() == null) {
+                throw unavailable(request.meter());
+            }
+            if (!permit.decision().allowed()) {
+                throw new UsageDenied(permit.decision());
+            }
+            if (permit.phase() == null || permit.deadline() == null) {
+                throw unavailable(request.meter());
+            }
             return permit;
         } catch (HttpClientErrorException error) {
-            if (error.getStatusCode() == HttpStatus.CONFLICT) throw conflict(request.meter());
+            if (error.getStatusCode() == HttpStatus.CONFLICT) {
+                throw conflict(request.meter());
+            }
             throw unavailable(request.meter());
         } catch (RestClientException error) {
             throw unavailable(request.meter());
@@ -140,7 +144,9 @@ public class CommercialClient {
                 .uri("/accounts/{account}/devices/{device}/demo", account, device)
                 .retrieve()
                 .body(DemoState.class);
-            if (state == null) throw unavailable(null);
+            if (state == null) {
+                throw unavailable(null);
+            }
             return state.temporary();
         } catch (RestClientException error) {
             throw unavailable(null);

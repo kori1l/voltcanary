@@ -82,13 +82,15 @@ class VariableEvaluatorTest {
     @Test
     void depthAndNodeBudgetsBoundEvaluation() {
         VariableExpression deep = VariableExpression.input("x");
-        for (int index = 0; index < 13; index++) deep = new VariableExpression(
-            VariableOperation.ADD,
-            null,
-            null,
-            deep,
-            VariableExpression.constant(0)
-        );
+        for (int index = 0; index < 13; index++) {
+            deep = new VariableExpression(
+                VariableOperation.ADD,
+                null,
+                null,
+                deep,
+                VariableExpression.constant(0)
+            );
+        }
         assertThat(
             evaluator.evaluate(contract(deep, null, null), Map.of("x", 1.0)).status()
         ).isEqualTo(VariableEvaluationStatus.EXPRESSION_LIMIT);

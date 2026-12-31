@@ -51,7 +51,9 @@ final class IntentStepPreparation {
         } catch (StepPreparationFailure failure) {
             if (
                 turn.repaired || !models.automaticCorrections() || !failure.diagnostic().retriable()
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             traceRecovery(turn, failure.diagnostic());
             turn.preparationFailure = failure;
             return IntentTurnNode.REPAIR;
@@ -90,7 +92,9 @@ final class IntentStepPreparation {
         var current = turn.state.step(turn.selectedStep);
         var reviews = new HashMap<>(turn.state.reviews());
         var replaced = reviews.remove(current.stepId());
-        if (replaced != null) receipts.invalidate(replaced, turn.session);
+        if (replaced != null) {
+            receipts.invalidate(replaced, turn.session);
+        }
         var outputs = new HashMap<>(turn.state.outputs());
         outputs.remove(current.stepId());
         turn.reply = blocked.reply();

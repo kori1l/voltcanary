@@ -440,23 +440,25 @@ public class NativeOwnerClient {
             status == HttpStatus.UNAUTHORIZED.value() ||
             status == HttpStatus.FORBIDDEN.value() ||
             status == HttpStatus.NOT_FOUND.value()
-        ) throw new IllegalArgumentException("NATIVE_OWNER_ACCESS_UNAVAILABLE");
+        ) {
+            throw new IllegalArgumentException("NATIVE_OWNER_ACCESS_UNAVAILABLE");
+        }
         if (
             status != HttpStatus.OK.value() &&
             status != HttpStatus.CREATED.value() &&
             status != HttpStatus.ACCEPTED.value()
         ) {
-            if (response.getStatusCode().is4xxClientError()) throw new IllegalArgumentException(
-                "NATIVE_OWNER_REJECTED"
-            );
+            if (response.getStatusCode().is4xxClientError()) {
+                throw new IllegalArgumentException("NATIVE_OWNER_REJECTED");
+            }
             throw new Uncertain("NATIVE_OWNER_UNAVAILABLE");
         }
         var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[RESPONSE_BUFFER_BYTES];
         while (output.size() <= VclParser.MAX_BYTES) {
-            if (System.nanoTime() - deadline >= 0) throw new Uncertain(
-                "NATIVE_OWNER_RESPONSE_TIMEOUT"
-            );
+            if (System.nanoTime() - deadline >= 0) {
+                throw new Uncertain("NATIVE_OWNER_RESPONSE_TIMEOUT");
+            }
             int count = response
                 .getBody()
                 .read(
@@ -467,11 +469,15 @@ public class NativeOwnerClient {
                         VclParser.MAX_BYTES + RESPONSE_OVERFLOW_PROBE_BYTES - output.size()
                     )
                 );
-            if (count < 0) break;
+            if (count < 0) {
+                break;
+            }
             output.write(buffer, 0, count);
         }
         byte[] bytes = output.toByteArray();
-        if (bytes.length > VclParser.MAX_BYTES) throw new Uncertain("NATIVE_OWNER_RESPONSE_LIMIT");
+        if (bytes.length > VclParser.MAX_BYTES) {
+            throw new Uncertain("NATIVE_OWNER_RESPONSE_LIMIT");
+        }
         try {
             return parser.readJson(bytes);
         } catch (IllegalArgumentException invalid) {
@@ -532,7 +538,9 @@ public class NativeOwnerClient {
         String digest = optionalDigest(value.path("reviewDigest"));
         String semantic = optionalDigest(value.path("semanticDigest"));
         JsonNode diff = value.path("typedDiff");
-        if (digest != null) require(semantic != null && diff.isObject(), "NATIVE_REVIEW_INVALID");
+        if (digest != null) {
+            require(semantic != null && diff.isObject(), "NATIVE_REVIEW_INVALID");
+        }
         try {
             return new Review(
                 uuid(value.path("reviewId")),
@@ -574,7 +582,9 @@ public class NativeOwnerClient {
     }
 
     private static String optionalDigest(JsonNode node) {
-        if (node.isMissingNode() || node.isNull()) return null;
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
         require(
             node.isTextual() && node.textValue().matches("[0-9a-f]{64}"),
             "NATIVE_REVIEW_INVALID"
@@ -592,7 +602,9 @@ public class NativeOwnerClient {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new IllegalArgumentException(code);
+        if (!condition) {
+            throw new IllegalArgumentException(code);
+        }
     }
 
     public static final class Uncertain extends RuntimeException {

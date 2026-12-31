@@ -28,7 +28,9 @@ final class NativeRowCodec {
     private NativeRowCodec() {}
 
     static List<String> columns(NativeDataset dataset, UUID id) {
-        if (dataset.recordIdFieldId().equals(id)) return List.of("record_id");
+        if (dataset.recordIdFieldId().equals(id)) {
+            return List.of("record_id");
+        }
         return new NativeSqlLayout(dataset)
             .columns()
             .stream()
@@ -42,7 +44,9 @@ final class NativeRowCodec {
         var values = new ArrayList<Object>();
         if (VclType.from(literal).kind() == VclType.Kind.NULL) {
             values.add(null);
-            if (kind == VclType.Kind.POINT || kind == VclType.Kind.INTERVAL) values.add(null);
+            if (kind == VclType.Kind.POINT || kind == VclType.Kind.INTERVAL) {
+                values.add(null);
+            }
             return values;
         }
         var value = literal.path("value");
@@ -51,10 +55,9 @@ final class NativeRowCodec {
             case INT64, DURATION -> values.add(Long.parseLong(value.asText()));
             case DECIMAL -> values.add(new BigDecimal(value.asText()));
             case TEXT, ENUM -> {
-                if (value.asText().indexOf('\0') >= 0) throw new VclException(
-                    "NATIVE_TEXT_UNSUPPORTED",
-                    ""
-                );
+                if (value.asText().indexOf('\0') >= 0) {
+                    throw new VclException("NATIVE_TEXT_UNSUPPORTED", "");
+                }
                 values.add(value.asText());
             }
             case DATE -> values.add(LocalDate.parse(value.asText()));
@@ -112,15 +115,16 @@ final class NativeRowCodec {
             case INTERVAL -> name + "_start";
             default -> name;
         };
-        if (row.getObject(first) == null) return JsonNodeFactory.instance
-            .objectNode()
-            .put("type", VclType.Kind.NULL.name())
-            .putNull("value");
+        if (row.getObject(first) == null) {
+            return JsonNodeFactory.instance
+                .objectNode()
+                .put("type", VclType.Kind.NULL.name())
+                .putNull("value");
+        }
         var result = JsonNodeFactory.instance.objectNode().put("type", type.kind().name());
-        if (type.numeric() && !type.unit().equals(DIMENSIONLESS_UNIT)) result.put(
-            "unit",
-            type.unit()
-        );
+        if (type.numeric() && !type.unit().equals(DIMENSIONLESS_UNIT)) {
+            result.put("unit", type.unit());
+        }
         switch (type.kind()) {
             case BOOLEAN -> result.put("value", row.getBoolean(name));
             case INT64, DURATION -> result.put("value", Long.toString(row.getLong(name)));
@@ -148,8 +152,11 @@ final class NativeRowCodec {
                         .toString()
                 );
                 var end = row.getObject(name + "_end", OffsetDateTime.class);
-                if (end == null) value.putNull("end");
-                else value.put("end", end.toInstant().toString());
+                if (end == null) {
+                    value.putNull("end");
+                } else {
+                    value.put("end", end.toInstant().toString());
+                }
             }
             default -> throw new VclException("NATIVE_TYPE_UNSUPPORTED", "");
         }
@@ -160,10 +167,9 @@ final class NativeRowCodec {
         var tuple = JsonNodeFactory.instance.arrayNode().add(KEY_TUPLE_PROFILE);
         for (UUID key : schema.keys()) {
             var value = values.get(key);
-            if (value == null || value.path("type").asText().equals("NULL")) throw new VclException(
-                "UNIQUE_TARGET_KEY_REQUIRED",
-                ""
-            );
+            if (value == null || value.path("type").asText().equals("NULL")) {
+                throw new VclException("UNIQUE_TARGET_KEY_REQUIRED", "");
+            }
             tuple
                 .addObject()
                 .put("fieldId", key.toString())

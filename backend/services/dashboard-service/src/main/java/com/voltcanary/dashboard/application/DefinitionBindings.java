@@ -56,10 +56,12 @@ public class DefinitionBindings {
     ) {
         if (definition.defaultContext().path("scope").hasNonNull("workspaceId")) {
             var decoder = new WidgetQueryDecoder(mapper);
-            if (reads == null) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Workspace resource authority unavailable"
-            );
+            if (reads == null) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Workspace resource authority unavailable"
+                );
+            }
             Map<Scope, Set<UUID>> readable = new HashMap<>();
             for (var widget : definition.widgets()) {
                 var binding = decoder.scope(widget.binding());
@@ -68,18 +70,22 @@ public class DefinitionBindings {
                     (actor.organizationWorkspaceId() != null &&
                         (!actor.organizationWorkspaceId().equals(binding.workspaceId()) ||
                             !actor.accountId().equals(binding.accountId())))
-                ) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Explicit collaboration binding required"
-                );
+                ) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Explicit collaboration binding required"
+                    );
+                }
                 // Widgets of one dashboard usually share a scope; it is asked for once.
                 var ids = readable.computeIfAbsent(binding, scope ->
                     readableDevices(authorization, actor, scope)
                 );
-                if (!ids.containsAll(binding.deviceIds())) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Rebind inaccessible equipment before publication"
-                );
+                if (!ids.containsAll(binding.deviceIds())) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Rebind inaccessible equipment before publication"
+                    );
+                }
             }
             return;
         }

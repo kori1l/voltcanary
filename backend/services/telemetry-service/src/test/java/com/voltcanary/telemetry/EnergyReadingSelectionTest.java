@@ -166,7 +166,9 @@ class EnergyReadingSelectionTest {
                     args[0] instanceof String sql &&
                     sql.startsWith("SELECT") &&
                     sql.contains("telemetry.measurements")
-                ) selects.incrementAndGet();
+                ) {
+                    selects.incrementAndGet();
+                }
                 try {
                     return method.invoke(connection, args);
                 } catch (InvocationTargetException failure) {
@@ -509,28 +511,32 @@ class EnergyReadingSelectionTest {
             if (
                 !epoch.effectiveFrom().isBefore(to) ||
                 (epoch.effectiveTo() != null && !epoch.effectiveTo().isAfter(from))
-            ) continue;
+            ) {
+                continue;
+            }
             int first = history.indexOf(epoch),
                 last = first;
             while (
-                    first > 0 &&
-                    same(history.get(first - 1), epoch) &&
-                    history
-                        .get(first - 1)
-                        .effectiveTo()
-                        .equals(history.get(first).effectiveFrom())
-                )
+                first > 0 &&
+                same(history.get(first - 1), epoch) &&
+                history
+                    .get(first - 1)
+                    .effectiveTo()
+                    .equals(history.get(first).effectiveFrom())
+            ) {
                 first--;
+            }
             while (
-                    last + 1 < history.size() &&
-                    same(history.get(last + 1), epoch) &&
-                    history.get(last).effectiveTo() != null &&
-                    history
-                        .get(last)
-                        .effectiveTo()
-                        .equals(history.get(last + 1).effectiveFrom())
-                )
+                last + 1 < history.size() &&
+                same(history.get(last + 1), epoch) &&
+                history.get(last).effectiveTo() != null &&
+                history
+                    .get(last)
+                    .effectiveTo()
+                    .equals(history.get(last + 1).effectiveFrom())
+            ) {
                 last++;
+            }
             Instant physicalFrom = history.get(first).effectiveFrom(),
                 physicalTo = history.get(last).effectiveTo();
             String metric =
@@ -596,12 +602,17 @@ class EnergyReadingSelectionTest {
             assertThat(period.path("devices").get(0).path("epochs").get(position++)).isEqualTo(
                 evidence
             );
-            if (expected.energyKWh() != null) energy += expected.energyKWh();
+            if (expected.energyKWh() != null) {
+                energy += expected.energyKWh();
+            }
             covered += expected.coveredSeconds();
         }
         assertThat(period.path("coveredMeterSeconds").asDouble()).isEqualTo(covered);
-        if (covered == 0) assertThat(period.path("energyKWh").isNull()).isTrue();
-        else assertThat(period.path("energyKWh").asDouble()).isEqualTo(energy);
+        if (covered == 0) {
+            assertThat(period.path("energyKWh").isNull()).isTrue();
+        } else {
+            assertThat(period.path("energyKWh").asDouble()).isEqualTo(energy);
+        }
     }
 
     private boolean same(EnergyMeterDefinition left, EnergyMeterDefinition right) {
@@ -622,7 +633,11 @@ class EnergyReadingSelectionTest {
             ? (node.path("Actual Rows").asLong() + node.path("Rows Removed by Filter").asLong()) *
               node.path("Actual Loops").asLong()
             : 0;
-        for (var child : node) if (child.isContainerNode()) rows += scannedRows(child);
+        for (var child : node) {
+            if (child.isContainerNode()) {
+                rows += scannedRows(child);
+            }
+        }
         return rows;
     }
 }

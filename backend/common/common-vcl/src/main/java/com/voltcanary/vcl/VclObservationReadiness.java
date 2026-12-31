@@ -51,7 +51,9 @@ public record VclObservationReadiness(
                 schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
                 definitionDigest == null ||
                 !VclCanonical.isSha256Digest(definitionDigest)
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
         }
     }
 
@@ -73,14 +75,18 @@ public record VclObservationReadiness(
             transitionCoverage != VclJournalCoverage.UNKNOWN ||
             deletionCoverage != VclJournalCoverage.UNKNOWN ||
             eventTimeProvenance != VclJournalTimeProvenance.UNQUALIFIED
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         boolean absent =
             inputGeneration == null &&
             generationStartCheckpoint == null &&
             headCheckpoint == null &&
             generationStartedAt == null;
         if (absent) {
-            if (journalReady) throw new IllegalArgumentException();
+            if (journalReady) {
+                throw new IllegalArgumentException();
+            }
         } else {
             if (
                 inputGeneration == null ||
@@ -98,7 +104,9 @@ public record VclObservationReadiness(
                 Set.of(VclJournalState.DISABLED, VclJournalState.SCHEMA_PENDING).contains(state) ||
                 (journalReady &&
                     checkpoint(generationStartCheckpoint) == checkpoint(headCheckpoint))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
         }
     }
 
@@ -156,10 +164,14 @@ public record VclObservationReadiness(
                 !value.path("negativeEvidenceReady").isBoolean() ||
                 !value.path("ruleExecutionReady").isBoolean() ||
                 !value.path("maximumGapUs").isNull()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             String started = nullable(value.path("generationStartedAt"));
             Instant at = started == null ? null : Instant.parse(started);
-            if (at != null && !at.toString().equals(started)) throw new IllegalArgumentException();
+            if (at != null && !at.toString().equals(started)) {
+                throw new IllegalArgumentException();
+            }
             return new VclObservationReadiness(
                 pin(value.path("pin")),
                 value.path("profile").textValue(),
@@ -197,7 +209,9 @@ public record VclObservationReadiness(
         if (
             !value.path("schemaRevision").isIntegralNumber() ||
             !value.path("schemaRevision").canConvertToLong()
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         return new Pin(
             uuid(value.path("bindingId")),
             uuid(value.path("accountId")),
@@ -210,29 +224,39 @@ public record VclObservationReadiness(
     }
 
     public static long checkpoint(String value) {
-        if (
-            value == null || !CHECKPOINT_TEXT.matcher(value).matches()
-        ) throw new IllegalArgumentException();
+        if (value == null || !CHECKPOINT_TEXT.matcher(value).matches()) {
+            throw new IllegalArgumentException();
+        }
         return Long.parseLong(value);
     }
 
     private static String nullable(JsonNode value) {
-        if (value.isNull()) return null;
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (value.isNull()) {
+            return null;
+        }
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         return value.textValue();
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         UUID id = UUID.fromString(value.textValue());
-        if (!id.toString().equals(value.textValue())) throw new IllegalArgumentException();
+        if (!id.toString().equals(value.textValue())) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !actual.equals(expected)) throw new IllegalArgumentException();
+        if (!node.isObject() || !actual.equals(expected)) {
+            throw new IllegalArgumentException();
+        }
     }
 
     @Override

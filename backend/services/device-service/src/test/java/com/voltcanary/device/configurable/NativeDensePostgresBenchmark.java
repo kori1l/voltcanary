@@ -511,7 +511,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
             }
             var rows = new ArrayList<NativeRow>();
             try (var query = connection.prepareStatement(select)) {
-                if (lookup) query.setString(1, KEY);
+                if (lookup) {
+                    query.setString(1, KEY);
+                }
                 query.setInt(lookup ? 2 : 1, limit + 1);
                 try (var selected = query.executeQuery()) {
                     while (selected.next()) {
@@ -529,7 +531,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
                 }
             }
             boolean more = rows.size() > limit;
-            if (more) rows.removeLast();
+            if (more) {
+                rows.removeLast();
+            }
             String cursor = more
                 ? cursors.encode(
                       fixture.actor(),
@@ -579,10 +583,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
         Object... arguments
     ) throws SQLException {
         try (var statement = connection.prepareStatement(sql)) {
-            for (int index = 0; index < arguments.length; index++) statement.setObject(
-                index + 1,
-                arguments[index]
-            );
+            for (int index = 0; index < arguments.length; index++) {
+                statement.setObject(index + 1, arguments[index]);
+            }
             assertEquals(1, statement.executeUpdate());
         }
     }

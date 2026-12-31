@@ -25,7 +25,9 @@ public final class AutomationGrantSnapshot {
     }
 
     public void reauthorize() {
-        if (!original.equals(refresh.get())) throw new VclException("AUTOMATION_GRANT_CHANGED", "");
+        if (!original.equals(refresh.get())) {
+            throw new VclException("AUTOMATION_GRANT_CHANGED", "");
+        }
     }
 
     public void require(VclMetadata.Resource kind, UUID resource, long revision, UUID field) {
@@ -40,16 +42,14 @@ public final class AutomationGrantSnapshot {
         List<UUID> fields
     ) {
         var requested = List.copyOf(fields);
-        if (requested.isEmpty() || requested.size() > 64) throw new VclException(
-            "AUTOMATION_GRANT_SCOPE_DENIED",
-            ""
-        );
+        if (requested.isEmpty() || requested.size() > 64) {
+            throw new VclException("AUTOMATION_GRANT_SCOPE_DENIED", "");
+        }
         reauthorize();
         for (var field : requested) {
-            if (!original.includes(kind, resource, revision, field)) throw new VclException(
-                "AUTOMATION_GRANT_SCOPE_DENIED",
-                ""
-            );
+            if (!original.includes(kind, resource, revision, field)) {
+                throw new VclException("AUTOMATION_GRANT_SCOPE_DENIED", "");
+            }
         }
     }
 
