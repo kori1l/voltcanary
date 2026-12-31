@@ -397,7 +397,10 @@ async function refreshAccessToken() {
           {
             credentials: "include",
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Accept-Language": i18n.resolvedLanguage ?? "en",
+              "Content-Type": "application/json",
+            },
             body: "{}",
             signal: controller.signal,
           },

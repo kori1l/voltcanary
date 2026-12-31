@@ -3,6 +3,7 @@ package com.voltcanary.identity.domain;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureCode;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.identity.i18n.IdentityMessages;
 
 /** Expected failures of this service that have no exception class of their own. */
 public enum IdentityFailure implements FailureCode {
@@ -29,12 +30,11 @@ public enum IdentityFailure implements FailureCode {
         return kind;
     }
 
-    /** @param diagnostic English text without private data; this service returns it to the client */
-    public ApplicationFailure because(String diagnostic) {
-        return because(diagnostic, null);
+    public ApplicationFailure because(IdentityMessages reason) {
+        return because(reason, null);
     }
 
-    public ApplicationFailure because(String diagnostic, Throwable cause) {
-        return new ApplicationFailure(this, diagnostic, cause);
+    public ApplicationFailure because(IdentityMessages reason, Throwable cause) {
+        return new IdentityApplicationFailure(this, reason, cause);
     }
 }

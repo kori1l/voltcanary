@@ -8,6 +8,7 @@ import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.dto.MaintenanceOperationDeviceResponse;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.LocationRepository;
@@ -77,7 +78,9 @@ public class MaintenanceOperationViews {
         Instant now = clock.instant();
         for (var window : allWindows) {
             var device = deviceMap.get(window.getDeviceId());
-            if (device == null) throw new NotFoundException("Maintenance device not found");
+            if (device == null) throw new NotFoundException(
+                DeviceMessages.MAINTENANCE_DEVICE_NOT_FOUND
+            );
             var type = typeMap.get(device.getDeviceTypeId());
             var location = locationMap.get(device.getLocationId());
             MaintenanceStatus status = MaintenanceValues.status(window, now);

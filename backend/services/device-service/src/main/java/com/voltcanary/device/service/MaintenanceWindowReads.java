@@ -6,6 +6,7 @@ import com.voltcanary.device.domain.MaintenanceStatusFilter;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.MaintenanceQueries;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -111,7 +112,7 @@ public class MaintenanceWindowReads {
     private MaintenanceWindow loadOwned(Device device, UUID windowId) {
         return repository
             .findByIdAndDeviceIdAndAccountId(windowId, device.getId(), device.getAccountId())
-            .orElseThrow(() -> new NotFoundException("Maintenance window not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.MAINTENANCE_WINDOW_NOT_FOUND));
     }
 
     private MaintenanceWindowResponse respond(MaintenanceWindow window) {

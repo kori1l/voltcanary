@@ -4,6 +4,7 @@ import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.JwtService;
 import com.voltcanary.identity.security.RefreshTokenService;
@@ -25,12 +26,14 @@ public class LoginSessions {
     public AuthTokenResponse issue(User authenticated) {
         User current = users
             .findById(authenticated.getId())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid email or password"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD)
+            );
         if (
             current.getStatus() != UserStatus.ACTIVE ||
             !Objects.equals(current.getRowRevision(), authenticated.getRowRevision())
         ) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
         users.requireUnchangedAtCommit(current);
         var token = refresh.issue(current);

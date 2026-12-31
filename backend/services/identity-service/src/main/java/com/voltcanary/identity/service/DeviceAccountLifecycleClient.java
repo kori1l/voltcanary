@@ -3,6 +3,7 @@ package com.voltcanary.identity.service;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -36,7 +37,7 @@ public class DeviceAccountLifecycleClient {
     public Map<UUID, AccountStatus> findAccountStatuses(Collection<UUID> userIds) {
         if (userIds.size() > MAX_USERS_PER_REQUEST) {
             throw IdentityFailure.DEVICE_LIFECYCLE_REQUEST_INVALID.because(
-                "Too many users for one lifecycle lookup"
+                IdentityMessages.TOO_MANY_USERS_IN_LIFECYCLE_LOOKUP
             );
         }
         if (userIds.isEmpty()) return Map.of();
@@ -50,7 +51,7 @@ public class DeviceAccountLifecycleClient {
                 .body(AccountLifecycleStatusResponse[].class);
             if (found == null) {
                 throw IdentityFailure.DEVICE_LIFECYCLE_UNAVAILABLE.because(
-                    "Device account lifecycle lookup returned no body"
+                    IdentityMessages.LIFECYCLE_LOOKUP_RETURNED_NO_BODY
                 );
             }
             return Arrays.stream(found).collect(
@@ -61,7 +62,7 @@ public class DeviceAccountLifecycleClient {
             );
         } catch (RestClientException unavailable) {
             throw IdentityFailure.DEVICE_LIFECYCLE_UNAVAILABLE.because(
-                "Device account lifecycle lookup failed",
+                IdentityMessages.LIFECYCLE_LOOKUP_FAILED,
                 unavailable
             );
         }

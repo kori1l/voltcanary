@@ -2,6 +2,7 @@ package com.voltcanary.identity.service;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -66,7 +67,7 @@ public class RecoveryMail {
                 (configured.getHost() == null || configured.getHost().isBlank()))
         ) {
             throw IdentityFailure.RECOVERY_MAIL_UNAVAILABLE.because(
-                "Account recovery email delivery is unavailable"
+                IdentityMessages.RECOVERY_MAIL_UNAVAILABLE
             );
         }
         cipher.requireConfigured();

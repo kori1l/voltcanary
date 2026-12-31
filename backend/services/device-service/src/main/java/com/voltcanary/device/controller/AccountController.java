@@ -3,6 +3,7 @@ package com.voltcanary.device.controller;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.device.dto.AccountResponse;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.AccountService;
 import java.util.UUID;
@@ -63,7 +64,7 @@ public class AccountController {
             );
         if (account.getStatus() != com.voltcanary.common.events.identity.AccountStatus.ACTIVE) {
             throw new com.voltcanary.device.exception.AccountInactiveException(
-                "Active account required"
+                DeviceMessages.ACTIVE_ACCOUNT_REQUIRED
             );
         }
         return accountService.toResponse(account);

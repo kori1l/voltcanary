@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.io.IOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
@@ -48,7 +49,7 @@ public class RecoveryMailCipher {
             return new SecretKeySpec(material, KEY_ALGORITHM);
         } catch (IllegalArgumentException invalid) {
             throw IdentityFailure.RECOVERY_ENCRYPTION_UNAVAILABLE.because(
-                "Account recovery encryption is unavailable"
+                IdentityMessages.RECOVERY_ENCRYPTION_UNAVAILABLE
             );
         }
     }

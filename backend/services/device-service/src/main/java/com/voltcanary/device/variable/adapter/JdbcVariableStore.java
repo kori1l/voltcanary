@@ -7,6 +7,7 @@ import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableDefinition;
 import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
@@ -52,7 +53,7 @@ public class JdbcVariableStore implements VariableStore {
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> new NotFoundException("Variable not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.VARIABLE_NOT_FOUND));
     }
 
     public List<VariableDefinition> list(UUID accountId, String type) {
@@ -168,7 +169,7 @@ public class JdbcVariableStore implements VariableStore {
     }
 
     private static NotFoundException revisionNotFound() {
-        return new NotFoundException("Variable revision not found");
+        return new NotFoundException(DeviceMessages.VARIABLE_REVISION_NOT_FOUND);
     }
 
     public List<VariableRevision> revisions(UUID id) {

@@ -9,6 +9,7 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.SourceConnectionMatch;
 import com.voltcanary.device.exception.AccountInactiveException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -40,7 +41,7 @@ public class SourceConnections {
             .findByUserId(user.id())
             .orElseThrow(() -> DeviceFailure.ACCOUNT_SETUP_REQUIRED.withCodeAsMessage());
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException("Active account required");
+            throw new AccountInactiveException(DeviceMessages.ACTIVE_ACCOUNT_REQUIRED);
         }
         return ConnectorTarget.from(protocol, adapterConfig)
             .map(target -> connectionMatches(account.getId(), target))

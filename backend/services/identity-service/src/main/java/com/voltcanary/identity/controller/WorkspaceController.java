@@ -1,6 +1,8 @@
 package com.voltcanary.identity.controller;
 
 import com.voltcanary.common.web.InternalServiceToken;
+import com.voltcanary.identity.exception.RejectedRequestException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.service.AuthService;
 import com.voltcanary.identity.workspace.WorkspaceAdministration;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
@@ -22,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class WorkspaceController {
@@ -152,9 +153,9 @@ public class WorkspaceController {
 
     private void requireService(String token) {
         if (!InternalServiceToken.matches(serviceToken, token)) {
-            throw new ResponseStatusException(
+            throw new RejectedRequestException(
                 HttpStatus.UNAUTHORIZED,
-                "Service authentication required"
+                IdentityMessages.SERVICE_AUTHENTICATION_REQUIRED
             );
         }
     }

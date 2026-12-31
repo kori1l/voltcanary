@@ -13,6 +13,7 @@ import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.RegistryAction;
 import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.SensorRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Clock;
@@ -144,7 +145,7 @@ public class SensorService {
         return sensorRepository
             .findById(sensorId)
             .filter(sensor -> sensor.getDeviceId().equals(device.getId()))
-            .orElseThrow(() -> new NotFoundException("Sensor not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.SENSOR_NOT_FOUND));
     }
 
     private SensorResponse toResponse(Sensor sensor) {

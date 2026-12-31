@@ -11,6 +11,7 @@ import com.voltcanary.identity.dto.EmailVerificationRequest;
 import com.voltcanary.identity.dto.ForgotPasswordRequest;
 import com.voltcanary.identity.dto.ResetPasswordRequest;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.EmailVerificationTokenRepository;
 import com.voltcanary.identity.repository.PasswordResetTokenRepository;
 import com.voltcanary.identity.repository.UserRepository;
@@ -72,10 +73,12 @@ public class AccountRecoveryService {
     public AuthMessageResponse resetPassword(ResetPasswordRequest request) {
         PasswordResetToken resetToken = passwordResetTokenRepository
             .findByTokenHash(hash(request.token()))
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid password reset token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_PASSWORD_RESET_TOKEN)
+            );
         Instant now = clock.instant();
         if (resetToken.getUsedAt() != null || !resetToken.getExpiresAt().isAfter(now)) {
-            throw new AuthenticationFailedException("Invalid password reset token");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_PASSWORD_RESET_TOKEN);
         }
 
         User user = resetToken.getUser();
@@ -116,13 +119,15 @@ public class AccountRecoveryService {
         EmailVerificationToken verificationToken = emailVerificationTokenRepository
             .findByTokenHash(hash(request.token()))
             .orElseThrow(() ->
-                new AuthenticationFailedException("Invalid email verification token")
+                new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_VERIFICATION_TOKEN)
             );
         Instant now = clock.instant();
         if (
             verificationToken.getUsedAt() != null || !verificationToken.getExpiresAt().isAfter(now)
         ) {
-            throw new AuthenticationFailedException("Invalid email verification token");
+            throw new AuthenticationFailedException(
+                IdentityMessages.INVALID_EMAIL_VERIFICATION_TOKEN
+            );
         }
 
         User user = verificationToken.getUser();
@@ -138,7 +143,7 @@ public class AccountRecoveryService {
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
     }
 

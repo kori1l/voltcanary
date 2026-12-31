@@ -4,12 +4,14 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenancePolicy;
 import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceOperationRequest;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
 import com.voltcanary.device.repository.MaintenanceQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -106,12 +108,10 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
         if (operation.getCancelledAt() != null) {
-            throw new IllegalArgumentException(
-                "Cancelled maintenance operations cannot be updated"
-            );
+            throw new InvalidRequestException(DeviceMessages.CANCELLED_OPERATION_CANNOT_BE_UPDATED);
         }
         if (MaintenanceValues.isFinished(operation, clock.instant())) {
-            throw new IllegalArgumentException("Finished maintenance operations cannot be updated");
+            throw new InvalidRequestException(DeviceMessages.FINISHED_OPERATION_CANNOT_BE_UPDATED);
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
         List<Device> requestedDevices = loadOwnedDevices(user, request.deviceIds());
@@ -159,14 +159,12 @@ public class MaintenanceOperationService {
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
         Instant now = clock.instant();
         if (operation.getCancelledAt() != null) {
-            throw new IllegalArgumentException(
-                "Cancelled maintenance operations cannot be finished"
+            throw new InvalidRequestException(
+                DeviceMessages.CANCELLED_OPERATION_CANNOT_BE_FINISHED
             );
         }
         if (now.isBefore(operation.getStartAt())) {
-            throw new IllegalArgumentException(
-                "Scheduled maintenance operations cannot be finished before they start"
-            );
+            throw new InvalidRequestException(DeviceMessages.OPERATION_CANNOT_FINISH_BEFORE_START);
         }
         if (now.isBefore(operation.getEndAt())) {
             operation.setEndAt(now);
@@ -181,14 +179,14 @@ public class MaintenanceOperationService {
     private List<Device> loadOwnedDevices(AuthenticatedUser user, List<UUID> deviceIds) {
         List<UUID> uniqueIds = MaintenanceValues.normalizeDeviceIds(deviceIds);
         if (uniqueIds.isEmpty()) {
-            throw new IllegalArgumentException("At least one device is required");
+            throw new InvalidRequestException(DeviceMessages.DEVICE_SELECTION_REQUIRED);
         }
         List<Device> devices = new ArrayList<>();
         for (UUID deviceId : uniqueIds) {
             Device device = owned.find(user, deviceId);
             if (device.getStatus() == DeviceStatus.DECOMMISSIONED) {
-                throw new IllegalArgumentException(
-                    "Decommissioned devices cannot receive maintenance windows"
+                throw new InvalidRequestException(
+                    DeviceMessages.DECOMMISSIONED_DEVICE_CANNOT_BE_MAINTAINED
                 );
             }
             devices.add(device);
@@ -199,7 +197,9 @@ public class MaintenanceOperationService {
     private MaintenanceOperation loadOwned(UUID accountId, UUID operationId) {
         return operationRepository
             .findByIdAndAccountId(operationId, accountId)
-            .orElseThrow(() -> new NotFoundException("Maintenance operation not found"));
+            .orElseThrow(() ->
+                new NotFoundException(DeviceMessages.MAINTENANCE_OPERATION_NOT_FOUND)
+            );
     }
 
     private void applyRequest(MaintenanceOperation operation, MaintenanceOperationRequest request) {

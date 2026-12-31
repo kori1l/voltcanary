@@ -16,6 +16,7 @@ import com.voltcanary.identity.dto.RegisterRequest;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.dto.ResetPasswordRequest;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.RefreshTokenRepository;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.AuthenticatedUser;
@@ -64,7 +65,9 @@ public class AuthService {
         AuthenticatedUser user = jwtService.parseBearerToken(authorizationHeader);
         User persistedUser = userRepository
             .findById(user.id())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid access token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN)
+            );
         ensureActive(persistedUser);
         return toMeResponse(persistedUser);
     }
@@ -102,10 +105,12 @@ public class AuthService {
         AuthenticatedUser authenticatedUser = jwtService.parseBearerToken(authorizationHeader);
         User user = userRepository
             .findById(authenticatedUser.id())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid access token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN)
+            );
         ensureActive(user);
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new AuthenticationFailedException("Invalid current password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_CURRENT_PASSWORD);
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
@@ -152,7 +157,7 @@ public class AuthService {
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
     }
 }

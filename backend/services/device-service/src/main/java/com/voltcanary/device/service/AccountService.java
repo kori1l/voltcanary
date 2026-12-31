@@ -5,6 +5,7 @@ import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.exception.AccountInactiveException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Clock;
@@ -40,12 +41,20 @@ public class AccountService {
         Account account = accountRepository
             .findByUserId(user.id())
             .orElseGet(() -> createAccount(user));
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException(
-                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
+        requireActive(account);
+        return account;
+    }
+
+    private static void requireActive(Account account) {
+        switch (account.getStatus()) {
+            case ACTIVE -> {}
+            case DISABLED -> throw new AccountInactiveException(
+                DeviceMessages.DEVICE_ACCOUNT_DISABLED
+            );
+            case DELETED -> throw new AccountInactiveException(
+                DeviceMessages.DEVICE_ACCOUNT_DELETED
             );
         }
-        return account;
     }
 
     public AccountResponse toResponse(Account account) {
@@ -63,11 +72,7 @@ public class AccountService {
         Account account = accountRepository.lockById(selected.getId()).orElseThrow();
         // The lookup may reuse an entity read before a concurrent status change.
         accountRepository.reload(account);
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException(
-                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
-            );
-        }
+        requireActive(account);
         return account;
     }
 

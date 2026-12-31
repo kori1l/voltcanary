@@ -5,9 +5,11 @@ import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.domain.DeviceType;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Clock;
@@ -71,7 +73,7 @@ public class DeviceService {
     public DeviceResponse update(AuthenticatedUser user, UUID id, DeviceRequest request) {
         Device device = devices
             .lockOwned(id, accounts.currentAccount(user).getId())
-            .orElseThrow(() -> new NotFoundException("Device not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DEVICE_NOT_FOUND));
         var previous = DeviceChanges.snapshot(device);
         DeviceType deviceType = descriptions.type(request.type());
         if (
@@ -102,7 +104,7 @@ public class DeviceService {
     static String normalizeRequired(String value, String field) {
         String normalized = normalizeOptional(value);
         if (normalized == null) {
-            throw new IllegalArgumentException(field + " is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, field);
         }
         return normalized;
     }

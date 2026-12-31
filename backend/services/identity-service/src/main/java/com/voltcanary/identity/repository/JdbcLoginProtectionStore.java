@@ -1,6 +1,7 @@
 package com.voltcanary.identity.repository;
 
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -143,7 +144,9 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
                         Integer.class
                     ) >= capacity
                 ) {
-                    throw new AuthenticationFailedException("Invalid email or password");
+                    throw new AuthenticationFailedException(
+                        IdentityMessages.INVALID_EMAIL_OR_PASSWORD
+                    );
                 }
                 jdbc.update(
                     """

@@ -3,6 +3,7 @@ package com.voltcanary.device.service;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.metrics.DeviceOperationalMetrics;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -24,7 +25,7 @@ public class OwnedDevices {
         Account account = accounts.currentAccount(user);
         return devices.findByIdAndAccountId(id, account.getId()).orElseThrow(() -> {
             metrics.ownershipRejected();
-            return new NotFoundException("Device not found");
+            return new NotFoundException(DeviceMessages.DEVICE_NOT_FOUND);
         });
     }
 
@@ -34,6 +35,6 @@ public class OwnedDevices {
         Account account = accounts.lockActiveAccount(user);
         return devices
             .lockOwned(id, account.getId())
-            .orElseThrow(() -> new NotFoundException("Device not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DEVICE_NOT_FOUND));
     }
 }

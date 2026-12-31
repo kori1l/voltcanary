@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.Location;
 import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.dto.LocationResponse;
@@ -13,6 +14,7 @@ import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.RegistryAction;
 import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.LocationRepository;
 import com.voltcanary.device.repository.RegistryQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -145,7 +147,7 @@ public class LocationService {
         Account account = accountService.currentAccount(user);
         return locationRepository
             .findByIdAndAccountId(id, account.getId())
-            .orElseThrow(() -> new NotFoundException("Location not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.LOCATION_NOT_FOUND));
     }
 
     private LocationResponse toResponse(Location location) {
@@ -165,7 +167,7 @@ public class LocationService {
     private String normalizeRequired(String value, String field) {
         String normalized = normalizeOptional(value);
         if (normalized == null) {
-            throw new IllegalArgumentException(field + " is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, field);
         }
         return normalized;
     }
@@ -182,7 +184,7 @@ public class LocationService {
         if (request.parentId() != null) {
             Location parent = findOwned(user, request.parentId());
             if (location.getId() != null && parent.getId().equals(location.getId())) {
-                throw new IllegalArgumentException("Location cannot be its own parent");
+                throw new InvalidRequestException(DeviceMessages.LOCATION_IS_ITS_OWN_PARENT);
             }
             location.setParentId(parent.getId());
         } else {

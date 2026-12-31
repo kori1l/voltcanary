@@ -1,6 +1,8 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRowRepository;
 import com.voltcanary.device.repository.LocationTreeRepository;
 import java.util.HashSet;
@@ -24,12 +26,12 @@ public class LocationHierarchy {
         var visited = new HashSet<UUID>();
         UUID cursor = proposedParent;
         while (cursor != null) {
-            if (cursor.equals(location) || !visited.add(cursor)) throw new IllegalArgumentException(
-                "Location hierarchy cannot contain a cycle"
+            if (cursor.equals(location) || !visited.add(cursor)) throw new InvalidRequestException(
+                DeviceMessages.LOCATION_HIERARCHY_CYCLE
             );
             cursor = locations
                 .find(account, cursor)
-                .orElseThrow(() -> new NotFoundException("Parent location not found"))
+                .orElseThrow(() -> new NotFoundException(DeviceMessages.PARENT_LOCATION_NOT_FOUND))
                 .parent();
         }
     }

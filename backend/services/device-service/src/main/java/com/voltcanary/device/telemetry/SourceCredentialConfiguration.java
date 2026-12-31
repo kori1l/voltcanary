@@ -1,7 +1,9 @@
 package com.voltcanary.device.telemetry;
 
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DataSourceRequest;
+import com.voltcanary.device.i18n.DeviceMessages;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -20,8 +22,8 @@ final class SourceCredentialConfiguration {
         ) {
             Object value = config.remove("credentialHeaders");
             if (!(value instanceof Map<?, ?> headers) || headers.size() > 32) {
-                throw new IllegalArgumentException(
-                    "credentialHeaders must be a bounded header-to-reference map"
+                throw new InvalidRequestException(
+                    DeviceMessages.CREDENTIAL_HEADERS_NOT_A_BOUNDED_MAP
                 );
             }
             headers.forEach((header, reference) -> {
@@ -32,8 +34,8 @@ final class SourceCredentialConfiguration {
                     request.credentialReferences() == null ||
                     !request.credentialReferences().containsKey(key)
                 ) {
-                    throw new IllegalArgumentException(
-                        "Credential headers must name declared credential references"
+                    throw new InvalidRequestException(
+                        DeviceMessages.CREDENTIAL_HEADER_REFERENCE_UNDECLARED
                     );
                 }
             });
@@ -49,9 +51,7 @@ final class SourceCredentialConfiguration {
                     )
                 )
         ) {
-            throw new IllegalArgumentException(
-                "Sensitive HTTP headers require credential references"
-            );
+            throw new InvalidRequestException(DeviceMessages.SENSITIVE_HEADER_REQUIRES_REFERENCE);
         }
         return config;
     }

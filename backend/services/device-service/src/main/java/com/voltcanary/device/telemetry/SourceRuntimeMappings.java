@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
 import com.voltcanary.device.domain.DataSource;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DataSourceRequest;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.application.VariableRetentionGuard;
 import com.voltcanary.vcl.VclSourceMappingReview;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -31,41 +34,43 @@ public class SourceRuntimeMappings {
         Object submitted = requested.remove(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS);
         Object reviewed = stored.get(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS);
         if (submitted != null && !submitted.equals(reviewed)) {
-            throw new IllegalArgumentException("Reviewed mappings require confirmation");
+            throw new InvalidRequestException(
+                DeviceMessages.REVIEWED_MAPPINGS_REQUIRE_CONFIRMATION
+            );
         }
-        retention.check(source.getId(), request.mapping());
         var policy = requested.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)
-            ? objectMapper.convertValue(
-                  requested.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
-                  TelemetryFieldPolicy.class
+            ? checked(DeviceMessages.RETAINED_FIELDS_INVALID, () ->
+                  objectMapper.convertValue(
+                      requested.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
+                      TelemetryFieldPolicy.class
+                  )
               )
             : null;
+        retention.check(source.getId(), request.mapping());
         var mappingConfig = objectMapper.valueToTree(requested);
-        com.voltcanary.vcl.VclSourceBindingProfile.sampleHoldUs(mappingConfig);
-        com.voltcanary.vcl.VclSourceBindingProfile.intervalReport(mappingConfig).ifPresent(
-            contract -> {
-                if (
-                    !retainedField(policy, contract.startKey(), TelemetryFieldType.INSTANT) ||
-                    !retainedField(policy, contract.endKey(), TelemetryFieldType.INSTANT)
-                ) {
-                    throw new IllegalArgumentException(
-                        "Interval bounds must be retained instant fields"
-                    );
-                }
-            }
+        checked(DeviceMessages.SAMPLE_HOLD_INVALID, () ->
+            com.voltcanary.vcl.VclSourceBindingProfile.sampleHoldUs(mappingConfig)
         );
-        com.voltcanary.vcl.VclSourceBindingProfile.occurrenceRouting(mappingConfig).ifPresent(
-            contract -> {
-                if (
-                    !retainedField(policy, contract.subjectKey(), TelemetryFieldType.STRING) ||
-                    !retainedField(policy, contract.occurrenceKey(), TelemetryFieldType.STRING)
-                ) {
-                    throw new IllegalArgumentException(
-                        "Occurrence routing requires retained string fields"
-                    );
-                }
+        checked(DeviceMessages.INTERVAL_REPORT_INVALID, () ->
+            com.voltcanary.vcl.VclSourceBindingProfile.intervalReport(mappingConfig)
+        ).ifPresent(contract -> {
+            if (
+                !retainedField(policy, contract.startKey(), TelemetryFieldType.INSTANT) ||
+                !retainedField(policy, contract.endKey(), TelemetryFieldType.INSTANT)
+            ) {
+                throw new InvalidRequestException(DeviceMessages.INTERVAL_BOUNDS_NOT_RETAINED);
             }
-        );
+        });
+        checked(DeviceMessages.OCCURRENCE_ROUTING_INVALID, () ->
+            com.voltcanary.vcl.VclSourceBindingProfile.occurrenceRouting(mappingConfig)
+        ).ifPresent(contract -> {
+            if (
+                !retainedField(policy, contract.subjectKey(), TelemetryFieldType.STRING) ||
+                !retainedField(policy, contract.occurrenceKey(), TelemetryFieldType.STRING)
+            ) {
+                throw new InvalidRequestException(DeviceMessages.OCCURRENCE_FIELDS_NOT_RETAINED);
+            }
+        });
         rejectRawCredentials(requested, "mapping");
         rejectRawCredentials(
             SourceCredentialConfiguration.nonSecretAdapterConfig(request),
@@ -85,8 +90,8 @@ public class SourceRuntimeMappings {
                         policyField(newPolicy, key)
                     )
                 ) {
-                    throw new IllegalArgumentException(
-                        "Reviewed mapping field requires confirmation"
+                    throw new InvalidRequestException(
+                        DeviceMessages.REVIEWED_FIELD_REQUIRES_CONFIRMATION
                     );
                 }
             }
@@ -96,6 +101,15 @@ public class SourceRuntimeMappings {
         source.setAdapterConfigJson(toJson(request.adapterConfig()));
         source.setCredentialReferencesJson(toJson(request.credentialReferences()));
         source.setHomeRegion(normalizeHomeRegion(request.homeRegion()));
+    }
+
+    /** The shared parsers explain a mistake only in English, so the caller names the wrong part. */
+    private static <T> T checked(DeviceMessages problem, Supplier<T> parser) {
+        try {
+            return parser.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidRequestException(invalid, problem);
+        }
     }
 
     private static boolean retainedField(
@@ -135,8 +149,10 @@ public class SourceRuntimeMappings {
         }
         String normalized = homeRegion.trim();
         if (normalized.length() > MAX_HOME_REGION_LENGTH) {
-            throw new IllegalArgumentException(
-                "homeRegion must be at most " + MAX_HOME_REGION_LENGTH + " characters"
+            throw new InvalidRequestException(
+                DeviceMessages.FIELD_TOO_LONG,
+                "homeRegion",
+                MAX_HOME_REGION_LENGTH
             );
         }
         return normalized;
@@ -168,7 +184,10 @@ public class SourceRuntimeMappings {
                 normalized.contains("token") ||
                 normalized.contains("credential")
             ) {
-                throw new IllegalArgumentException(field + " must not contain raw credentials");
+                throw new InvalidRequestException(
+                    DeviceMessages.RAW_CREDENTIALS_NOT_ALLOWED,
+                    field
+                );
             }
             if (value instanceof Map<?, ?> nested) {
                 rejectRawCredentials(castObjectMap(nested), field);

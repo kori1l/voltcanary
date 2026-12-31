@@ -4,6 +4,7 @@ import com.voltcanary.identity.config.IdentityJwtProperties;
 import com.voltcanary.identity.domain.RefreshToken;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.RefreshTokenRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -63,15 +64,17 @@ public class RefreshTokenService {
     public RefreshToken validate(String token) {
         RefreshToken refreshToken = refreshTokenRepository
             .findByTokenHash(hash(token))
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid refresh token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_REFRESH_TOKEN)
+            );
 
         if (refreshToken.getRevokedAt() != null) {
             UUID userId = refreshToken.getUser().getId();
             requiresNewTransaction.executeWithoutResult(status -> revokeAllForUser(userId));
-            throw new AuthenticationFailedException("Refresh token revoked");
+            throw new AuthenticationFailedException(IdentityMessages.REFRESH_TOKEN_REVOKED);
         }
         if (!refreshToken.getExpiresAt().isAfter(clock.instant())) {
-            throw new AuthenticationFailedException("Refresh token expired");
+            throw new AuthenticationFailedException(IdentityMessages.REFRESH_TOKEN_EXPIRED);
         }
 
         return refreshToken;

@@ -1,8 +1,19 @@
 package com.voltcanary.identity.exception;
 
-public class AuthorizationFailedException extends RuntimeException {
+import com.voltcanary.identity.i18n.IdentityMessages;
+import com.voltcanary.identity.i18n.UserFacing;
 
-    public AuthorizationFailedException(String message) {
-        super(message);
+public class AuthorizationFailedException extends RuntimeException implements UserFacing {
+
+    private final IdentityMessages userMessage;
+
+    public AuthorizationFailedException(IdentityMessages userMessage) {
+        super(userMessage.english());
+        this.userMessage = userMessage;
+    }
+
+    @Override
+    public IdentityMessages userMessage() {
+        return userMessage;
     }
 }

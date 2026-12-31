@@ -3,6 +3,7 @@ package com.voltcanary.device.service;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenancePolicy;
 import com.voltcanary.device.domain.MaintenanceWindow;
@@ -10,6 +11,7 @@ import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -47,8 +49,8 @@ public class MaintenanceWindowService {
         MaintenanceWindowRequest request
     ) {
         if (device.getStatus() == DeviceStatus.DECOMMISSIONED) {
-            throw new IllegalArgumentException(
-                "Decommissioned devices cannot receive maintenance windows"
+            throw new InvalidRequestException(
+                DeviceMessages.DECOMMISSIONED_DEVICE_CANNOT_BE_MAINTAINED
             );
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
@@ -119,10 +121,10 @@ public class MaintenanceWindowService {
     ) {
         MaintenanceWindow window = loadOwned(device, windowId);
         if (window.getCancelledAt() != null) {
-            throw new IllegalArgumentException("Cancelled maintenance windows cannot be updated");
+            throw new InvalidRequestException(DeviceMessages.CANCELLED_WINDOW_CANNOT_BE_UPDATED);
         }
         if (MaintenanceValues.isFinished(window, clock.instant())) {
-            throw new IllegalArgumentException("Finished maintenance windows cannot be updated");
+            throw new InvalidRequestException(DeviceMessages.FINISHED_WINDOW_CANNOT_BE_UPDATED);
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
         applyRequest(window, request);
@@ -184,12 +186,10 @@ public class MaintenanceWindowService {
         MaintenanceWindow window = loadOwned(device, windowId);
         Instant now = clock.instant();
         if (window.getCancelledAt() != null) {
-            throw new IllegalArgumentException("Cancelled maintenance windows cannot be finished");
+            throw new InvalidRequestException(DeviceMessages.CANCELLED_WINDOW_CANNOT_BE_FINISHED);
         }
         if (now.isBefore(window.getStartAt())) {
-            throw new IllegalArgumentException(
-                "Scheduled maintenance windows cannot be finished before they start"
-            );
+            throw new InvalidRequestException(DeviceMessages.WINDOW_CANNOT_FINISH_BEFORE_START);
         }
         if (now.isBefore(window.getEndAt())) {
             window.setEndAt(now);
@@ -204,7 +204,7 @@ public class MaintenanceWindowService {
     private MaintenanceWindow loadOwned(Device device, UUID windowId) {
         return repository
             .findByIdAndDeviceIdAndAccountId(windowId, device.getId(), device.getAccountId())
-            .orElseThrow(() -> new NotFoundException("Maintenance window not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.MAINTENANCE_WINDOW_NOT_FOUND));
     }
 
     private MaintenanceWindowResponse respond(MaintenanceWindow window) {

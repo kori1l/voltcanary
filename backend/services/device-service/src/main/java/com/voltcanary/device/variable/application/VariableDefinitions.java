@@ -9,6 +9,8 @@ import com.voltcanary.common.events.telemetry.VariableLanguage;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefinition;
@@ -205,7 +207,9 @@ public class VariableDefinitions {
     }
 
     private VariableContract contract(UUID id, int revision, Draft draft) {
-        if (draft == null) throw new IllegalArgumentException("Draft is required");
+        if (draft == null) throw new InvalidRequestException(
+            DeviceMessages.VARIABLE_DRAFT_REQUIRED
+        );
         return new VariableContract(
             id,
             revision,

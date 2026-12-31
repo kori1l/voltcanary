@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
 import com.voltcanary.device.variable.port.VariableBundleStore;
@@ -59,7 +61,7 @@ public class VariableBundles {
         if (
             bindings.size() > SourceProcessingConfigEvent.MAX_BINDINGS ||
             nodes > SourceProcessingConfigEvent.MAX_EXPRESSION_NODES
-        ) throw new IllegalArgumentException("Source calculation budget exceeded");
+        ) throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
         long generation = store.desiredGeneration(source.sourceId()) + 1;
         boolean enabled = source.active() && !bindings.isEmpty();
         String digest = digest(List.of(source.sourceId(), generation, enabled, bindings));

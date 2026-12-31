@@ -1,6 +1,9 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  # Without Accept-Language the answer is English, whatever the language of the host.
+  web:
+    locale: en
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${AI_AGENT_POSTGRES_DB:voltcanary_ai_agent}
     username: ${POSTGRES_USER:voltcanary}

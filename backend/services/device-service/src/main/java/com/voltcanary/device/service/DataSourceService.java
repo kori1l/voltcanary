@@ -6,9 +6,11 @@ import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -104,7 +106,7 @@ public class DataSourceService {
 
     private static UUID requestedId(AuthenticatedUser user, Device device, String key) {
         if (key.isBlank() || key.length() > MAX_REQUEST_KEY_CHARACTERS) {
-            throw new IllegalArgumentException("Idempotency-Key is invalid");
+            throw new InvalidRequestException(DeviceMessages.IDEMPOTENCY_KEY_INVALID);
         }
         String identity = String.join(
             ":",
@@ -177,14 +179,14 @@ public class DataSourceService {
     private DataSource lockOwnedDataSource(Device device, UUID dataSourceId) {
         return sources
             .findByIdAndDeviceId(dataSourceId, device.getId())
-            .orElseThrow(() -> new NotFoundException("Data source not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND));
     }
 
     private DataSource findOwnedDataSource(Device device, UUID dataSourceId) {
         return sources
             .findById(dataSourceId)
             .filter(source -> source.getDeviceId().equals(device.getId()))
-            .orElseThrow(() -> new NotFoundException("Data source not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND));
     }
 
     private DataSourceResponse toResponse(DataSource dataSource) {
@@ -205,14 +207,18 @@ public class DataSourceService {
 
     static String normalizeRequired(String value, String field) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(field + " is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, field);
         }
         String normalized = value.trim();
         if (normalized.length() > MAX_IDENTIFIER_CHARACTERS) {
-            throw new IllegalArgumentException(field + " must be at most " + MAX_IDENTIFIER_CHARACTERS + " characters");
+            throw new InvalidRequestException(
+                DeviceMessages.FIELD_TOO_LONG,
+                field,
+                MAX_IDENTIFIER_CHARACTERS
+            );
         }
         if (!normalized.matches("^[A-Za-z0-9._:-]+$")) {
-            throw new IllegalArgumentException(field + " contains unsupported characters");
+            throw new InvalidRequestException(DeviceMessages.FIELD_CHARACTERS_UNSUPPORTED, field);
         }
         return normalized;
     }

@@ -5,8 +5,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceType;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -23,13 +25,15 @@ public class DeviceDescriptions {
     DeviceType type(String code) {
         return types
             .findByCode(code)
-            .orElseThrow(() -> new IllegalArgumentException("Unknown device type: " + code));
+            .orElseThrow(() ->
+                new InvalidRequestException(DeviceMessages.DEVICE_TYPE_UNKNOWN, code)
+            );
     }
 
     DeviceResponse describe(Device device) {
         DeviceType deviceType = types
             .findById(device.getDeviceTypeId())
-            .orElseThrow(() -> new NotFoundException("Device type not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DEVICE_TYPE_NOT_FOUND));
         return describe(device, deviceType);
     }
 
@@ -60,7 +64,7 @@ public class DeviceDescriptions {
             metadata.containsKey("secret") ||
             metadata.containsKey("credential")
         ) {
-            throw new IllegalArgumentException("metadata must not contain secrets");
+            throw new InvalidRequestException(DeviceMessages.DEVICE_METADATA_CONTAINS_SECRETS);
         }
         return metadata;
     }

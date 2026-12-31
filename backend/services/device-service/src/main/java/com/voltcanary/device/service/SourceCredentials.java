@@ -9,6 +9,7 @@ import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.SourceTokenResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +87,7 @@ public class SourceCredentials {
     public void markTokenUsed(UUID dataSourceId) {
         DataSource dataSource = sources
             .lockById(dataSourceId)
-            .orElseThrow(() -> new NotFoundException("Data source not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND));
         dataSource.setTokenLastUsedAt(clock.instant());
         dataSource.setLastSeenAt(clock.instant());
         dataSource.advanceRuntimeVersion(clock.instant());
@@ -96,7 +97,7 @@ public class SourceCredentials {
     private DataSource lockOwnedDataSource(Device device, UUID dataSourceId) {
         return sources
             .findByIdAndDeviceId(dataSourceId, device.getId())
-            .orElseThrow(() -> new NotFoundException("Data source not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND));
     }
 
     private String generateToken() {

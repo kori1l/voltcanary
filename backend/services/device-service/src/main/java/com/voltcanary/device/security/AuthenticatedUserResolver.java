@@ -5,6 +5,7 @@ import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.device.exception.AuthenticationFailedException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -41,7 +42,7 @@ public class AuthenticatedUserResolver {
                 DeviceActorRole.fromUserRole(claims.role())
             );
         } catch (IllegalArgumentException exception) {
-            throw new AuthenticationFailedException("Invalid access token");
+            throw new AuthenticationFailedException(DeviceMessages.INVALID_ACCESS_TOKEN);
         }
     }
 }

@@ -12,7 +12,7 @@ public record RegisterRequest(
     @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_LENGTH)
     @Pattern(
         regexp = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[^A-Za-z0-9]).+$",
-        message = "password must contain uppercase, lowercase, digit, and special character"
+        message = PasswordPolicy.MIXED_CHARACTERS_MESSAGE
     )
     String password
 ) {}

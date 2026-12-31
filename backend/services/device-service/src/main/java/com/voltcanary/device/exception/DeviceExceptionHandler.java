@@ -1,7 +1,10 @@
 package com.voltcanary.device.exception;
 
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.metrics.DeviceOperationalMetrics;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -10,6 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 @RequiredArgsConstructor
+@Slf4j
 public class DeviceExceptionHandler {
 
     @ExceptionHandler(com.voltcanary.common.web.UsageDenied.class)
@@ -25,7 +29,7 @@ public class DeviceExceptionHandler {
     ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationFailedException exception) {
         metrics.operationRejected("authentication_failed");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-            new ApiErrorResponse("authentication_failed", exception.getMessage())
+            new ApiErrorResponse("authentication_failed", exception.userText())
         );
     }
 
@@ -33,7 +37,7 @@ public class DeviceExceptionHandler {
     ResponseEntity<ApiErrorResponse> handleAccountInactive(AccountInactiveException exception) {
         metrics.operationRejected("account_inactive");
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-            new ApiErrorResponse("account_inactive", exception.getMessage())
+            new ApiErrorResponse("account_inactive", exception.userText())
         );
     }
 
@@ -41,7 +45,7 @@ public class DeviceExceptionHandler {
     ResponseEntity<ApiErrorResponse> handleNotFound(NotFoundException exception) {
         metrics.operationRejected("not_found");
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-            new ApiErrorResponse("not_found", exception.getMessage())
+            new ApiErrorResponse("not_found", exception.userText())
         );
     }
 
@@ -51,16 +55,25 @@ public class DeviceExceptionHandler {
     ) {
         metrics.operationRejected("concurrent_change");
         return ResponseEntity.status(HttpStatus.CONFLICT).body(
-            new ApiErrorResponse("concurrent_change", "Record changed. Reload it before retrying.")
+            new ApiErrorResponse("concurrent_change", DeviceMessages.RECORD_CHANGED.text())
         );
     }
 
+    @ExceptionHandler(InvalidRequestException.class)
+    ResponseEntity<ApiErrorResponse> handleInvalidRequest(InvalidRequestException exception) {
+        return badRequest(exception.userText());
+    }
+
+    /** The text of an internal check or a parser is for the log, not for the user. */
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiErrorResponse> handleBadRequest(IllegalArgumentException exception) {
+        log.warn("Request rejected by an internal check: {}", exception.toString());
+        return badRequest(DeviceMessages.REQUEST_INVALID.text());
+    }
+
+    private ResponseEntity<ApiErrorResponse> badRequest(String message) {
         metrics.operationRejected("bad_request");
-        return ResponseEntity.badRequest().body(
-            new ApiErrorResponse("bad_request", exception.getMessage())
-        );
+        return ResponseEntity.badRequest().body(new ApiErrorResponse("bad_request", message));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -72,7 +85,7 @@ public class DeviceExceptionHandler {
             .stream()
             .findFirst()
             .map(error -> error.getField() + ": " + error.getDefaultMessage())
-            .orElse("request validation failed");
+            .orElseGet(DeviceMessages.REQUEST_VALIDATION_FAILED::text);
 
         return ResponseEntity.badRequest().body(new ApiErrorResponse("validation_failed", message));
     }

@@ -5,6 +5,7 @@ import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.dto.AuthTokenResponse;
 import com.voltcanary.identity.dto.LoginRequest;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.UserRepository;
 import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,13 +38,13 @@ public class PasswordLogin {
         if (user == null) {
             auditLogin(null, email, false, "user_not_found", clientIp, userAgent, correlationId);
             loginProtectionService.recordFailure(email);
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             auditLogin(user, email, false, "wrong_password", clientIp, userAgent, correlationId);
             loginProtectionService.recordFailure(email);
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
 
         ensureActive(user);
@@ -54,7 +55,7 @@ public class PasswordLogin {
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
     }
 

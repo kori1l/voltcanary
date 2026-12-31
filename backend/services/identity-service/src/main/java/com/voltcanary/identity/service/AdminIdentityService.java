@@ -13,6 +13,7 @@ import com.voltcanary.identity.dto.AdminUpdateUserStatusRequest;
 import com.voltcanary.identity.dto.AdminUserResponse;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
 import com.voltcanary.identity.exception.AuthorizationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.RefreshTokenRepository;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.AuthenticatedUser;
@@ -54,9 +55,7 @@ public class AdminIdentityService {
     ) {
         requireAdmin(authorizationHeader);
         if (page < 0 || size < 1 || size > IdentityPagePolicy.MAX_SIZE) {
-            throw IdentityFailure.INVALID_PAGE.because(
-                "page must be nonnegative and size must be between 1 and 200"
-            );
+            throw IdentityFailure.INVALID_PAGE.because(IdentityMessages.PAGE_OUT_OF_RANGE);
         }
         String pattern =
             "%" +
@@ -92,7 +91,7 @@ public class AdminIdentityService {
         requireAdmin(authorizationHeader);
         User user = userRepository
             .findById(userId)
-            .orElseThrow(() -> new AuthenticationFailedException("User not found"));
+            .orElseThrow(() -> new AuthenticationFailedException(IdentityMessages.USER_NOT_FOUND));
         user.setStatus(request.status());
         user.setUpdatedAt(clock.instant());
         if (request.status() != UserStatus.ACTIVE) {
@@ -107,7 +106,7 @@ public class AdminIdentityService {
         requireAdmin(authorizationHeader);
         User user = userRepository
             .findById(userId)
-            .orElseThrow(() -> new AuthenticationFailedException("User not found"));
+            .orElseThrow(() -> new AuthenticationFailedException(IdentityMessages.USER_NOT_FOUND));
         user.setStatus(UserStatus.DELETED);
         user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
@@ -124,7 +123,7 @@ public class AdminIdentityService {
         requireAdmin(authorizationHeader);
         User user = userRepository
             .findById(userId)
-            .orElseThrow(() -> new AuthenticationFailedException("User not found"));
+            .orElseThrow(() -> new AuthenticationFailedException(IdentityMessages.USER_NOT_FOUND));
         user.setRole(request.role());
         user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
@@ -138,7 +137,7 @@ public class AdminIdentityService {
     ) {
         requireAdmin(authorizationHeader);
         if (!userRepository.existsById(userId)) {
-            throw new AuthenticationFailedException("User not found");
+            throw new AuthenticationFailedException(IdentityMessages.USER_NOT_FOUND);
         }
         return refreshTokenRepository
             .findByUserId(userId)
@@ -152,7 +151,7 @@ public class AdminIdentityService {
     public AdminRevokeSessionsResponse revokeUserSessions(String authorizationHeader, UUID userId) {
         requireAdmin(authorizationHeader);
         if (!userRepository.existsById(userId)) {
-            throw new AuthenticationFailedException("User not found");
+            throw new AuthenticationFailedException(IdentityMessages.USER_NOT_FOUND);
         }
         return new AdminRevokeSessionsResponse(refreshTokenService.revokeAllForUser(userId));
     }
@@ -161,12 +160,14 @@ public class AdminIdentityService {
         AuthenticatedUser user = jwtService.parseBearerToken(authorizationHeader);
         User current = userRepository
             .findById(user.id())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid access token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN)
+            );
         if (current.getStatus() != UserStatus.ACTIVE) {
-            throw new AuthenticationFailedException("Invalid access token");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN);
         }
         if (user.role() != UserRole.ADMIN || current.getRole() != UserRole.ADMIN) {
-            throw new AuthorizationFailedException("Admin role is required");
+            throw new AuthorizationFailedException(IdentityMessages.ADMIN_ROLE_REQUIRED);
         }
     }
 

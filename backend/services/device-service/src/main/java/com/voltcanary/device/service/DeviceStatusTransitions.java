@@ -5,9 +5,11 @@ import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.event.RegistryAction;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Clock;
@@ -52,7 +54,7 @@ public class DeviceStatusTransitions {
         Account account = accounts.lockActiveAccount(user);
         Device device = devices
             .lockOwned(id, account.getId())
-            .orElseThrow(() -> new NotFoundException("Device not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DEVICE_NOT_FOUND));
         return transitionLocked(user, device, targetStatus);
     }
 
@@ -65,7 +67,9 @@ public class DeviceStatusTransitions {
             device.getStatus() == DeviceStatus.DECOMMISSIONED &&
             targetStatus != DeviceStatus.DECOMMISSIONED
         ) {
-            throw new IllegalArgumentException("Decommissioned devices cannot be re-enabled");
+            throw new InvalidRequestException(
+                DeviceMessages.DECOMMISSIONED_DEVICE_CANNOT_BE_ENABLED
+            );
         }
         DeviceStatus previousStatus = device.getStatus();
         var previous = DeviceChanges.snapshot(device);

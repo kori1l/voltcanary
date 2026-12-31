@@ -1,6 +1,9 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  # Without Accept-Language the answer is English, whatever the language of the host.
+  web:
+    locale: en
   application:
     name: dashboard-service
   datasource:

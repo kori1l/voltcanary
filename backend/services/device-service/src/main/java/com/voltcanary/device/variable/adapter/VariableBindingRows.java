@@ -8,6 +8,7 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import java.time.Clock;
 import java.util.List;
@@ -66,7 +67,7 @@ public class VariableBindingRows
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> new NotFoundException("Data source not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND));
     }
 
     public List<VariableBinding> bindings(UUID source) {

@@ -3,6 +3,8 @@ package com.voltcanary.device.variable.application;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableDefaultStatus;
@@ -50,9 +52,7 @@ public class VariableDefaults {
             edit.inputPaths() == null ||
             !revision.contract().inputs().keySet().equals(edit.inputPaths().keySet())
         ) {
-            throw new IllegalArgumentException(
-                "Default requires published revision and exact input aliases"
-            );
+            throw new InvalidRequestException(DeviceMessages.DEFAULT_REQUIRES_PUBLISHED_REVISION);
         }
         variables.advance(variable, definition.version(), user.id(), false, edit.revision());
         defaults.configure(variable, edit.sourceType(), edit.inputPaths(), user.id());

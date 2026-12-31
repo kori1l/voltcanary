@@ -10,6 +10,7 @@ import static com.voltcanary.identity.domain.IdentityFailure.WORKSPACE_OWNER_CON
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.MemberRequest;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Snapshot;
@@ -205,6 +206,6 @@ public class WorkspaceAdministration {
     }
 
     private ApplicationFailure denied(IdentityFailure failure) {
-        return failure.because("Workspace operation is unavailable for this actor or input");
+        return failure.because(IdentityMessages.WORKSPACE_OPERATION_UNAVAILABLE);
     }
 }

@@ -3,7 +3,9 @@ package com.voltcanary.device.repository;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceType;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.Location;
+import com.voltcanary.device.i18n.DeviceMessages;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -22,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class RegistryQueries {
+
+    private static final int MAX_PAGE_ROWS = 200;
 
     public record DeviceRow(Device device, DeviceType type) {}
 
@@ -86,12 +90,12 @@ public class RegistryQueries {
     }
 
     private static <T> TypedQuery<T> page(TypedQuery<T> query, Integer limit, Integer offset) {
-        if (offset != null && offset < 0) throw new IllegalArgumentException(
-            "offset must be greater than or equal to 0"
+        if (offset != null && offset < 0) throw new InvalidRequestException(
+            DeviceMessages.OFFSET_NEGATIVE
         );
-        if (limit != null && (limit < 1 || limit > 200)) throw new IllegalArgumentException(
-            "limit must be between 1 and 200"
-        );
+        if (
+            limit != null && (limit < 1 || limit > MAX_PAGE_ROWS)
+        ) throw new InvalidRequestException(DeviceMessages.LIMIT_OUT_OF_RANGE, MAX_PAGE_ROWS);
         query.setFirstResult(offset == null ? 0 : offset);
         if (limit != null) query.setMaxResults(limit);
         return query;

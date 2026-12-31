@@ -5,6 +5,7 @@ import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.identity.config.IdentityJwtProperties;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -37,13 +38,13 @@ public class JwtService {
                 claims.role()
             );
         } catch (IllegalArgumentException invalid) {
-            throw new AuthenticationFailedException("Invalid access token");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN);
         }
     }
 
     public AuthenticatedUser parseBearerToken(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new AuthenticationFailedException("Missing bearer token");
+            throw new AuthenticationFailedException(IdentityMessages.MISSING_BEARER_TOKEN);
         }
         return parseAccessToken(authorization.substring("Bearer ".length()));
     }

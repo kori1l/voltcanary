@@ -9,6 +9,7 @@ import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.dto.InternalDataSourceResponse;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
@@ -43,7 +44,7 @@ public class InternalSourceReads {
         return toInternalResponse(
             sources
                 .findByTokenPrefix(tokenPrefix)
-                .orElseThrow(() -> new NotFoundException("Data source not found"))
+                .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND))
         );
     }
 
@@ -52,7 +53,7 @@ public class InternalSourceReads {
         return toInternalResponse(
             sources
                 .findFirstBySourceId(externalId)
-                .orElseThrow(() -> new NotFoundException("Data source not found"))
+                .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND))
         );
     }
 
@@ -61,14 +62,14 @@ public class InternalSourceReads {
         return toInternalResponse(
             sources
                 .findById(dataSourceId)
-                .orElseThrow(() -> new NotFoundException("Data source not found"))
+                .orElseThrow(() -> new NotFoundException(DeviceMessages.DATA_SOURCE_NOT_FOUND))
         );
     }
 
     private InternalDataSourceResponse toInternalResponse(DataSource dataSource) {
         Device device = devices
             .findById(dataSource.getDeviceId())
-            .orElseThrow(() -> new NotFoundException("Device not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.DEVICE_NOT_FOUND));
         return new InternalDataSourceResponse(
             device.getAccountId(),
             dataSource.getDeviceId(),

@@ -1,6 +1,8 @@
 package com.voltcanary.device.variable.application;
 
 import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariableBinding;
@@ -88,7 +90,7 @@ public class VariableBindings {
         boolean inherited
     ) {
         if (edit == null || edit.variableId() == null || edit.inputPaths() == null) {
-            throw new IllegalArgumentException("Variable binding is required");
+            throw new InvalidRequestException(DeviceMessages.VARIABLE_BINDING_REQUIRED);
         }
         if (edit.enabled()) inputs.requireProcessing();
         VariableDefinition definition = variables.get(
@@ -140,10 +142,9 @@ public class VariableBindings {
         if (
             bound.stream().filter(VariableBinding::enabled).count() >=
             VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        ) throw new IllegalArgumentException(
-            "At most " +
-                VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS +
-                " enabled variables per source"
+        ) throw new InvalidRequestException(
+            DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
+            VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
         );
     }
 }
