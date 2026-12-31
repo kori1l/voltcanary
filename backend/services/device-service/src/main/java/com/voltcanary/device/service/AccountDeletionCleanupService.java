@@ -22,7 +22,7 @@ public class AccountDeletionCleanupService {
     private final DeviceRepository deviceRepository;
     private final DataSourceRepository dataSourceRepository;
     private final DeviceRegistryEventPublisher eventPublisher;
-    private final com.voltcanary.device.configurable.application.NativeAccountResourceArchive nativeData;
+    private final AccountResourceArchive nativeData;
 
     public void cleanupDeletedAccount(UUID accountId, Instant cleanupTime) {
         nativeData.archive(accountId);

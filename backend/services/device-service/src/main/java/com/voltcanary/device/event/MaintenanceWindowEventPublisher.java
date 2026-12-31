@@ -2,8 +2,8 @@ package com.voltcanary.device.event;
 
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
-import com.voltcanary.device.config.DeviceKafkaProperties;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;

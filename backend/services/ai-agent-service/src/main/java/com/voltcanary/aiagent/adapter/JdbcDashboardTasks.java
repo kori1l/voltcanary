@@ -1,11 +1,11 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.port.DashboardTasks;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;

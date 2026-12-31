@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;

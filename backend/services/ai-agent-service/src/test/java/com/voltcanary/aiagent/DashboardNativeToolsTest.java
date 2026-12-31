@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
-import com.voltcanary.aiagent.adapter.springai.DashboardProposalTools;
-import com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
+import com.voltcanary.aiagent.llm.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
@@ -78,7 +78,7 @@ class DashboardNativeToolsTest {
             for (var example : DashboardSkillGuide.examples(mapper, intent)) {
                 var wire = mapper.createObjectNode().set("proposal", example.path("response"));
                 var reply = transport.complete(
-                    new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+                    new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
                         wire.toString(),
                         null,
                         null

@@ -1101,7 +1101,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var account = accounts.findByUserId(fixture.actor().id()).orElseThrow().getId();
         var publisher = new com.voltcanary.device.event.SourceRuntimeConfigEventPublisher(
             outbox,
-            new com.voltcanary.device.config.DeviceKafkaProperties(),
+            new com.voltcanary.device.settings.DeviceKafkaProperties(),
             mapper,
             new SourceRuntimeStateRepository(jdbc),
             catalog,

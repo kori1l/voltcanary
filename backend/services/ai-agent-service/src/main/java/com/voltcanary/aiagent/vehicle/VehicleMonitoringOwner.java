@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.vehicle;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;

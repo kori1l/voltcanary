@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
@@ -28,6 +27,7 @@ import com.voltcanary.aiagent.service.AiSecretEncryptionService;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.service.DefaultProviderStatus;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.web.ApplicationFailureHandler;

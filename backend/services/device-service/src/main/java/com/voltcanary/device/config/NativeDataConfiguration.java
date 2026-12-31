@@ -12,6 +12,7 @@ import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.configurable.port.NativeRowMutations;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.configurable.port.NativeRowReviews;
+import com.voltcanary.device.settings.InternalServiceProperties;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;

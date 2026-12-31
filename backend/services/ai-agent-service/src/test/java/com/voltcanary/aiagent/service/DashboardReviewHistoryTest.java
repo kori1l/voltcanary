@@ -10,7 +10,6 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -19,6 +18,7 @@ import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.web.JacksonRestClients;

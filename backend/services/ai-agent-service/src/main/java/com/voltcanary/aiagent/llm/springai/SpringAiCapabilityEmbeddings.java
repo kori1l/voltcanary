@@ -1,6 +1,6 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
-import com.voltcanary.aiagent.config.WidgetEmbeddingProperties;
+import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import io.micrometer.observation.ObservationRegistry;

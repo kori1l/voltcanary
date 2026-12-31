@@ -1,7 +1,6 @@
 package com.voltcanary.device.commercial;
 
 import com.voltcanary.common.web.Commercial.DemoState;
-import com.voltcanary.device.service.DeviceDeletionService;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TemporaryDemos {
 
     private final Agreements agreements;
-    private final DeviceDeletionService deletions;
+    private final DemoDeviceRemoval deletions;
     private final DemoDeviceRepository demos;
     private final Clock clock;
 

@@ -19,8 +19,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
 import com.voltcanary.aiagent.audit.AuditLogger;
-import com.voltcanary.aiagent.config.AiAgentProperties;
-import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.config.ToolExecutorFixture;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
@@ -32,6 +30,8 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
@@ -13,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.UUID;

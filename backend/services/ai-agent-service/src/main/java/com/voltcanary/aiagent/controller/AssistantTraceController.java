@@ -1,8 +1,8 @@
 package com.voltcanary.aiagent.controller;
 
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder.Event;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import java.util.ArrayList;

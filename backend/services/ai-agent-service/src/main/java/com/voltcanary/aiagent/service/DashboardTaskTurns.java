@@ -2,7 +2,6 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
@@ -17,6 +16,7 @@ import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.port.DashboardTasks;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.security.MessageDigest;
 import java.time.Clock;

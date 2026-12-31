@@ -2,7 +2,7 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.StoredPlanSchema;

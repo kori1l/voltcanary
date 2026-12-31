@@ -1,7 +1,7 @@
 package com.voltcanary.device.variable.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.device.telemetry.SourceRuntimeJson;
+import com.voltcanary.device.domain.SourceRuntimeJson;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

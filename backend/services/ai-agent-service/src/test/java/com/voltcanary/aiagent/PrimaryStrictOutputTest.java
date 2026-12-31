@@ -168,7 +168,7 @@ class PrimaryStrictOutputTest {
             ModelOutputMode.NATIVE_TOOLS
         )) {
             for (String code : List.of("PROVIDER_REFUSAL", "PROVIDER_RESPONSE_INCOMPLETE")) {
-                var rejected = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+                var rejected = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
                     "private partial output",
                     null,
                     code
@@ -178,7 +178,7 @@ class PrimaryStrictOutputTest {
                 assertEquals("", transport.complete(rejected, mode, body).proposalJson());
             }
         }
-        var malformed = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+        var malformed = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
             "broken",
             null,
             null

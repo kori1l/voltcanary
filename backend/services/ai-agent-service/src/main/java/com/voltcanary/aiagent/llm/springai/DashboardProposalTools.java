@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.service.DashboardSkillContract;

@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -24,6 +23,7 @@ import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import java.time.Clock;

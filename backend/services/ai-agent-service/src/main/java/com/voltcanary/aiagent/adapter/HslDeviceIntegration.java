@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

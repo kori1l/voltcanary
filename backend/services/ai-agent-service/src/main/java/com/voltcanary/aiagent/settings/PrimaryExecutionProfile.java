@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.service;
+package com.voltcanary.aiagent.settings;
 
 /** Explicit experiment policy; never a second budget or a model selection policy. */
 public enum PrimaryExecutionProfile {

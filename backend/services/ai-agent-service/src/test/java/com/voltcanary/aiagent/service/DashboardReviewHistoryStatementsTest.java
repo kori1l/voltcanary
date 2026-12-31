@@ -6,11 +6,11 @@ import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
-import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.test.SqlStatementCounter;
 import java.time.Clock;
 import java.time.Instant;

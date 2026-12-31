@@ -41,7 +41,7 @@ public class DashboardMaintenanceReads {
         AuthenticatedUserResolver users,
         DashboardScopeReadService scopes,
         DashboardMaintenanceRepository repository,
-        com.voltcanary.device.config.InternalServiceProperties properties
+        com.voltcanary.device.settings.InternalServiceProperties properties
     ) {
         this.internal = internal;
         this.users = users;

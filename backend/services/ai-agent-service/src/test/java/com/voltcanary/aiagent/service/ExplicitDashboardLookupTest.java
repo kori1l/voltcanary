@@ -9,8 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
-import com.voltcanary.aiagent.config.AiAgentProperties;
-import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;

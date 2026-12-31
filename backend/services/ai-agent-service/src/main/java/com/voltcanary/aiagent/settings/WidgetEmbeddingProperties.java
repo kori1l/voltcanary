@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.config;
+package com.voltcanary.aiagent.settings;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

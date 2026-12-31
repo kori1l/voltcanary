@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.settings.AiAgentJwtProperties;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

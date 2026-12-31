@@ -3,11 +3,11 @@ package com.voltcanary.aiagent.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.adapter.springai.DashboardProposalTools;
-import com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.domain.ModelRunStatus;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
+import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
+import com.voltcanary.aiagent.llm.springai.ReviewedProposalTool;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -350,7 +350,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             var prepared = new PreparedExchangeFactory(mapper).prepare(body, mode);
             planId = prepared.planId();
             JsonNode schema = prepared.schema() == null ? null : mapper.readTree(prepared.schema());
-            var result = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange(
+            var result = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(
                 mapper,
                 observations
             ).call(
@@ -361,7 +361,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
                 prepared.nativeTools(),
                 prepared.nativeTools()
                     ? prepared.tool()
-                    : com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool.NAME,
+                    : com.voltcanary.aiagent.llm.springai.ReviewedProposalTool.NAME,
                 timeout,
                 permit
             );
@@ -375,9 +375,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
             );
             return reply;
         } catch (Exception failure) {
-            Integer status = com.voltcanary.aiagent.adapter.springai.SpringAiFailures.status(
-                failure
-            );
+            Integer status = com.voltcanary.aiagent.llm.springai.SpringAiFailures.status(failure);
             String code = status == null ? "SPRING_AI_PROVIDER_FAILED" : "PROVIDER_HTTP_" + status;
             record(
                 ModelRunStatus.FAILED,
@@ -422,7 +420,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
 
     /** Provider-neutral completion; strict lowering never grants domain execution. */
     public BudgetedModelCalls.Reply complete(
-        com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result result,
+        com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result result,
         ModelOutputMode mode,
         String body
     ) {

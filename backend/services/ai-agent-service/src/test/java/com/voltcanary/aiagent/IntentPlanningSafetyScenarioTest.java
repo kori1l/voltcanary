@@ -121,7 +121,7 @@ class IntentPlanningSafetyScenarioTest {
         var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.config.ConversationProperties(),
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
             f.mapper,
             Clock.systemUTC()
         );
@@ -596,7 +596,7 @@ class IntentPlanningSafetyScenarioTest {
         var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.config.ConversationProperties(),
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
             f.mapper,
             Clock.systemUTC()
         );

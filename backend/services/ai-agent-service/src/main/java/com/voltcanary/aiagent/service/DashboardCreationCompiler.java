@@ -1,7 +1,6 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
@@ -11,6 +10,7 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

@@ -2,8 +2,8 @@ package com.voltcanary.device.workspace;
 
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.web.WorkspaceMembershipResponse;
-import com.voltcanary.device.config.InternalServiceProperties;
-import com.voltcanary.device.config.WorkspaceIdentityProperties;
+import com.voltcanary.device.settings.InternalServiceProperties;
+import com.voltcanary.device.settings.WorkspaceIdentityProperties;
 import com.voltcanary.device.domain.DeviceFailure;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

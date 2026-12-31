@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.controller;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.dto.CreateModelConfigRequest;
 import com.voltcanary.aiagent.dto.CreateModelProviderRequest;
 import com.voltcanary.aiagent.dto.ModelConfigResponse;
@@ -21,6 +20,7 @@ import com.voltcanary.aiagent.service.AiModelProviderService;
 import com.voltcanary.aiagent.service.AiModelSelectionService;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.service.DefaultProviderStatus;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import jakarta.validation.Valid;
 import java.util.Arrays;
 import java.util.List;

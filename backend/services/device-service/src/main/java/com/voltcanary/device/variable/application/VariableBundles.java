@@ -95,7 +95,7 @@ public class VariableBundles {
         com.voltcanary.device.variable.port.VariableBindingAccess.Source source,
         java.util.Map<String, String> paths
     ) {
-        var mapping = com.voltcanary.device.telemetry.SourceRuntimeJson.objectMap(
+        var mapping = com.voltcanary.device.domain.SourceRuntimeJson.objectMap(
             mapper,
             source.mappingJson()
         );

@@ -75,7 +75,7 @@ class DurablePlanPostgresTest {
     com.voltcanary.aiagent.conversation.ConversationStore conversations;
 
     @Autowired
-    com.voltcanary.aiagent.port.AssistantTraces traces;
+    com.voltcanary.aiagent.conversation.AssistantTraces traces;
 
     @Test
     void conversationMigrationAndPostgresRevisionLocksSurviveReplicaReads() throws Exception {
@@ -120,7 +120,7 @@ class DurablePlanPostgresTest {
                     jdbc.getDataSource()
                 )
             ),
-            new com.voltcanary.aiagent.config.ConversationProperties(),
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
             mapper,
             Clock.systemUTC()
         );
@@ -161,7 +161,7 @@ class DurablePlanPostgresTest {
         var replica = new JdbcPlanStore(
             jdbc,
             mapper,
-            new com.voltcanary.aiagent.config.AiTaskProperties(),
+            new com.voltcanary.aiagent.settings.AiTaskProperties(),
             Clock.systemUTC()
         );
         List<Callable<Boolean>> calls = new ArrayList<>();
@@ -273,7 +273,7 @@ class DurablePlanPostgresTest {
         var replica = new JdbcPlanStore(
             jdbc,
             mapper,
-            new com.voltcanary.aiagent.config.AiTaskProperties(),
+            new com.voltcanary.aiagent.settings.AiTaskProperties(),
             Clock.systemUTC()
         );
         assertThat(replica.context(plan.id(), scope)).isEqualTo(input);

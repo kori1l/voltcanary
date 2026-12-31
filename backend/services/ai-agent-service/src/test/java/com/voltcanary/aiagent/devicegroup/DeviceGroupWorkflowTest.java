@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
-import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;

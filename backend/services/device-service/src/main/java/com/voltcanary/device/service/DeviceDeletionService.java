@@ -2,6 +2,7 @@ package com.voltcanary.device.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.commercial.DemoDeviceRemoval;
 import com.voltcanary.device.domain.DeviceDeletionReceipt;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceResponse;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class DeviceDeletionService {
+public class DeviceDeletionService implements DemoDeviceRemoval {
 
     private final DeviceDeletionRepository deletions;
     private final AccountRowRepository accountRows;
@@ -57,6 +58,7 @@ public class DeviceDeletionService {
         return receipt(user, id);
     }
 
+    @Override
     @Transactional
     public boolean retireDemo(UUID account, UUID id, UUID system) {
         var device = registry.lockOwned(id, account).orElse(null);

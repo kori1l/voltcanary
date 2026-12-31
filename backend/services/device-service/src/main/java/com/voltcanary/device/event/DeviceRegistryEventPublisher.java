@@ -1,7 +1,7 @@
 package com.voltcanary.device.event;
 
 import com.voltcanary.common.events.device.DeviceRegistryChangedEvent;
-import com.voltcanary.device.config.DeviceKafkaProperties;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;

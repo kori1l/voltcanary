@@ -15,7 +15,6 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;

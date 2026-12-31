@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;

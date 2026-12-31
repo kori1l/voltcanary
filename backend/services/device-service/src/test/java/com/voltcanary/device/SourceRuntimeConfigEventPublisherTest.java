@@ -13,7 +13,7 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
-import com.voltcanary.device.config.DeviceKafkaProperties;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;

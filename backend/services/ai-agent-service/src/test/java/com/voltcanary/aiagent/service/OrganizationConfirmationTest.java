@@ -12,7 +12,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.business.failure.ApplicationFailure;

@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.domain;
+package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

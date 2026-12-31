@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.*;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.*;

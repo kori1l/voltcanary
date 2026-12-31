@@ -552,7 +552,7 @@ class CollaborationPostgresTest {
             f.reviews,
             f.contexts,
             null,
-            new com.voltcanary.aiagent.config.AiAgentProperties(),
+            new com.voltcanary.aiagent.settings.AiAgentProperties(),
             ownerClients,
             journal,
             f.jdbc,

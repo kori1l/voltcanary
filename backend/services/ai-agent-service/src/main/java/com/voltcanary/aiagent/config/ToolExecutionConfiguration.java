@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.service.LatestTelemetryRead;
 import com.voltcanary.aiagent.service.LegacyAlertOperations;
 import com.voltcanary.aiagent.service.SimulatorTools;
 import com.voltcanary.aiagent.service.TelemetryTools;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

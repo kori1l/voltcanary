@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
 /** Classify public status only; SDK messages/bodies can contain sensitive provider data. */
 public final class SpringAiFailures {

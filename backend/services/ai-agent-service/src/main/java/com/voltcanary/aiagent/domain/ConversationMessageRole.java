@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.conversation;
+package com.voltcanary.aiagent.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;

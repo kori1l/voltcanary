@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import jakarta.validation.constraints.NotBlank;

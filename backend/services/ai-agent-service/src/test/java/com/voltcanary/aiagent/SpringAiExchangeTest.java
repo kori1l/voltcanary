@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import com.voltcanary.aiagent.adapter.springai.SpringAiExchange;
-import com.voltcanary.aiagent.adapter.springai.SpringAiFailures;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
+import com.voltcanary.aiagent.llm.springai.SpringAiFailures;
 import com.voltcanary.common.test.LanguageFixtures;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
@@ -264,7 +264,7 @@ class SpringAiExchangeTest {
                 assertEquals("prepared", mapper.readTree(result.text()).path("answer").asText());
                 assertEquals(1, calls.get());
                 assertTrue(bodies.getFirst().at("/tools/0/function/strict").asBoolean());
-                var callback = new com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool(
+                var callback = new com.voltcanary.aiagent.llm.springai.ReviewedProposalTool(
                     name,
                     schema.toString()
                 );
@@ -327,7 +327,7 @@ class SpringAiExchangeTest {
             assertEquals(20, result.usage().inputTokens());
         }
         assertThrows(IllegalArgumentException.class, () ->
-            new com.voltcanary.aiagent.adapter.springai.ReviewedProposalTool(
+            new com.voltcanary.aiagent.llm.springai.ReviewedProposalTool(
                 "execute_anything",
                 schema.toString()
             )
@@ -565,7 +565,7 @@ class SpringAiExchangeTest {
                     "SpringAiExchangeTest.sample6"
                 )
             );
-        var messages = com.voltcanary.aiagent.adapter.springai.SpringAiConversationContext.messages(
+        var messages = com.voltcanary.aiagent.llm.springai.SpringAiConversationContext.messages(
             mapper,
             "trusted",
             input.toString()

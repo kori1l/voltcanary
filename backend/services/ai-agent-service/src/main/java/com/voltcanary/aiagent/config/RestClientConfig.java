@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;

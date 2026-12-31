@@ -3,8 +3,8 @@ package com.voltcanary.aiagent.adapter;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;

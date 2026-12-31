@@ -1,6 +1,7 @@
 package com.voltcanary.device.config;
 
 import com.voltcanary.common.web.InternalServiceToken;
+import com.voltcanary.device.settings.InternalServiceProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;

@@ -196,7 +196,7 @@ class CommercialPostgresTest {
     OrganizationPermissions permissions;
 
     @Autowired
-    com.voltcanary.device.config.InternalServiceProperties internal;
+    com.voltcanary.device.settings.InternalServiceProperties internal;
 
     @org.springframework.beans.factory.annotation.Value("${local.server.port}")
     int port;

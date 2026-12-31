@@ -5,7 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
-import com.voltcanary.device.config.DeviceKafkaProperties;
+import com.voltcanary.device.settings.DeviceKafkaProperties;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.repository.SourceRuntimeStateRepository;
@@ -34,7 +34,7 @@ public class SourceRuntimeConfigEventPublisher {
     private final boolean publishEnabled;
     private final ObjectMapper objectMapper;
     private final SourceRuntimeStateRepository state;
-    private final com.voltcanary.device.configurable.port.SourceBindingCatalog bindings;
+    private final SourceBindingPublications bindings;
     private final Clock clock;
 
     public SourceRuntimeConfigEventPublisher(
@@ -42,7 +42,7 @@ public class SourceRuntimeConfigEventPublisher {
         DeviceKafkaProperties kafkaProperties,
         ObjectMapper objectMapper,
         SourceRuntimeStateRepository state,
-        com.voltcanary.device.configurable.port.SourceBindingCatalog bindings,
+        SourceBindingPublications bindings,
         Clock clock
     ) {
         this.outboxService = outboxService;

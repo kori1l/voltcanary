@@ -7,7 +7,7 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
-import com.voltcanary.aiagent.service.PrimaryExecutionProfile;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.UUID;

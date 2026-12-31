@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.config;
+package com.voltcanary.aiagent.settings;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -17,10 +17,10 @@ public class PrimaryAssistantProperties {
     @Setter
     private boolean nativeDataEnabled;
 
-    private com.voltcanary.aiagent.service.PrimaryExecutionProfile profile =
-        com.voltcanary.aiagent.service.PrimaryExecutionProfile.STANDARD;
+    private com.voltcanary.aiagent.settings.PrimaryExecutionProfile profile =
+        com.voltcanary.aiagent.settings.PrimaryExecutionProfile.STANDARD;
 
-    public void setProfile(com.voltcanary.aiagent.service.PrimaryExecutionProfile profile) {
+    public void setProfile(com.voltcanary.aiagent.settings.PrimaryExecutionProfile profile) {
         this.profile = java.util.Objects.requireNonNull(profile);
     }
 }

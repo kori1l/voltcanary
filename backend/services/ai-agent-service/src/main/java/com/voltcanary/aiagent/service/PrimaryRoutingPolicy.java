@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;

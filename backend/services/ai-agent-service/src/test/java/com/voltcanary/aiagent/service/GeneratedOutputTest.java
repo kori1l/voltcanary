@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.FIXED_ID_PREFIX;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.canonical;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.withoutRandomIds;
@@ -25,7 +26,7 @@ import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
 import com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
@@ -58,11 +59,11 @@ import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;

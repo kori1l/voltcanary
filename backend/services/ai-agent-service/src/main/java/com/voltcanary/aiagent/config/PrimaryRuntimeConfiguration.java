@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
@@ -19,7 +20,6 @@ import com.voltcanary.aiagent.orchestration.plan.IntentTurnIntake;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PlannerProposalCheck;
 import com.voltcanary.aiagent.service.PrimaryCommandReviews;
@@ -33,6 +33,7 @@ import com.voltcanary.aiagent.service.PrimarySessionModels;
 import com.voltcanary.aiagent.service.PrimarySessionRouting;
 import com.voltcanary.aiagent.service.PrimaryTurnRequests;
 import com.voltcanary.aiagent.service.WidgetCatalogueSearch;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import java.time.Duration;

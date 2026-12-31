@@ -1,4 +1,4 @@
-package com.voltcanary.device.config;
+package com.voltcanary.device.settings;
 
 import lombok.Getter;
 import lombok.Setter;

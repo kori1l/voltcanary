@@ -3,12 +3,12 @@ package com.voltcanary.aiagent.llm.adapter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanProvider;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -126,7 +126,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
             )
         ) {
             try {
-                var result = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange(
+                var result = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(
                     objectMapper
                 ).call(
                     selected,

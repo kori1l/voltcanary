@@ -9,14 +9,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.AssistantConversations;
 import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
-import com.voltcanary.aiagent.conversation.ConversationMessageRole;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
@@ -24,6 +23,7 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
+import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
@@ -255,7 +255,7 @@ class ConversationStoreTest {
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.config.TraceProperties(),
+                new com.voltcanary.aiagent.settings.TraceProperties(),
                 JsonMapper.builder().findAndAddModules().build(),
                 Clock.systemUTC()
             )
@@ -293,7 +293,7 @@ class ConversationStoreTest {
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.config.TraceProperties(),
+                new com.voltcanary.aiagent.settings.TraceProperties(),
                 JsonMapper.builder().findAndAddModules().build(),
                 Clock.systemUTC()
             )

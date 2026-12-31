@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.JsonIntegerRange;

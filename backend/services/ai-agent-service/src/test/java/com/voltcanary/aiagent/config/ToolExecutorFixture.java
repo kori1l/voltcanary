@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.service.ActionExecutionBoundary;
 import com.voltcanary.aiagent.service.DashboardCreationExecutor;
 import com.voltcanary.aiagent.service.DeviceSetupExecutor;
 import com.voltcanary.aiagent.service.ToolExecutor;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.vehicle.VehicleMonitoringExecutor;
 import java.time.Clock;
 import org.springframework.web.client.RestClient;

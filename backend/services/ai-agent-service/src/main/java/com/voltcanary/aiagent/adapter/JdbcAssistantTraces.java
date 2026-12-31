@@ -1,15 +1,15 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.TraceProperties;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.TracePayload;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;

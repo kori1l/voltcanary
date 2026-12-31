@@ -1,9 +1,9 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.dto.ExecutePlanRequest;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.Map;

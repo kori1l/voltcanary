@@ -7,9 +7,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.HslDeviceIntegration;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.List;
 import java.util.Map;

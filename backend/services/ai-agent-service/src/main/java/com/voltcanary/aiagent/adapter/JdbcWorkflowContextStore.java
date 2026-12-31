@@ -1,10 +1,10 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.TurnSubmitSelectionItem;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
-import com.voltcanary.aiagent.port.WorkflowContextStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.util.ArrayList;

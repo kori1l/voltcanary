@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.fasterxml.jackson.databind.ObjectMapper;

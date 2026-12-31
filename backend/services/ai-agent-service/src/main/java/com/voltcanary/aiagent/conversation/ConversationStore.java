@@ -1,11 +1,12 @@
 package com.voltcanary.aiagent.conversation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Conversation;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
@@ -13,6 +14,7 @@ import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
 import java.sql.ResultSet;

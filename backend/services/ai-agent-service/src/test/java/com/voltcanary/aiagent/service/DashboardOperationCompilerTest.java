@@ -630,7 +630,7 @@ class DashboardOperationCompilerTest {
             )
         ).isEqualTo(List.of("device"));
         assertThat(inheritedResult.allowedChanges()).doesNotContainKey("map");
-        var properties = new com.voltcanary.aiagent.config.AiAgentProperties();
+        var properties = new com.voltcanary.aiagent.settings.AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         var builder = com.voltcanary.common.web.JacksonRestClients.builder();
         var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(

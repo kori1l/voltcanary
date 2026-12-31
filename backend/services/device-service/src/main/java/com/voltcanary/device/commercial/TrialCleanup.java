@@ -1,7 +1,6 @@
 package com.voltcanary.device.commercial;
 
 import com.voltcanary.device.commercial.DemoDeviceRepository.TrialDemo;
-import com.voltcanary.device.service.DeviceDeletionService;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TrialCleanup {
 
     private final Agreements agreements;
-    private final DeviceDeletionService deletions;
+    private final DemoDeviceRemoval deletions;
     private final DemoDeviceRepository demos;
     private final Clock clock;
 

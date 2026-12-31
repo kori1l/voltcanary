@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.adapter.springai;
+package com.voltcanary.aiagent.llm.springai;
 
 import com.voltcanary.aiagent.orchestration.routing.DispatchPermit;
 import org.springframework.ai.chat.client.ChatClientRequest;

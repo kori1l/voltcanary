@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
-import com.voltcanary.aiagent.conversation.ConversationMessageRole;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
 import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;

@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.adapter.JdbcAssistantTraces;
-import com.voltcanary.aiagent.config.ConversationProperties;
-import com.voltcanary.aiagent.config.TraceProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;

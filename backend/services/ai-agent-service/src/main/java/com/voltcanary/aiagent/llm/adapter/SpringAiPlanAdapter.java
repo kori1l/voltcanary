@@ -2,11 +2,11 @@ package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.adapter.springai.SpringAiExchange;
 import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import com.voltcanary.aiagent.dto.TestModelProviderResponse;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
