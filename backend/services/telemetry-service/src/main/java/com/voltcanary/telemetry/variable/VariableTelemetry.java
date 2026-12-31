@@ -8,12 +8,13 @@ import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.telemetry.domain.QualityFlag;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
+import com.voltcanary.telemetry.event.TelemetryTopics;
 import com.voltcanary.telemetry.producer.TelemetryOutboxService;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
 import com.voltcanary.telemetry.variable.domain.VariableMetricToken;
-import java.sql.Timestamp;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,43 +22,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class VariableTelemetry {
 
-    private static final String INSERT_LINEAGE = """
-    insert into variable_measurement_lineage
-    (id,source_event_id,account_id,device_id,data_source_id,external_source_id,variable_id,
-     revision,bundle_generation,bundle_digest,evaluator_version,metric_token,unit,
-     recorded_at,received_at,input_snapshot_json,status,eligibility)
-    values(?,?,?,?,?,?,?,?,?,?,'v1',?,?,?,?,?,?,?)
-    """;
+    private static final String ACCEPTED_EVENT_PREFIX = "variables:";
+    private static final String ACCEPTED_EVENT_PRODUCER = "telemetry-service";
 
     private final JdbcDeviceFence fence;
-    private final JdbcTemplate jdbc;
+    private final VariableMeasurementStore store;
     private final ProcessingBundles bundles;
     private final TelemetryMeasurementRepository measurements;
     private final TelemetryOutboxService outbox;
     private final VariableEvaluator evaluator;
     private final Clock clock;
 
+    /** Results of all bindings of one event, in the order of the bindings. */
+    private record Evaluated(
+        List<VariableMeasurementStore.Lineage> lineages,
+        List<TelemetryMeasurement> rows,
+        List<MeasurementsAcceptedEvent.Measurement> accepted
+    ) {}
+
     public boolean alreadyProcessed(TelemetryReceivedEvent event) {
         // Serialize all configured processing of this source/generation, including duplicate deliveries.
-        jdbc.queryForObject(
-            "select source_id from variable_source_locks where source_id=? for update",
-            UUID.class,
-            event.processingContext().dataSourceId()
-        );
-        return (
-            jdbc.queryForObject(
-                "select count(*) from processed_variable_events where event_id=?",
-                Integer.class,
-                event.eventId()
-            ) > 0
-        );
+        store.lockSource(event.processingContext().dataSourceId());
+        return store.processed(event.eventId());
     }
 
     /** Runs inside the handler transaction after the legacy input validation/persistence succeeds. */
@@ -67,134 +59,126 @@ public class VariableTelemetry {
         boolean inputAccepted
     ) {
         if (!fence.writable(event.deviceId())) return 0;
-        List<MeasurementsAcceptedEvent.Measurement> accepted = new ArrayList<>();
-        List<TelemetryMeasurement> rows = new ArrayList<>();
-        List<Object[]> lineages = new ArrayList<>();
+        var evaluated = new Evaluated(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         if (inputAccepted && bundle.enabled()) {
             var configured = ConfiguredFields.values(event.metrics());
             for (var binding : bundle.bindings()) {
-                Map<String, Double> inputs = new LinkedHashMap<>();
-                for (var entry : binding.inputPaths().entrySet()) {
-                    Object value = event.metrics().get(entry.getValue());
-                    if (value == null && configured.containsKey(entry.getValue())) value =
-                        configured.get(entry.getValue()).get("value");
-                    if (value instanceof Number number) inputs.put(
-                        entry.getKey(),
-                        number.doubleValue()
-                    );
-                }
-                var result = evaluator.evaluate(binding.contract(), inputs);
-                String token = VariableMetricToken.of(binding.contract().variableId());
-                UUID lineage = UUID.nameUUIDFromBytes(
-                    (
-                        event.eventId() +
-                        ":" +
-                        binding.contract().variableId() +
-                        ":" +
-                        binding.contract().revision()
-                    ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                );
-                lineages.add(
-                    lineageRow(event, bundle, binding, result.status(), token, lineage, inputs)
-                );
-                if (result.status() != VariableEvaluationStatus.OK) continue;
-                rows.add(
-                    new TelemetryMeasurement(
-                        event.deviceId(),
-                        event.sourceId(),
-                        event.timestamp(),
-                        token,
-                        result.value(),
-                        result.unit().symbol(),
-                        QualityFlag.OK,
-                        event.receivedAt(),
-                        clock.instant()
-                    )
-                );
-                accepted.add(
-                    new MeasurementsAcceptedEvent.Measurement(
-                        binding.contract().variableId(),
-                        binding.contract().revision(),
-                        binding.contract().key(),
-                        binding.contract().origin(),
-                        result.value(),
-                        result.unit().symbol(),
-                        "OK",
-                        lineage
-                    )
-                );
+                evaluate(event, binding, inputs(event, configured, binding), evaluated);
             }
         }
-        if (!lineages.isEmpty()) jdbc.batchUpdate(INSERT_LINEAGE, lineages);
-        int inserted = measurements.insertAll(event.accountId(), rows);
-        jdbc.update(
-            "insert into processed_variable_events(event_id,data_source_id,processed_at) values(?,?,?)",
-            event.eventId(),
-            bundle.dataSourceId(),
-            Timestamp.from(clock.instant())
-        );
-        if (!accepted.isEmpty()) {
-            UUID eventId = UUID.nameUUIDFromBytes(
-                ("variables:" + event.eventId()).getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            );
-            var outgoing = new MeasurementsAcceptedEvent(
-                eventId,
-                MeasurementsAcceptedEvent.VERSION,
-                event.eventId(),
-                event.accountId(),
-                event.deviceId(),
-                bundle.dataSourceId(),
-                event.sourceId(),
-                event.timestamp(),
-                event.receivedAt(),
-                event.processingContext(),
-                event.processingContext().historicalImport()
-                    ? MeasurementEligibility.BACKFILL
-                    : MeasurementEligibility.LIVE,
-                accepted,
-                clock.instant(),
-                "telemetry-service"
-            );
-            outbox.enqueue(
-                "variables:" + event.eventId(),
-                "telemetry.measurements.accepted.v1",
-                event.deviceId().toString(),
-                outgoing
-            );
-        }
+        store.insertLineages(event, bundle, eligibility(event), evaluated.lineages());
+        int inserted = measurements.insertAll(event.accountId(), evaluated.rows());
+        store.markProcessed(event.eventId(), bundle.dataSourceId());
+        if (!evaluated.accepted().isEmpty()) announce(event, bundle, evaluated.accepted());
         return inserted;
     }
 
-    private Object[] lineageRow(
+    private Map<String, Double> inputs(
+        TelemetryReceivedEvent event,
+        Map<String, Map<String, Object>> configured,
+        SourceProcessingConfigEvent.Binding binding
+    ) {
+        Map<String, Double> inputs = new LinkedHashMap<>();
+        for (var entry : binding.inputPaths().entrySet()) {
+            Object value = event.metrics().get(entry.getValue());
+            if (value == null && configured.containsKey(entry.getValue())) value = configured
+                .get(entry.getValue())
+                .get("value");
+            if (value instanceof Number number) inputs.put(entry.getKey(), number.doubleValue());
+        }
+        return inputs;
+    }
+
+    private void evaluate(
+        TelemetryReceivedEvent event,
+        SourceProcessingConfigEvent.Binding binding,
+        Map<String, Double> inputs,
+        Evaluated target
+    ) {
+        var contract = binding.contract();
+        var result = evaluator.evaluate(contract, inputs);
+        String token = VariableMetricToken.of(contract.variableId());
+        UUID lineage = UUID.nameUUIDFromBytes(
+            (event.eventId() + ":" + contract.variableId() + ":" + contract.revision()).getBytes(
+                StandardCharsets.UTF_8
+            )
+        );
+        target
+            .lineages()
+            .add(
+                new VariableMeasurementStore.Lineage(
+                    lineage,
+                    binding,
+                    token,
+                    bundles.json(inputs),
+                    result.status()
+                )
+            );
+        if (result.status() != VariableEvaluationStatus.OK) return;
+        target
+            .rows()
+            .add(
+                new TelemetryMeasurement(
+                    event.deviceId(),
+                    event.sourceId(),
+                    event.timestamp(),
+                    token,
+                    result.value(),
+                    result.unit().symbol(),
+                    QualityFlag.OK,
+                    event.receivedAt(),
+                    clock.instant()
+                )
+            );
+        target
+            .accepted()
+            .add(
+                new MeasurementsAcceptedEvent.Measurement(
+                    contract.variableId(),
+                    contract.revision(),
+                    contract.key(),
+                    contract.origin(),
+                    result.value(),
+                    result.unit().symbol(),
+                    QualityFlag.OK.name(),
+                    lineage
+                )
+            );
+    }
+
+    private void announce(
         TelemetryReceivedEvent event,
         SourceProcessingConfigEvent bundle,
-        SourceProcessingConfigEvent.Binding binding,
-        VariableEvaluationStatus status,
-        String token,
-        UUID lineage,
-        Map<String, Double> inputs
+        List<MeasurementsAcceptedEvent.Measurement> accepted
     ) {
-        return new Object[] {
-            lineage,
+        String key = ACCEPTED_EVENT_PREFIX + event.eventId();
+        var outgoing = new MeasurementsAcceptedEvent(
+            UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)),
+            MeasurementsAcceptedEvent.VERSION,
             event.eventId(),
             event.accountId(),
             event.deviceId(),
             bundle.dataSourceId(),
             event.sourceId(),
-            binding.contract().variableId(),
-            binding.contract().revision(),
-            bundle.generation(),
-            bundle.digest(),
-            token,
-            binding.contract().unit().symbol(),
-            Timestamp.from(event.timestamp()),
-            Timestamp.from(event.receivedAt()),
-            bundles.json(inputs),
-            status.name(),
-            (event.processingContext().historicalImport()
-                ? MeasurementEligibility.BACKFILL
-                : MeasurementEligibility.LIVE
-            ).name(),
-        };
+            event.timestamp(),
+            event.receivedAt(),
+            event.processingContext(),
+            eligibility(event),
+            accepted,
+            clock.instant(),
+            ACCEPTED_EVENT_PRODUCER
+        );
+        outbox.enqueue(
+            key,
+            TelemetryTopics.MEASUREMENTS_ACCEPTED_V1,
+            event.deviceId().toString(),
+            outgoing
+        );
+    }
+
+    private static MeasurementEligibility eligibility(TelemetryReceivedEvent event) {
+        return event.processingContext().historicalImport()
+            ? MeasurementEligibility.BACKFILL
+            : MeasurementEligibility.LIVE;
     }
 }

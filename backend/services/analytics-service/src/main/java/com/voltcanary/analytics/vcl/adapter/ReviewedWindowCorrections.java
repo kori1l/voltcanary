@@ -156,7 +156,7 @@ final class ReviewedWindowCorrections {
         var value = evaluation.value();
         var proof = evaluation.proof();
         var data = PlainJson.MAPPER.createObjectNode()
-            .put("profile", "vcl-interval-final-measure-1")
+            .put("profile", IntervalWindowSchedule.MEASURE)
             .put("node", schedule.node())
             .put("finalized", true)
             .put("windowStart", schedule.window().startInclusive().toString())
@@ -190,6 +190,7 @@ final class ReviewedWindowCorrections {
         );
         var intent = prepared
             .snapshot()
+            .sessions()
             .sessionAlertIntent(
                 decision.path("nodeId").textValue(),
                 prepared.deployment().bundleDigest()
@@ -285,7 +286,7 @@ final class ReviewedWindowCorrections {
             historical.output().payload().payload().getBytes(StandardCharsets.UTF_8)
         );
         if (
-            !"vcl-interval-final-measure-1".equals(result.path("profile").textValue()) ||
+            !IntervalWindowSchedule.MEASURE.equals(result.path("profile").textValue()) ||
             !result.path("finalized").isBoolean() ||
             !result.path("finalized").booleanValue()
         ) {

@@ -12,6 +12,7 @@ import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PendingAlert;
 import com.voltcanary.vcl.VclException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
@@ -145,9 +146,9 @@ final class JdbcKeyedDelivery {
                 deployment.state() == RuleDeploymentState.REVOKED ||
                 deployment.state() == RuleDeploymentState.PAUSED
             ) {
-                JdbcRuleDeployments.lockCurrent(connection, deployment);
+                RuleDeploymentRows.lockCurrent(connection, deployment);
             } else {
-                JdbcRuleDeployments.lockExecutable(connection, deployment, true);
+                RuleDeploymentRows.lockExecutable(connection, deployment, true);
             }
             var row = store.load(connection, key, true);
             long revision = row.snapshot().revision();
@@ -162,43 +163,8 @@ final class JdbcKeyedDelivery {
                 "KEY_OUTPUT_CHANGED"
             );
             if (saved.receiptId() != null) return null;
-            try (
-                var prior = JdbcKeyedStateStore.prepare(
-                    connection,
-                    """
-                    SELECT 1 FROM vcl_keyed_outbox WHERE account_id=? AND key_digest=?
-                        AND output_kind='ALERT_PROPOSAL' AND acknowledged_at IS NULL AND state_revision<?
-                    FETCH FIRST 1 ROW ONLY
-                    """
-                )
-            ) {
-                prior.setObject(1, key.accountId());
-                prior.setString(2, key.digest());
-                prior.setLong(3, saved.stateRevision());
-                try (var pendingPrior = prior.executeQuery()) {
-                    JdbcKeyedStateStore.require(
-                        !pendingPrior.next(),
-                        "ALERT_PROPOSAL_OUT_OF_ORDER"
-                    );
-                }
-            }
-            var payload = ALERT_PARSER.readJson(
-                saved.output().payload().payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            );
-            UUID measureId = UUID.fromString(payload.path("measure").textValue());
-            var measure = JdbcKeyedOutbox.find(connection, key, revision, measureId).orElseThrow(
-                () -> new VclException("KEY_OUTPUT_UNAVAILABLE", "")
-            );
-            JdbcKeyedStateStore.require(
-                measure.stateRevision() == saved.stateRevision() &&
-                    measure.output().kind() == OutputKind.MEASURE &&
-                    measure
-                        .output()
-                        .payload()
-                        .digest()
-                        .equals(payload.path("measureDigest").textValue()),
-                "KEY_OUTPUT_CHANGED"
-            );
+            requireFirstUndelivered(connection, key, saved.stateRevision());
+            var measure = proposedMeasure(connection, key, revision, saved);
             var acknowledgement = send.apply(saved.output(), measure.output());
             JdbcKeyedStateStore.require(
                 saved.output().id().equals(acknowledgement.outputId()) &&
@@ -218,5 +184,56 @@ final class JdbcKeyedDelivery {
             );
             return null;
         });
+    }
+
+    private static void requireFirstUndelivered(
+        Connection connection,
+        Key key,
+        long stateRevision
+    ) throws SQLException {
+        try (
+            var prior = JdbcKeyedStateStore.prepare(
+                connection,
+                """
+                SELECT 1 FROM vcl_keyed_outbox WHERE account_id=? AND key_digest=?
+                    AND output_kind='ALERT_PROPOSAL' AND acknowledged_at IS NULL AND state_revision<?
+                FETCH FIRST 1 ROW ONLY
+                """
+            )
+        ) {
+            prior.setObject(1, key.accountId());
+            prior.setString(2, key.digest());
+            prior.setLong(3, stateRevision);
+            try (var pendingPrior = prior.executeQuery()) {
+                JdbcKeyedStateStore.require(!pendingPrior.next(), "ALERT_PROPOSAL_OUT_OF_ORDER");
+            }
+        }
+    }
+
+    /** The measure that the alert proposal was made from, unchanged since then. */
+    private static OutputStatus proposedMeasure(
+        Connection connection,
+        Key key,
+        long revision,
+        OutputStatus saved
+    ) throws SQLException {
+        var payload = ALERT_PARSER.readJson(
+            saved.output().payload().payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
+        UUID measureId = UUID.fromString(payload.path("measure").textValue());
+        var measure = JdbcKeyedOutbox.find(connection, key, revision, measureId).orElseThrow(() ->
+            new VclException("KEY_OUTPUT_UNAVAILABLE", "")
+        );
+        JdbcKeyedStateStore.require(
+            measure.stateRevision() == saved.stateRevision() &&
+                measure.output().kind() == OutputKind.MEASURE &&
+                measure
+                    .output()
+                    .payload()
+                    .digest()
+                    .equals(payload.path("measureDigest").textValue()),
+            "KEY_OUTPUT_CHANGED"
+        );
+        return measure;
     }
 }

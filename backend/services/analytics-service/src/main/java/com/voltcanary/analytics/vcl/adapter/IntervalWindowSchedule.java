@@ -16,6 +16,7 @@ import java.util.UUID;
 final class IntervalWindowSchedule {
 
     static final String PROFILE = "vcl-interval-window-close-1";
+    static final String MEASURE = "vcl-interval-final-measure-1";
     private static final VclParser PARSER = new VclParser();
     private static final int PREFIX_STEPS = 16;
 
@@ -132,7 +133,7 @@ final class IntervalWindowSchedule {
 
     static boolean terminalMeasure(com.fasterxml.jackson.databind.JsonNode result) {
         return (
-            "vcl-interval-final-measure-1".equals(result.path("profile").textValue()) &&
+            MEASURE.equals(result.path("profile").textValue()) &&
             (result.path("finalized").booleanValue() ||
                 "WINDOW_SOURCE_IDLE".equals(result.path("reason").textValue()))
         );

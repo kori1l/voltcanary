@@ -9,8 +9,6 @@ import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclSustainedPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SustainedPreview;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
@@ -25,6 +23,17 @@ import java.util.UUID;
 
 final class RuleSustainedPreparation {
 
+    record SustainedPreview(
+        String cutDigest,
+        String inputDigest,
+        VclDurationWitnessKernel.Result result,
+        List<VclDurationWitnessKernel.Episode> episodes
+    ) {
+        SustainedPreview {
+            episodes = List.copyOf(episodes);
+        }
+    }
+
     private static final int REQUIRED_PROFILE_METHODS = 3;
 
     private final RuleCompilationSnapshot snapshot;
@@ -34,11 +43,7 @@ final class RuleSustainedPreparation {
     }
 
     VclSustainedPlan prepareSustained(VclCompiler compiler, String nodeId) {
-        return VclSustainedPlan.compile(
-            snapshot.compile(compiler),
-            nodeId,
-            snapshot.new Metadata()
-        );
+        return VclSustainedPlan.compile(snapshot.compile(compiler), nodeId, snapshot.metadata());
     }
 
     String sustainedEvaluatorPlanDigest(VclCompiler compiler, String nodeId, String bundleDigest) {
@@ -62,9 +67,10 @@ final class RuleSustainedPreparation {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         }
         snapshot
+            .sessions()
             .sessionAlertIntent(nodeId, bundleDigest)
             .orElseThrow(() -> new VclException("EVALUATOR_PROFILE_UNAVAILABLE", ""));
-        var plan = VclSustainedPlan.compile(compilation, nodeId, snapshot.new Metadata());
+        var plan = VclSustainedPlan.compile(compilation, nodeId, snapshot.metadata());
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(plan.binding(), plan.schemaRevision())
         );
@@ -104,7 +110,7 @@ final class RuleSustainedPreparation {
         var at = Instant.parse(event.path("eventTime").textValue());
         if (!deployment.includesWindow(at)) return;
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
+        var subject = ObservationFields.identity(event, plan.subjectField(), id);
         if (subject == null) return;
         var sample = sustainedSample(event, id, at);
         if (plan.excludes(sample)) return;
@@ -156,7 +162,7 @@ final class RuleSustainedPreparation {
                 if (remaining < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
                 for (var event : page.observations()) {
                     UUID id = UUID.fromString(event.path("inputEventId").textValue());
-                    var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
+                    var subject = ObservationFields.identity(event, plan.subjectField(), id);
                     if (subject != null && !key.subjectDigest().equals(subject)) continue;
                     var sample = sustainedSample(
                         event,
@@ -182,7 +188,7 @@ final class RuleSustainedPreparation {
             id,
             at,
             Instant.parse(event.path("recordedAt").textValue()),
-            RuleCompilationSnapshot.observationFields(event, id)
+            ObservationFields.all(event, id)
         );
     }
 
@@ -266,7 +272,7 @@ final class RuleSustainedPreparation {
                 for (var event : page.observations()) {
                     UUID id = UUID.fromString(event.path("inputEventId").textValue());
                     if (!ids.add(id)) throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
-                    var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
+                    var subject = ObservationFields.identity(event, plan.subjectField(), id);
                     if (subject != null && !key.subjectDigest().equals(subject)) continue;
                     var sample = sustainedSample(
                         event,

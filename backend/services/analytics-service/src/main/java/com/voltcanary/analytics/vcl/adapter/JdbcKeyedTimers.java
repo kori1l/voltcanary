@@ -258,37 +258,35 @@ final class JdbcKeyedTimers {
             try (var rows = query.executeQuery()) {
                 var result = new ArrayList<DueTimer>();
                 while (rows.next()) {
-                    require(
-                        KeyedStateStore.VERSION.equals(rows.getString("state_version")),
-                        "KEY_VERSION_UNAVAILABLE"
-                    );
-                    require(
-                        rows.getLong("scheduled_revision") ==
-                            rows.getLong("current_state_revision"),
-                        "KEY_TIMER_REVISION_CHANGED"
-                    );
-                    var key = new Key(
-                        accountId,
-                        rows.getObject("rule_id", UUID.class),
-                        rows.getObject("deployment_epoch", UUID.class),
-                        rows.getString("subject_digest"),
-                        rows.getString("occurrence_digest")
-                    );
-                    require(
-                        key.digest().equals(rows.getString("key_digest")),
-                        "KEY_IDENTITY_CHANGED"
-                    );
-                    result.add(
-                        new DueTimer(
-                            key,
-                            rows.getString("pins_digest"),
-                            new ScheduledTimer(timer(rows), rows.getLong("scheduled_revision"))
-                        )
-                    );
+                    result.add(dueTimer(accountId, rows));
                 }
                 return List.copyOf(result);
             }
         }
+    }
+
+    private static DueTimer dueTimer(UUID accountId, ResultSet rows) throws SQLException {
+        require(
+            KeyedStateStore.VERSION.equals(rows.getString("state_version")),
+            "KEY_VERSION_UNAVAILABLE"
+        );
+        require(
+            rows.getLong("scheduled_revision") == rows.getLong("current_state_revision"),
+            "KEY_TIMER_REVISION_CHANGED"
+        );
+        var key = new Key(
+            accountId,
+            rows.getObject("rule_id", UUID.class),
+            rows.getObject("deployment_epoch", UUID.class),
+            rows.getString("subject_digest"),
+            rows.getString("occurrence_digest")
+        );
+        require(key.digest().equals(rows.getString("key_digest")), "KEY_IDENTITY_CHANGED");
+        return new DueTimer(
+            key,
+            rows.getString("pins_digest"),
+            new ScheduledTimer(timer(rows), rows.getLong("scheduled_revision"))
+        );
     }
 
     private static Timer timer(ResultSet row) throws SQLException {

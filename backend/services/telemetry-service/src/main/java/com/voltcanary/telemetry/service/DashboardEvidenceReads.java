@@ -5,7 +5,6 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
-import com.voltcanary.telemetry.repository.DashboardTelemetryRepository;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -14,27 +13,27 @@ import org.springframework.stereotype.Service;
 public class DashboardEvidenceReads {
 
     private final DashboardScopes access;
-    private final DashboardTelemetryRepository repository;
+    private final DashboardTelemetryReads telemetry;
     private final String serviceToken;
     private final TelemetryQueryService queries;
     private final Clock clock;
 
     public DashboardEvidenceReads(
         DashboardScopes access,
-        DashboardTelemetryRepository repository,
+        DashboardTelemetryReads telemetry,
         TelemetryAuthorizationProperties properties,
         TelemetryQueryService queries,
         Clock clock
     ) {
         this.access = access;
-        this.repository = repository;
+        this.telemetry = telemetry;
         this.serviceToken = properties.getInternalServiceToken();
         this.queries = queries;
         this.clock = clock;
     }
 
     public ObjectNode read(String token, String authorization, DashboardOwnerReadRequest request) {
-        return repository.read(request, access.authorize(token, authorization, request));
+        return telemetry.read(request, access.authorize(token, authorization, request));
     }
 
     public ObjectNode workspace(

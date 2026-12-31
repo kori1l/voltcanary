@@ -52,6 +52,55 @@ public final class MlHorizonLabelMaterialization {
                 "Dataset version has no canonical rows"
             );
         }
+        List<PlannedLabel> planned = plan(job, rows);
+        String lineageHash = labelPolicy.lineageHash(
+            datasetVersion.getId(),
+            job.getGenerationVersion(),
+            job.getHorizonDays(),
+            planned
+        );
+
+        labelRepository.deleteGeneratedOutcomeLabels(
+            job.getAccountId(),
+            datasetVersion.getId(),
+            job.getHorizonDays()
+        );
+        Instant now = clock.instant();
+        List<MlLabel> labels = planned
+            .stream()
+            .map(item ->
+                labelPolicy.toLabel(
+                    job.getAccountId(),
+                    job.getSubmittedBy(),
+                    datasetVersion.getId(),
+                    job.getGenerationVersion(),
+                    lineageHash,
+                    now,
+                    item
+                )
+            )
+            .toList();
+        labelRepository.saveAll(labels);
+
+        return new MlHorizonLabelGenerationResult(
+            lineageHash,
+            labels.size(),
+            (int) labels
+                .stream()
+                .filter(label -> labelPolicy.isPositive(label.getLabel()))
+                .count(),
+            count(labels, MlLabelType.NORMAL),
+            count(labels, MlLabelType.MAINTENANCE),
+            count(labels, MlLabelType.UNRESOLVED_ANOMALY),
+            rows.size() - labels.size()
+        );
+    }
+
+    /** The label of every row whose horizon is decided by the outcomes known so far. */
+    private List<PlannedLabel> plan(
+        MlHorizonLabelGenerationJob job,
+        List<MlCanonicalMetricRow> rows
+    ) {
         Instant first = rows.getFirst().getTimestamp();
         Instant observedThrough = rows
             .stream()
@@ -84,7 +133,7 @@ public final class MlHorizonLabelMaterialization {
             .stream()
             .collect(Collectors.groupingBy(MaintenanceWindowReadModel::getDeviceId));
 
-        List<PlannedLabel> planned = rows
+        return rows
             .stream()
             .map(row ->
                 labelPolicy.labelFor(
@@ -97,60 +146,12 @@ public final class MlHorizonLabelMaterialization {
             )
             .filter(Objects::nonNull)
             .toList();
-        String lineageHash = labelPolicy.lineageHash(
-            datasetVersion.getId(),
-            job.getGenerationVersion(),
-            job.getHorizonDays(),
-            planned
-        );
+    }
 
-        labelRepository.deleteGeneratedOutcomeLabels(
-            job.getAccountId(),
-            datasetVersion.getId(),
-            job.getHorizonDays()
-        );
-        Instant now = clock.instant();
-        List<MlLabel> labels = planned
+    private static int count(List<MlLabel> labels, MlLabelType type) {
+        return (int) labels
             .stream()
-            .map(item ->
-                labelPolicy.toLabel(
-                    job.getAccountId(),
-                    job.getSubmittedBy(),
-                    datasetVersion.getId(),
-                    job.getGenerationVersion(),
-                    lineageHash,
-                    now,
-                    item
-                )
-            )
-            .toList();
-        labelRepository.saveAll(labels);
-
-        int positives = (int) labels
-            .stream()
-            .filter(label -> labelPolicy.isPositive(label.getLabel()))
+            .filter(label -> label.getLabel() == type)
             .count();
-        int normals = (int) labels
-            .stream()
-            .filter(label -> label.getLabel() == MlLabelType.NORMAL)
-            .count();
-        int maintenance = (int) labels
-            .stream()
-            .filter(label -> label.getLabel() == MlLabelType.MAINTENANCE)
-            .count();
-        int unresolved = (int) labels
-            .stream()
-            .filter(label -> label.getLabel() == MlLabelType.UNRESOLVED_ANOMALY)
-            .count();
-        int unobservable = rows.size() - labels.size();
-        return new MlHorizonLabelGenerationResult(
-            lineageHash,
-            labels.size(),
-            positives,
-            normals,
-            maintenance,
-            unresolved,
-            unobservable
-        );
     }
 }

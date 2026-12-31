@@ -48,42 +48,9 @@ public class MlInternalDatasetRecords {
         Map<String, Object> qualityProfile
     ) {
         Instant now = clock.instant();
-        MlDataset dataset = new MlDataset();
-        dataset.setId(UUID.randomUUID());
-        dataset.setAccountId(accountId);
-        dataset.setName(request.name().trim());
-        dataset.setDescription(request.description());
-        dataset.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
-        dataset.setCreatedBy(userId);
-        dataset.setCreatedAt(now);
-        dataset.setUpdatedAt(now);
+        MlDataset dataset = dataset(accountId, userId, request, now);
         datasetRepository.save(dataset);
-
-        MlDatasetVersion version = new MlDatasetVersion();
-        version.setId(UUID.randomUUID());
-        version.setDatasetId(dataset.getId());
-        version.setAccountId(accountId);
-        version.setVersion(1);
-        version.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
-        version.setStatus(validation.ready() ? MlDatasetStatus.VALIDATING : MlDatasetStatus.FAILED);
-        version.setSplitStrategy(support.normalizedSplitStrategy(request.splitStrategy()));
-        version.setSplitConfigJson(
-            support.blankToDefault(
-                request.splitConfigJson(),
-                MlDatasetSupportService.DEFAULT_SPLIT_CONFIG
-            )
-        );
-        version.setFeatureConfigVersion(
-            support.blankToDefault(request.featureConfigVersion(), "feature-config-v1")
-        );
-        version.setSourceWindowStart(request.from());
-        version.setSourceWindowEnd(request.to());
-        version.setCreatedBy(userId);
-        version.setCreatedAt(now);
-        version.setReadyAt(null);
-        version.setFailureReason(
-            validation.ready() ? null : String.join("; ", validation.messages())
-        );
+        MlDatasetVersion version = version(dataset, request, validation);
         datasetVersionRepository.save(version);
         if (validation.ready()) {
             canonicalMetricRowRepository.saveAll(
@@ -96,42 +63,9 @@ public class MlInternalDatasetRecords {
             datasetVersionRepository.save(version);
         }
 
-        MlValidationReport report = new MlValidationReport();
-        report.setId(UUID.randomUUID());
-        report.setDatasetVersionId(version.getId());
-        report.setAcceptedRows(validation.acceptedRows());
-        report.setRejectedRows(validation.rejectedRows());
-        report.setWarningCount(validation.warningCount());
-        report.setRejectedReasonsJson(support.writeJson(validation.rejectedReasons()));
-        report.setMappingStatsJson(support.writeJson(validation.mappingStats()));
-        report.setQualityProfileJson(support.writeJson(qualityProfile));
-        report.setSummary(
-            version.getStatus() == MlDatasetStatus.READY
-                ? "Telemetry selection is ready for training."
-                : "Telemetry selection failed validation."
-        );
-        report.setCreatedAt(now);
+        MlValidationReport report = report(version, validation, qualityProfile);
         validationReportRepository.save(report);
-
-        MlDatasetLineage lineage = new MlDatasetLineage();
-        lineage.setId(UUID.randomUUID());
-        lineage.setDatasetVersionId(version.getId());
-        lineage.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
-        lineage.setSourceReference("telemetry-service:/telemetry/devices/{deviceId}/readings");
-        lineage.setFilterJson(support.writeJson(lineageFilter(request, validation)));
-        lineage.setSelectedDevicesJson(support.writeJson(request.deviceIds()));
-        lineage.setSelectedMetricsJson(support.writeJson(request.metrics()));
-        lineage.setSourceWindowStart(request.from());
-        lineage.setSourceWindowEnd(request.to());
-        lineage.setContentHash(
-            support.sha256(
-                lineage.getFilterJson() +
-                    lineage.getSelectedDevicesJson() +
-                    lineage.getSelectedMetricsJson()
-            )
-        );
-        lineage.setCreatedAt(now);
-        lineageRepository.save(lineage);
+        lineageRepository.save(lineage(version, request, validation));
         log.info(
             "mlDatasetCreated datasetId={} datasetVersionId={} accountId={} sourceType={} status={} acceptedRows={} rejectedRows={} warningCount={}",
             dataset.getId(),
@@ -158,6 +92,106 @@ public class MlInternalDatasetRecords {
             version.getCreatedAt(),
             version.getReadyAt()
         );
+    }
+
+    private static MlDataset dataset(
+        UUID accountId,
+        UUID userId,
+        MlInternalDatasetRequest request,
+        Instant now
+    ) {
+        MlDataset dataset = new MlDataset();
+        dataset.setId(UUID.randomUUID());
+        dataset.setAccountId(accountId);
+        dataset.setName(request.name().trim());
+        dataset.setDescription(request.description());
+        dataset.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
+        dataset.setCreatedBy(userId);
+        dataset.setCreatedAt(now);
+        dataset.setUpdatedAt(now);
+        return dataset;
+    }
+
+    private MlDatasetVersion version(
+        MlDataset dataset,
+        MlInternalDatasetRequest request,
+        MlDatasetValidationResult validation
+    ) {
+        MlDatasetVersion version = new MlDatasetVersion();
+        version.setId(UUID.randomUUID());
+        version.setDatasetId(dataset.getId());
+        version.setAccountId(dataset.getAccountId());
+        version.setVersion(1);
+        version.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
+        version.setStatus(validation.ready() ? MlDatasetStatus.VALIDATING : MlDatasetStatus.FAILED);
+        version.setSplitStrategy(support.normalizedSplitStrategy(request.splitStrategy()));
+        version.setSplitConfigJson(
+            support.blankToDefault(
+                request.splitConfigJson(),
+                MlDatasetSupportService.DEFAULT_SPLIT_CONFIG
+            )
+        );
+        version.setFeatureConfigVersion(
+            support.blankToDefault(request.featureConfigVersion(), "feature-config-v1")
+        );
+        version.setSourceWindowStart(request.from());
+        version.setSourceWindowEnd(request.to());
+        version.setCreatedBy(dataset.getCreatedBy());
+        version.setCreatedAt(dataset.getCreatedAt());
+        version.setReadyAt(null);
+        version.setFailureReason(
+            validation.ready() ? null : String.join("; ", validation.messages())
+        );
+        return version;
+    }
+
+    private MlValidationReport report(
+        MlDatasetVersion version,
+        MlDatasetValidationResult validation,
+        Map<String, Object> qualityProfile
+    ) {
+        MlValidationReport report = new MlValidationReport();
+        report.setId(UUID.randomUUID());
+        report.setDatasetVersionId(version.getId());
+        report.setAcceptedRows(validation.acceptedRows());
+        report.setRejectedRows(validation.rejectedRows());
+        report.setWarningCount(validation.warningCount());
+        report.setRejectedReasonsJson(support.writeJson(validation.rejectedReasons()));
+        report.setMappingStatsJson(support.writeJson(validation.mappingStats()));
+        report.setQualityProfileJson(support.writeJson(qualityProfile));
+        report.setSummary(
+            validation.ready()
+                ? "Telemetry selection is ready for training."
+                : "Telemetry selection failed validation."
+        );
+        report.setCreatedAt(version.getCreatedAt());
+        return report;
+    }
+
+    private MlDatasetLineage lineage(
+        MlDatasetVersion version,
+        MlInternalDatasetRequest request,
+        MlDatasetValidationResult validation
+    ) {
+        MlDatasetLineage lineage = new MlDatasetLineage();
+        lineage.setId(UUID.randomUUID());
+        lineage.setDatasetVersionId(version.getId());
+        lineage.setSourceType(MlDatasetSourceType.INTERNAL_TELEMETRY);
+        lineage.setSourceReference("telemetry-service:/telemetry/devices/{deviceId}/readings");
+        lineage.setFilterJson(support.writeJson(lineageFilter(request, validation)));
+        lineage.setSelectedDevicesJson(support.writeJson(request.deviceIds()));
+        lineage.setSelectedMetricsJson(support.writeJson(request.metrics()));
+        lineage.setSourceWindowStart(request.from());
+        lineage.setSourceWindowEnd(request.to());
+        lineage.setContentHash(
+            support.sha256(
+                lineage.getFilterJson() +
+                    lineage.getSelectedDevicesJson() +
+                    lineage.getSelectedMetricsJson()
+            )
+        );
+        lineage.setCreatedAt(version.getCreatedAt());
+        return lineage;
     }
 
     private Map<String, Object> lineageFilter(

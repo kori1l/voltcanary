@@ -104,7 +104,7 @@ final class JdbcKeyedDiscovery {
 
     java.util.List<SessionCandidate> sessionCandidates(
         RuleDeployment deployment,
-        RuleCompilationSnapshot.UnresolvedSessionInput input
+        RuleSessionPreparation.UnresolvedSessionInput input
     ) {
         var earliest = input.at().minus(input.maximumAgeUs(), java.time.temporal.ChronoUnit.MICROS);
         try (

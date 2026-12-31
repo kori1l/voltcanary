@@ -61,13 +61,15 @@ class DashboardFleetPositionsTest {
         when(access.authorize("internal", "bearer", scope)).thenReturn(List.of(first, second));
         doThrow(new IllegalArgumentException("source removed"))
             .when(sources)
-            .require(second, "gps-b");
+            .requireAll(request.vehicleSources());
         assertThatThrownBy(() -> controller.read("internal", "bearer", request)).isInstanceOf(
             IllegalArgumentException.class
         );
         verifyNoInteractions(reads);
         reset(sources);
         controller.read("internal", "bearer", request);
+        verify(sources).requireAll(request.vehicleSources());
+        verifyNoMoreInteractions(sources);
         verify(reads).fleetEvidence(request.vehicleSources(), now.minusSeconds(60), now, now);
         assertThatThrownBy(() ->
             controller.read(

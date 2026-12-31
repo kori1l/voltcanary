@@ -102,30 +102,8 @@ public class AnalyticsRecalculationService {
                     committed.name()
                 );
             }
-            calculated
-                .anomalies()
-                .forEach(anomaly ->
-                    meterRegistry
-                        .counter(
-                            "analytics.anomalies.detected",
-                            "type",
-                            anomaly.getType() == null ? "unknown" : anomaly.getType(),
-                            "severity",
-                            anomaly.getSeverity() == null ? "unknown" : anomaly.getSeverity()
-                        )
-                        .increment()
-                );
+            recordCompleted(deviceId, input, calculated);
             status = "success";
-            log.info(
-                "analyticsRecalculationCompleted deviceId={} windowStart={} windowEnd={} inputHash={} anomalies={} riskLevel={} riskScore={}",
-                deviceId,
-                input.from(),
-                input.to(),
-                input.inputHash(),
-                calculated.anomalies().size(),
-                calculated.risk().getLevel(),
-                calculated.risk().getScore()
-            );
             return new RecalculationResult(
                 calculated.baselines().isEmpty() ? null : calculated.baselines().getFirst(),
                 calculated.anomalies(),
@@ -141,6 +119,36 @@ public class AnalyticsRecalculationService {
         } finally {
             sample.stop(meterRegistry.timer("analytics.recalculation.duration", "status", status));
         }
+    }
+
+    private void recordCompleted(
+        UUID deviceId,
+        AnalyticsInputReader.Input input,
+        AnalyticsComputation.Computed calculated
+    ) {
+        calculated
+            .anomalies()
+            .forEach(anomaly ->
+                meterRegistry
+                    .counter(
+                        "analytics.anomalies.detected",
+                        "type",
+                        anomaly.getType() == null ? "unknown" : anomaly.getType(),
+                        "severity",
+                        anomaly.getSeverity() == null ? "unknown" : anomaly.getSeverity()
+                    )
+                    .increment()
+            );
+        log.info(
+            "analyticsRecalculationCompleted deviceId={} windowStart={} windowEnd={} inputHash={} anomalies={} riskLevel={} riskScore={}",
+            deviceId,
+            input.from(),
+            input.to(),
+            input.inputHash(),
+            calculated.anomalies().size(),
+            calculated.risk().getLevel(),
+            calculated.risk().getScore()
+        );
     }
 
     @Transactional(readOnly = true)

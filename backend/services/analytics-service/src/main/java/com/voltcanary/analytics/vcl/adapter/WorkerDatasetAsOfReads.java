@@ -172,37 +172,8 @@ public final class WorkerDatasetAsOfReads {
             ),
             VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
-        byte[] result;
-        try {
-            result = switch (requestKind) {
-                case MANIFEST -> reads.workerDatasetAsOfManifest(
-                    assertion,
-                    dataset,
-                    body,
-                    deadline
-                );
-                case POINT, SPLIT -> reads.workerDatasetAsOf(
-                    assertion,
-                    dataset,
-                    body,
-                    deadline,
-                    requestKind == Request.SPLIT
-                );
-            };
-        } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code().name(), "");
-        }
-        var response = new VclParser().readJson(result);
-        var manifest = requestKind == Request.MANIFEST ? response : response.path("readManifest");
-        if (
-            !dataset.toString().equals(manifest.path("datasetId").textValue()) ||
-            revision != manifest.path("schemaRevision").longValue() ||
-            !before.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
-            !before.accessScopeDigest().equals(manifest.path("accessScopeDigest").textValue()) ||
-            !before.generation().toString().equals(manifest.path("generation").textValue())
-        ) {
-            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-        }
+        byte[] result = fetch(assertion, dataset, body, deadline, requestKind);
+        requireManifest(result, requestKind, dataset, before, revision);
         var after = metadata.datasetDescription(account, epoch, dataset, revision);
         if (
             !before.schemaDigest().equals(after.schemaDigest()) ||
@@ -221,6 +192,55 @@ public final class WorkerDatasetAsOfReads {
             throw new VclException("DEPLOYMENT_CHANGED", "");
         }
         return result;
+    }
+
+    private byte[] fetch(
+        String assertion,
+        UUID dataset,
+        byte[] body,
+        long deadline,
+        Request requestKind
+    ) {
+        try {
+            return switch (requestKind) {
+                case MANIFEST -> reads.workerDatasetAsOfManifest(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline
+                );
+                case POINT, SPLIT -> reads.workerDatasetAsOf(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline,
+                    requestKind == Request.SPLIT
+                );
+            };
+        } catch (ConfigurableOwnerReads.Failure failure) {
+            throw new VclException(failure.code().name(), "");
+        }
+    }
+
+    /** The answer must describe the same schema, scope and generation as the owner metadata. */
+    private static void requireManifest(
+        byte[] result,
+        Request requestKind,
+        UUID dataset,
+        VclDatasetDescription before,
+        long revision
+    ) {
+        var response = new VclParser().readJson(result);
+        var manifest = requestKind == Request.MANIFEST ? response : response.path("readManifest");
+        if (
+            !dataset.toString().equals(manifest.path("datasetId").textValue()) ||
+            revision != manifest.path("schemaRevision").longValue() ||
+            !before.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
+            !before.accessScopeDigest().equals(manifest.path("accessScopeDigest").textValue()) ||
+            !before.generation().toString().equals(manifest.path("generation").textValue())
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
     }
 
     private static boolean declared(

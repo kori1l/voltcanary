@@ -4,7 +4,6 @@ import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
 import java.time.Duration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,20 +22,20 @@ public class ProcessingReconciliation {
 
     private final ProcessingBundles bundles;
     private final VariableProcessingProperties properties;
-    private final JdbcTemplate jdbc;
+    private final ProcessingCursorStore cursor;
     private final TransactionTemplate transaction;
     private final RestClient client;
 
     public ProcessingReconciliation(
         ProcessingBundles bundles,
         VariableProcessingProperties properties,
-        JdbcTemplate jdbc,
+        ProcessingCursorStore cursor,
         TransactionTemplate transaction,
         RestClient.Builder builder
     ) {
         this.bundles = bundles;
         this.properties = properties;
-        this.jdbc = jdbc;
+        this.cursor = cursor;
         this.transaction = transaction;
         var factory = new JdkClientHttpRequestFactory(
             java.net.http.HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build()
@@ -55,10 +54,7 @@ public class ProcessingReconciliation {
     public void reconcile() {
         if (!properties.isEnabled()) return;
         try {
-            long after = jdbc.queryForObject(
-                "select cursor_value from variable_processing_cursor where id=1",
-                Long.class
-            );
+            long after = cursor.current();
             Entry[] page = page(after);
             if (page == null || page.length == 0) return;
             transaction.executeWithoutResult(status -> apply(after, page));
@@ -85,18 +81,11 @@ public class ProcessingReconciliation {
     }
 
     private void apply(long after, Entry[] page) {
-        long current = jdbc.queryForObject(
-            "select cursor_value from variable_processing_cursor where id=1 for update",
-            Long.class
-        );
         // Another worker applied this page while it was being read. The next run continues there.
-        if (current != after) return;
+        if (cursor.lock() != after) return;
         for (Entry entry : page) {
             bundles.apply(entry.bundle());
         }
-        jdbc.update(
-            "update variable_processing_cursor set cursor_value=? where id=1",
-            page[page.length - 1].cursor()
-        );
+        cursor.move(page[page.length - 1].cursor());
     }
 }

@@ -470,11 +470,9 @@ public final class RuleCompilationSnapshots {
             recipe.membershipBudget(),
             Map.of(target, recipe.cut())
         );
-        var batch = captured.prepareJournalWindowBatch(
-            compiler,
-            recipe.nodeId(),
-            recipe.membershipBudget()
-        );
+        var batch = captured
+            .windows()
+            .prepareJournalWindowBatch(compiler, recipe.nodeId(), recipe.membershipBudget());
         var restored = batch.durable(
             store,
             key.deploymentEpoch(),
@@ -554,71 +552,25 @@ public final class RuleCompilationSnapshots {
         var spec = document.spec();
         UUID rule = UUID.fromString(spec.path("ruleId").asText());
         UUID grantId = UUID.fromString(spec.path("executionGrantId").asText());
-        var bindingTargets = new LinkedHashMap<UUID, SourceBindingSnapshots.Target>();
-        var datasetTargets = new LinkedHashMap<UUID, NativeDatasetSnapshots.Target>();
-        var policyIds = new java.util.LinkedHashSet<UUID>();
-        for (var node : spec.path("nodes")) {
-            var config = node.path("config");
-            switch (VclGraphMethod.parse(node.path("method"), "")) {
-                case READ_STREAM -> {
-                    UUID id = UUID.fromString(config.path("bindingId").asText());
-                    var target = new SourceBindingSnapshots.Target(
-                        id,
-                        config.path("schemaRevision").longValue()
-                    );
-                    var previous = bindingTargets.putIfAbsent(id, target);
-                    if (previous != null && !previous.equals(target)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
-                }
-                case LOOKUP_ASOF -> {
-                    var reference = config.path("target");
-                    UUID id = UUID.fromString(reference.path("datasetId").asText());
-                    var target = new NativeDatasetSnapshots.Target(
-                        id,
-                        reference.path("schemaRevision").longValue()
-                    );
-                    var previous = datasetTargets.putIfAbsent(id, target);
-                    if (previous != null && !previous.equals(target)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
-                }
-                case EMIT_ALERT -> policyIds.add(
-                    UUID.fromString(config.path("evidencePolicyId").asText())
-                );
-                default -> {
-                }
-            }
-        }
-        if (
-            bindingTargets.isEmpty() ||
-            bindingTargets.size() > 16 ||
-            datasetTargets.size() > 16 ||
-            policyIds.size() != 1
-        ) {
-            throw new VclException("OWNER_TARGET_LIMIT", "");
-        }
-        if (
-            !cuts.isEmpty() &&
-            !cuts.keySet().equals(new java.util.HashSet<>(bindingTargets.values()))
-        ) {
+        var targets = OwnerTargets.of(spec);
+        var bindingTargets = targets.bindings();
+        var datasetTargets = targets.datasets();
+        if (!cuts.isEmpty() && !cuts.keySet().equals(new java.util.HashSet<>(bindingTargets))) {
             throw new VclException("CAPTURE_CUT_CHANGED", "");
         }
         var grant = grants.capture(authorization, actor, account, rule, grantId);
         boolean requireJournal = remainingObservations > 0;
         var source = requireJournal
             ? null
-            : bindings.capture(authorization, actor, account, List.copyOf(bindingTargets.values()));
+            : bindings.capture(authorization, actor, account, bindingTargets);
         var nativeData = datasetTargets.isEmpty()
             ? null
-            : datasets.capture(authorization, List.copyOf(datasetTargets.values()));
-        UUID policyId = policyIds.iterator().next();
+            : datasets.capture(authorization, datasetTargets);
+        UUID policyId = targets.policy();
         var policy = policies.capture(authorization, actor, account, rule, policyId, grant);
         var journals = new LinkedHashMap<SourceBindingSnapshots.Target, SourceCaptureSnapshot>();
         if (requireJournal) {
-            for (var target : bindingTargets.values()) {
+            for (var target : bindingTargets) {
                 var journal = captures.capture(
                     authorization,
                     actor,
@@ -642,9 +594,73 @@ public final class RuleCompilationSnapshots {
             nativeData,
             grant,
             policy,
-            List.copyOf(bindingTargets.values()),
-            List.copyOf(datasetTargets.values()),
+            bindingTargets,
+            datasetTargets,
             journals
         );
+    }
+
+    /** The owner resources that the operators of one rule document name. */
+    private record OwnerTargets(
+        List<SourceBindingSnapshots.Target> bindings,
+        List<NativeDatasetSnapshots.Target> datasets,
+        UUID policy
+    ) {
+        private static final int MAX_OWNER_TARGETS = 16;
+
+        static OwnerTargets of(com.fasterxml.jackson.databind.JsonNode spec) {
+            var bindingTargets = new LinkedHashMap<UUID, SourceBindingSnapshots.Target>();
+            var datasetTargets = new LinkedHashMap<UUID, NativeDatasetSnapshots.Target>();
+            var policyIds = new java.util.LinkedHashSet<UUID>();
+            for (var node : spec.path("nodes")) {
+                var config = node.path("config");
+                switch (VclGraphMethod.parse(node.path("method"), "")) {
+                    case READ_STREAM -> {
+                        UUID id = UUID.fromString(config.path("bindingId").asText());
+                        var target = new SourceBindingSnapshots.Target(
+                            id,
+                            config.path("schemaRevision").longValue()
+                        );
+                        pin(bindingTargets, id, target);
+                    }
+                    case LOOKUP_ASOF -> {
+                        var reference = config.path("target");
+                        UUID id = UUID.fromString(reference.path("datasetId").asText());
+                        var target = new NativeDatasetSnapshots.Target(
+                            id,
+                            reference.path("schemaRevision").longValue()
+                        );
+                        pin(datasetTargets, id, target);
+                    }
+                    case EMIT_ALERT -> policyIds.add(
+                        UUID.fromString(config.path("evidencePolicyId").asText())
+                    );
+                    default -> {
+                    }
+                }
+            }
+            if (
+                bindingTargets.isEmpty() ||
+                bindingTargets.size() > MAX_OWNER_TARGETS ||
+                datasetTargets.size() > MAX_OWNER_TARGETS ||
+                policyIds.size() != 1
+            ) {
+                throw new VclException("OWNER_TARGET_LIMIT", "");
+            }
+            return new OwnerTargets(
+                List.copyOf(bindingTargets.values()),
+                List.copyOf(datasetTargets.values()),
+                policyIds.iterator().next()
+            );
+        }
+
+        /** Two operators may read one resource only in the same schema revision. */
+        private static <T> void pin(Map<UUID, T> targets, UUID id, T target) {
+            var previous = targets.putIfAbsent(id, target);
+            if (previous != null && !previous.equals(target)) throw new VclException(
+                "METADATA_SNAPSHOT_CHANGED",
+                ""
+            );
+        }
     }
 }

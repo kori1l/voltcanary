@@ -4,10 +4,13 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Key;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
+import com.voltcanary.analytics.vcl.KeyedStateStore.OutputStatus;
 import com.voltcanary.analytics.vcl.KeyedStateStore.RekeyReceipt;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -65,21 +68,7 @@ final class JdbcKeyedRekeyTransactions {
         RuleDeployment deployment,
         Instant openedAt
     ) {
-        JdbcKeyedStateStore.require(
-            sourceKey.accountId().equals(targetKey.accountId()) &&
-                sourceKey.ruleId().equals(targetKey.ruleId()) &&
-                sourceKey.deploymentEpoch().equals(targetKey.deploymentEpoch()),
-            "KEY_OUTPUT_TARGET_CHANGED"
-        );
-        JdbcKeyedStateStore.require(
-            sourceKey.digest().equals(sourceLease.keyDigest()) &&
-                targetKey.digest().equals(targetLease.keyDigest()),
-            "KEY_LEASE_CHANGED"
-        );
-        JdbcKeyedStateStore.require(
-            sourceLease.pinsDigest().equals(targetLease.pinsDigest()),
-            "KEY_PINS_CHANGED"
-        );
+        requireSameDeployment(sourceKey, sourceLease, targetKey, targetLease);
         JdbcKeyedStateStore.require(transition.consumedTimer() == null, "KEY_REKEY_INPUT_CHANGED");
         boolean sameKey = sourceKey.digest().equals(targetKey.digest());
         JdbcKeyedStateStore.require(
@@ -88,8 +77,8 @@ final class JdbcKeyedRekeyTransactions {
         );
         return store.transaction(connection -> {
             if (deployment != null) {
-                JdbcRuleDeployments.lockExecutable(connection, deployment, false);
-                JdbcRuleDeployments.fenceSession(connection, deployment, openedAt, true);
+                RuleDeploymentRows.lockExecutable(connection, deployment, false);
+                RuleDeploymentRows.fenceSession(connection, deployment, openedAt, true);
             }
             // Both directions acquire SQL locks in the same order; RPCs/evaluation never
             // run under these locks.
@@ -105,21 +94,12 @@ final class JdbcKeyedRekeyTransactions {
                     target.pins().equals(targetLease.pinsDigest()),
                 "KEY_PINS_CHANGED"
             );
-            var output = JdbcKeyedOutbox.find(
+            var output = requireRekeyOutput(
                 connection,
                 sourceKey,
+                targetKey,
                 origin.snapshot().revision(),
-                transition.inputId()
-            ).orElseThrow(() -> new VclException("KEY_OUTPUT_UNAVAILABLE", ""));
-            JdbcKeyedStateStore.require(
-                output.output().kind() == OutputKind.REKEY &&
-                    targetKey.equals(output.output().target()),
-                "KEY_OUTPUT_TARGET_CHANGED"
-            );
-            JdbcKeyedStateStore.require(
-                transition.inputRevision() == output.stateRevision() &&
-                    transition.inputDigest().equals(output.output().rekeyInputDigest(sourceKey)),
-                "KEY_REKEY_INPUT_CHANGED"
+                transition
             );
             var existing = JdbcKeyedRekeys.find(
                 connection,
@@ -167,5 +147,54 @@ final class JdbcKeyedRekeyTransactions {
             JdbcKeyedStateStore.requireLease(target, targetLease, finishedAt);
             return receipt;
         });
+    }
+
+    private static void requireSameDeployment(
+        Key sourceKey,
+        Lease sourceLease,
+        Key targetKey,
+        Lease targetLease
+    ) {
+        JdbcKeyedStateStore.require(
+            sourceKey.accountId().equals(targetKey.accountId()) &&
+                sourceKey.ruleId().equals(targetKey.ruleId()) &&
+                sourceKey.deploymentEpoch().equals(targetKey.deploymentEpoch()),
+            "KEY_OUTPUT_TARGET_CHANGED"
+        );
+        JdbcKeyedStateStore.require(
+            sourceKey.digest().equals(sourceLease.keyDigest()) &&
+                targetKey.digest().equals(targetLease.keyDigest()),
+            "KEY_LEASE_CHANGED"
+        );
+        JdbcKeyedStateStore.require(
+            sourceLease.pinsDigest().equals(targetLease.pinsDigest()),
+            "KEY_PINS_CHANGED"
+        );
+    }
+
+    private static OutputStatus requireRekeyOutput(
+        Connection connection,
+        Key sourceKey,
+        Key targetKey,
+        long revision,
+        Transition transition
+    ) throws SQLException {
+        var output = JdbcKeyedOutbox.find(
+            connection,
+            sourceKey,
+            revision,
+            transition.inputId()
+        ).orElseThrow(() -> new VclException("KEY_OUTPUT_UNAVAILABLE", ""));
+        JdbcKeyedStateStore.require(
+            output.output().kind() == OutputKind.REKEY &&
+                targetKey.equals(output.output().target()),
+            "KEY_OUTPUT_TARGET_CHANGED"
+        );
+        JdbcKeyedStateStore.require(
+            transition.inputRevision() == output.stateRevision() &&
+                transition.inputDigest().equals(output.output().rekeyInputDigest(sourceKey)),
+            "KEY_REKEY_INPUT_CHANGED"
+        );
+        return output;
     }
 }

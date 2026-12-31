@@ -49,7 +49,13 @@ public class TelemetryEnvelopeRepository {
         int bucketCount
     ) {
         Object[] params = { deviceId, metric, Timestamp.from(from), Timestamp.from(to) };
-        Summary summary = jdbc.queryForObject(
+        Summary summary = summary(params);
+        List<Bucket> buckets = buckets(deviceId, metric, from, to, bucketCount);
+        return new TelemetryEnvelope(buckets, summary, quality(params));
+    }
+
+    private Summary summary(Object[] params) {
+        return jdbc.queryForObject(
             SERIES +
                 """
                 select count(*) count, min(metric_value) min, max(metric_value) max, avg(metric_value) average,
@@ -77,11 +83,20 @@ public class TelemetryEnvelopeRepository {
                 ),
             params
         );
+    }
+
+    private List<Bucket> buckets(
+        UUID deviceId,
+        String metric,
+        Instant from,
+        Instant to,
+        int bucketCount
+    ) {
         long bucketMillis = Math.max(
             1,
             (Duration.between(from, to).toMillis() + bucketCount - 1) / bucketCount
         );
-        List<Bucket> buckets = jdbc.query(
+        return jdbc.query(
             SERIES +
                 """
                 select least(?,floor(extract(epoch from (recorded_at-?))*1000/?)) bucket,
@@ -119,6 +134,9 @@ public class TelemetryEnvelopeRepository {
             Timestamp.from(from),
             bucketMillis
         );
+    }
+
+    private Map<String, Long> quality(Object[] params) {
         Map<String, Long> quality = new LinkedHashMap<>();
         jdbc.query(
             """
@@ -130,7 +148,7 @@ public class TelemetryEnvelopeRepository {
             },
             params
         );
-        return new TelemetryEnvelope(buckets, summary, quality);
+        return quality;
     }
 
     private static Instant time(ResultSet rs, String key) throws SQLException {

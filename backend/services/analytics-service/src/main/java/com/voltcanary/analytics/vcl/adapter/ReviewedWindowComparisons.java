@@ -77,7 +77,7 @@ final class ReviewedWindowComparisons {
                 window
             );
             snapshot.verifyBundleOwners(bundle);
-            return new WindowPreview(snapshot.sourceCutDigest(), result);
+            return new WindowPreview(snapshot.intervals().sourceCutDigest(), result);
         }
         var lookups = snapshots.prepareLookups(
             snapshot,
@@ -103,14 +103,9 @@ final class ReviewedWindowComparisons {
         var operator = windowOperator(snapshot.compile(compiler), node, subject);
         long budget = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
         if (operator.method() == VclGraphMethod.SUSTAINED) {
-            var preview = snapshot.previewDirectSustained(
-                compiler,
-                node,
-                bundle,
-                subject,
-                window,
-                budget
-            );
+            var preview = snapshot
+                .sustained()
+                .previewDirectSustained(compiler, node, bundle, subject, window, budget);
             var result = preview.result();
             var value = result.value();
             var evidence =
@@ -133,20 +128,23 @@ final class ReviewedWindowComparisons {
         }
         var preview = switch (operator.method()) {
             case WINDOW_AGGREGATE -> snapshot
+                .windows()
                 .prepareJournalWindowBatch(
                     compiler,
                     node,
-                    64L * com.voltcanary.analytics.vcl.VclWindowAggregateKernel.MAX_INPUTS,
+                    RuleJournalWindowBatch.MEMBERSHIP_BUDGET,
                     true
                 )
                 .preview(subject, window, budget);
-            case INTERVAL_UNION_WINDOW -> snapshot.previewDirectIntervalUnion(
-                compiler,
-                node,
-                VclWindowSessionKernel.identity(subject),
-                window,
-                budget
-            );
+            case INTERVAL_UNION_WINDOW -> snapshot
+                .intervals()
+                .previewDirectIntervalUnion(
+                    compiler,
+                    node,
+                    VclWindowSessionKernel.identity(subject),
+                    window,
+                    budget
+                );
             default -> throw new VclException("WINDOW_OPERATOR_REQUIRED", "");
         };
         return comparedWindow(preview, Map.of());

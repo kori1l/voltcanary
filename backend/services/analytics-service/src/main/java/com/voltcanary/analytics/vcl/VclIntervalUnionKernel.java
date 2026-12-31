@@ -107,6 +107,10 @@ public final class VclIntervalUnionKernel {
                 if (value.isFailure()) return value;
             }
         }
+        return reduce(context, snapshot);
+    }
+
+    private static ScalarValue reduce(Context context, List<Input> snapshot) {
         var included = new ArrayList<Span>();
         var excluded = new ArrayList<Span>();
         var evidence = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
@@ -142,6 +146,17 @@ public final class VclIntervalUnionKernel {
         if (unknown) return ScalarValue.unknown("INTERVAL_INPUT_UNKNOWN", List.copyOf(evidence));
         var work = union(included);
         var breaks = union(excluded);
+        long durationUs = durationWithout(work, breaks);
+        return ScalarValue.known(
+            JsonNodeFactory.instance
+                .objectNode()
+                .put("type", "DURATION")
+                .put("value", Long.toString(durationUs))
+        );
+    }
+
+    /** Both lists are ordered and free of overlaps, so one pass over the breaks is enough. */
+    private static long durationWithout(List<Span> work, List<Span> breaks) {
         long durationUs = 0;
         int firstBreak = 0;
         for (var span : work) {
@@ -162,12 +177,7 @@ public final class VclIntervalUnionKernel {
                 if (start.isBefore(end)) durationUs -= micros(start, end);
             }
         }
-        return ScalarValue.known(
-            JsonNodeFactory.instance
-                .objectNode()
-                .put("type", "DURATION")
-                .put("value", Long.toString(durationUs))
-        );
+        return durationUs;
     }
 
     private static Truth truth(ScalarValue value) {

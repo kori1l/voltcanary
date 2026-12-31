@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
 import com.voltcanary.analytics.vcl.KeyedStateStore.DueTimer;
@@ -11,16 +12,21 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.TimerKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PausedWindow;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PendingSustained;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
 
 final class JdbcPausedRuleState {
+
+    private static final String PAUSED_REASON = "PAUSED";
+    private static final String SUSTAINED_FINAL_PROFILE = "vcl-sustained-final-measure-1";
 
     private final JdbcKeyedStateStore ownerContext;
 
@@ -147,7 +153,7 @@ final class JdbcPausedRuleState {
             "DEPLOYMENT_CHANGED"
         );
         ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockCurrent(connection, deployment);
+            RuleDeploymentRows.lockCurrent(connection, deployment);
             var row = ownerContext.load(connection, key, true);
             JdbcKeyedStateStore.require(row.pins().equals(pending.pins()), "KEY_PINS_CHANGED");
             long revision = row.snapshot().revision();
@@ -181,19 +187,11 @@ final class JdbcPausedRuleState {
                 pending.pins(),
                 "sustained-final:" + pending.measure()
             );
-            var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
-                .objectNode()
-                .put("profile", "vcl-sustained-final-measure-1")
-                .put("sourceMeasure", pending.measure().toString())
-                .put("occurrence", candidate.path("occurrence").textValue())
-                .put("status", "UNKNOWN")
-                .put("reason", "PAUSED")
-                .putNull("literal");
             var output = new Output(
                 resultId,
                 OutputKind.MEASURE,
                 null,
-                State.parse(VclCanonical.encode(measure))
+                sustainedMeasure(pending, candidate)
             );
             var transition = new Transition(
                 resultId,
@@ -281,7 +279,7 @@ final class JdbcPausedRuleState {
             "DEPLOYMENT_CHANGED"
         );
         ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockCurrent(connection, deployment);
+            RuleDeploymentRows.lockCurrent(connection, deployment);
             var row = ownerContext.load(connection, key, true);
             long revision = row.snapshot().revision();
             var timers = JdbcKeyedTimers.read(connection, key, revision);
@@ -290,108 +288,116 @@ final class JdbcPausedRuleState {
             ) return null;
             var staged = row.snapshot().state();
             JdbcKeyedStateStore.require(timers.size() == 1, "WINDOW_TIMER_STATE_CHANGED");
-            if (timers.getFirst().timer().kind() == TimerKind.WAIT_TIMEOUT) {
-                var recipe = SessionAbsenceSchedule.recipe(
-                    new DueTimer(key, row.pins(), timers.getFirst()),
-                    staged
-                );
-                var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
-                    .objectNode()
-                    .put("profile", SessionAbsenceSchedule.MEASURE)
-                    .put("node", recipe.node())
-                    .put("status", "UNKNOWN")
-                    .put("reason", "PAUSED")
-                    .putNull("literal");
-                if (recipe.previous() != null) measure.put(
-                    "supersedes",
-                    recipe.previous().toString()
-                );
-                measure.putArray("evidence");
-                writePaused(
-                    connection,
-                    key,
-                    row,
-                    staged,
-                    staged,
-                    State.parse(VclCanonical.encode(measure))
-                );
+            var scheduled = timers.getFirst();
+            if (scheduled.timer().kind() == TimerKind.WAIT_TIMEOUT) {
+                var measure = absenceMeasure(new DueTimer(key, row.pins(), scheduled), staged);
+                writePaused(connection, key, row, staged, staged, measure);
                 return null;
             }
             JdbcKeyedStateStore.require(
-                timers.getFirst().timer().payload().equals(staged),
+                scheduled.timer().payload().equals(staged),
                 "WINDOW_TIMER_STATE_CHANGED"
             );
-            if (timers.getFirst().timer().kind() == TimerKind.SESSION_TIMEOUT) {
-                var profile = JdbcKeyedStateStore.ALERT_PARSER.readJson(
-                    staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                )
-                    .path("profile")
-                    .textValue();
-                var next = com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE.equals(profile)
-                    ? com.voltcanary.analytics.vcl.DurableZoneSession.pauseSnapshot(key, staged)
-                    : com.voltcanary.analytics.vcl.DurableWindowSession.pauseSnapshot(key, staged);
+            if (scheduled.timer().kind() == TimerKind.SESSION_TIMEOUT) {
+                var next = pausedSession(key, staged);
                 writePaused(connection, key, row, staged, next, next);
                 return null;
             }
             JdbcKeyedStateStore.require(
-                timers.getFirst().timer().kind() == TimerKind.WINDOW_CLOSE,
+                scheduled.timer().kind() == TimerKind.WINDOW_CLOSE,
                 "WINDOW_TIMER_STATE_CHANGED"
             );
             if (IntervalWindowSchedule.handles(staged)) {
-                var recipe = IntervalWindowSchedule.recipe(staged);
-                var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
-                    .objectNode()
-                    .put("profile", "vcl-interval-final-measure-1")
-                    .put("node", recipe.node())
-                    .put("status", "UNKNOWN")
-                    .put("reason", "PAUSED")
-                    .putNull("literal");
-                writePaused(
-                    connection,
-                    key,
-                    row,
-                    staged,
-                    staged,
-                    State.parse(VclCanonical.encode(measure))
-                );
+                writePaused(connection, key, row, staged, staged, intervalMeasure(staged));
                 return null;
             }
-            DurableJournalWindow.recipe(staged);
-            var value =
-                (com.fasterxml.jackson.databind.node.ObjectNode) JdbcKeyedStateStore.ALERT_PARSER.readJson(
-                    staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                );
-            JdbcKeyedStateStore.require(
-                "STAGED".equals(value.path("phase").textValue()),
-                "WINDOW_TIMER_STATE_CHANGED"
-            );
-            value
-                .put("phase", "PAUSED")
-                .put("status", "UNKNOWN")
-                .put("reason", "PAUSED")
-                .putNull("literal")
-                .put("finalized", false)
-                .put("coverage", "UNKNOWN")
-                .put("coverageReason", "PAUSED");
-            value.putArray("evidence");
-            var decision = (com.fasterxml.jackson.databind.node.ObjectNode) value.path("decision");
-            decision
-                .put("status", "UNKNOWN")
-                .put("reason", "PAUSED")
-                .putNull("literal")
-                .putArray("evidence");
-            var next = State.parse(VclCanonical.encode(value));
-            value.remove("recipe");
-            writePaused(
-                connection,
-                key,
-                row,
-                staged,
-                next,
-                State.parse(VclCanonical.encode(value))
-            );
+            writePausedJournalWindow(connection, key, row, staged);
             return null;
         });
+    }
+
+    private static State sustainedMeasure(PendingSustained pending, JsonNode candidate) {
+        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+            .objectNode()
+            .put("profile", SUSTAINED_FINAL_PROFILE)
+            .put("sourceMeasure", pending.measure().toString())
+            .put("occurrence", candidate.path("occurrence").textValue())
+            .put("status", ScalarValue.Status.UNKNOWN.name())
+            .put("reason", PAUSED_REASON)
+            .putNull("literal");
+        return State.parse(VclCanonical.encode(measure));
+    }
+
+    private static State absenceMeasure(DueTimer due, State staged) {
+        var recipe = SessionAbsenceSchedule.recipe(due, staged);
+        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+            .objectNode()
+            .put("profile", SessionAbsenceSchedule.MEASURE)
+            .put("node", recipe.node())
+            .put("status", ScalarValue.Status.UNKNOWN.name())
+            .put("reason", PAUSED_REASON)
+            .putNull("literal");
+        if (recipe.previous() != null) measure.put("supersedes", recipe.previous().toString());
+        measure.putArray("evidence");
+        return State.parse(VclCanonical.encode(measure));
+    }
+
+    private static State intervalMeasure(State staged) {
+        var recipe = IntervalWindowSchedule.recipe(staged);
+        var measure = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+            .objectNode()
+            .put("profile", IntervalWindowSchedule.MEASURE)
+            .put("node", recipe.node())
+            .put("status", ScalarValue.Status.UNKNOWN.name())
+            .put("reason", PAUSED_REASON)
+            .putNull("literal");
+        return State.parse(VclCanonical.encode(measure));
+    }
+
+    private static State pausedSession(Key key, State staged) {
+        var profile = JdbcKeyedStateStore.ALERT_PARSER.readJson(
+            staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        )
+            .path("profile")
+            .textValue();
+        return com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE.equals(profile)
+            ? com.voltcanary.analytics.vcl.DurableZoneSession.pauseSnapshot(key, staged)
+            : com.voltcanary.analytics.vcl.DurableWindowSession.pauseSnapshot(key, staged);
+    }
+
+    private static void writePausedJournalWindow(
+        Connection connection,
+        Key key,
+        Row row,
+        State staged
+    ) throws SQLException {
+        DurableJournalWindow.recipe(staged);
+        var value =
+            (com.fasterxml.jackson.databind.node.ObjectNode) JdbcKeyedStateStore.ALERT_PARSER.readJson(
+                staged.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            );
+        JdbcKeyedStateStore.require(
+            JournalWindowPhase.STAGED.matches(value.path("phase")),
+            "WINDOW_TIMER_STATE_CHANGED"
+        );
+        value
+            .put("phase", JournalWindowPhase.PAUSED.name())
+            .put("status", ScalarValue.Status.UNKNOWN.name())
+            .put("reason", PAUSED_REASON)
+            .putNull("literal")
+            .put("finalized", false)
+            .put("coverage", VclSourceCoverageStatus.UNKNOWN.name())
+            .put("coverageReason", PAUSED_REASON);
+        value.putArray("evidence");
+        var decision = (com.fasterxml.jackson.databind.node.ObjectNode) value.path("decision");
+        decision
+            .put("status", ScalarValue.Status.UNKNOWN.name())
+            .put("reason", PAUSED_REASON)
+            .putNull("literal")
+            .putArray("evidence");
+        var next = State.parse(VclCanonical.encode(value));
+        value.remove("recipe");
+        writePaused(connection, key, row, staged, next, State.parse(VclCanonical.encode(value)));
     }
 
     static void writePaused(

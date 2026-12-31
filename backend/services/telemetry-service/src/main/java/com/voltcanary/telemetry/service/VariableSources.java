@@ -1,6 +1,6 @@
 package com.voltcanary.telemetry.service;
 
-import com.voltcanary.telemetry.variable.VariableSeriesQueries.Descriptor;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesData.Descriptor;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

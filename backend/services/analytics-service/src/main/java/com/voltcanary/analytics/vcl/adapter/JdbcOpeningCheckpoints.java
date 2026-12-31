@@ -40,7 +40,7 @@ final class JdbcOpeningCheckpoints {
             "WORKER_TARGET_INVALID"
         );
         return ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockExecutable(connection, deployment, true);
+            RuleDeploymentRows.lockExecutable(connection, deployment, true);
             var row = ownerContext.load(connection, key, true);
             JdbcKeyedStateStore.require(
                 row.pins().equals(due.pinsDigest()) &&
@@ -98,7 +98,7 @@ final class JdbcOpeningCheckpoints {
             "WINDOW_INPUT_CHECKPOINT_CHANGED"
         );
         return ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockExecutable(connection, deployment, true);
+            RuleDeploymentRows.lockExecutable(connection, deployment, true);
             if (
                 referenceRevision != null &&
                 referenceRevision != referenceCorrectionRevision(connection, deployment)

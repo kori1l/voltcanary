@@ -111,13 +111,9 @@ final class ReviewedRuleCompilation {
         );
         snapshot.verifyBundleOwners(bundle);
         var geometry = previewGeometry(authorization, bundle, snapshot, request.circle());
-        var plan = snapshot.prepareSessionAbsence(
-            compiler,
-            request.node(),
-            null,
-            geometry,
-            request.circle()
-        );
+        var plan = snapshot
+            .sessions()
+            .prepareSessionAbsence(compiler, request.node(), null, geometry, request.circle());
         if ((plan.zoneReplay() != null) != (geometry != null)) throw new VclException(
             "SESSION_PREVIEW_INVALID",
             ""
@@ -141,7 +137,7 @@ final class ReviewedRuleCompilation {
             request.from(),
             request.until()
         );
-        var facts = snapshot.sessionPreviewFacts(plan, key, window, request.proof());
+        var facts = snapshot.sessions().sessionPreviewFacts(plan, key, window, request.proof());
         var result = new com.voltcanary.analytics.vcl.VclSessionAbsenceKernel().preview(
             plan,
             key,
@@ -161,7 +157,7 @@ final class ReviewedRuleCompilation {
         if (
             !java.util.Objects.equals(
                 facts.proof(),
-                snapshot.sessionPreviewProof(plan, window, request.proof())
+                snapshot.sessions().sessionPreviewProof(plan, window, request.proof())
             )
         ) {
             throw new VclException("SESSION_COVERAGE_CHANGED", "");
@@ -276,7 +272,11 @@ final class ReviewedRuleCompilation {
             lookups
         );
         var circles = compilationCircles(authorization, account, readSet);
-        var validation = snapshot.bundleValidation(compiler, prepared, circles);
+        var validation = new RuleBundleValidation(snapshot).bundleValidation(
+            compiler,
+            prepared,
+            circles
+        );
         var canonical = CompilationBundle.seal(
             account,
             new UUID(0, 0),

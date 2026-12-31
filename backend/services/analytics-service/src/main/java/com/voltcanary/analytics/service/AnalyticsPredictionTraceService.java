@@ -121,6 +121,18 @@ public class AnalyticsPredictionTraceService {
         );
         payload.put("fallbackReason", fallbackReason == null ? null : fallbackReason.wireValue());
         payload.put("shadowPrediction", shadowPrediction);
+        putModelOutput(payload, response);
+        payload.put("inputHash", inputHash);
+        payload.put(
+            "explanations",
+            response == null || response.explanations() == null
+                ? List.of()
+                : response.explanations()
+        );
+        return payload;
+    }
+
+    private static void putModelOutput(Map<String, Object> payload, MlInferenceResponse response) {
         payload.put("modelName", response == null ? "ml-unavailable" : response.modelName());
         payload.put("modelVersion", response == null ? "unknown" : response.modelVersion());
         payload.put(
@@ -161,14 +173,6 @@ public class AnalyticsPredictionTraceService {
                 ? List.of()
                 : response.recommendedActions()
         );
-        payload.put("inputHash", inputHash);
-        payload.put(
-            "explanations",
-            response == null || response.explanations() == null
-                ? List.of()
-                : response.explanations()
-        );
-        return payload;
     }
 
     public FailureRiskBand readFailureRiskBand(Object value) {

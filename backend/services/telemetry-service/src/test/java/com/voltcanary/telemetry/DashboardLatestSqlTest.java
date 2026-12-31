@@ -170,15 +170,7 @@ class DashboardLatestSqlTest {
     @Test
     void seriesProjectionDoesNotExecuteLatestOrSummaryOrQualityReads() {
         var mock = org.mockito.Mockito.mock(JdbcTemplate.class);
-        var repository = new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
-            mock,
-            new com.fasterxml.jackson.databind.ObjectMapper(),
-            new com.voltcanary.telemetry.domain.MetricCatalog(),
-            org.mockito.Mockito.mock(
-                com.voltcanary.telemetry.variable.VariableDashboardSeries.class
-            ),
-            java.time.Clock.systemUTC()
-        );
+        var repository = dashboard(mock);
         var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
             UUID.randomUUID(),
             account,
@@ -257,15 +249,7 @@ class DashboardLatestSqlTest {
             null,
             java.util.Set.of("series")
         );
-        var repository = new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
-            jdbc,
-            new com.fasterxml.jackson.databind.ObjectMapper(),
-            new com.voltcanary.telemetry.domain.MetricCatalog(),
-            org.mockito.Mockito.mock(
-                com.voltcanary.telemetry.variable.VariableDashboardSeries.class
-            ),
-            java.time.Clock.systemUTC()
-        );
+        var repository = dashboard(jdbc);
         var result = repository.read(request, List.of(bus));
         assertThat(result.path("registeredMetrics").toString())
             .contains(metric)
@@ -275,5 +259,25 @@ class DashboardLatestSqlTest {
         assertThat(series.path("points").size()).isEqualTo(2);
         assertThat(series.path("points").get(0).path("value").asDouble()).isZero();
         assertThat(series.path("points").get(1).path("value").asDouble()).isEqualTo(1);
+    }
+
+    private static com.voltcanary.telemetry.service.DashboardTelemetryReads dashboard(
+        JdbcTemplate jdbc
+    ) {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var catalog = new com.voltcanary.telemetry.domain.MetricCatalog();
+        return new com.voltcanary.telemetry.service.DashboardTelemetryReads(
+            new com.voltcanary.telemetry.repository.DashboardTelemetryRepository(
+                jdbc,
+                mapper,
+                catalog
+            ),
+            org.mockito.Mockito.mock(
+                com.voltcanary.telemetry.variable.VariableDashboardSeries.class
+            ),
+            mapper,
+            catalog,
+            java.time.Clock.systemUTC()
+        );
     }
 }

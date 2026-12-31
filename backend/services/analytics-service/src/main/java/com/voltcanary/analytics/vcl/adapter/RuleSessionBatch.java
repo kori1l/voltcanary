@@ -7,8 +7,8 @@ import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SessionObservation;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.UnresolvedSessionInput;
+import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.SessionObservation;
+import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.UnresolvedSessionInput;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +46,7 @@ final class RuleSessionBatch {
             timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE
         ) return Optional.empty();
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        var fields = RuleCompilationSnapshot.observationFields(event, id);
+        var fields = ObservationFields.all(event, id);
         var subject = fields.get(plan.subjectField());
         var occurrence = fields.get(plan.occurrenceField());
         if (
@@ -76,7 +76,7 @@ final class RuleSessionBatch {
     }
 
     Optional<UnresolvedSessionInput> unresolved(JsonNode event) {
-        return RuleCompilationSnapshot.unresolvedSessionInput(
+        return RuleSessionPreparation.unresolvedSessionInput(
             event,
             plan.subjectField(),
             plan.occurrenceField(),
@@ -93,16 +93,13 @@ final class RuleSessionBatch {
         Instant from,
         Instant through
     ) {
-        return snapshot.sessionReplayRows(
-            journal.atCheckpoint(checkpoint),
-            deployment,
-            from,
-            through,
-            event ->
+        return snapshot
+            .sessions()
+            .sessionReplayRows(journal.atCheckpoint(checkpoint), deployment, from, through, event ->
                 route(deployment.epoch(), event)
                     .filter(value -> value.included() && key.equals(value.key()))
                     .map(SessionObservation::value)
-        );
+            );
     }
 
     com.voltcanary.analytics.vcl.DurableWindowSession durable(

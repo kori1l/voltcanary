@@ -15,7 +15,6 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -75,7 +74,7 @@ final class ReviewedHistoricalMeasures {
             saved.output().payload().payload().getBytes(StandardCharsets.UTF_8)
         );
         if (
-            !"vcl-interval-final-measure-1".equals(result.path("profile").textValue()) ||
+            !IntervalWindowSchedule.MEASURE.equals(result.path("profile").textValue()) ||
             !result.path("finalized").isBoolean() ||
             !result.path("finalized").booleanValue()
         ) {
@@ -93,6 +92,7 @@ final class ReviewedHistoricalMeasures {
         }
         var evidence = authority
             .snapshot()
+            .sessions()
             .retainedWindowReferences(result, window.startInclusive(), clock.instant());
         verifyMeasureDeployment(deployment);
         UUID supersedes = result.hasNonNull("supersedes")
@@ -131,7 +131,7 @@ final class ReviewedHistoricalMeasures {
                     row.state().payload().getBytes(StandardCharsets.UTF_8)
                 );
                 if (
-                    !"vcl-interval-final-measure-1".equals(result.path("profile").textValue()) ||
+                    !IntervalWindowSchedule.MEASURE.equals(result.path("profile").textValue()) ||
                     !result.path("finalized").isBoolean() ||
                     !result.path("finalized").booleanValue() ||
                     !result.path("node").isTextual() ||

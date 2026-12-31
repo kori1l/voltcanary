@@ -69,7 +69,7 @@ class ProcessingReconciliationTest {
         reconciliation = new ProcessingReconciliation(
             bundles,
             properties,
-            jdbc,
+            new ProcessingCursorStore(jdbc),
             new TransactionTemplate(new DataSourceTransactionManager(database)),
             JacksonRestClients.builder()
         );

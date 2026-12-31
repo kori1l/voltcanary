@@ -6,13 +6,11 @@ import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
-import com.voltcanary.analytics.vcl.VclWindowAggregateKernel;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.CorrectionCatchup;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.IntervalFinalization;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupPin;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPreview;
+import com.voltcanary.analytics.vcl.adapter.RuleIntervalPreparation.IntervalFinalization;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
@@ -96,18 +94,20 @@ public final class RulePreparedLookups {
         VclWindowPlan.Window window,
         long byteBudget
     ) {
-        return snapshot.previewJournalIntervalUnion(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            subjectDigest,
-            window,
-            byteBudget,
-            null,
-            null,
-            window.endExclusive()
-        );
+        return snapshot
+            .intervals()
+            .previewJournalIntervalUnion(
+                compilation,
+                metadata(),
+                this,
+                nodeId,
+                subjectDigest,
+                window,
+                byteBudget,
+                null,
+                null,
+                window.endExclusive()
+            );
     }
 
     public WindowPreview previewWindowAggregate(
@@ -129,7 +129,7 @@ public final class RulePreparedLookups {
     }
 
     String sourceCutDigest() {
-        return snapshot.sourceCutDigest();
+        return snapshot.intervals().sourceCutDigest();
     }
 
     CorrectionCatchup correctionCatchup(
@@ -179,14 +179,15 @@ public final class RulePreparedLookups {
     }
 
     RuleJournalWindowBatch journalAggregate(String nodeId) {
-        return snapshot.prepareJournalWindowBatch(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            64L * VclWindowAggregateKernel.MAX_INPUTS,
-            true
-        );
+        return snapshot
+            .windows()
+            .prepareJournalWindowBatch(
+                compilation,
+                this,
+                nodeId,
+                RuleJournalWindowBatch.MEMBERSHIP_BUDGET,
+                true
+            );
     }
 
     Optional<IntervalFinalization> finalizeIntervalUnion(
@@ -201,17 +202,19 @@ public final class RulePreparedLookups {
             "INTERVAL_REFERENCE_CHANGED",
             ""
         );
-        return snapshot.finalizeJournalIntervalUnion(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            subjectDigest,
-            window,
-            window.endExclusive(),
-            minimumCheckpoint,
-            discoverProof
-        );
+        return snapshot
+            .intervals()
+            .finalizeJournalIntervalUnion(
+                compilation,
+                metadata(),
+                this,
+                nodeId,
+                subjectDigest,
+                window,
+                window.endExclusive(),
+                minimumCheckpoint,
+                discoverProof
+            );
     }
 
     Optional<IntervalFinalization> proveIntervalPrefix(
@@ -227,18 +230,20 @@ public final class RulePreparedLookups {
             "INTERVAL_REFERENCE_CHANGED",
             ""
         );
-        RuleCompilationSnapshot.requireIntervalLowerBound(compilation, nodeId, window, through);
-        return snapshot.finalizeJournalIntervalUnion(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            subjectDigest,
-            window,
-            through,
-            minimumCheckpoint,
-            discoverProof
-        );
+        RuleIntervalPreparation.requireIntervalLowerBound(compilation, nodeId, window, through);
+        return snapshot
+            .intervals()
+            .finalizeJournalIntervalUnion(
+                compilation,
+                metadata(),
+                this,
+                nodeId,
+                subjectDigest,
+                window,
+                through,
+                minimumCheckpoint,
+                discoverProof
+            );
     }
 
     void stageIntervalWindows(
@@ -249,17 +254,19 @@ public final class RulePreparedLookups {
         JsonNode event,
         UUID holder
     ) {
-        snapshot.stageIntervalWindows(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            target,
-            deployment,
-            store,
-            event,
-            holder
-        );
+        snapshot
+            .staging()
+            .stageIntervalWindows(
+                compilation,
+                metadata(),
+                this,
+                nodeId,
+                target,
+                deployment,
+                store,
+                event,
+                holder
+            );
     }
 
     String intervalPlanDigest(String nodeId) {
@@ -267,33 +274,29 @@ public final class RulePreparedLookups {
     }
 
     String intervalEvaluatorPlanDigest(String nodeId, String bundleDigest) {
-        return snapshot.intervalEvaluatorPlanDigest(
-            compilation,
-            metadata(),
-            this,
-            nodeId,
-            bundleDigest
-        );
+        return snapshot
+            .intervals()
+            .intervalEvaluatorPlanDigest(compilation, metadata(), this, nodeId, bundleDigest);
     }
 
     JournalWindowDecision intervalDecision(String nodeId, ScalarValue subject) {
         return JournalWindowDecision.compileTyped(
             compilation,
-            RuleCompilationSnapshot.intervalOperator(compilation, nodeId),
-            snapshot.intervalDecimalPolicy(),
+            RuleIntervalPreparation.intervalOperator(compilation, nodeId),
+            snapshot.decimalPolicy(),
             metadata(),
             subject
         );
     }
 
-    private Metadata metadata() {
+    RuleOwnerMetadata metadata() {
         var datasets = new HashSet<UUID>();
         pins.values().forEach(pin ->
             datasets.add(
                 UUID.fromString(pin.selection().query().spec().at("/target/datasetId").textValue())
             )
         );
-        return snapshot.new Metadata(datasets, compilation.accessScopeDigest());
+        return new RuleOwnerMetadata(snapshot, datasets, compilation.accessScopeDigest());
     }
 
     void verifyManifests() {

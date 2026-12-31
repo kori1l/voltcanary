@@ -1,0 +1,301 @@
+# INTERVAL/0/NONE/SUBJECT/CLOSE/MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+store.commitSession(key, lease, Transition(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3, f1787a272eaac08c8fd57e9ccfcb9c93a41a40f63751baf4f0f4a08cced5d8e3, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3), [Output(0def6d60-2fc1-3417-a563-24df360469c3, MEASURE, null, {"alertBasis":"0def6d60-2fc1-3417-a563-24df360469c3","checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(8ca75707-e41f-30f6-b879-b841d4a4660b, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"0def6d60-2fc1-3417-a563-24df360469c3","measureDigest":"5a8258c468461cf1373a6da7fc4c30a0af7156a76b7be1b82e150c3dc6f74101","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_WINDOW_ALERT_PROPOSAL/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/1/NONE/SUBJECT/PREFIX/MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, 7)
+snapshot.proveDirectIntervalPrefix(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 2026-01-01T00:01:00Z, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluateLowerBound(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, true)
+store.commitSession(key, lease, Transition(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3, adee95696443b7310fef269b4b4577998713f3a4276de3033697c1721f9349ab, 3, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [Timer(6a5c686d-1412-3a63-92ba-2e08712bf42e, WINDOW_CLOSE, 2026-01-01T00:17:00Z, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"})], TimerInput(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3), [Output(8c557518-5e28-3ced-b41a-f4944104892b, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","measureDigest":"9fa2530f4efc93b40afcbeafd7d9cff0180e009a178312d5a83762c81286999b","measuredThrough":"2026-01-01T00:01:00Z","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_PREFIX_ALERT_PROPOSAL/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(d6fed254-4edf-3c5a-ad48-41aaf7fa1142, MEASURE, null, {"alertBasis":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","checkpoint":"8","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":false,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"measuredThrough":"2026-01-01T00:01:00Z","node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/1/NONE/SUBJECT/PREFIX/NO_MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, 7)
+snapshot.proveDirectIntervalPrefix(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 2026-01-01T00:01:00Z, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluateLowerBound(OK/null/{"type":"TEXT","value":"measured"})
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, true)
+store.commitSession(key, lease, Transition(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3, adee95696443b7310fef269b4b4577998713f3a4276de3033697c1721f9349ab, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prefix":"2","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [Timer(b150a34e-3e58-3a1a-b28f-1fe7869380f3, WINDOW_CLOSE, 2026-01-01T00:03:00Z, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prefix":"2","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"})], TimerInput(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3), [Output(d6fed254-4edf-3c5a-ad48-41aaf7fa1142, MEASURE, null, {"checkpoint":"8","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":false},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":false,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"measuredThrough":"2026-01-01T00:01:00Z","node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/15/NONE/SUBJECT/CLOSE/UNKNOWN/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:16:00Z, 7)
+snapshot.proveDirectIntervalPrefix(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 2026-01-01T00:15:00Z, 7, <function>)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(UNKNOWN/AGGREGATE_INPUT_UNKNOWN/null)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+store.commitSession(key, lease, Transition(52cba254-9287-36ac-8b37-e8b5bcf87ae0, 3, 21ff3ea8f810be91f170e60184db20a8e2e5e17bbb808033bd043664f7db9fa3, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prefix":"15","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(52cba254-9287-36ac-8b37-e8b5bcf87ae0, 3), [Output(0def6d60-2fc1-3417-a563-24df360469c3, MEASURE, null, {"checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"nodeId":"decision","status":"UNKNOWN"},"evidence":["00000000-0000-0000-0000-00000000001e","00000000-0000-0000-0000-00000000001f"],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":null,"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":"AGGREGATE_INPUT_UNKNOWN","status":"UNKNOWN","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/0/EARLY_MATCH/SUBJECT/CLOSE/NO_MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+store.inspectOutput(key, pins, #2)
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+store.commitSession(key, lease, Transition(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3, 6a7978fdccb6f0225d22353bf14aad1f69f9bf015e20d501018e4d4b2bbfa86a, 3, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"00000000-0000-0000-0000-000000000002","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3), [Output(0def6d60-2fc1-3417-a563-24df360469c3, MEASURE, null, {"checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":false},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","supersedes":"00000000-0000-0000-0000-000000000002","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(8ca75707-e41f-30f6-b879-b841d4a4660b, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"0def6d60-2fc1-3417-a563-24df360469c3","measureDigest":"a2e1b1be136cda980bdf63fb30eaa4e6f7ecaac3b472251c01c238c56fface8d","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_WINDOW_ALERT_RETRACTION/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/0/EARLY_WITHOUT_MATCH/SUBJECT/CLOSE/NO_MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+store.inspectOutput(key, pins, #2)
+failed INTERVAL_SCHEDULE_CHANGED
+
+# INTERVAL/0/FINAL_WITH_BASIS/SUBJECT/CLOSE/NO_MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+store.inspectOutput(key, pins, #2)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+store.commitSession(key, lease, Transition(2e2c5a07-f799-3159-9a1f-f8e5bc7efc39, 3, ec46af4fdfe0d7d951c8616b3e6775348af90f65ab5117ff519aece26dfb32ac, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previousFinal":"00000000-0000-0000-0000-000000000002","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(2e2c5a07-f799-3159-9a1f-f8e5bc7efc39, 3), [Output(bc7a4d26-0aca-35e4-ba61-9774fba07727, MEASURE, null, {"checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":false},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","supersedes":"00000000-0000-0000-0000-000000000002","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(f017e216-374d-3ab3-b982-f1603a3b9ab4, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"bc7a4d26-0aca-35e4-ba61-9774fba07727","measureDigest":"a2e1b1be136cda980bdf63fb30eaa4e6f7ecaac3b472251c01c238c56fface8d","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_WINDOW_ALERT_RETRACTION/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/0/FINAL_OF_OTHER_WINDOW/SUBJECT/CLOSE/MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+store.inspectOutput(key, pins, #2)
+failed INTERVAL_SCHEDULE_CHANGED
+
+# INTERVAL/0/NONE/ANONYMOUS/SOURCE_IDLE/UNKNOWN/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.compile(compiler)
+store.databaseTime()
+journal.atCurrentHead()
+journal.lastRecordedAt()
+store.databaseTime()
+timing.idleExpired(2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z)
+journal.capturedHeadCheckpoint()
+journal.atCurrentHead()
+journal.capturedHeadCheckpoint()
+journal.capturedHeadCheckpoint()
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+store.commitSession(key, lease, Transition(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3, f73acd3eae74a21c66375adb80684fe56de7ebdb6bd232fade6d3acacab08e31, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z"}, [], TimerInput(6a5c686d-1412-3a63-92ba-2e08712bf42e, 3), [Output(0def6d60-2fc1-3417-a563-24df360469c3, MEASURE, null, {"checkpoint":"9","evidence":[],"finalized":false,"literal":null,"node":"node","profile":"vcl-interval-final-measure-1","reason":"WINDOW_SOURCE_IDLE","status":"UNKNOWN","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# INTERVAL/0/NONE/SUBJECT/SOURCE_BUSY/UNKNOWN/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.compile(compiler)
+store.databaseTime()
+journal.atCurrentHead()
+journal.lastRecordedAt()
+store.databaseTime()
+timing.idleExpired(2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z)
+returned
+
+# INTERVAL/0/NONE/SUBJECT/TOO_EARLY/UNKNOWN/NONE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.compile(compiler)
+store.databaseTime()
+returned
+
+# INTERVAL/0/NONE/SUBJECT/CLOSE/MATCH/PLAN
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+failed INTERVAL_SCHEDULE_CHANGED
+
+# INTERVAL/0/NONE/SUBJECT/CLOSE/MATCH/TIMER
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+failed INTERVAL_SCHEDULE_CHANGED
+
+# INTERVAL/0/NONE/SUBJECT/CLOSE/MATCH/COVERAGE
+journal.inputGeneration()
+snapshot.prepareIntervalUnion(compiler, node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+snapshot.finalizeDirectIntervalUnion(compiler, node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 7, <function>)
+snapshot.intervalDecision(compiler, node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+failed INTERVAL_COVERAGE_CHANGED
+
+# REFERENCED_INTERVAL/0/FINAL_WITH_REFERENCES/SUBJECT/CLOSE/MATCH/NONE
+journal.inputGeneration()
+checkpoints.restoreWindowReferences(deployment, compiler)
+lookups.intervalPlanDigest(node)
+store.inspectOutput(key, pins, #2)
+checkpoints.restoreWindowReferences(deployment, compiler, {lookup=ReferencePin[canonicalQuery={}, intervalField=00000000-0000-0000-0000-000000000015, manifestDigest=6666666666666666666666666666666666666666666666666666666666666666]})
+lookups.referenceStartPins()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+lookups.finalizeIntervalUnion(node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, {}, 7, <function>)
+lookups.intervalDecision(node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluate(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+store.commitSession(key, lease, Transition(2e2c5a07-f799-3159-9a1f-f8e5bc7efc39, 3, ec46af4fdfe0d7d951c8616b3e6775348af90f65ab5117ff519aece26dfb32ac, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previousFinal":"00000000-0000-0000-0000-000000000002","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(2e2c5a07-f799-3159-9a1f-f8e5bc7efc39, 3), [Output(bc7a4d26-0aca-35e4-ba61-9774fba07727, MEASURE, null, {"alertBasis":"bc7a4d26-0aca-35e4-ba61-9774fba07727","checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"referenceOverride":{"lookup":{"canonicalQuery":"{}","intervalField":"00000000-0000-0000-0000-000000000015","manifestDigest":"6666666666666666666666666666666666666666666666666666666666666666"}},"status":"OK","supersedes":"00000000-0000-0000-0000-000000000002","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(f017e216-374d-3ab3-b982-f1603a3b9ab4, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"bc7a4d26-0aca-35e4-ba61-9774fba07727","measureDigest":"f0065609e178814b6ea25b870fc912b388ebd2f3ccfab299f7742fd29f24a9ea","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_WINDOW_ALERT_CORRECTION/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# REFERENCED_INTERVAL/1/NONE/SUBJECT/PREFIX/MATCH/NONE
+journal.inputGeneration()
+checkpoints.restoreWindowReferences(deployment, compiler)
+lookups.intervalPlanDigest(node)
+lookups.referenceStartPins()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, 7)
+lookups.proveIntervalPrefix(node, 908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90, window, 2026-01-01T00:01:00Z, {}, 7, <function>)
+lookups.intervalDecision(node, OK/null/{"type":"TEXT","value":"asset"})
+decision.evaluateLowerBound(OK/null/{"type":"TEXT","value":"measured"})
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, true)
+store.commitSession(key, lease, Transition(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3, adee95696443b7310fef269b4b4577998713f3a4276de3033697c1721f9349ab, 3, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [Timer(6a5c686d-1412-3a63-92ba-2e08712bf42e, WINDOW_CLOSE, 2026-01-01T00:17:00Z, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"})], TimerInput(2c223554-ec74-37df-8de0-1dfdb4d8f503, 3), [Output(8c557518-5e28-3ced-b41a-f4944104892b, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"1bbad89f8bcb4c19825f840ecd33f3e35a3271363891a67d000ee6c54275c023","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","measureDigest":"9fa2530f4efc93b40afcbeafd7d9cff0180e009a178312d5a83762c81286999b","measuredThrough":"2026-01-01T00:01:00Z","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_INTERVAL_PREFIX_ALERT_PROPOSAL/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"908b8a4046dd7189ec6b5b1eebda9af9a04ea259aa5997d46e6a0792866f3f90","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(d6fed254-4edf-3c5a-ad48-41aaf7fa1142, MEASURE, null, {"alertBasis":"d6fed254-4edf-3c5a-ad48-41aaf7fa1142","checkpoint":"8","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":false,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"measuredThrough":"2026-01-01T00:01:00Z","node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# AGGREGATE/0/NONE/SUBJECT/CLOSE/MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareJournalWindowBatch(compiler, node, 262144, true)
+batch.aggregateSubjectDigest(OK/null/{"type":"TEXT","value":"asset"})
+batch.evaluatorPlanDigest()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:16:00Z, 7, <function>)
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+batch.coveredFrontier(key, window, 2026-01-01T00:16:00Z, proof, dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906)
+store.commitCoveredAggregate(key, lease, Transition(bc97d85c-ab8c-344f-877c-2369228dcd70, 3, e578d82fa79ae3cc752bae4d26552079efe60829c6a4f59db4482c8b739146aa, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(bc97d85c-ab8c-344f-877c-2369228dcd70, 3), [Output(2e4bbba8-65c0-3b01-886d-37082967dd0c, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"4d0832223c4a82eeb405cb2f14aebb87005d109780b36ea014e1efb72d0cf622","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"d2250344-edaf-35c1-9435-18c11a22a076","measureDigest":"c51fde434a4b3d600f04f4914984e3e3a946cf90d92c215b6c35555bd824f447","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_AGGREGATE_WINDOW_ALERT_PROPOSAL/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(d2250344-edaf-35c1-9435-18c11a22a076, MEASURE, null, {"alertBasis":"d2250344-edaf-35c1-9435-18c11a22a076","checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment, Candidate(4444444444444444444444444444444444444444444444444444444444444444, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 2026-01-01T00:16:00Z, 5555555555555555555555555555555555555555555555555555555555555555, window))
+returned
+
+# AGGREGATE/1/NONE/SUBJECT/CLOSE/NO_MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareJournalWindowBatch(compiler, node, 262144, true)
+batch.aggregateSubjectDigest(OK/null/{"type":"TEXT","value":"asset"})
+batch.usesCountPrefixes()
+batch.evaluatorPlanDigest()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:01:00Z, 7, <function>)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:16:00Z, 7, <function>)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+batch.coveredFrontier(key, window, 2026-01-01T00:16:00Z, proof, dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906)
+store.commitCoveredAggregate(key, lease, Transition(8363688f-ea4a-3ba6-82ef-0d332193959a, 3, ac9ef691af6b9a1f1b250b2b2b69f88e0510d6f76cec16df67d072903ce7a4ca, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prefix":"1","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(8363688f-ea4a-3ba6-82ef-0d332193959a, 3), [Output(d2250344-edaf-35c1-9435-18c11a22a076, MEASURE, null, {"checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":false},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment, Candidate(4444444444444444444444444444444444444444444444444444444444444444, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 2026-01-01T00:16:00Z, 5555555555555555555555555555555555555555555555555555555555555555, window))
+returned
+
+# AGGREGATE/0/NONE/ANONYMOUS/CLOSE/MATCH/NONE
+journal.inputGeneration()
+snapshot.prepareJournalWindowBatch(compiler, node, 262144, true)
+failed WINDOW_LOWER_BOUND_UNAVAILABLE
+
+# AGGREGATE/0/NONE/SUBJECT/SOURCE_IDLE/UNKNOWN/NONE
+journal.inputGeneration()
+snapshot.prepareJournalWindowBatch(compiler, node, 262144, true)
+batch.aggregateSubjectDigest(OK/null/{"type":"TEXT","value":"asset"})
+batch.evaluatorPlanDigest()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:16:00Z, 7, <function>)
+snapshot.compile(compiler)
+store.databaseTime()
+journal.atCurrentHead()
+journal.lastRecordedAt()
+store.databaseTime()
+timing.idleExpired(2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z)
+journal.capturedHeadCheckpoint()
+journal.atCurrentHead()
+journal.capturedHeadCheckpoint()
+journal.capturedHeadCheckpoint()
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+store.commitSession(key, lease, Transition(bc97d85c-ab8c-344f-877c-2369228dcd70, 3, e578d82fa79ae3cc752bae4d26552079efe60829c6a4f59db4482c8b739146aa, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(bc97d85c-ab8c-344f-877c-2369228dcd70, 3), [Output(d2250344-edaf-35c1-9435-18c11a22a076, MEASURE, null, {"checkpoint":"9","evidence":[],"finalized":false,"literal":null,"node":"node","profile":"vcl-interval-final-measure-1","reason":"WINDOW_SOURCE_IDLE","status":"UNKNOWN","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment)
+returned
+
+# REFERENCED_AGGREGATE/0/FINAL_WITH_REFERENCES/SUBJECT/CLOSE/NO_MATCH/NONE
+journal.inputGeneration()
+checkpoints.restoreWindowReferences(deployment, compiler)
+lookups.journalAggregate(node)
+batch.aggregateSubjectDigest(OK/null/{"type":"TEXT","value":"asset"})
+batch.evaluatorPlanDigest()
+store.inspectOutput(key, pins, #2)
+checkpoints.restoreWindowReferences(deployment, compiler, {lookup=ReferencePin[canonicalQuery={}, intervalField=00000000-0000-0000-0000-000000000015, manifestDigest=6666666666666666666666666666666666666666666666666666666666666666]})
+lookups.journalAggregate(node)
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:16:00Z, 7, <function>)
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, true)
+batch.coveredFrontier(key, window, 2026-01-01T00:16:00Z, proof, dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906)
+store.commitCoveredAggregate(key, lease, Transition(3d671d98-3d8e-3f1a-b55c-2da2f96bfa6b, 3, a899bcac79587dea99398627dc95c10785ea9cdcf46a64b260bd423a38d118a0, 3, {"dueAt":"2026-01-01T00:17:00Z","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","previousFinal":"00000000-0000-0000-0000-000000000002","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [], TimerInput(3d671d98-3d8e-3f1a-b55c-2da2f96bfa6b, 3), [Output(c178311e-7840-31fe-968b-347754f9af12, MEASURE, null, {"checkpoint":"8","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":false},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":true,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"referenceOverride":{"lookup":{"canonicalQuery":"{}","intervalField":"00000000-0000-0000-0000-000000000015","manifestDigest":"6666666666666666666666666666666666666666666666666666666666666666"}},"status":"OK","supersedes":"00000000-0000-0000-0000-000000000002","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(f4f3498f-24ef-316e-b7c9-f053248b597f, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"dc2bf92feb9aef6942dc59df9a937b875f52717ede6556d2fbc4d82c6b26b906","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"4d0832223c4a82eeb405cb2f14aebb87005d109780b36ea014e1efb72d0cf622","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"c178311e-7840-31fe-968b-347754f9af12","measureDigest":"4919c2f861b7c1f0fa71f05eab00ffa794a8e965b1082d6c335a30e7798c1f98","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_AGGREGATE_WINDOW_ALERT_RETRACTION/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment, Candidate(4444444444444444444444444444444444444444444444444444444444444444, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 2026-01-01T00:16:00Z, 5555555555555555555555555555555555555555555555555555555555555555, window))
+returned
+
+# REFERENCED_AGGREGATE/1/NONE/SUBJECT/PREFIX/MATCH/NONE
+journal.inputGeneration()
+checkpoints.restoreWindowReferences(deployment, compiler)
+lookups.journalAggregate(node)
+batch.aggregateSubjectDigest(OK/null/{"type":"TEXT","value":"asset"})
+batch.usesCountPrefixes()
+batch.evaluatorPlanDigest()
+captures.findCoverage(#11, #13, #20, 2, #1, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, 7)
+batch.evaluateCovered(OK/null/{"type":"TEXT","value":"asset"}, window, 2026-01-01T00:01:00Z, 7, <function>)
+snapshot.sessionAlertIntent(decision, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+store.acquire(key, pins, #4)
+snapshot.reauthorize()
+journal.coverage(#40, 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, true)
+batch.coveredFrontier(key, window, 2026-01-01T00:01:00Z, VclSourceCoverage(#40, #1, #41, COVERED, null, 8, Evidence(#40, #1, Position(#42, 5), 2026-01-01T00:00:00Z, 2026-01-01T00:02:00Z, SOURCE_EVENT_TIME_V1, []), 2026-01-01T00:17:00Z), d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca)
+store.commitCoveredAggregate(key, lease, Transition(8363688f-ea4a-3ba6-82ef-0d332193959a, 3, ac9ef691af6b9a1f1b250b2b2b69f88e0510d6f76cec16df67d072903ce7a4ca, 3, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"3542785b-583f-3295-8aef-4e09f1cdcfe6","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"}, [Timer(bc97d85c-ab8c-344f-877c-2369228dcd70, WINDOW_CLOSE, 2026-01-01T00:17:00Z, {"dueAt":"2026-01-01T00:17:00Z","earlyMeasure":"3542785b-583f-3295-8aef-4e09f1cdcfe6","end":"2026-01-01T00:16:00Z","generation":"00000000-0000-0000-0000-000000000001","minimumCheckpoint":"7","node":"node","plan":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"vcl-interval-window-close-1","start":"2026-01-01T00:00:00Z","subject":"{\"type\":\"TEXT\",\"value\":\"asset\"}"})], TimerInput(8363688f-ea4a-3ba6-82ef-0d332193959a, 3), [Output(085612f5-45d2-3882-b926-5482cf108b9e, ALERT_PROPOSAL, null, {"account":"00000000-0000-0000-0000-00000000000b","binding":"00000000-0000-0000-0000-000000000014","bundleDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","coverageProof":"00000000-0000-0000-0000-000000000028","dedup":"4d0832223c4a82eeb405cb2f14aebb87005d109780b36ea014e1efb72d0cf622","epoch":"00000000-0000-0000-0000-00000000000d","generation":"00000000-0000-0000-0000-000000000001","grant":"00000000-0000-0000-0000-00000000000f","grantDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","grantEpoch":"4","measure":"3542785b-583f-3295-8aef-4e09f1cdcfe6","measureDigest":"99fbdc5240ef218e4c7ce2c2bad7dcee46aea0ceb79bfbb2a30b034ad5270053","measuredThrough":"2026-01-01T00:01:00Z","occurrenceDigest":"5c00765f402efbdef5b1eda15578d09674fe6fdc34e63a3151f147b36dbf844d","policy":"00000000-0000-0000-0000-000000000010","policyDigest":"1111111111111111111111111111111111111111111111111111111111111111","profile":"VCL_COUNT_PREFIX_ALERT_PROPOSAL/1","rule":"00000000-0000-0000-0000-00000000000c","schemaRevision":"2","severity":"WARNING","snapshot":"00000000-0000-0000-0000-000000000029","subjectDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"}), Output(3542785b-583f-3295-8aef-4e09f1cdcfe6, MEASURE, null, {"alertBasis":"3542785b-583f-3295-8aef-4e09f1cdcfe6","checkpoint":"8","coverageDigest":"d11fa64f6f49665fa19ef2997e4d82a3900d9fd6905a386a125906d2a162c4ca","cutDigest":"2222222222222222222222222222222222222222222222222222222222222222","decision":{"literal":{"type":"BOOLEAN","value":true},"nodeId":"decision","status":"OK"},"evidence":[],"finalized":false,"inputDigest":"3333333333333333333333333333333333333333333333333333333333333333","literal":{"type":"TEXT","value":"measured"},"measuredThrough":"2026-01-01T00:01:00Z","node":"node","profile":"vcl-interval-final-measure-1","proof":"00000000-0000-0000-0000-000000000028","reason":null,"status":"OK","windowEnd":"2026-01-01T00:16:00Z","windowStart":"2026-01-01T00:00:00Z"})]), 2026-01-01T00:00:00Z, deployment, Candidate(4444444444444444444444444444444444444444444444444444444444444444, 2026-01-01T00:00:00Z, 2026-01-01T00:17:00Z, 2026-01-01T00:16:00Z, 5555555555555555555555555555555555555555555555555555555555555555, window))
+returned

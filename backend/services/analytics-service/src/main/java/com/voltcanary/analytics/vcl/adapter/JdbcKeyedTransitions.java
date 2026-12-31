@@ -3,12 +3,15 @@ package com.voltcanary.analytics.vcl.adapter;
 import static com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.MAX_INBOX;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
+import com.voltcanary.analytics.vcl.KeyedStateStore.InputReceipt;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Key;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Receipt;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Transition;
 import com.voltcanary.analytics.vcl.RuleDeployment;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -118,27 +121,18 @@ final class JdbcKeyedTransitions {
             );
         }
         return store.transaction(connection -> {
-            if (deployment != null) JdbcRuleDeployments.lockExecutable(
+            if (deployment != null) RuleDeploymentRows.lockExecutable(
                 connection,
                 deployment,
                 transition.consumedTimer() != null ||
                     measure != null ||
                     (sessionOccurrence && transition.expectedRevision() > 0)
             );
-            if (session) {
-                boolean opening = transition.expectedRevision() == 0;
-                JdbcRuleDeployments.fenceSession(connection, deployment, openedAt, opening);
-                if (opening && sessionOccurrence) {
-                    JdbcKeyedStateStore.require(
-                        !JdbcKeyedStateStore.drainingOccurrence(connection, deployment, key),
-                        "SESSION_OCCURRENCE_DRAINING"
-                    );
-                }
-            }
+            if (session) fenceSession(connection, key, transition, context);
             boolean deployed =
                 !session &&
                 openedAt != null &&
-                JdbcRuleDeployments.fenceJournalWindow(
+                RuleDeploymentRows.fenceJournalWindow(
                     connection,
                     key.accountId(),
                     key.ruleId(),
@@ -158,18 +152,7 @@ final class JdbcKeyedTransitions {
                 transition.inputId(),
                 transition.inputRevision()
             );
-            if (existing.isPresent()) {
-                var receipt = existing.get();
-                JdbcKeyedStateStore.require(
-                    receipt.transitionDigest().equals(transition.digest()),
-                    "KEY_INPUT_CONFLICT"
-                );
-                JdbcKeyedStateStore.require(
-                    receipt.committedRevision() == transition.expectedRevision() + 1,
-                    "KEY_RECEIPT_CORRUPT"
-                );
-                return new Receipt(receipt.committedRevision(), true);
-            }
+            if (existing.isPresent()) return replayed(existing.get(), transition);
             Instant now = JdbcKeyedStateStore.now(connection);
             JdbcKeyedStateStore.requireLease(row, lease, now);
             JdbcKeyedStateStore.require(
@@ -178,24 +161,7 @@ final class JdbcKeyedTransitions {
             );
             JdbcKeyedStateStore.require(row.inboxCount() < MAX_INBOX, "KEY_INBOX_LIMIT");
             if (transition.consumedTimer() != null) {
-                var cut = JdbcKeyedTimers.requireDue(
-                    connection,
-                    key,
-                    transition,
-                    now,
-                    sessionOccurrence
-                );
-                if (cut != null) {
-                    JdbcKeyedStateStore.require(
-                        JdbcKeyedStateStore.openingCheckpoint(
-                            connection,
-                            deployment,
-                            cut.generation(),
-                            0
-                        ) >= cut.checkpoint(),
-                        "SESSION_INPUT_PENDING"
-                    );
-                }
+                requireDueTimer(connection, key, transition, context, now);
             }
             long revision = JdbcKeyedStateStore.apply(connection, key, row, transition);
             if (
@@ -206,19 +172,7 @@ final class JdbcKeyedTransitions {
                 JdbcKeyedStateStore.recordJournalOpening(connection, key, openedAt);
             }
             JdbcKeyedInbox.insert(connection, key, transition, revision, inputKind);
-            if (measure != null) {
-                JdbcKeyedStateStore.require(
-                    JdbcKeyedOutbox.acknowledge(
-                        connection,
-                        key,
-                        revision,
-                        java.util.List.of(measure),
-                        now,
-                        OutputKind.MEASURE
-                    ) == 1,
-                    "SUSTAINED_MEASURE_CHANGED"
-                );
-            }
+            if (measure != null) acknowledge(connection, key, revision, measure, now);
             if ((deployed || session) && watermark != null) {
                 JdbcKeyedStateStore.require(
                     transition.consumedTimer() != null,
@@ -230,5 +184,82 @@ final class JdbcKeyedTransitions {
             JdbcKeyedStateStore.requireLease(row, lease, JdbcKeyedStateStore.now(connection));
             return new Receipt(revision, false);
         });
+    }
+
+    private static void fenceSession(
+        Connection connection,
+        Key key,
+        Transition transition,
+        KeyedCommit context
+    ) throws SQLException {
+        boolean opening = transition.expectedRevision() == 0;
+        var deployment = context.deployment().orElse(null);
+        var openedAt = context.opening().orElse(null);
+        RuleDeploymentRows.fenceSession(connection, deployment, openedAt, opening);
+        if (opening && context instanceof KeyedCommit.Session) {
+            JdbcKeyedStateStore.require(
+                !JdbcKeyedStateStore.drainingOccurrence(connection, deployment, key),
+                "SESSION_OCCURRENCE_DRAINING"
+            );
+        }
+    }
+
+    private static Receipt replayed(InputReceipt receipt, Transition transition) {
+        JdbcKeyedStateStore.require(
+            receipt.transitionDigest().equals(transition.digest()),
+            "KEY_INPUT_CONFLICT"
+        );
+        JdbcKeyedStateStore.require(
+            receipt.committedRevision() == transition.expectedRevision() + 1,
+            "KEY_RECEIPT_CORRUPT"
+        );
+        return new Receipt(receipt.committedRevision(), true);
+    }
+
+    private static void requireDueTimer(
+        Connection connection,
+        Key key,
+        Transition transition,
+        KeyedCommit context,
+        Instant now
+    ) throws SQLException {
+        var cut = JdbcKeyedTimers.requireDue(
+            connection,
+            key,
+            transition,
+            now,
+            context instanceof KeyedCommit.Session
+        );
+        if (cut != null) {
+            JdbcKeyedStateStore.require(
+                JdbcKeyedStateStore.openingCheckpoint(
+                    connection,
+                    context.deployment().orElse(null),
+                    cut.generation(),
+                    0
+                ) >= cut.checkpoint(),
+                "SESSION_INPUT_PENDING"
+            );
+        }
+    }
+
+    private static void acknowledge(
+        Connection connection,
+        Key key,
+        long revision,
+        Acknowledgement measure,
+        Instant now
+    ) throws SQLException {
+        JdbcKeyedStateStore.require(
+            JdbcKeyedOutbox.acknowledge(
+                connection,
+                key,
+                revision,
+                java.util.List.of(measure),
+                now,
+                OutputKind.MEASURE
+            ) == 1,
+            "SUSTAINED_MEASURE_CHANGED"
+        );
     }
 }

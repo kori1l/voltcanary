@@ -47,6 +47,37 @@ public record RuleDeployment(
         );
     }
 
+    /** Whether both were staged from the same request; the state is not part of it. */
+    public boolean sameIdentity(RuleDeployment other) {
+        return (
+            actor.equals(other.actor) &&
+            account.equals(other.account) &&
+            rule.equals(other.rule) &&
+            epoch.equals(other.epoch) &&
+            bundle.equals(other.bundle) &&
+            bundleDigest.equals(other.bundleDigest) &&
+            grant.equals(other.grant)
+        );
+    }
+
+    /** The next revision after a state change; a drain that was running has ended. */
+    public RuleDeployment changedTo(RuleDeploymentState next) {
+        return new RuleDeployment(
+            actor,
+            account,
+            rule,
+            epoch,
+            bundle,
+            bundleDigest,
+            grant,
+            next,
+            revision + 1,
+            null,
+            start,
+            resumeFrom
+        );
+    }
+
     public boolean acceptsExistingWork() {
         return state == RuleDeploymentState.ACTIVE || state == RuleDeploymentState.DRAINING;
     }

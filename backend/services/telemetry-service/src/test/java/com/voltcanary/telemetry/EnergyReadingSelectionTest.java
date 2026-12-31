@@ -142,7 +142,12 @@ class EnergyReadingSelectionTest {
         insert(account, 600, 999999, "source", "OK", "Wh");
         jdbc.execute("VACUUM ANALYZE telemetry.measurements");
         repository = spy(new EnergyReadingRepository(jdbc));
-        service = new EnergyPeriodReadService(repository, mapper, java.time.Clock.systemUTC());
+        service = new EnergyPeriodReadService(
+            repository,
+            mapper,
+            java.time.Clock.systemUTC(),
+            new com.voltcanary.telemetry.service.EnergyPeriodEvidence(mapper)
+        );
     }
 
     private static Connection counted(Connection connection) {

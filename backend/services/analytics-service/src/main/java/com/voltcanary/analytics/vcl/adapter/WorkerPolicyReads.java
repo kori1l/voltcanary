@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
 import com.voltcanary.common.security.VclWorkerAssertion;
@@ -13,7 +14,6 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -60,27 +60,7 @@ public final class WorkerPolicyReads {
         if (!active.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
         var bundle = deployments.bundle(active);
         var root = bundle.json();
-        boolean declared = false;
-        for (var node : root.at("/compilation/graph")) {
-            if (
-                VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
-                policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
-            ) declared = true;
-        }
-        if (!declared) throw new VclException("WORKER_POLICY_NOT_PINNED", "");
-        String expected = null;
-        for (var pin : root.at("/ownerValidation/execution/resourceRevisions")) {
-            if (
-                ResourceKind.EVIDENCE_POLICY.matches(pin.path("kind")) &&
-                policy.toString().equals(pin.path("id").textValue()) &&
-                pin.path("revision").longValue() == 1
-            ) {
-                expected = pin.path("snapshotDigest").textValue();
-            }
-        }
-        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
-            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
-        }
+        String expected = pinnedDigest(root, policy);
         var grant = grants.read(account, epoch);
         var path = "/internal/vcl/evidence-policies/" + policy + "?revision=1";
         var assertion = signer.sign(
@@ -119,7 +99,48 @@ public final class WorkerPolicyReads {
         ) {
             throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
         }
-        String digest = VclCanonical.sha256(
+        if (!expected.equals(digest(result))) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        if (
+            !active.equals(
+                deployments
+                    .find(account, epoch)
+                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
+            )
+        ) {
+            throw new VclException("DEPLOYMENT_CHANGED", "");
+        }
+        grants.read(account, epoch);
+        return result;
+    }
+
+    /** The digest that the deployed bundle pins for a policy that one of its operators declares. */
+    private static String pinnedDigest(JsonNode root, UUID policy) {
+        boolean declared = false;
+        for (var node : root.at("/compilation/graph")) {
+            if (
+                VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
+                policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
+            ) declared = true;
+        }
+        if (!declared) throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+        String expected = null;
+        for (var pin : root.at("/ownerValidation/execution/resourceRevisions")) {
+            if (
+                ResourceKind.EVIDENCE_POLICY.matches(pin.path("kind")) &&
+                policy.toString().equals(pin.path("id").textValue()) &&
+                pin.path("revision").longValue() == 1
+            ) {
+                expected = pin.path("snapshotDigest").textValue();
+            }
+        }
+        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
+            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
+        }
+        return expected;
+    }
+
+    private static String digest(VclEvidencePolicyDescription result) {
+        return VclCanonical.sha256(
             "EVIDENCE_POLICY/1:" +
                 result.id() +
                 ":" +
@@ -139,17 +160,5 @@ public final class WorkerPolicyReads {
                 ":" +
                 result.definitionDigest()
         );
-        if (!expected.equals(digest)) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
-        if (
-            !active.equals(
-                deployments
-                    .find(account, epoch)
-                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
-            )
-        ) {
-            throw new VclException("DEPLOYMENT_CHANGED", "");
-        }
-        grants.read(account, epoch);
-        return result;
     }
 }

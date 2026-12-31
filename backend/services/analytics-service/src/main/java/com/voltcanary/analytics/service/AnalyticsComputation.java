@@ -13,11 +13,14 @@ import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.recommendation.RecommendationGenerator;
 import com.voltcanary.analytics.risk.RiskScoreCalculator;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +35,7 @@ public class AnalyticsComputation {
         RiskScore risk,
         BaselineStats primaryBaseline,
         TelemetryChartResponse primaryChart,
-        List<com.voltcanary.common.events.analytics.ThresholdWindowEvent> thresholdWindows,
+        List<ThresholdWindowEvent> thresholdWindows,
         boolean skipped
     ) {}
 
@@ -96,10 +99,39 @@ public class AnalyticsComputation {
             );
         }
         var windows = ThresholdWindows.evaluate(input);
+        anomalies.addAll(userRuleAnomalies(input, windows, statsByMetric));
+        var risk = riskScoreCalculator.calculate(
+            input.device(),
+            anomalies,
+            allValues.size(),
+            input.from(),
+            input.to(),
+            input.inputHash(),
+            input.now()
+        );
+        return new Computed(
+            List.copyOf(baselines),
+            List.copyOf(featureSets),
+            List.copyOf(anomalies),
+            risk,
+            primary,
+            primaryChart,
+            List.copyOf(windows),
+            false
+        );
+    }
+
+    /** A rule that recovers by itself counts only while its newest window exceeds the limit. */
+    private List<Anomaly> userRuleAnomalies(
+        AnalyticsInputReader.Input input,
+        List<ThresholdWindowEvent> windows,
+        Map<String, BaselineStats> statsByMetric
+    ) {
+        var anomalies = new ArrayList<Anomaly>();
         var exceeded = windows.stream()
             .filter(window -> !window.observations().isEmpty() && window.observations().getLast().exceeded())
-            .map(com.voltcanary.common.events.analytics.ThresholdWindowEvent::ruleId)
-            .collect(java.util.stream.Collectors.toSet());
+            .map(ThresholdWindowEvent::ruleId)
+            .collect(Collectors.toSet());
         for (var rule : input.rules()) {
             if (rule.autoRecovery() && !exceeded.contains(rule.id())) continue;
             if (rule.metric() == null || rule.metric().isBlank()) continue;
@@ -120,25 +152,7 @@ public class AnalyticsComputation {
                 )
             );
         }
-        var risk = riskScoreCalculator.calculate(
-            input.device(),
-            anomalies,
-            allValues.size(),
-            input.from(),
-            input.to(),
-            input.inputHash(),
-            input.now()
-        );
-        return new Computed(
-            List.copyOf(baselines),
-            List.copyOf(featureSets),
-            List.copyOf(anomalies),
-            risk,
-            primary,
-            primaryChart,
-            List.copyOf(windows),
-            false
-        );
+        return anomalies;
     }
 
     public List<Recommendation> recommendations(

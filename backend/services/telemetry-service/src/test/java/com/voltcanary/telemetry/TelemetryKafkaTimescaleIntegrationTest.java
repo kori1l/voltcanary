@@ -101,7 +101,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private com.voltcanary.telemetry.repository.DashboardTelemetryRepository dashboardReads;
+    private com.voltcanary.telemetry.service.DashboardTelemetryReads dashboardReads;
 
     @Autowired
     private com.voltcanary.telemetry.service.EnergyPeriodReadService energyReads;

@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /** Attestation from trusted owner adapters, never accepted directly as request JSON. */
@@ -164,6 +165,21 @@ public record CompilationOwnerValidation(
                 resources.contains(ResourceKind.EXECUTION_GRANT + ":" + grantId),
             "GRANT_REVISION_REQUIRED"
         );
+        verifyStart(compilation);
+        require(
+            Wgs84ScalarKernel.VERSION.equals(execution.spatialKernelVersion()),
+            "SPATIAL_KERNEL_UNAVAILABLE"
+        );
+        require(
+            cost.stateBytes() <= cost.stateBudgetBytes() &&
+                cost.workUnits() <= cost.workBudgetUnits(),
+            "EXECUTION_BUDGET_EXCEEDED"
+        );
+        verifyDependencies(compilation);
+        verifyGraph(compilation, resources);
+    }
+
+    private void verifyStart(VclCompilation compilation) {
         var startPins = execution
             .resourceRevisions()
             .stream()
@@ -184,15 +200,9 @@ public record CompilationOwnerValidation(
                 "BUNDLE_START_INPUTS_CHANGED"
             );
         }
-        require(
-            Wgs84ScalarKernel.VERSION.equals(execution.spatialKernelVersion()),
-            "SPATIAL_KERNEL_UNAVAILABLE"
-        );
-        require(
-            cost.stateBytes() <= cost.stateBudgetBytes() &&
-                cost.workUnits() <= cost.workBudgetUnits(),
-            "EXECUTION_BUDGET_EXCEEDED"
-        );
+    }
+
+    private void verifyDependencies(VclCompilation compilation) {
         var found = new HashSet<VclCompilation.Dependency>();
         for (var check : dependencies) {
             require(found.add(check.dependency()), "OWNER_DEPENDENCY_DUPLICATE");
@@ -204,6 +214,9 @@ public record CompilationOwnerValidation(
             found.equals(new HashSet<>(compilation.dependencies())),
             "OWNER_DEPENDENCIES_CHANGED"
         );
+    }
+
+    private void verifyGraph(VclCompilation compilation, Set<String> resources) {
         var methods = new HashSet<VclGraphMethod>();
         var bindings = new HashSet<UUID>();
         for (var node : compilation.graph()) {
@@ -222,29 +235,31 @@ public record CompilationOwnerValidation(
             if (node.method() == VclGraphMethod.READ_STREAM) bindings.add(
                 UUID.fromString(node.config().path("bindingId").asText())
             );
-            if (node.method() == VclGraphMethod.LOOKUP_ASOF) {
-                var target = node.config().path("target");
-                var id = UUID.fromString(target.path("datasetId").asText());
-                long revision = target.path("schemaRevision").longValue();
-                require(
-                    dependencies
-                        .stream()
-                        .anyMatch(
-                            check ->
-                                check.dependency().id().equals(id) &&
-                                check.dependency().kind() ==
-                                    com.voltcanary.vcl.VclMetadata.Resource.DATASET &&
-                                check.dependency().revision() == revision &&
-                                check.indexReadiness() == IndexReadiness.READY
-                        ),
-                    "INDEX_REQUIRED"
-                );
-            }
+            if (node.method() == VclGraphMethod.LOOKUP_ASOF) verifyLookupIndex(node);
         }
         require(methods.equals(execution.operatorVersions().keySet()), "OPERATOR_VERSIONS_CHANGED");
         require(
             bindings.equals(execution.bindingGenerations().keySet()),
             "INPUT_GENERATIONS_CHANGED"
+        );
+    }
+
+    private void verifyLookupIndex(VclCompilation.Node node) {
+        var target = node.config().path("target");
+        var id = UUID.fromString(target.path("datasetId").asText());
+        long revision = target.path("schemaRevision").longValue();
+        require(
+            dependencies
+                .stream()
+                .anyMatch(
+                    check ->
+                        check.dependency().id().equals(id) &&
+                        check.dependency().kind() ==
+                            com.voltcanary.vcl.VclMetadata.Resource.DATASET &&
+                        check.dependency().revision() == revision &&
+                        check.indexReadiness() == IndexReadiness.READY
+                ),
+            "INDEX_REQUIRED"
         );
     }
 

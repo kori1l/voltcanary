@@ -10,7 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +49,13 @@ public class DashboardAnalyticsRepository {
         ArrayNode predictions = result.putArray("predictions");
         ArrayNode exclusions = result.putArray("maintenanceIntervals");
         if (allowed.isEmpty()) return result;
+        readRisks(risks, request, allowed);
+        readPredictions(predictions, request, allowed);
+        readMaintenance(exclusions, request, allowed);
+        return result;
+    }
+
+    private void readRisks(ArrayNode risks, DashboardOwnerReadRequest request, List<UUID> allowed) {
         List<Object> args = new ArrayList<>(allowed);
         args.add(request.accountId());
         args.add(Timestamp.from(request.time().asOf()));
@@ -75,9 +81,16 @@ public class DashboardAnalyticsRepository {
             },
             args.toArray()
         );
-        List<Object> predictionArgs = new ArrayList<>(allowed);
-        predictionArgs.add(request.accountId());
-        predictionArgs.add(Timestamp.from(request.time().asOf()));
+    }
+
+    private void readPredictions(
+        ArrayNode predictions,
+        DashboardOwnerReadRequest request,
+        List<UUID> allowed
+    ) {
+        List<Object> args = new ArrayList<>(allowed);
+        args.add(request.accountId());
+        args.add(Timestamp.from(request.time().asOf()));
         jdbc.query(
             """
             SELECT DISTINCT ON(device_id) device_id,model_name,model_version,confidence,status,policy_source,
@@ -100,12 +113,19 @@ public class DashboardAnalyticsRepository {
                 time(prediction, row, "created_at", "measuredAt");
                 metadata(prediction, row.getString("prediction_json"));
             },
-            predictionArgs.toArray()
+            args.toArray()
         );
-        List<Object> exclusionArgs = new ArrayList<>(allowed);
-        exclusionArgs.add(request.accountId());
-        exclusionArgs.add(Timestamp.from(request.time().to()));
-        exclusionArgs.add(Timestamp.from(request.time().from()));
+    }
+
+    private void readMaintenance(
+        ArrayNode exclusions,
+        DashboardOwnerReadRequest request,
+        List<UUID> allowed
+    ) {
+        List<Object> args = new ArrayList<>(allowed);
+        args.add(request.accountId());
+        args.add(Timestamp.from(request.time().to()));
+        args.add(Timestamp.from(request.time().from()));
         jdbc.query(
             """
             SELECT maintenance_window_id,device_id,start_at,end_at,exclude_from_analytics,exclude_from_ml
@@ -125,9 +145,8 @@ public class DashboardAnalyticsRepository {
                 time(interval, row, "start_at", "from");
                 time(interval, row, "end_at", "to");
             },
-            exclusionArgs.toArray()
+            args.toArray()
         );
-        return result;
     }
 
     private void metadata(ObjectNode target, String json) {

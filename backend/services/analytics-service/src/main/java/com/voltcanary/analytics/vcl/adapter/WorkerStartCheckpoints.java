@@ -115,25 +115,19 @@ final class WorkerStartCheckpoints {
         }
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
         var checkpoint = restored.checkpoint();
-        String planDigest = restored
-            .snapshot()
-            .evaluatorPlanDigest(
-                compiler,
-                checkpoint,
-                restored.lookups(),
-                () -> circleSnapshots(candidate, restored),
-                candidate.bundleDigest()
-            );
+        String planDigest = new RuleEvaluatorPlans(restored.snapshot()).digest(
+            compiler,
+            checkpoint,
+            restored.lookups(),
+            () -> circleSnapshots(candidate, restored),
+            candidate.bundleDigest()
+        );
         String readiness = VclCanonical.sha256(
             String.join("\n", candidate.bundleDigest(), checkpoint.digest(), planDigest)
         );
         deployments.acknowledgeEvaluatorReadiness(
             candidate,
-            new JdbcRuleDeployments.EvaluatorReadiness(
-                candidate.bundleDigest(),
-                checkpoint.digest(),
-                readiness
-            )
+            new EvaluatorReadiness(candidate.bundleDigest(), checkpoint.digest(), readiness)
         );
     }
 

@@ -14,13 +14,14 @@ import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
 import com.voltcanary.common.test.SqlStatementCounter;
 import com.voltcanary.telemetry.adapter.VariableSourceAccess;
-import com.voltcanary.telemetry.variable.ConfiguredTelemetryHandler;
-import com.voltcanary.telemetry.variable.PendingVariableEvents;
+import com.voltcanary.telemetry.service.ConfiguredTelemetryHandler;
+import com.voltcanary.telemetry.service.PendingVariableEvents;
 import com.voltcanary.telemetry.variable.ProcessingBundles;
 import com.voltcanary.telemetry.variable.ProcessingReconciliation;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluationStatus;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesData;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
@@ -145,7 +146,7 @@ class VariableTelemetryTest {
         );
         assertThat(series.points()).hasSize(2);
         assertThat(series.points())
-            .extracting(VariableSeriesQueries.Point::revision)
+            .extracting(VariableSeriesData.Point::revision)
             .containsExactly(1, 2);
         assertThat(
             queries.latest(first.deviceId(), first.dataSourceId(), id).points().getFirst().value()

@@ -109,18 +109,7 @@ public final class DurableDurationWitness {
             inputDigest
         );
         var observations = restoreState(lease.snapshot().state(), contextDigest, key);
-        boolean replaced = false;
-        for (int i = 0; i < observations.size(); i++) {
-            var old = observations.get(i);
-            if (!old.input().observationId().equals(observation.input().observationId())) continue;
-            require(observation.revision() > old.revision(), "WITNESS_INPUT_SUPERSEDED");
-            observations.set(i, observation);
-            replaced = true;
-        }
-        if (!replaced) {
-            require(observations.size() < MAX_SAMPLES, "WITNESS_STATE_INPUT_LIMIT");
-            observations.add(observation);
-        }
+        accept(observations, observation);
         var result = kernel.evaluate(
             plan,
             context,
@@ -146,6 +135,22 @@ public final class DurableDurationWitness {
         );
         var receipt = store.commit(key, lease, transition);
         return new Outcome(receipt, result);
+    }
+
+    /** A newer revision replaces the sample of the same observation. */
+    private static void accept(List<Observation> observations, Observation observation) {
+        boolean replaced = false;
+        for (int i = 0; i < observations.size(); i++) {
+            var old = observations.get(i);
+            if (!old.input().observationId().equals(observation.input().observationId())) continue;
+            require(observation.revision() > old.revision(), "WITNESS_INPUT_SUPERSEDED");
+            observations.set(i, observation);
+            replaced = true;
+        }
+        if (!replaced) {
+            require(observations.size() < MAX_SAMPLES, "WITNESS_STATE_INPUT_LIMIT");
+            observations.add(observation);
+        }
     }
 
     private Outcome replay(

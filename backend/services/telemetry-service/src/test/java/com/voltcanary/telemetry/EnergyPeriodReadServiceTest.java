@@ -18,6 +18,7 @@ import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository;
 import com.voltcanary.telemetry.repository.EnergyReadingRepository.StoredReading;
+import com.voltcanary.telemetry.service.EnergyPeriodEvidence;
 import com.voltcanary.telemetry.service.EnergyPeriodReadService;
 import java.time.Clock;
 import java.time.Instant;
@@ -127,7 +128,8 @@ class EnergyPeriodReadServiceTest {
     private final EnergyPeriodReadService service = new EnergyPeriodReadService(
         repository,
         mapper,
-        Clock.systemUTC()
+        Clock.systemUTC(),
+        new EnergyPeriodEvidence(mapper)
     );
     private final Instant from = Instant.parse("2026-10-08T00:00:00Z");
     private final UUID account = UUID.randomUUID();

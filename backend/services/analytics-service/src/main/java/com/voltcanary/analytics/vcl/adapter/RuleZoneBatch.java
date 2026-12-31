@@ -7,8 +7,8 @@ import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclZoneSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SessionObservation;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.UnresolvedSessionInput;
+import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.SessionObservation;
+import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.UnresolvedSessionInput;
 import com.voltcanary.vcl.VclCompilation;
 import java.time.Instant;
 import java.util.List;
@@ -50,18 +50,12 @@ final class RuleZoneBatch {
         ) return Optional.empty();
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var config = node.config();
-        var subject = RuleCompilationSnapshot.observationValue(
-            RuleCompilationSnapshot.observationField(
-                event,
-                config.path("subjectFieldId").textValue()
-            ),
+        var subject = ObservationFields.value(
+            ObservationFields.field(event, config.path("subjectFieldId").textValue()),
             id
         );
-        var occurrence = RuleCompilationSnapshot.observationValue(
-            RuleCompilationSnapshot.observationField(
-                event,
-                config.path("occurrenceFieldId").textValue()
-            ),
+        var occurrence = ObservationFields.value(
+            ObservationFields.field(event, config.path("occurrenceFieldId").textValue()),
             id
         );
         if (
@@ -70,27 +64,21 @@ final class RuleZoneBatch {
             subject.isNull() ||
             occurrence.isNull()
         ) return Optional.empty();
-        var selection = input.select(RuleCompilationSnapshot.observationFields(event, id));
+        var selection = input.select(ObservationFields.all(event, id));
         if (selection == VclJournalInputPlan.Selection.EXCLUDED) return Optional.empty();
-        var position = RuleCompilationSnapshot.observationValue(
-            RuleCompilationSnapshot.observationField(
-                event,
-                config.path("positionFieldId").textValue()
-            ),
+        var position = ObservationFields.value(
+            ObservationFields.field(event, config.path("positionFieldId").textValue()),
             id
         );
-        var zone = RuleCompilationSnapshot.observationValue(
-            RuleCompilationSnapshot.observationField(event, config.path("zoneFieldId").textValue()),
+        var zone = ObservationFields.value(
+            ObservationFields.field(event, config.path("zoneFieldId").textValue()),
             id
         );
         var accuracyId = config.path("accuracyFieldId").textValue();
         var accuracy =
             accuracyId == null
                 ? null
-                : RuleCompilationSnapshot.observationValue(
-                      RuleCompilationSnapshot.observationField(event, accuracyId),
-                      id
-                  );
+                : ObservationFields.value(ObservationFields.field(event, accuracyId), id);
         var key = new com.voltcanary.analytics.vcl.KeyedStateStore.Key(
             journal.accountId(),
             UUID.fromString(snapshot.document.spec().path("ruleId").textValue()),
@@ -109,7 +97,7 @@ final class RuleZoneBatch {
 
     Optional<UnresolvedSessionInput> unresolved(JsonNode event) {
         var config = node.config();
-        return RuleCompilationSnapshot.unresolvedSessionInput(
+        return RuleSessionPreparation.unresolvedSessionInput(
             event,
             UUID.fromString(config.path("subjectFieldId").textValue()),
             UUID.fromString(config.path("occurrenceFieldId").textValue()),
@@ -126,16 +114,13 @@ final class RuleZoneBatch {
         Instant from,
         Instant through
     ) {
-        return snapshot.sessionReplayRows(
-            journal.atCheckpoint(checkpoint),
-            deployment,
-            from,
-            through,
-            event ->
+        return snapshot
+            .sessions()
+            .sessionReplayRows(journal.atCheckpoint(checkpoint), deployment, from, through, event ->
                 route(deployment.epoch(), event)
                     .filter(value -> value.included() && key.equals(value.key()))
                     .map(SessionObservation::value)
-        );
+            );
     }
 
     com.voltcanary.analytics.vcl.DurableZoneSession durable(

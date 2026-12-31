@@ -16,6 +16,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 public final class WorkerDueWindows {
 
     private static final int MAX_TIMER_CURSORS = 128;
+    private static final int MAX_PAGE_OFFSET = 1_000_000;
 
     private record DeploymentKey(
         UUID account,
@@ -72,86 +73,16 @@ public final class WorkerDueWindows {
             candidates = admission.candidates(deploymentLimit, 0);
         }
         nextPageOffset =
-            candidates.size() < deploymentLimit || offset + candidates.size() > 1_000_000
+            candidates.size() < deploymentLimit || offset + candidates.size() > MAX_PAGE_OFFSET
                 ? 0
                 : offset + candidates.size();
         for (var candidate : candidates) {
             try {
                 admission.inspect(candidate);
-                var timers = page(candidate, KeyedStateStore.TimerKind.WINDOW_CLOSE, timerLimit);
-                for (var due : timers) {
-                    try {
-                        if (
-                            store instanceof JdbcKeyedStateStore jdbc &&
-                            IntervalWindowSchedule.handles(due.scheduled().timer().payload())
-                        ) {
-                            recovery.finishIntervalWindow(candidate, jdbc, due, compiler, holder);
-                            continue;
-                        }
-                        var restored = recovery.restoreWindow(
-                            candidate,
-                            store,
-                            due.key(),
-                            due.pinsDigest(),
-                            compiler
-                        );
-                        results.add(restored.consumeDiscovered(due, holder));
-                    } catch (RuntimeException unavailable) {
-                        log.warn(
-                            "VCL diagnostic worker left a due timer pending: {}",
-                            reason(unavailable)
-                        );
-                    }
-                }
+                closeWindows(candidate, timerLimit, results);
                 if (candidate.start() != null && store instanceof JdbcKeyedStateStore jdbc) {
-                    int sustainedOffset = sustainedOffsets.getOrDefault(candidate.epoch(), 0);
-                    var measures = jdbc.pendingSustained(candidate, timerLimit, sustainedOffset);
-                    if (measures.size() < timerLimit || sustainedOffset + timerLimit > 1_000_000) {
-                        sustainedOffsets.remove(candidate.epoch());
-                    } else {
-                        sustainedOffsets.put(candidate.epoch(), sustainedOffset + timerLimit);
-                        if (
-                            sustainedOffsets.size() > MAX_TIMER_CURSORS
-                        ) sustainedOffsets.pollFirstEntry();
-                    }
-                    for (var pending : measures) {
-                        try {
-                            recovery.finishSustained(candidate, jdbc, pending, compiler, holder);
-                        } catch (RuntimeException unavailable) {
-                            log.warn(
-                                "VCL sustained measure remains pending: {}",
-                                reason(unavailable)
-                            );
-                        }
-                    }
-                    for (var due : page(
-                        candidate,
-                        KeyedStateStore.TimerKind.SESSION_TIMEOUT,
-                        timerLimit
-                    )) {
-                        try {
-                            recovery.timeoutSession(candidate, jdbc, due, compiler, holder);
-                        } catch (RuntimeException unavailable) {
-                            log.warn(
-                                "VCL session timeout remains pending: {}",
-                                reason(unavailable)
-                            );
-                        }
-                    }
-                    for (var due : page(
-                        candidate,
-                        KeyedStateStore.TimerKind.WAIT_TIMEOUT,
-                        timerLimit
-                    )) {
-                        try {
-                            recovery.finishSessionAbsence(candidate, jdbc, due, compiler, holder);
-                        } catch (RuntimeException unavailable) {
-                            log.warn(
-                                "VCL session absence remains pending: {}",
-                                reason(unavailable)
-                            );
-                        }
-                    }
+                    finishSustained(candidate, jdbc, timerLimit);
+                    finishSessions(candidate, jdbc, timerLimit);
                 }
             } catch (RuntimeException unavailable) {
                 log.warn(
@@ -161,6 +92,70 @@ public final class WorkerDueWindows {
             }
         }
         return List.copyOf(results);
+    }
+
+    private void closeWindows(
+        RuleDeployment candidate,
+        int timerLimit,
+        List<KeyedStateStore.OutputStatus> results
+    ) {
+        var timers = page(candidate, KeyedStateStore.TimerKind.WINDOW_CLOSE, timerLimit);
+        for (var due : timers) {
+            try {
+                if (
+                    store instanceof JdbcKeyedStateStore jdbc &&
+                    IntervalWindowSchedule.handles(due.scheduled().timer().payload())
+                ) {
+                    recovery.finishIntervalWindow(candidate, jdbc, due, compiler, holder);
+                    continue;
+                }
+                var restored = recovery.restoreWindow(
+                    candidate,
+                    store,
+                    due.key(),
+                    due.pinsDigest(),
+                    compiler
+                );
+                results.add(restored.consumeDiscovered(due, holder));
+            } catch (RuntimeException unavailable) {
+                log.warn("VCL diagnostic worker left a due timer pending: {}", reason(unavailable));
+            }
+        }
+    }
+
+    private void finishSustained(RuleDeployment candidate, JdbcKeyedStateStore jdbc, int limit) {
+        int sustainedOffset = sustainedOffsets.getOrDefault(candidate.epoch(), 0);
+        var measures = jdbc.pendingSustained(candidate, limit, sustainedOffset);
+        if (measures.size() < limit || sustainedOffset + limit > MAX_PAGE_OFFSET) {
+            sustainedOffsets.remove(candidate.epoch());
+        } else {
+            sustainedOffsets.put(candidate.epoch(), sustainedOffset + limit);
+            if (sustainedOffsets.size() > MAX_TIMER_CURSORS) sustainedOffsets.pollFirstEntry();
+        }
+        for (var pending : measures) {
+            try {
+                recovery.finishSustained(candidate, jdbc, pending, compiler, holder);
+            } catch (RuntimeException unavailable) {
+                log.warn("VCL sustained measure remains pending: {}", reason(unavailable));
+            }
+        }
+    }
+
+    private void finishSessions(RuleDeployment candidate, JdbcKeyedStateStore jdbc, int limit) {
+        for (var due : page(candidate, KeyedStateStore.TimerKind.SESSION_TIMEOUT, limit)) {
+            try {
+                recovery.timeoutSession(candidate, jdbc, due, compiler, holder);
+            } catch (RuntimeException unavailable) {
+                log.warn("VCL session timeout remains pending: {}", reason(unavailable));
+            }
+        }
+        for (var due : page(candidate, KeyedStateStore.TimerKind.WAIT_TIMEOUT, limit)) {
+            try {
+                recovery.finishSessionAbsence(candidate, jdbc, due, compiler, holder);
+            } catch (RuntimeException unavailable) {
+                log.warn("VCL session absence remains pending: {}", reason(unavailable));
+            }
+        }
     }
 
     private List<KeyedStateStore.DueTimer> page(

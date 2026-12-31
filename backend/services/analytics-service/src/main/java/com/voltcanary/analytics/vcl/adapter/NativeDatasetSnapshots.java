@@ -4,8 +4,10 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescription;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclStorageMode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -94,66 +96,7 @@ public class NativeDatasetSnapshots {
                     if (status == 404) throw new VclException("DATASET_UNAVAILABLE", "");
                     if (status != 200) throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
                     byte[] bytes = readBounded(response.getBody(), deadline);
-                    var json = parser.readJson(bytes);
-                    var fields = new java.util.HashSet<String>();
-                    json.fieldNames().forEachRemaining(fields::add);
-                    if (
-                        !fields.equals(
-                            Set.of(
-                                "id",
-                                "schemaRevision",
-                                "definition",
-                                "schemaDigest",
-                                "accessScopeDigest",
-                                "generation",
-                                "dataVersion",
-                                "readyIndexedFields",
-                                "storageProfile",
-                                "liveQueryReady",
-                                "historyReady",
-                                "queryCapabilities"
-                            )
-                        ) ||
-                        !json.path("liveQueryReady").isBoolean() ||
-                        !json.path("historyReady").isBoolean() ||
-                        !json.path("schemaRevision").isIntegralNumber() ||
-                        !json.path("schemaRevision").canConvertToLong() ||
-                        !json.path("dataVersion").isIntegralNumber() ||
-                        !json.path("dataVersion").canConvertToLong()
-                    ) {
-                        throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                    }
-                    var value = PlainJson.MAPPER.treeToValue(json, VclDatasetDescription.class);
-                    if (
-                        !target.id().equals(value.id()) ||
-                        target.revision() != value.schemaRevision() ||
-                        !value.id().toString().equals(value.definition().path("id").asText()) ||
-                        value.definition().path("revision").asLong() != value.schemaRevision() ||
-                        !value
-                            .generation()
-                            .toString()
-                            .equals(value.definition().path("generation").asText()) ||
-                        value.definition().path("dataVersion").asLong() != value.dataVersion() ||
-                        !"native-dense-1".equals(value.storageProfile()) ||
-                        !"NATIVE".equals(value.definition().at("/storage/mode").asText())
-                    ) {
-                        throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                    }
-                    var schema = PlainJson.MAPPER.createObjectNode()
-                        .put("language", "VCL/1")
-                        .put("kind", "COLLECTION");
-                    var definition =
-                        (com.fasterxml.jackson.databind.node.ObjectNode) value.definition();
-                    definition.remove(List.of("generation", "dataVersion", "systemFields"));
-                    schema.set("spec", definition);
-                    if (
-                        !value
-                            .schemaDigest()
-                            .equals(VclCanonical.documentDigest(parser.parse(schema.toString())))
-                    ) {
-                        throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                    }
-                    return value;
+                    return description(target, bytes);
                 });
         } catch (VclException failure) {
             if (
@@ -170,6 +113,66 @@ public class NativeDatasetSnapshots {
             // Do not expose upstream response bodies, URLs, labels, credentials or codec diagnostics.
             throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
         }
+    }
+
+    /** Accepts only a complete description whose digest matches its own definition. */
+    private VclDatasetDescription description(Target target, byte[] bytes) throws IOException {
+        var json = parser.readJson(bytes);
+        var fields = new java.util.HashSet<String>();
+        json.fieldNames().forEachRemaining(fields::add);
+        if (
+            !fields.equals(
+                Set.of(
+                    "id",
+                    "schemaRevision",
+                    "definition",
+                    "schemaDigest",
+                    "accessScopeDigest",
+                    "generation",
+                    "dataVersion",
+                    "readyIndexedFields",
+                    "storageProfile",
+                    "liveQueryReady",
+                    "historyReady",
+                    "queryCapabilities"
+                )
+            ) ||
+            !json.path("liveQueryReady").isBoolean() ||
+            !json.path("historyReady").isBoolean() ||
+            !json.path("schemaRevision").isIntegralNumber() ||
+            !json.path("schemaRevision").canConvertToLong() ||
+            !json.path("dataVersion").isIntegralNumber() ||
+            !json.path("dataVersion").canConvertToLong()
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+        var value = PlainJson.MAPPER.treeToValue(json, VclDatasetDescription.class);
+        if (
+            !target.id().equals(value.id()) ||
+            target.revision() != value.schemaRevision() ||
+            !value.id().toString().equals(value.definition().path("id").asText()) ||
+            value.definition().path("revision").asLong() != value.schemaRevision() ||
+            !value.generation().toString().equals(value.definition().path("generation").asText()) ||
+            value.definition().path("dataVersion").asLong() != value.dataVersion() ||
+            !"native-dense-1".equals(value.storageProfile()) ||
+            !VclStorageMode.NATIVE.matches(value.definition().at("/storage/mode"))
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+        var schema = PlainJson.MAPPER.createObjectNode()
+            .put("language", "VCL/1")
+            .put("kind", VclDocument.Kind.COLLECTION.name());
+        var definition = (com.fasterxml.jackson.databind.node.ObjectNode) value.definition();
+        definition.remove(List.of("generation", "dataVersion", "systemFields"));
+        schema.set("spec", definition);
+        if (
+            !value
+                .schemaDigest()
+                .equals(VclCanonical.documentDigest(parser.parse(schema.toString())))
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+        return value;
     }
 
     static byte[] readBounded(InputStream input, long deadline) throws IOException {

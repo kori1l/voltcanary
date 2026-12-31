@@ -229,10 +229,12 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     ) {
         return new JdbcKeyedCorrections(this).appendWindowCorrection(
             deployment,
-            historical,
-            correction,
-            confirmationDigest,
-            payload,
+            new JdbcKeyedCorrections.ReviewedCorrection(
+                historical,
+                correction,
+                confirmationDigest,
+                payload
+            ),
             outputs,
             catchup
         );
@@ -261,7 +263,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     java.util.List<SessionCandidate> sessionCandidates(
         RuleDeployment deployment,
-        RuleCompilationSnapshot.UnresolvedSessionInput input
+        RuleSessionPreparation.UnresolvedSessionInput input
     ) {
         return discovery.sessionCandidates(deployment, input);
     }

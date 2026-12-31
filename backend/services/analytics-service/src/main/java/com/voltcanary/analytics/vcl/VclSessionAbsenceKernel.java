@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclCompilation;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
@@ -210,19 +211,8 @@ public final class VclSessionAbsenceKernel {
             session.method() == VclGraphMethod.WINDOW_SESSION
                 ? VclWindowSessionKernel.compile(compiled, sessionId, metadata)
                 : null;
-        var config = session.config();
-        ZoneReplay zoneReplay = null;
-        if (windowSession == null) {
-            var zonePlan = VclZoneSessionKernel.compile(compiled, sessionId, geometry, zone);
-            String accuracy = config.path("accuracyFieldId").textValue();
-            zoneReplay = new ZoneReplay(
-                zonePlan,
-                geometry,
-                UUID.fromString(config.path("zoneFieldId").textValue()),
-                UUID.fromString(config.path("positionFieldId").textValue()),
-                accuracy == null ? null : UUID.fromString(accuracy)
-            );
-        }
+        var zoneReplay =
+            windowSession == null ? zoneReplay(compiled, session, geometry, zone) : null;
         String sessionDigest =
             zoneReplay == null ? windowSession.digest() : zoneReplay.plan().digest();
         var input = VclJournalInputPlan.compile(compiled, session, metadata);
@@ -238,33 +228,9 @@ public final class VclSessionAbsenceKernel {
                 source.revision() == revision,
             "SESSION_SOURCE_CHANGED"
         );
-        var fields = new LinkedHashMap<UUID, VclType>();
-        session.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
-        var predicate = new VclScalarCompiler(PARSER, REGISTRY, UNITS).compile(
-            witnessNode.config().path("predicate").toString(),
-            fields,
-            metadata
-        );
-        var decimal = document.spec().path("decimalPolicy");
-        var policy = new ScalarDecimalPolicy(
-            decimal.path("precision").intValue(),
-            decimal.path("scale").intValue(),
-            ScalarDecimalPolicy.Rounding.valueOf(decimal.path("rounding").textValue())
-        );
         long gap = Long.parseLong(document.spec().at("/coverage/maxGapUs").textValue());
-        if (
-            hold == null && !"0".equals(witnessNode.config().path("minimumDurationUs").textValue())
-        ) {
-            var schema = metadata
-                .binding(binding, revision)
-                .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
-            var ownerHold = VclSourceBindingProfile.sampleHoldUs(schema.definition());
-            if (ownerHold.isPresent()) {
-                hold = new VclDurationWitnessKernel.HoldContract(
-                    VclSourceBindingProfile.SAMPLE_HOLD_VERSION,
-                    Math.min(gap, ownerHold.getAsLong())
-                );
-            }
+        if (hold == null) {
+            hold = ownerHold(witnessNode, metadata, binding, revision, gap);
         }
         if (hold != null) gap = Math.min(gap, hold.maxHoldUs());
         return new Plan(
@@ -275,13 +241,75 @@ public final class VclSessionAbsenceKernel {
             source,
             timing,
             VclDurationWitnessKernel.Plan.compile(compiled, witnessNode.id(), hold),
-            predicate,
-            policy,
+            predicate(session, witnessNode, metadata),
+            decimalPolicy(document),
             UUID.fromString(session.config().path("subjectFieldId").textValue()),
             UUID.fromString(session.config().path("occurrenceFieldId").textValue()),
             gap,
             input
         );
+    }
+
+    private static VclScalarProgram predicate(
+        VclCompilation.Node session,
+        VclCompilation.Node witness,
+        VclMetadata metadata
+    ) {
+        var fields = new LinkedHashMap<UUID, VclType>();
+        session.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
+        return new VclScalarCompiler(PARSER, REGISTRY, UNITS).compile(
+            witness.config().path("predicate").toString(),
+            fields,
+            metadata
+        );
+    }
+
+    private static ScalarDecimalPolicy decimalPolicy(VclDocument document) {
+        var decimal = document.spec().path("decimalPolicy");
+        return new ScalarDecimalPolicy(
+            decimal.path("precision").intValue(),
+            decimal.path("scale").intValue(),
+            ScalarDecimalPolicy.Rounding.valueOf(decimal.path("rounding").textValue())
+        );
+    }
+
+    private static ZoneReplay zoneReplay(
+        VclCompilation compiled,
+        VclCompilation.Node session,
+        SpatialFeatureSnapshot geometry,
+        UUID zone
+    ) {
+        var config = session.config();
+        var zonePlan = VclZoneSessionKernel.compile(compiled, session.id(), geometry, zone);
+        String accuracy = config.path("accuracyFieldId").textValue();
+        return new ZoneReplay(
+            zonePlan,
+            geometry,
+            UUID.fromString(config.path("zoneFieldId").textValue()),
+            UUID.fromString(config.path("positionFieldId").textValue()),
+            accuracy == null ? null : UUID.fromString(accuracy)
+        );
+    }
+
+    /** A positive minimum duration needs the sample hold that the source owner declared. */
+    private static VclDurationWitnessKernel.HoldContract ownerHold(
+        VclCompilation.Node witness,
+        VclMetadata metadata,
+        UUID binding,
+        long revision,
+        long maxGapUs
+    ) {
+        if ("0".equals(witness.config().path("minimumDurationUs").textValue())) return null;
+        var schema = metadata
+            .binding(binding, revision)
+            .orElseThrow(() -> new VclException("SESSION_SOURCE_CHANGED", ""));
+        var declared = VclSourceBindingProfile.sampleHoldUs(schema.definition());
+        return declared.isEmpty()
+            ? null
+            : new VclDurationWitnessKernel.HoldContract(
+                  VclSourceBindingProfile.SAMPLE_HOLD_VERSION,
+                  Math.min(maxGapUs, declared.getAsLong())
+              );
     }
 
     public Result evaluate(
@@ -515,24 +543,7 @@ public final class VclSessionAbsenceKernel {
                 row.at().isBefore(closed.window().startInclusive()) ||
                 row.at().isAfter(closed.window().endExclusive())
             ) continue;
-            require(
-                closed.key().equals(row.key()) &&
-                    closed
-                        .key()
-                        .subjectDigest()
-                        .equals(
-                            VclWindowSessionKernel.identity(row.fields().get(plan.subjectField()))
-                        ) &&
-                    closed
-                        .key()
-                        .occurrenceDigest()
-                        .equals(
-                            VclWindowSessionKernel.identity(
-                                row.fields().get(plan.occurrenceField())
-                            )
-                        ),
-                "SESSION_OCCURRENCE_CHANGED"
-            );
+            requireOccurrence(plan, closed, row);
             if (
                 plan.timing().classify(row.at(), row.recordedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
@@ -547,29 +558,9 @@ public final class VclSessionAbsenceKernel {
             matching.add(row);
         }
         if (!entry || !exit) return unknown("SESSION_BOUNDARY_WITNESS_MISSING");
-        var positions = new HashMap<Instant, PositionEvidence>();
-        if (plan.zoneReplay() != null) {
-            var replay = plan.zoneReplay();
-            for (var row : matching) {
-                var observation = zoneObservation(replay, row);
-                if (observation.position() != null) {
-                    var region = replay.plan().circle().id().equals(observation.zone())
-                        ? VclZoneSessionKernel.classify(replay.plan(), observation)
-                        : Wgs84ScalarKernel.Region.UNCERTAIN;
-                    var evidence = new PositionEvidence(region, row.id());
-                    positions.merge(row.at(), evidence, PositionEvidence::merge);
-                }
-            }
-            var entryPosition = positions.get(closed.window().startInclusive());
-            var exitPosition = positions.get(closed.window().endExclusive());
-            if (
-                entryPosition == null ||
-                entryPosition.region() != Wgs84ScalarKernel.Region.INSIDE ||
-                exitPosition == null ||
-                exitPosition.region() != Wgs84ScalarKernel.Region.OUTSIDE
-            ) {
-                return unknown("SESSION_BOUNDARY_POSITION_UNKNOWN");
-            }
+        var positions = positions(plan.zoneReplay(), matching);
+        if (plan.zoneReplay() != null && !crossesZone(closed, positions)) {
+            return unknown("SESSION_BOUNDARY_POSITION_UNKNOWN");
         }
         var qualifiedPositions = new HashMap<UUID, UUID>();
         var rows = new ArrayList<VclDurationWitnessKernel.Input>();
@@ -613,26 +604,82 @@ public final class VclSessionAbsenceKernel {
                 .toList();
             return new Result(witness, truth(false), null, null, null, spatial);
         }
+        return new Result(witness, absence(plan, closed, input, proof, witness, rows, positions));
+    }
+
+    private static void requireOccurrence(Plan plan, Closed closed, Sample row) {
+        require(
+            closed.key().equals(row.key()) &&
+                closed
+                    .key()
+                    .subjectDigest()
+                    .equals(
+                        VclWindowSessionKernel.identity(row.fields().get(plan.subjectField()))
+                    ) &&
+                closed
+                    .key()
+                    .occurrenceDigest()
+                    .equals(
+                        VclWindowSessionKernel.identity(row.fields().get(plan.occurrenceField()))
+                    ),
+            "SESSION_OCCURRENCE_CHANGED"
+        );
+    }
+
+    private static Map<Instant, PositionEvidence> positions(
+        ZoneReplay replay,
+        List<Sample> matching
+    ) {
+        var positions = new HashMap<Instant, PositionEvidence>();
+        if (replay == null) return positions;
+        for (var row : matching) {
+            var observation = zoneObservation(replay, row);
+            if (observation.position() != null) {
+                var region = replay.plan().circle().id().equals(observation.zone())
+                    ? VclZoneSessionKernel.classify(replay.plan(), observation)
+                    : Wgs84ScalarKernel.Region.UNCERTAIN;
+                var evidence = new PositionEvidence(region, row.id());
+                positions.merge(row.at(), evidence, PositionEvidence::merge);
+            }
+        }
+        return positions;
+    }
+
+    private static boolean crossesZone(Closed closed, Map<Instant, PositionEvidence> positions) {
+        var entry = positions.get(closed.window().startInclusive());
+        var exit = positions.get(closed.window().endExclusive());
+        return (
+            entry != null &&
+            entry.region() == Wgs84ScalarKernel.Region.INSIDE &&
+            exit != null &&
+            exit.region() == Wgs84ScalarKernel.Region.OUTSIDE
+        );
+    }
+
+    /** Without a witness the absence is proven only by complete and continuous evidence. */
+    private static ScalarValue absence(
+        Plan plan,
+        Closed closed,
+        InputCut input,
+        VclSourceCoverage proof,
+        VclDurationWitnessKernel.Result witness,
+        List<VclDurationWitnessKernel.Input> rows,
+        Map<Instant, PositionEvidence> positions
+    ) {
         if (input.unresolvedIdentity() != null) {
-            return new Result(
-                witness,
-                ScalarValue.unknown("SESSION_IDENTITY_UNKNOWN", List.of(input.unresolvedIdentity()))
+            return ScalarValue.unknown(
+                "SESSION_IDENTITY_UNKNOWN",
+                List.of(input.unresolvedIdentity())
             );
         }
         if (input.unresolvedFilter() != null) {
-            return new Result(
-                witness,
-                ScalarValue.unknown("SESSION_FILTER_UNKNOWN", List.of(input.unresolvedFilter()))
-            );
+            return ScalarValue.unknown("SESSION_FILTER_UNKNOWN", List.of(input.unresolvedFilter()));
         }
         if (!witness.unknownEvidence().isEmpty()) {
-            return new Result(
-                witness,
-                ScalarValue.unknown("SESSION_PREDICATE_UNKNOWN", witness.unknownEvidence())
-            );
+            return ScalarValue.unknown("SESSION_PREDICATE_UNKNOWN", witness.unknownEvidence());
         }
         if (!qualified(plan, closed.window(), input, proof)) {
-            return new Result(witness, ScalarValue.unknown("SESSION_COVERAGE_UNKNOWN", List.of()));
+            return ScalarValue.unknown("SESSION_COVERAGE_UNKNOWN", List.of());
         }
         if (
             !continuous(
@@ -640,15 +687,15 @@ public final class VclSessionAbsenceKernel {
                 plan.maxGapUs()
             )
         ) {
-            return new Result(witness, ScalarValue.unknown("SESSION_SOURCE_GAP", List.of()));
+            return ScalarValue.unknown("SESSION_SOURCE_GAP", List.of());
         }
         if (
             plan.zoneReplay() != null &&
             !continuousPositions(positions, plan.zoneReplay().plan().maxGapUs())
         ) {
-            return new Result(witness, ScalarValue.unknown("SESSION_POSITION_GAP", List.of()));
+            return ScalarValue.unknown("SESSION_POSITION_GAP", List.of());
         }
-        return new Result(witness, truth(true));
+        return truth(true);
     }
 
     private static ScalarValue qualifyZoneWitness(

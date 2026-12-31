@@ -157,29 +157,7 @@ public final class VariableEvaluator {
                     VariableEvaluationStatus.INVALID_CONVERSION
                 );
                 var input = visit(node.left(), contract, inputs, steps, depth + 1);
-                double celsius = switch (input.unit()) {
-                    case CELSIUS, CELSIUS_SYMBOL -> input.number();
-                    case FAHRENHEIT, FAHRENHEIT_SYMBOL -> ((input.number() -
-                        FAHRENHEIT_FREEZING_POINT) *
-                        FAHRENHEIT_SCALE_DENOMINATOR) /
-                        FAHRENHEIT_SCALE_NUMERATOR;
-                    case KELVIN -> input.number() - CELSIUS_TO_KELVIN_OFFSET;
-                    default -> throw new EvaluationFailure(
-                        VariableEvaluationStatus.UNSUPPORTED_CONVERSION
-                    );
-                };
-                var targetUnit = conversionTarget(node.alias());
-                double converted = switch (targetUnit) {
-                    case CELSIUS, CELSIUS_SYMBOL -> celsius;
-                    case FAHRENHEIT, FAHRENHEIT_SYMBOL -> (celsius * FAHRENHEIT_SCALE_NUMERATOR) /
-                        FAHRENHEIT_SCALE_DENOMINATOR +
-                        FAHRENHEIT_FREEZING_POINT;
-                    case KELVIN -> celsius + CELSIUS_TO_KELVIN_OFFSET;
-                    default -> throw new EvaluationFailure(
-                        VariableEvaluationStatus.UNSUPPORTED_CONVERSION
-                    );
-                };
-                result = new Value(converted, targetUnit);
+                result = convert(input, conversionTarget(node.alias()));
             }
             case ADD, SUBTRACT, MULTIPLY, DIVIDE -> {
                 require(
@@ -188,20 +166,7 @@ public final class VariableEvaluator {
                 );
                 var left = visit(node.left(), contract, inputs, steps, depth + 1);
                 var right = visit(node.right(), contract, inputs, steps, depth + 1);
-                VariableUnit unit = arithmeticUnit(node.op(), left.unit(), right.unit());
-                double value = switch (node.op()) {
-                    case ADD -> left.number() + right.number();
-                    case SUBTRACT -> left.number() - right.number();
-                    case MULTIPLY -> left.number() * right.number();
-                    case DIVIDE -> {
-                        require(right.number() != 0, VariableEvaluationStatus.DIVISION_BY_ZERO);
-                        yield left.number() / right.number();
-                    }
-                    case INPUT, CONSTANT, CONVERT -> throw new EvaluationFailure(
-                        VariableEvaluationStatus.INVALID_BINARY_NODE
-                    );
-                };
-                result = new Value(value, unit);
+                result = calculate(node.op(), left, right);
             }
             default -> throw new EvaluationFailure(VariableEvaluationStatus.UNSUPPORTED_OPERATION);
         }
@@ -212,6 +177,43 @@ public final class VariableEvaluator {
         );
         steps.add(new Step(node.op(), result.number(), result.unit()));
         return result;
+    }
+
+    private static Value convert(Value input, VariableUnit targetUnit) {
+        double celsius = switch (input.unit()) {
+            case CELSIUS, CELSIUS_SYMBOL -> input.number();
+            case FAHRENHEIT, FAHRENHEIT_SYMBOL -> ((input.number() - FAHRENHEIT_FREEZING_POINT) *
+                FAHRENHEIT_SCALE_DENOMINATOR) /
+                FAHRENHEIT_SCALE_NUMERATOR;
+            case KELVIN -> input.number() - CELSIUS_TO_KELVIN_OFFSET;
+            default -> throw new EvaluationFailure(VariableEvaluationStatus.UNSUPPORTED_CONVERSION);
+        };
+        double converted = switch (targetUnit) {
+            case CELSIUS, CELSIUS_SYMBOL -> celsius;
+            case FAHRENHEIT, FAHRENHEIT_SYMBOL -> (celsius * FAHRENHEIT_SCALE_NUMERATOR) /
+                FAHRENHEIT_SCALE_DENOMINATOR +
+                FAHRENHEIT_FREEZING_POINT;
+            case KELVIN -> celsius + CELSIUS_TO_KELVIN_OFFSET;
+            default -> throw new EvaluationFailure(VariableEvaluationStatus.UNSUPPORTED_CONVERSION);
+        };
+        return new Value(converted, targetUnit);
+    }
+
+    private Value calculate(VariableOperation operation, Value left, Value right) {
+        VariableUnit unit = arithmeticUnit(operation, left.unit(), right.unit());
+        double value = switch (operation) {
+            case ADD -> left.number() + right.number();
+            case SUBTRACT -> left.number() - right.number();
+            case MULTIPLY -> left.number() * right.number();
+            case DIVIDE -> {
+                require(right.number() != 0, VariableEvaluationStatus.DIVISION_BY_ZERO);
+                yield left.number() / right.number();
+            }
+            case INPUT, CONSTANT, CONVERT -> throw new EvaluationFailure(
+                VariableEvaluationStatus.INVALID_BINARY_NODE
+            );
+        };
+        return new Value(value, unit);
     }
 
     private VariableUnit arithmeticUnit(

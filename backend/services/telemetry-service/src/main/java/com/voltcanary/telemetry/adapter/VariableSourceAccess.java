@@ -5,7 +5,7 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.VariableSources;
-import com.voltcanary.telemetry.variable.VariableSeriesQueries.Descriptor;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesData.Descriptor;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;

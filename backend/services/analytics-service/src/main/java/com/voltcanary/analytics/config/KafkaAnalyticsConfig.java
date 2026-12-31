@@ -14,6 +14,7 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.util.backoff.FixedBackOff;
@@ -74,9 +75,7 @@ public class KafkaAnalyticsConfig {
     }
 
     @Bean
-    DefaultErrorHandler analyticsKafkaErrorHandler(
-        com.voltcanary.analytics.producer.AnalyticsDeadLetterRecovery recovery
-    ) {
+    DefaultErrorHandler analyticsKafkaErrorHandler(ConsumerRecordRecoverer recovery) {
         return new DefaultErrorHandler(recovery, new FixedBackOff(1_000L, 3L));
     }
 

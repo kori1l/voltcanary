@@ -92,7 +92,7 @@ public class FleetPositionReads {
                 "Fleet position access denied"
             );
         }
-        targets.forEach(sources::require);
+        sources.requireAll(targets);
         var time = request.scope().time();
         return reads.fleetEvidence(targets, time.from(), time.to(), time.asOf());
     }

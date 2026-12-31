@@ -27,6 +27,13 @@ public final class ObservationProjection {
     private ObservationProjection() {}
 
     public static void validateSchema(JsonNode definition) {
+        validateLayout(definition);
+        var ids = fieldIds(definition);
+        var unsupported = unsupportedIds(definition, ids);
+        validateMappings(definition, ids, unsupported);
+    }
+
+    private static void validateLayout(JsonNode definition) {
         var schemaFields = new HashSet<>(
             Set.of(
                 "id",
@@ -58,10 +65,10 @@ public final class ObservationProjection {
             !definition.path("unsupportedFields").isArray() ||
             definition.path("unsupportedFields").size() > TelemetryFieldConstraints.MAX_FIELDS
         ) invalid();
+    }
+
+    private static Set<UUID> fieldIds(JsonNode definition) {
         var ids = new HashSet<UUID>();
-        var keys = new HashSet<String>();
-        var mapped = new HashSet<UUID>();
-        var unsupported = new HashSet<UUID>();
         for (var field : definition.path("fields")) {
             VclSourceFieldType type = fieldType(field.path("type"));
             fields(
@@ -108,6 +115,12 @@ public final class ObservationProjection {
                 ) invalid();
             }
         }
+        return ids;
+    }
+
+    /** Fields without a VCL type, each with its reason. */
+    private static Set<UUID> unsupportedIds(JsonNode definition, Set<UUID> ids) {
+        var unsupported = new HashSet<UUID>();
         for (var field : definition.path("unsupportedFields")) {
             fields(field, Set.of("fieldId", "reason"));
             UUID id = uuid(field.path("fieldId"));
@@ -118,6 +131,17 @@ public final class ObservationProjection {
             }
             if (!unsupported.add(id) || ids.contains(id)) invalid();
         }
+        return unsupported;
+    }
+
+    /** Every field, supported or not, has exactly one mapping. */
+    private static void validateMappings(
+        JsonNode definition,
+        Set<UUID> ids,
+        Set<UUID> unsupported
+    ) {
+        var keys = new HashSet<String>();
+        var mapped = new HashSet<UUID>();
         var allMappings = new HashSet<UUID>();
         for (var mapping : definition.path("fieldMappings")) {
             fields(
@@ -149,33 +173,41 @@ public final class ObservationProjection {
                 continue;
             }
             if (!ids.contains(id) || !mapped.add(id)) invalid();
-            var field = java.util.stream.StreamSupport.stream(
-                definition.path("fields").spliterator(),
-                false
-            )
-                .filter(value -> value.path("id").asText().equals(id.toString()))
-                .findFirst()
-                .orElseThrow();
-            TelemetryFieldType expected = fieldType(field.path("type")).sourceType();
-            if (sourceType != expected) invalid();
-            if (
-                expected == TelemetryFieldType.DECIMAL &&
-                !field.path("unit").equals(mapping.path("sourceUnit"))
-            ) invalid();
-            if (
-                Set.of(
-                    TelemetryFieldType.POINT,
-                    TelemetryFieldType.SPATIAL_REF,
-                    TelemetryFieldType.INSTANT
-                ).contains(expected) &&
-                !TelemetryFieldConstraints.DIMENSIONLESS_UNIT.equals(
-                    mapping.path("sourceUnit").textValue()
-                )
-            ) invalid();
+            validateMappedType(field(definition, id), mapping, sourceType);
         }
         var expectedMappings = new HashSet<>(ids);
         expectedMappings.addAll(unsupported);
         if (!ids.equals(mapped) || !expectedMappings.equals(allMappings)) invalid();
+    }
+
+    private static void validateMappedType(
+        JsonNode field,
+        JsonNode mapping,
+        TelemetryFieldType sourceType
+    ) {
+        TelemetryFieldType expected = fieldType(field.path("type")).sourceType();
+        if (sourceType != expected) invalid();
+        if (
+            expected == TelemetryFieldType.DECIMAL &&
+            !field.path("unit").equals(mapping.path("sourceUnit"))
+        ) invalid();
+        if (
+            Set.of(
+                TelemetryFieldType.POINT,
+                TelemetryFieldType.SPATIAL_REF,
+                TelemetryFieldType.INSTANT
+            ).contains(expected) &&
+            !TelemetryFieldConstraints.DIMENSIONLESS_UNIT.equals(
+                mapping.path("sourceUnit").textValue()
+            )
+        ) invalid();
+    }
+
+    private static JsonNode field(JsonNode definition, UUID id) {
+        return java.util.stream.StreamSupport.stream(definition.path("fields").spliterator(), false)
+            .filter(value -> value.path("id").asText().equals(id.toString()))
+            .findFirst()
+            .orElseThrow();
     }
 
     public static JsonNode project(TelemetryReceivedEvent event, JsonNode definition) {
@@ -214,28 +246,7 @@ public final class ObservationProjection {
                     .put("reason", VclObservationProfile.MISSING_INPUT_REASON)
                     .putNull("value");
             } else {
-                if (
-                    sourceType(mapping.path("sourceType")) !=
-                        TelemetryFieldType.fromWire(
-                            (String) descriptor.get(ConfiguredFields.TYPE)
-                        ) ||
-                    (type == VclSourceFieldType.BOOLEAN && !(value instanceof Boolean)) ||
-                    (type == VclSourceFieldType.TEXT &&
-                        (!(value instanceof String text) ||
-                            !ConfiguredFields.text(
-                                text,
-                                TelemetryFieldConstraints.MAX_TEXT_LENGTH
-                            ))) ||
-                    (type == VclSourceFieldType.DECIMAL &&
-                        !field
-                            .path("unit")
-                            .textValue()
-                            .equals(descriptor.get(ConfiguredFields.UNIT)))
-                ) {
-                    throw new ObservationCaptureUnavailable(
-                        ObservationFailureCode.OBSERVATION_VALUE_INVALID
-                    );
-                }
+                requireDeclaredType(field, mapping, descriptor);
                 output.put("knowledge", VclObservationKnowledge.KNOWN.name()).putNull("reason");
                 switch (type) {
                     case BOOLEAN -> output.put("value", (Boolean) value);
@@ -250,27 +261,56 @@ public final class ObservationProjection {
                 }
             }
         }
-        VclSourceBindingProfile.intervalFields(definition).ifPresent(contract -> {
-            var start = intervalBound(values, contract.start());
-            var end = intervalBound(values, contract.end());
-            if (
-                start == null ||
-                end == null ||
-                !start.isBefore(end) ||
-                !end.equals(event.timestamp()) ||
-                java.time.Duration.between(start, end).compareTo(
-                    java.time.Duration.of(
-                        contract.maxSpanUs(),
-                        java.time.temporal.ChronoUnit.MICROS
-                    )
-                ) > 0
-            ) {
-                throw new ObservationCaptureUnavailable(
-                    ObservationFailureCode.OBSERVATION_INTERVAL_REPORT_INVALID
-                );
-            }
-        });
+        VclSourceBindingProfile.intervalFields(definition).ifPresent(contract ->
+            requireInterval(values, contract, event.timestamp())
+        );
         return values;
+    }
+
+    private static void requireDeclaredType(
+        JsonNode field,
+        JsonNode mapping,
+        java.util.Map<String, Object> descriptor
+    ) {
+        VclSourceFieldType type = fieldType(field.path("type"));
+        Object value = descriptor.get(ConfiguredFields.VALUE);
+        if (
+            sourceType(mapping.path("sourceType")) !=
+                TelemetryFieldType.fromWire((String) descriptor.get(ConfiguredFields.TYPE)) ||
+            (type == VclSourceFieldType.BOOLEAN && !(value instanceof Boolean)) ||
+            (type == VclSourceFieldType.TEXT &&
+                (!(value instanceof String text) ||
+                    !ConfiguredFields.text(text, TelemetryFieldConstraints.MAX_TEXT_LENGTH))) ||
+            (type == VclSourceFieldType.DECIMAL &&
+                !field.path("unit").textValue().equals(descriptor.get(ConfiguredFields.UNIT)))
+        ) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_VALUE_INVALID
+            );
+        }
+    }
+
+    /** The reported interval ends at the event and stays within the span of its contract. */
+    private static void requireInterval(
+        JsonNode values,
+        VclSourceBindingProfile.IntervalFields contract,
+        java.time.Instant timestamp
+    ) {
+        var start = intervalBound(values, contract.start());
+        var end = intervalBound(values, contract.end());
+        if (
+            start == null ||
+            end == null ||
+            !start.isBefore(end) ||
+            !end.equals(timestamp) ||
+            java.time.Duration.between(start, end).compareTo(
+                java.time.Duration.of(contract.maxSpanUs(), java.time.temporal.ChronoUnit.MICROS)
+            ) > 0
+        ) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_INTERVAL_REPORT_INVALID
+            );
+        }
     }
 
     private static java.time.Instant intervalBound(JsonNode values, UUID field) {

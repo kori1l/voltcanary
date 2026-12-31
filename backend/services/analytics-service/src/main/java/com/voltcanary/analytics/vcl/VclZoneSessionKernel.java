@@ -2,7 +2,6 @@ package com.voltcanary.analytics.vcl;
 
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
-import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
@@ -151,52 +150,18 @@ public final class VclZoneSessionKernel {
         SpatialFeatureSnapshot geometry,
         UUID zone
     ) {
-        require(
-            compilation != null && compilation.kind() == VclDocument.Kind.RULE,
-            "RULE_REQUIRED"
-        );
-        require(
-            REGISTRY.digest().equals(compilation.registryDigest()) &&
-                UNITS.digest().equals(compilation.unitRegistryDigest()),
-            "REGISTRY_VERSION_UNAVAILABLE"
-        );
-        var document = PARSER.parse(compilation.canonicalDocument());
-        require(
-            compilation.documentDigest().equals(VclCanonical.documentDigest(document)) &&
-                compilation.semanticDigest().equals(VclCanonical.semanticDigest(document)),
-            "SESSION_PLAN_CHANGED"
-        );
+        var document = SessionPlanSource.document(compilation, PARSER, REGISTRY, UNITS);
         String scope = compilation.accessScopeDigest();
         require(geometry != null && geometry.scopeDigest().equals(scope), "ACCESS_SCOPE_CHANGED");
         var circle = geometry.circles().get(zone);
         require(circle != null, "SPATIAL_REVISION_UNAVAILABLE");
-        var node = compilation
-            .graph()
-            .stream()
-            .filter(
-                candidate ->
-                    nodeId.equals(candidate.id()) &&
-                    candidate.method() == VclGraphMethod.ZONE_SESSION
-            )
-            .findFirst()
-            .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
-        var authored = java.util.stream.StreamSupport.stream(
-            document.spec().path("nodes").spliterator(),
-            false
-        )
-            .filter(value -> nodeId.equals(value.path("id").textValue()))
-            .findFirst()
-            .orElseThrow(() -> new VclException("SESSION_PLAN_CHANGED", ""));
-        var config = node.config();
-        require(
-            node.method().matches(authored.path("method")) &&
-                config.equals(authored.path("config")) &&
-                java.util.Objects.equals(
-                    node.inputs().get("events"),
-                    authored.at("/inputs/events").textValue()
-                ),
-            "SESSION_PLAN_CHANGED"
+        var node = SessionPlanSource.operator(
+            compilation,
+            document,
+            nodeId,
+            VclGraphMethod.ZONE_SESSION
         );
+        var config = node.config();
         var floor = config.path("uncertaintyFloorMetres").decimalValue();
         boolean allowFloor = "APPROVED_FLOOR".equals(config.path("accuracyFallback").textValue());
         long max = Long.parseLong(config.path("maxDurationUs").textValue());

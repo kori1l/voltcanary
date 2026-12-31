@@ -157,7 +157,7 @@ final class WorkerWindowAlertDelivery {
             !deployment.bundleDigest().equals(payload.path("bundleDigest").textValue()) ||
             !deployment.grant().toString().equals(payload.path("grant").textValue()) ||
             (interval &&
-                (!"vcl-interval-final-measure-1".equals(result.path("profile").textValue()) ||
+                (!IntervalWindowSchedule.MEASURE.equals(result.path("profile").textValue()) ||
                     !key.occurrenceDigest().equals(payload.path("occurrenceDigest").textValue()) ||
                     !payload.path("windowStart").equals(result.path("windowStart")) ||
                     !payload.path("windowEnd").equals(result.path("windowEnd")) ||

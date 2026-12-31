@@ -1,9 +1,11 @@
-package com.voltcanary.telemetry.variable;
+package com.voltcanary.telemetry.service;
 
 import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
-import com.voltcanary.telemetry.service.TelemetryEventProcessor;
+import com.voltcanary.telemetry.variable.ConfiguredTelemetryStore;
+import com.voltcanary.telemetry.variable.ProcessingBundles;
+import com.voltcanary.telemetry.variable.VariableTelemetry;
 import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
 import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import org.springframework.stereotype.Service;

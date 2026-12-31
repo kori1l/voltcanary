@@ -11,6 +11,7 @@ import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.CorrectedWindow;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.HistoricalMeasureCandidate;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.HistoricalWindow;
+import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
@@ -18,6 +19,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 final class JdbcKeyedCorrections {
@@ -70,13 +72,11 @@ final class JdbcKeyedCorrections {
 
     UUID appendWindowCorrection(
         RuleDeployment deployment,
-        HistoricalWindow historical,
-        UUID correction,
-        String confirmationDigest,
-        String payload,
+        ReviewedCorrection correction,
         java.util.List<Output> outputs,
         RuleCompilationSnapshot.CorrectionCatchup catchup
     ) {
+        var historical = correction.window();
         var key = historical.key();
         JdbcKeyedStateStore.require(
             deployment.account().equals(key.accountId()) &&
@@ -85,16 +85,16 @@ final class JdbcKeyedCorrections {
             "WORKER_TARGET_INVALID"
         );
         JdbcKeyedStateStore.require(
-            confirmationDigest.equals(VclCanonical.sha256(payload)) &&
-                payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
+            correction.confirmationDigest().equals(VclCanonical.sha256(correction.payload())) &&
+                correction.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
                     KeyedStateStore.MAX_STATE_BYTES,
             "WINDOW_CORRECTION_LIMIT"
         );
         var lease = outputs.isEmpty()
             ? null
-            : ownerContext.acquire(key, historical.pins(), correction);
+            : ownerContext.acquire(key, historical.pins(), correction.id());
         return ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockExecutable(connection, deployment, outputs.isEmpty());
+            RuleDeploymentRows.lockExecutable(connection, deployment, outputs.isEmpty());
             var row = ownerContext.load(connection, key, true);
             var original = JdbcKeyedOutbox.find(
                 connection,
@@ -106,58 +106,9 @@ final class JdbcKeyedCorrections {
                 historical.output().equals(original.output()),
                 "WINDOW_MEASURE_CHANGED"
             );
-            boolean recorded = false;
-            UUID proposal = null;
-            try (
-                var query = JdbcKeyedStateStore.prepare(
-                    connection,
-                    """
-                    SELECT key_digest,original_measure_id,confirmation_digest,canonical_payload,alert_proposal_id
-                    FROM vcl_reviewed_window_corrections WHERE account_id=? AND deployment_epoch=? AND correction_id=?
-                    """
-                )
-            ) {
-                query.setObject(1, key.accountId());
-                query.setObject(2, key.deploymentEpoch());
-                query.setObject(3, correction);
-                try (var rows = query.executeQuery()) {
-                    if (rows.next()) {
-                        JdbcKeyedStateStore.require(
-                            key.digest().equals(rows.getString(1)) &&
-                                original.output().id().equals(rows.getObject(2, UUID.class)) &&
-                                confirmationDigest.equals(rows.getString(3)) &&
-                                payload.equals(rows.getString(4)),
-                            "WINDOW_CORRECTION_CHANGED"
-                        );
-                        recorded = true;
-                        proposal = rows.getObject(5, UUID.class);
-                    }
-                }
-            }
-            if (!recorded) try (
-                var insert = JdbcKeyedStateStore.prepare(
-                    connection,
-                    """
-                    INSERT INTO vcl_reviewed_window_corrections(account_id,deployment_epoch,correction_id,key_digest,
-                        original_measure_id,confirmation_digest,canonical_payload,window_start,window_end) VALUES(?,?,?,?,?,?,?,?,?)
-                    """
-                )
-            ) {
-                insert.setObject(1, key.accountId());
-                insert.setObject(2, key.deploymentEpoch());
-                insert.setObject(3, correction);
-                insert.setString(4, key.digest());
-                insert.setObject(5, original.output().id());
-                insert.setString(6, confirmationDigest);
-                insert.setString(7, payload);
-                var window = IntervalWindowSchedule.recipe(historical.schedule()).window();
-                insert.setObject(8, window.startInclusive().atOffset(ZoneOffset.UTC));
-                insert.setObject(9, window.endExclusive().atOffset(ZoneOffset.UTC));
-                JdbcKeyedStateStore.require(
-                    insert.executeUpdate() == 1,
-                    "WINDOW_CORRECTION_CHANGED"
-                );
-            }
+            var recorded = recorded(connection, correction);
+            if (recorded.isEmpty()) insert(connection, correction);
+            UUID proposal = recorded.map(RecordedCorrection::proposal).orElse(null);
             if (proposal != null || outputs.isEmpty()) return proposal;
             JdbcKeyedStateStore.require(
                 outputs.size() == 2 &&
@@ -188,75 +139,171 @@ final class JdbcKeyedCorrections {
                     ) <= catchup.scannedHead(),
                 "WINDOW_CORRECTION_SOURCE_ADVANCED"
             );
-            var checkpoint = JdbcKeyedStateStore.ALERT_PARSER.readJson(
-                original
-                    .output()
-                    .payload()
-                    .payload()
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            )
-                .path("checkpoint")
-                .textValue();
-            boolean hasCatchup =
-                catchup.lastRelevant() >
-                com.voltcanary.vcl.VclObservationReadiness.checkpoint(checkpoint);
-            var next = hasCatchup
-                ? schedule.advance(
-                      Math.max(schedule.minimumCheckpoint(), catchup.lastRelevant()),
-                      outputs.getFirst().id()
-                  )
-                : schedule;
-            var timers = hasCatchup
-                ? java.util.List.of(IntervalWindowSchedule.timer(row.pins(), next))
-                : java.util.List.<Timer>of();
-            var transition = new Transition(
-                correction,
-                1,
-                confirmationDigest,
-                revision,
-                hasCatchup ? next.state() : row.snapshot().state(),
-                timers,
-                null,
-                outputs
-            );
+            var transition = transition(correction, row, schedule, catchup, outputs);
             long committed = JdbcKeyedStateStore.apply(connection, key, row, transition);
             JdbcKeyedInbox.insert(connection, key, transition, committed, "OBSERVATION");
             proposal = outputs.getLast().id();
-            try (
-                var update = JdbcKeyedStateStore.prepare(
-                    connection,
-                    """
-                    UPDATE vcl_reviewed_window_corrections SET alert_proposal_id=?
-                    WHERE account_id=? AND deployment_epoch=? AND correction_id=? AND alert_proposal_id IS NULL
-                    """
-                )
-            ) {
-                update.setObject(1, proposal);
-                update.setObject(2, key.accountId());
-                update.setObject(3, key.deploymentEpoch());
-                update.setObject(4, correction);
-                JdbcKeyedStateStore.require(
-                    update.executeUpdate() == 1,
-                    "WINDOW_CORRECTION_CHANGED"
-                );
-            }
-            try (
-                var update = JdbcKeyedStateStore.prepare(
-                    connection,
-                    """
-                    UPDATE vcl_rule_deployments SET reference_correction_revision=reference_correction_revision+1
-                    WHERE account_id=? AND deployment_epoch=? AND reference_correction_revision<?
-                    """
-                )
-            ) {
-                update.setObject(1, key.accountId());
-                update.setObject(2, key.deploymentEpoch());
-                update.setLong(3, Long.MAX_VALUE);
-                JdbcKeyedStateStore.require(update.executeUpdate() == 1, "WINDOW_CORRECTION_LIMIT");
-            }
+            recordProposal(connection, correction, proposal);
+            advanceReferenceRevision(connection, key);
             JdbcKeyedStateStore.requireLease(row, lease, JdbcKeyedStateStore.now(connection));
             return proposal;
         });
+    }
+
+    /** One confirmed correction of a finished window with the exact bytes that were confirmed. */
+    record ReviewedCorrection(
+        HistoricalWindow window,
+        UUID id,
+        String confirmationDigest,
+        String payload
+    ) {
+        Key key() {
+            return window.key();
+        }
+    }
+
+    /** The proposal is null while the correction is stored without a new alert. */
+    private record RecordedCorrection(UUID proposal) {}
+
+    private static Optional<RecordedCorrection> recorded(
+        Connection connection,
+        ReviewedCorrection correction
+    ) throws SQLException {
+        try (
+            var query = JdbcKeyedStateStore.prepare(
+                connection,
+                """
+                SELECT key_digest,original_measure_id,confirmation_digest,canonical_payload,alert_proposal_id
+                FROM vcl_reviewed_window_corrections WHERE account_id=? AND deployment_epoch=? AND correction_id=?
+                """
+            )
+        ) {
+            query.setObject(1, correction.key().accountId());
+            query.setObject(2, correction.key().deploymentEpoch());
+            query.setObject(3, correction.id());
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) return Optional.empty();
+                JdbcKeyedStateStore.require(
+                    correction.key().digest().equals(rows.getString(1)) &&
+                        correction.window().output().id().equals(rows.getObject(2, UUID.class)) &&
+                        correction.confirmationDigest().equals(rows.getString(3)) &&
+                        correction.payload().equals(rows.getString(4)),
+                    "WINDOW_CORRECTION_CHANGED"
+                );
+                return Optional.of(new RecordedCorrection(rows.getObject(5, UUID.class)));
+            }
+        }
+    }
+
+    private static void insert(
+        Connection connection,
+        ReviewedCorrection correction
+    ) throws SQLException {
+        try (
+            var insert = JdbcKeyedStateStore.prepare(
+                connection,
+                """
+                INSERT INTO vcl_reviewed_window_corrections(account_id,deployment_epoch,correction_id,key_digest,
+                    original_measure_id,confirmation_digest,canonical_payload,window_start,window_end) VALUES(?,?,?,?,?,?,?,?,?)
+                """
+            )
+        ) {
+            insert.setObject(1, correction.key().accountId());
+            insert.setObject(2, correction.key().deploymentEpoch());
+            insert.setObject(3, correction.id());
+            insert.setString(4, correction.key().digest());
+            insert.setObject(5, correction.window().output().id());
+            insert.setString(6, correction.confirmationDigest());
+            insert.setString(7, correction.payload());
+            var window = IntervalWindowSchedule.recipe(correction.window().schedule()).window();
+            insert.setObject(8, window.startInclusive().atOffset(ZoneOffset.UTC));
+            insert.setObject(9, window.endExclusive().atOffset(ZoneOffset.UTC));
+            JdbcKeyedStateStore.require(insert.executeUpdate() == 1, "WINDOW_CORRECTION_CHANGED");
+        }
+    }
+
+    /** Observations that arrived after the measure keep the window scheduled for them. */
+    private static Transition transition(
+        ReviewedCorrection correction,
+        Row row,
+        IntervalWindowSchedule.Recipe schedule,
+        RuleCompilationSnapshot.CorrectionCatchup catchup,
+        List<Output> outputs
+    ) {
+        var checkpoint = JdbcKeyedStateStore.ALERT_PARSER.readJson(
+            correction
+                .window()
+                .output()
+                .payload()
+                .payload()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        )
+            .path("checkpoint")
+            .textValue();
+        boolean hasCatchup =
+            catchup.lastRelevant() >
+            com.voltcanary.vcl.VclObservationReadiness.checkpoint(checkpoint);
+        var next = hasCatchup
+            ? schedule.advance(
+                  Math.max(schedule.minimumCheckpoint(), catchup.lastRelevant()),
+                  outputs.getFirst().id()
+              )
+            : schedule;
+        var timers = hasCatchup
+            ? java.util.List.of(IntervalWindowSchedule.timer(row.pins(), next))
+            : java.util.List.<Timer>of();
+        return new Transition(
+            correction.id(),
+            1,
+            correction.confirmationDigest(),
+            row.snapshot().revision(),
+            hasCatchup ? next.state() : row.snapshot().state(),
+            timers,
+            null,
+            outputs
+        );
+    }
+
+    private static void recordProposal(
+        Connection connection,
+        ReviewedCorrection correction,
+        UUID proposal
+    ) throws SQLException {
+        try (
+            var update = JdbcKeyedStateStore.prepare(
+                connection,
+                """
+                UPDATE vcl_reviewed_window_corrections SET alert_proposal_id=?
+                WHERE account_id=? AND deployment_epoch=? AND correction_id=? AND alert_proposal_id IS NULL
+                """
+            )
+        ) {
+            update.setObject(1, proposal);
+            update.setObject(2, correction.key().accountId());
+            update.setObject(3, correction.key().deploymentEpoch());
+            update.setObject(4, correction.id());
+            JdbcKeyedStateStore.require(update.executeUpdate() == 1, "WINDOW_CORRECTION_CHANGED");
+        }
+    }
+
+    private static void advanceReferenceRevision(
+        Connection connection,
+        Key key
+    ) throws SQLException {
+        try (
+            var update = JdbcKeyedStateStore.prepare(
+                connection,
+                """
+                UPDATE vcl_rule_deployments SET reference_correction_revision=reference_correction_revision+1
+                WHERE account_id=? AND deployment_epoch=? AND reference_correction_revision<?
+                """
+            )
+        ) {
+            update.setObject(1, key.accountId());
+            update.setObject(2, key.deploymentEpoch());
+            update.setLong(3, Long.MAX_VALUE);
+            JdbcKeyedStateStore.require(update.executeUpdate() == 1, "WINDOW_CORRECTION_LIMIT");
+        }
     }
 
     static void requireCorrectedWindowBudget(Connection connection, Key key) throws SQLException {

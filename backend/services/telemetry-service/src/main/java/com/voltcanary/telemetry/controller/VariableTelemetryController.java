@@ -6,6 +6,7 @@ import com.voltcanary.telemetry.service.VariableCatalogue;
 import com.voltcanary.telemetry.service.VariableSources;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesData;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
@@ -57,7 +58,7 @@ public class VariableTelemetryController {
         "/telemetry/devices/{deviceId}/variables",
         "/internal/telemetry/devices/{deviceId}/variables",
     })
-    public List<VariableSeriesQueries.Descriptor> descriptors(
+    public List<VariableSeriesData.Descriptor> descriptors(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device
     ) {
@@ -74,7 +75,7 @@ public class VariableTelemetryController {
         },
         params = "variableId"
     )
-    public VariableSeriesQueries.Series readings(
+    public VariableSeriesData.Series readings(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("variableId") UUID variable,
@@ -111,7 +112,7 @@ public class VariableTelemetryController {
     }
 
     @GetMapping("/telemetry/devices/{deviceId}/variables/evaluations")
-    public List<VariableSeriesQueries.LineageOutcome> outcomes(
+    public List<VariableSeriesData.LineageOutcome> outcomes(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("sourceId") UUID source
@@ -121,7 +122,7 @@ public class VariableTelemetryController {
     }
 
     @GetMapping(value = "/telemetry/devices/{deviceId}/latest", params = "variableId")
-    public VariableSeriesQueries.Series latest(
+    public VariableSeriesData.Series latest(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("variableId") UUID variable,

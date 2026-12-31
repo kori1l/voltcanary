@@ -3,146 +3,67 @@ package com.voltcanary.telemetry.repository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.domain.DisplayAggregation;
 import com.voltcanary.telemetry.domain.MetricCatalog;
-import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Full qualified reducers and bounded display bins, all within the telemetry owner. */
 @Repository
 @RequiredArgsConstructor
 public class DashboardTelemetryRepository {
 
+    private static final int DISPLAY_BUCKETS = 200;
+    private static final int MAX_BOOLEAN_STATES = 1000;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final MetricCatalog catalog;
-    private final com.voltcanary.telemetry.variable.VariableDashboardSeries variables;
-    private final Clock clock;
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ObjectNode read(DashboardOwnerReadRequest request, List<UUID> allowed) {
+    /** Joins the caller's transaction; the limit ends with it. */
+    public void limitStatementTime() {
         jdbc.execute("SET LOCAL statement_timeout='3s'");
-        long deadline = System.nanoTime() + 3_000_000_000L;
-        ObjectNode result = mapper.createObjectNode();
-        result
-            .put("requestedCount", request.deviceIds().size())
-            .put("evaluatedCount", allowed.size())
-            .put("deniedBindingCount", request.deviceIds().size() - allowed.size())
-            .put("queryAt", clock.instant().toString())
-            .put("asOf", request.time().asOf().toString())
-            .put("intervalBasis", "HALF_OPEN_UTC_RECORDED_AT")
-            .put("weighting", "ONE_ACCEPTED_SAMPLE_ONE_WEIGHT")
-            .put("maintenancePolicy", "RAW_MEASUREMENTS_NOT_EXCLUDED")
-            .put("gapPolicy", "INTERIOR_GAPS_OBSERVED_MEDIAN_WITH_900_SECOND_DEFAULT");
-        result.set("authorizedDeviceIds", mapper.valueToTree(allowed));
-        ArrayNode registered = result.putArray("registeredMetrics");
-        catalog
-            .all()
-            .forEach(entry ->
-                registered
-                    .addObject()
-                    .put("key", entry.getKey())
-                    .put("unit", entry.getValue().unit())
-            );
-        if (allowed.isEmpty()) {
-            result.putArray("latest");
-            result.putArray("summaries");
-            result.putArray("baselineSummaries");
-            result.putArray("series");
-            result.putObject("measurementQualityCounts");
-            result.putObject("validationFlagCounts");
-            return result;
-        }
-        java.util.Set<String> requestedMetrics = new java.util.LinkedHashSet<>(request.metrics());
-        request.series().forEach(selection -> requestedMetrics.add(selection.metric()));
-        request
-            .series()
-            .stream()
-            .filter(
-                selection ->
-                    selection.variableId() != null && allowed.contains(selection.deviceId())
-            )
-            .forEach(selection -> {
-                registered.add(variables.metadata(selection));
-                requestedMetrics.remove(selection.metric());
-            });
-        requestedMetrics.removeIf(metric -> catalog.find(metric).isPresent());
-        if (!requestedMetrics.isEmpty()) {
-            List<Object> metricArgs = new ArrayList<>(allowed);
-            metricArgs.add(request.accountId());
-            metricArgs.addAll(requestedMetrics);
-            jdbc.query(
-                "SELECT DISTINCT metric_name,unit FROM telemetry.measurements WHERE device_id IN (" +
-                    placeholders(allowed.size()) +
-                    ") AND (account_id=? OR account_id IS NULL) AND metric_name IN (" +
-                    placeholders(requestedMetrics.size()) +
-                    ")",
-                row -> {
-                    if (catalog.find(row.getString("metric_name")).isEmpty()) {
-                        registered
-                            .addObject()
-                            .put("key", row.getString("metric_name"))
-                            .put("unit", row.getString("unit"));
-                    }
-                },
-                metricArgs.toArray()
-            );
-        }
-        ArrayNode latest = result.putArray("latest");
-        if (request.projections().contains("latest")) latest(latest, request, allowed);
-        ArrayNode summaries = result.putArray("summaries");
-        if (request.projections().contains("summaries")) summaries(
-            summaries,
-            request,
-            allowed,
-            request.time().from(),
-            request.time().to()
-        );
-        if (request.projections().contains("summaries") && request.time().compareFrom() != null) {
-            summaries(
-                result.putArray("baselineSummaries"),
-                request,
-                allowed,
-                request.time().compareFrom(),
-                request.time().compareTo()
-            );
-        } else {
-            result.putArray("baselineSummaries");
-        }
-        if (request.projections().contains("quality")) quality(result, request, allowed);
-        ArrayNode series = result.putArray("series");
-        for (DashboardOwnerReadRequest.Series selection : request.projections().contains("series")
-            ? request.series()
-            : List.<DashboardOwnerReadRequest.Series>of()) {
-            if (System.nanoTime() >= deadline) {
-                throw new ApplicationFailure(
-                    TelemetryFailure.DISPLAY_READ_BUDGET_EXCEEDED,
-                    "Telemetry display read exceeded its budget"
-                );
-            }
-            if (allowed.contains(selection.deviceId())) {
-                if (selection.variableId() == null) series.add(series(request, selection));
-                else variables.read(request, selection).forEach(series::add);
-            }
-        }
-        return result;
     }
 
-    private void latest(ArrayNode target, DashboardOwnerReadRequest request, List<UUID> ids) {
+    /** Adds the stored units of metrics that the catalog does not describe. */
+    public void discover(
+        ArrayNode registered,
+        UUID account,
+        List<UUID> allowed,
+        Set<String> requestedMetrics
+    ) {
+        List<Object> metricArgs = new ArrayList<>(allowed);
+        metricArgs.add(account);
+        metricArgs.addAll(requestedMetrics);
+        jdbc.query(
+            "SELECT DISTINCT metric_name,unit FROM telemetry.measurements WHERE device_id IN (" +
+                placeholders(allowed.size()) +
+                ") AND (account_id=? OR account_id IS NULL) AND metric_name IN (" +
+                placeholders(requestedMetrics.size()) +
+                ")",
+            row -> {
+                if (catalog.find(row.getString("metric_name")).isEmpty()) {
+                    registered
+                        .addObject()
+                        .put("key", row.getString("metric_name"))
+                        .put("unit", row.getString("unit"));
+                }
+            },
+            metricArgs.toArray()
+        );
+    }
+
+    public void latest(ArrayNode target, DashboardOwnerReadRequest request, List<UUID> ids) {
         List<Object> args = new ArrayList<>(ids);
         args.add(request.accountId());
         args.add(Timestamp.from(request.time().asOf()));
@@ -164,7 +85,7 @@ public class DashboardTelemetryRepository {
         );
     }
 
-    private void summaries(
+    public void summaries(
         ArrayNode target,
         DashboardOwnerReadRequest request,
         List<UUID> ids,
@@ -217,7 +138,7 @@ public class DashboardTelemetryRepository {
         );
     }
 
-    private void quality(ObjectNode result, DashboardOwnerReadRequest request, List<UUID> ids) {
+    public void quality(ObjectNode result, DashboardOwnerReadRequest request, List<UUID> ids) {
         List<Object> args = new ArrayList<>(ids);
         args.add(request.accountId());
         args.add(Timestamp.from(request.time().from()));
@@ -248,7 +169,7 @@ public class DashboardTelemetryRepository {
         result.put("validationFlagTimeBasis", "RECEIPT_CREATED_AT");
     }
 
-    private ObjectNode series(
+    public ObjectNode series(
         DashboardOwnerReadRequest request,
         DashboardOwnerReadRequest.Series selection
     ) {
@@ -259,7 +180,7 @@ public class DashboardTelemetryRepository {
             .put("deviceId", selection.deviceId().toString())
             .put("metric", selection.metric())
             .put("mode", DisplayAggregation.MIN_MAX_ENVELOPE.name())
-            .put("displayBucketLimit", 200);
+            .put("displayBucketLimit", DISPLAY_BUCKETS);
         ArrayNode buckets = result.putArray("buckets");
         jdbc.query(
             """
@@ -313,8 +234,22 @@ public class DashboardTelemetryRepository {
             Timestamp.from(from),
             java.time.Duration.between(from, to).toNanos() / 1_000_000_000.0
         );
+        ArrayNode states = booleanStates(request, selection);
+        if (!states.isEmpty() && states.size() <= MAX_BOOLEAN_STATES) {
+            result.put("mode", DisplayAggregation.MEASURED_STATES.name()).put("unit", "boolean");
+            result.set("points", states);
+        }
+        return result;
+    }
+
+    /** One state more than a graph may show, so that the caller sees the excess. */
+    private ArrayNode booleanStates(
+        DashboardOwnerReadRequest request,
+        DashboardOwnerReadRequest.Series selection
+    ) {
         ArrayNode states = mapper.createArrayNode();
-        if (catalog.find(selection.metric()).isEmpty()) jdbc.query(
+        if (catalog.find(selection.metric()).isPresent()) return states;
+        jdbc.query(
             "SELECT recorded_at,metric_value FROM telemetry.measurements WHERE device_id=? AND metric_name=?" +
                 " AND (account_id=? OR account_id IS NULL) AND unit='boolean' AND recorded_at>=? AND recorded_at<?" +
                 " ORDER BY recorded_at,source_id LIMIT 1001",
@@ -327,14 +262,10 @@ public class DashboardTelemetryRepository {
             selection.deviceId(),
             selection.metric(),
             request.accountId(),
-            Timestamp.from(from),
-            Timestamp.from(to)
+            Timestamp.from(request.time().from()),
+            Timestamp.from(request.time().to())
         );
-        if (!states.isEmpty() && states.size() <= 1000) {
-            result.put("mode", DisplayAggregation.MEASURED_STATES.name()).put("unit", "boolean");
-            result.set("points", states);
-        }
-        return result;
+        return states;
     }
 
     private void number(ObjectNode node, ResultSet row, String column) throws SQLException {

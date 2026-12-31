@@ -1,41 +1,36 @@
 package com.voltcanary.analytics.vcl.adapter;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.voltcanary.analytics.vcl.KeyedStateStore;
-import com.voltcanary.analytics.vcl.RuleDeployment;
-import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionKernel;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
-import com.voltcanary.analytics.vcl.VclSustainedPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
-import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.IntervalFinalization;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.IntervalInput;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPreview;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
-import com.voltcanary.vcl.VclLookupTemporalMode;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
-import com.voltcanary.vcl.VclType;
+import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 final class RuleIntervalPreparation {
+
+    record IntervalFinalization(
+        WindowPreview result,
+        VclSourceCoverage proof,
+        String cutDigest,
+        String checkpoint,
+        Instant measuredThrough
+    ) {}
 
     private static final int REQUIRED_PROFILE_METHODS = 4;
     private static final int JOURNAL_READ_PAGE_SIZE = 128;
@@ -50,7 +45,7 @@ final class RuleIntervalPreparation {
         return VclIntervalUnionPlan.compile(
             snapshot.compile(compiler),
             nodeId,
-            snapshot.new Metadata()
+            snapshot.metadata()
         );
     }
 
@@ -63,7 +58,7 @@ final class RuleIntervalPreparation {
     ) {
         return previewJournalIntervalUnion(
             snapshot.compile(compiler),
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             null,
             nodeId,
             subjectDigest,
@@ -83,215 +78,6 @@ final class RuleIntervalPreparation {
         return snapshot.journals.values().iterator().next().cutDigest();
     }
 
-    void stageIntervalWindows(
-        VclCompiler compiler,
-        String nodeId,
-        SourceBindingSnapshots.Target target,
-        RuleDeployment deployment,
-        JdbcKeyedStateStore store,
-        JsonNode event,
-        UUID holder
-    ) {
-        stageIntervalWindows(
-            snapshot.compile(compiler),
-            snapshot.new Metadata(),
-            null,
-            nodeId,
-            target,
-            deployment,
-            store,
-            event,
-            holder
-        );
-    }
-
-    void stageIntervalWindows(
-        VclCompilation compilation,
-        Metadata owner,
-        RulePreparedLookups prepared,
-        String nodeId,
-        SourceBindingSnapshots.Target target,
-        RuleDeployment deployment,
-        JdbcKeyedStateStore store,
-        JsonNode event,
-        UUID holder
-    ) {
-        var plan = VclIntervalUnionPlan.compile(compilation, nodeId, owner);
-        var timing = VclTimingPlan.compile(compilation);
-        var journal = snapshot.journals.get(target);
-        if (journal == null || !deployment.account().equals(journal.accountId())) {
-            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
-        }
-        var definition = journal.binding(target.id(), target.revision()).orElseThrow().definition();
-        var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-            definition
-        ).orElseThrow(() -> new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", ""));
-        UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        var eventTime = Instant.parse(event.path("eventTime").textValue());
-        if (
-            timing.classify(eventTime, Instant.parse(event.path("recordedAt").textValue())) ==
-            VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return;
-        var operator = intervalOperator(compilation, nodeId);
-        var input = intervalInput(compilation, operator, prepared);
-        int firstPrefix = VclWindowEmission.LOWER_BOUND_PROVEN.matches(
-            operator.config().path("emit")
-        )
-            ? 1
-            : 0;
-        if (
-            !target.id().toString().equals(input.source().config().path("bindingId").textValue()) ||
-            target.revision() != input.source().config().path("schemaRevision").longValue()
-        ) {
-            throw new VclException("INTERVAL_SOURCE_COVERAGE_UNAVAILABLE", "");
-        }
-        var sample = RuleCompilationSnapshot.sustainedSample(event, id, eventTime);
-        requireIntervalReport(
-            new VclIntervalUnionPlan.Row(id, sample.fields()),
-            contract,
-            eventTime
-        );
-        var rows = expandIntervalInput(
-            prepared,
-            input.steps(),
-            sample,
-            VclIntervalUnionKernel.MAX_INPUTS,
-            new StringBuilder(),
-            intervalFilters(compilation, input, owner)
-        );
-        var generation = journal.inputGeneration();
-        var route =
-            prepared == null
-                ? null
-                : IntervalWindowSchedule.Route.from(target.id(), event, owner::reauthorizeInputs);
-        var assignments = new LinkedHashMap<KeyedStateStore.Key, IntervalWindowSchedule.Recipe>();
-        var unresolvedWindows = new java.util.LinkedHashSet<String>();
-        int memberships = 0;
-        for (var row : rows) {
-            var subjectValue = row.fields().get(plan.subjectField());
-            var start = intervalBound(row, contract.start());
-            var end = intervalBound(row, contract.end());
-            if (subjectValue != null && subjectValue.isFailure()) throw new VclException(
-                subjectValue.reason(),
-                ""
-            );
-            boolean unresolved =
-                subjectValue == null ||
-                subjectValue.status() != ScalarValue.Status.OK ||
-                subjectValue.isNull();
-            if (start == null || end == null) throw new VclException(
-                "INTERVAL_REPORT_BOUNDS_CHANGED",
-                ""
-            );
-            for (var window : plan.overlappingWindows(start, end)) {
-                if (!deployment.includesWindow(window.startInclusive())) continue;
-                if (++memberships > VclIntervalUnionKernel.MAX_INPUTS) throw new VclException(
-                    "WINDOW_FANOUT_LIMIT",
-                    ""
-                );
-                if (unresolved) {
-                    unresolvedWindows.add(IntervalWindowSchedule.occurrence(window));
-                    continue;
-                }
-                String subject = VclWindowSessionKernel.identity(subjectValue);
-                var dueAt = timing.windowCloseDueAt(plan.reportingHorizon(window, definition));
-                var key = new KeyedStateStore.Key(
-                    deployment.account(),
-                    deployment.rule(),
-                    deployment.epoch(),
-                    subject,
-                    IntervalWindowSchedule.occurrence(window)
-                );
-                assignments.putIfAbsent(
-                    key,
-                    new IntervalWindowSchedule.Recipe(
-                        nodeId,
-                        plan.digest(),
-                        generation,
-                        window,
-                        dueAt,
-                        VclCanonical.encode(subjectValue.literal()),
-                        firstPrefix,
-                        null,
-                        0,
-                        null
-                    )
-                );
-            }
-        }
-        long checkpoint = VclObservationReadiness.checkpoint(event.path("checkpoint").textValue());
-        for (var assignment : assignments.entrySet()) {
-            owner.reauthorizeInputs();
-            IntervalWindowSchedule.stage(
-                store,
-                deployment,
-                assignment.getKey(),
-                assignment.getValue(),
-                checkpoint,
-                holder,
-                route
-            );
-        }
-        for (var candidate : store.registeredWindows(deployment, List.copyOf(unresolvedWindows))) {
-            owner.reauthorizeInputs();
-            IntervalWindowSchedule.stageCorrected(store, deployment, candidate, checkpoint, holder);
-        }
-    }
-
-    static Instant intervalBound(VclIntervalUnionPlan.Row row, UUID field) {
-        var value = row.fields().get(field);
-        return value == null || value.status() != ScalarValue.Status.OK || value.isNull()
-            ? null
-            : Instant.parse(value.literal().path("value").textValue());
-    }
-
-    static VclWindowPlan.Window correctionRange(
-        JsonNode event,
-        SourceCaptureSnapshot journal,
-        SourceBindingSnapshots.Target target,
-        boolean interval
-    ) {
-        var at = Instant.parse(event.path("eventTime").textValue());
-        if (!interval) return new VclWindowPlan.Window(
-            at,
-            at.plus(1, java.time.temporal.ChronoUnit.MICROS)
-        );
-        var definition = journal
-            .binding(target.id(), target.revision())
-            .orElseThrow(() -> new VclException("SOURCE_CAPTURE_UNAVAILABLE", ""))
-            .definition();
-        var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-            definition
-        ).orElseThrow(() -> new VclException("INTERVAL_REPORT_CONTRACT_REQUIRED", ""));
-        UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        var row = new VclIntervalUnionPlan.Row(
-            id,
-            RuleCompilationSnapshot.observationFields(event, id)
-        );
-        return requireIntervalReport(row, contract, at);
-    }
-
-    static VclWindowPlan.Window requireIntervalReport(
-        VclIntervalUnionPlan.Row row,
-        com.voltcanary.vcl.VclSourceBindingProfile.IntervalFields contract,
-        Instant eventTime
-    ) {
-        var start = intervalBound(row, contract.start());
-        var end = intervalBound(row, contract.end());
-        if (
-            start == null ||
-            end == null ||
-            !start.isBefore(end) ||
-            !end.equals(eventTime) ||
-            java.time.Duration.between(start, end).compareTo(
-                java.time.Duration.of(contract.maxSpanUs(), java.time.temporal.ChronoUnit.MICROS)
-            ) > 0
-        ) {
-            throw new VclException("INTERVAL_REPORT_BOUNDS_CHANGED", "");
-        }
-        return new VclWindowPlan.Window(start, end);
-    }
-
     JournalWindowDecision intervalDecision(
         VclCompiler compiler,
         String nodeId,
@@ -301,8 +87,8 @@ final class RuleIntervalPreparation {
         return JournalWindowDecision.compileTyped(
             compilation,
             intervalOperator(compilation, nodeId),
-            intervalDecimalPolicy(),
-            snapshot.new Metadata(),
+            snapshot.decimalPolicy(),
+            snapshot.metadata(),
             subject
         );
     }
@@ -310,7 +96,7 @@ final class RuleIntervalPreparation {
     String intervalEvaluatorPlanDigest(VclCompiler compiler, String nodeId, String bundleDigest) {
         return intervalEvaluatorPlanDigest(
             snapshot.compile(compiler),
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             null,
             nodeId,
             bundleDigest
@@ -319,13 +105,13 @@ final class RuleIntervalPreparation {
 
     String intervalEvaluatorPlanDigest(
         VclCompilation compilation,
-        Metadata owner,
+        RuleOwnerMetadata owner,
         RulePreparedLookups prepared,
         String nodeId,
         String bundleDigest
     ) {
         var operator = intervalOperator(compilation, nodeId);
-        var input = intervalInput(compilation, operator, prepared);
+        var input = JournalInputRows.read(compilation, operator, prepared);
         var methods = compilation
             .graph()
             .stream()
@@ -355,11 +141,12 @@ final class RuleIntervalPreparation {
         var decision = JournalWindowDecision.compileShape(
             compilation,
             operator,
-            intervalDecimalPolicy(),
+            snapshot.decimalPolicy(),
             owner
         );
-        intervalFilters(compilation, input, owner);
+        JournalInputRows.filters(compilation, input, owner, snapshot.decimalPolicy());
         snapshot
+            .sessions()
             .sessionAlertIntent(decision.nodeId(), bundleDigest)
             .orElseThrow(() -> new VclException("EVALUATOR_PROFILE_UNAVAILABLE", ""));
         var plan = VclIntervalUnionPlan.compile(compilation, nodeId, owner);
@@ -413,15 +200,6 @@ final class RuleIntervalPreparation {
             .orElseThrow(() -> new VclException("INTERVAL_OPERATOR_REQUIRED", ""));
     }
 
-    ScalarDecimalPolicy intervalDecimalPolicy() {
-        var decimal = snapshot.document.spec().path("decimalPolicy");
-        return new ScalarDecimalPolicy(
-            decimal.path("precision").intValue(),
-            decimal.path("scale").intValue(),
-            ScalarDecimalPolicy.Rounding.valueOf(decimal.path("rounding").textValue())
-        );
-    }
-
     Optional<IntervalFinalization> finalizeDirectIntervalUnion(
         VclCompiler compiler,
         String nodeId,
@@ -432,7 +210,7 @@ final class RuleIntervalPreparation {
     ) {
         return finalizeJournalIntervalUnion(
             snapshot.compile(compiler),
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             null,
             nodeId,
             subjectDigest,
@@ -456,7 +234,7 @@ final class RuleIntervalPreparation {
         requireIntervalLowerBound(compilation, nodeId, window, through);
         return finalizeJournalIntervalUnion(
             compilation,
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             null,
             nodeId,
             subjectDigest,
@@ -486,7 +264,7 @@ final class RuleIntervalPreparation {
 
     Optional<IntervalFinalization> finalizeJournalIntervalUnion(
         VclCompilation compilation,
-        Metadata owner,
+        RuleOwnerMetadata owner,
         RulePreparedLookups prepared,
         String nodeId,
         String subjectDigest,
@@ -568,7 +346,7 @@ final class RuleIntervalPreparation {
 
     WindowPreview previewJournalIntervalUnion(
         VclCompilation compilation,
-        Metadata owner,
+        RuleOwnerMetadata owner,
         RulePreparedLookups prepared,
         String nodeId,
         String subjectDigest,
@@ -581,8 +359,12 @@ final class RuleIntervalPreparation {
         if (byteBudget <= 0 || byteBudget > RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES) {
             throw new VclException("WINDOW_INPUT_BYTE_BUDGET_INVALID", "");
         }
-        var input = intervalInput(compilation, intervalOperator(compilation, nodeId), prepared);
-        var filters = intervalFilters(compilation, input, owner);
+        var input = JournalInputRows.read(
+            compilation,
+            intervalOperator(compilation, nodeId),
+            prepared
+        );
+        var filters = JournalInputRows.filters(compilation, input, owner, snapshot.decimalPolicy());
         var source = input.source();
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(
@@ -639,7 +421,7 @@ final class RuleIntervalPreparation {
                     "INTERVAL_INPUT_LIMIT",
                     ""
                 );
-                var sample = RuleCompilationSnapshot.sustainedSample(
+                var sample = RuleSustainedPreparation.sustainedSample(
                     event,
                     id,
                     Instant.parse(event.path("eventTime").textValue())
@@ -653,7 +435,7 @@ final class RuleIntervalPreparation {
                 }
                 fingerprints.append('\n').append(VclCanonical.sha256(VclCanonical.encode(event)));
                 rows.addAll(
-                    expandIntervalInput(
+                    JournalInputRows.expand(
                         prepared,
                         input.steps(),
                         sample,
@@ -678,251 +460,5 @@ final class RuleIntervalPreparation {
         );
         owner.reauthorizeInputs();
         return new WindowPreview(VclCanonical.sha256(fingerprints.toString()), result);
-    }
-
-    static IntervalInput intervalInput(
-        VclCompilation compilation,
-        VclCompilation.Node operator,
-        RulePreparedLookups prepared
-    ) {
-        var nodes = new java.util.HashMap<String, VclCompilation.Node>();
-        compilation.graph().forEach(node -> nodes.put(node.id(), node));
-        var lookups = new ArrayList<VclCompilation.Node>();
-        var source = nodes.get(operator.inputs().get("events"));
-        while (
-            source != null &&
-            (source.method() == VclGraphMethod.FILTER ||
-                (prepared != null && source.method() == VclGraphMethod.LOOKUP_ASOF))
-        ) {
-            var temporal = source.config().path("temporal");
-            if (
-                VclLookupTemporalMode.INTERVAL_SPLIT.matches(temporal.path("mode")) &&
-                (!temporal.path("startFieldId").equals(operator.config().path("startFieldId")) ||
-                    !temporal.path("endFieldId").equals(operator.config().path("endFieldId")))
-            ) {
-                throw new VclException("INTERVAL_LOOKUP_BOUNDS_CHANGED", "");
-            }
-            lookups.addFirst(source);
-            source = nodes.get(source.inputs().get("events"));
-        }
-        if (source == null || !(source.method() == VclGraphMethod.READ_STREAM)) {
-            throw new VclException(
-                operator.method() == VclGraphMethod.WINDOW_AGGREGATE
-                    ? "WINDOW_DIRECT_JOURNAL_REQUIRED"
-                    : "INTERVAL_DIRECT_JOURNAL_REQUIRED",
-                ""
-            );
-        }
-        return new IntervalInput(source, List.copyOf(lookups));
-    }
-
-    Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> intervalFilters(
-        VclCompilation compilation,
-        IntervalInput input,
-        Metadata owner
-    ) {
-        var filters = new java.util.HashMap<
-            String,
-            java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>
-        >();
-        var units = com.voltcanary.vcl.VclUnits.standard();
-        var registry = new com.voltcanary.vcl.VclRegistry(RuleCompilationSnapshot.PARSER);
-        var compiler = new com.voltcanary.vcl.VclScalarCompiler(
-            RuleCompilationSnapshot.PARSER,
-            registry,
-            units
-        );
-        var evaluator = new com.voltcanary.analytics.vcl.VclScalarEvaluator(
-            units,
-            registry.digest()
-        );
-        var decimal = intervalDecimalPolicy();
-        for (var step : input.steps()) {
-            if (!(step.method() == VclGraphMethod.FILTER)) continue;
-            var fields = new java.util.LinkedHashMap<UUID, com.voltcanary.vcl.VclType>();
-            step.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
-            var predicate = compiler.compile(
-                step.config().path("predicate").toString(),
-                fields,
-                owner
-            );
-            filters.put(step.id(), row ->
-                evaluator.evaluate(
-                    predicate,
-                    row.fields(),
-                    decimal,
-                    compilation.accessScopeDigest()
-                )
-            );
-        }
-        return Map.copyOf(filters);
-    }
-
-    static List<VclIntervalUnionPlan.Row> expandIntervalInput(
-        RulePreparedLookups prepared,
-        List<VclCompilation.Node> steps,
-        VclSustainedPlan.Sample sample,
-        int limit,
-        StringBuilder fingerprints,
-        Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> filters
-    ) {
-        List<VclIntervalUnionPlan.Row> expanded = List.of(
-            new VclIntervalUnionPlan.Row(sample.id(), sample.fields())
-        );
-        for (var step : steps) {
-            var projected = new ArrayList<VclIntervalUnionPlan.Row>();
-            for (var row : expanded) {
-                var filter = filters.get(step.id());
-                if (filter == null) projectIntervalLookup(
-                    prepared,
-                    step,
-                    row,
-                    sample.at(),
-                    projected,
-                    fingerprints,
-                    limit
-                );
-                else {
-                    var value = filter.apply(row);
-                    if (value.isFailure()) throw new VclException(value.reason(), "");
-                    if (value.status() == ScalarValue.Status.OK && !value.isNull()) {
-                        if (value.literal().path("value").booleanValue()) projected.add(row);
-                    } else {
-                        projected.add(
-                            new VclIntervalUnionPlan.Row(
-                                row.observation(),
-                                row.fields(),
-                                ScalarValue.unknown(
-                                    "INTERVAL_FILTER_UNKNOWN",
-                                    List.of(row.observation())
-                                )
-                            )
-                        );
-                    }
-                }
-                if (projected.size() > limit) throw new VclException("INTERVAL_INPUT_LIMIT", "");
-            }
-            expanded = projected;
-        }
-        return expanded;
-    }
-
-    static void projectIntervalLookup(
-        RulePreparedLookups prepared,
-        VclCompilation.Node lookup,
-        VclIntervalUnionPlan.Row row,
-        Instant eventTime,
-        List<VclIntervalUnionPlan.Row> projected,
-        StringBuilder fingerprints,
-        int limit
-    ) {
-        var wire = new java.util.LinkedHashMap<UUID, JsonNode>();
-        row.fields().forEach((id, value) -> {
-            if (value.status() == ScalarValue.Status.OK) wire.put(id, value.literal());
-        });
-        JsonNode result;
-        try {
-            result = prepared.lookup(lookup.id(), wire, eventTime);
-        } catch (VclException unresolved) {
-            if (
-                !"ASOF_KEY_UNKNOWN".equals(unresolved.code()) &&
-                !"ASOF_TIME_INVALID".equals(unresolved.code())
-            ) throw unresolved;
-            projected.add(mergeIntervalLookup(lookup, row, null, unresolved.code()));
-            return;
-        }
-        fingerprints.append('\n').append(VclCanonical.sha256(VclCanonical.encode(result)));
-        if (!result.has("segments")) {
-            projected.add(mergeIntervalLookup(lookup, row, result, null));
-            return;
-        }
-        var temporal = lookup.config().path("temporal");
-        UUID start = UUID.fromString(temporal.path("startFieldId").textValue());
-        UUID end = UUID.fromString(temporal.path("endFieldId").textValue());
-        var segments = result.path("segments");
-        if (segments.size() > limit - projected.size()) throw new VclException(
-            "INTERVAL_INPUT_LIMIT",
-            ""
-        );
-        for (var segment : segments) {
-            String identity = String.join(
-                "\n",
-                row.observation().toString(),
-                lookup.id(),
-                segment.path("start").textValue(),
-                segment.path("end").textValue()
-            );
-            UUID id = UUID.nameUUIDFromBytes(
-                identity.getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            );
-            var fields = new java.util.LinkedHashMap<>(row.fields());
-            fields.put(start, intervalInstant(segment.path("start").textValue()));
-            fields.put(end, intervalInstant(segment.path("end").textValue()));
-            projected.add(
-                mergeIntervalLookup(
-                    lookup,
-                    new VclIntervalUnionPlan.Row(id, fields, row.eligibility()),
-                    segment,
-                    null
-                )
-            );
-        }
-    }
-
-    static VclIntervalUnionPlan.Row mergeIntervalLookup(
-        VclCompilation.Node lookup,
-        VclIntervalUnionPlan.Row row,
-        JsonNode outcome,
-        String unresolved
-    ) {
-        var fields = new java.util.LinkedHashMap<>(row.fields());
-        for (var field : lookup.config().path("select")) {
-            UUID id = UUID.fromString(field.textValue());
-            var literal =
-                outcome == null ? null : outcome.path("row").path("values").get(field.textValue());
-            ScalarValue value;
-            if (outcome == null || ScalarValue.Status.UNKNOWN.matches(outcome.path("status"))) {
-                value = ScalarValue.unknown(
-                    unresolved == null ? outcome.path("reason").textValue() : unresolved,
-                    List.of(row.observation())
-                );
-            } else {
-                if (literal == null) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                value = ScalarValue.known(RuleCompilationSnapshot.PARSER, literal.toString());
-                var expected = lookup.fields().get(field.textValue());
-                if (
-                    !value.isNull() &&
-                    (!expected.kind().name().equals(literal.path("type").textValue()) ||
-                        (expected.kind() == com.voltcanary.vcl.VclType.Kind.DECIMAL &&
-                            !expected.unit().equals(literal.path("unit").textValue())))
-                ) {
-                    throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                }
-            }
-            var previous = fields.putIfAbsent(id, value);
-            if (
-                previous != null &&
-                (previous.status() != ScalarValue.Status.OK ||
-                    value.status() != ScalarValue.Status.OK ||
-                    !previous.literal().equals(value.literal()))
-            ) {
-                fields.put(
-                    id,
-                    ScalarValue.unknown("ASOF_FIELD_CONFLICT", List.of(row.observation()))
-                );
-            }
-        }
-        return new VclIntervalUnionPlan.Row(row.observation(), fields, row.eligibility());
-    }
-
-    static ScalarValue intervalInstant(String value) {
-        return ScalarValue.known(
-            RuleCompilationSnapshot.PARSER,
-            JsonNodeFactory.instance
-                .objectNode()
-                .put("type", "INSTANT")
-                .put("value", value)
-                .toString()
-        );
     }
 }

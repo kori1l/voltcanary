@@ -1076,11 +1076,7 @@ class RuleCompilationSnapshotsTest {
         );
         deployments.acknowledgeEvaluatorReadiness(
             pending,
-            new JdbcRuleDeployments.EvaluatorReadiness(
-                staged.bundleDigest(),
-                checkpoint.digest(),
-                "a".repeat(64)
-            )
+            new EvaluatorReadiness(staged.bundleDigest(), checkpoint.digest(), "a".repeat(64))
         );
         return deployments.cutover(
             ACCOUNT,
@@ -1144,32 +1140,32 @@ class RuleCompilationSnapshotsTest {
         var rule = windowRule();
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, rule, 5);
         code("WINDOW_JOURNAL_REQUIRED", () ->
-            capture(rule).prepareJournalWindowBatch(COMPILER, "aggregate", 15)
+            capture(rule).windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15)
         );
         code("WINDOW_MEMBERSHIP_BUDGET_INVALID", () ->
-            captured.prepareJournalWindowBatch(COMPILER, "aggregate", 0)
+            captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 0)
         );
         code("WINDOW_OPERATOR_REQUIRED", () ->
-            captured.prepareJournalWindowBatch(COMPILER, "source", 15)
+            captured.windows().prepareJournalWindowBatch(COMPILER, "source", 15)
         );
         code("WINDOW_MEMBERSHIP_BUDGET_EXCEEDED", () ->
-            captured.prepareJournalWindowBatch(COMPILER, "aggregate", 14)
+            captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 14)
         );
-        var prepared = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var prepared = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         assertEquals(15, prepared.maximumMemberships());
         assertEquals(3, prepared.plan().windows().maximumFanout());
         journal.put("headCheckpoint", "4097");
         assertEquals(
             prepared.plan().digest(),
-            captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15).plan().digest()
+            captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15).plan().digest()
         );
         var later = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, rule, 4097);
         code("WINDOW_BATCH_INPUT_LIMIT", () ->
-            later.prepareJournalWindowBatch(COMPILER, "aggregate", Long.MAX_VALUE)
+            later.windows().prepareJournalWindowBatch(COMPILER, "aggregate", Long.MAX_VALUE)
         );
         grant.put("status", "REVOKED").put("epoch", "2");
         code("AUTOMATION_GRANT_INACTIVE", () ->
-            captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15)
+            captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15)
         );
     }
 
@@ -1238,6 +1234,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals(
             "4",
             captured
+                .windows()
                 .prepareJournalWindowBatch(COMPILER, "aggregate", 15)
                 .preview("subject", window, 100_000)
                 .localValue()
@@ -1259,6 +1256,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals(
             "0",
             excluded
+                .windows()
                 .prepareJournalWindowBatch(COMPILER, "aggregate", 15)
                 .preview("subject", window, 100_000)
                 .localValue()
@@ -1272,7 +1270,7 @@ class RuleCompilationSnapshotsTest {
     void preparedWindowReadsOriginalPrefixAndRechecksGrantAfterIo() {
         var journal = journalResponse();
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         journal.put("headCheckpoint", "7");
         var page = batch.readPage("0", 1);
         assertEquals("5", page.request().throughCheckpoint());
@@ -1292,7 +1290,7 @@ class RuleCompilationSnapshotsTest {
         var journal = journalResponse();
         journal.put("generationStartCheckpoint", "2");
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 3);
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 9);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 9);
         journal.put("headCheckpoint", "8");
         var retained = batch.readRetainedInput(100_000);
         assertEquals(3, retained.observationCount());
@@ -1348,7 +1346,7 @@ class RuleCompilationSnapshotsTest {
     void materializedPrefixIsDiscardedWhenGrantIsRevokedOnALaterPage() {
         journalResponse();
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         var reads = new java.util.concurrent.atomic.AtomicInteger();
         afterJournalRead = () -> {
             if (reads.incrementAndGet() == 2) grant.put("status", "REVOKED").put("epoch", "2");
@@ -1361,7 +1359,7 @@ class RuleCompilationSnapshotsTest {
     void windowPreviewReducesExactSubjectAndWindowWithoutFinalizing() {
         journalResponse();
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         var start = Instant.parse("2026-11-05T00:00:00Z");
         var window = new VclWindowPlan.Window(start, start.plusSeconds(5));
         var preview = batch.preview("subject", window, 100_000);
@@ -1439,7 +1437,7 @@ class RuleCompilationSnapshotsTest {
         }
         migrations.execute(source);
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         var start = Instant.parse("2026-11-05T00:00:00Z");
         var window = new VclWindowPlan.Window(start, start.plusSeconds(5));
         UUID epoch = UUID.randomUUID();
@@ -1727,7 +1725,7 @@ class RuleCompilationSnapshotsTest {
             PARSER.parse(json.toString()),
             5
         );
-        var batch = captured.prepareJournalWindowBatch(COMPILER, "aggregate", 15);
+        var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
         var start = Instant.parse("2026-11-05T00:00:00Z");
         var value = batch
             .preview("subject", new VclWindowPlan.Window(start, start.plusSeconds(5)), 100_000)

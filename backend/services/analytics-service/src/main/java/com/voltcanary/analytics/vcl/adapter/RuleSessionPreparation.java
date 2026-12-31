@@ -3,7 +3,6 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
-import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
@@ -11,9 +10,6 @@ import com.voltcanary.analytics.vcl.VclSessionAbsenceKernel;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SessionAbsenceInput;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.UnresolvedSessionInput;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
@@ -25,13 +21,27 @@ import com.voltcanary.vcl.VclSourceCoverage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 final class RuleSessionPreparation {
+
+    record SessionObservation<T>(KeyedStateStore.Key key, T value, boolean included) {}
+
+    record UnresolvedSessionInput(
+        String subject,
+        String occurrence,
+        Instant at,
+        long maximumAgeUs,
+        VclTimingPlan timing
+    ) {}
+
+    record SessionAbsenceInput(
+        VclSessionAbsenceKernel.InputCut cut,
+        VclSourceCoverage proof,
+        long lastRelevantCheckpoint
+    ) {}
 
     private static final int REQUIRED_PROFILE_METHODS = 5;
 
@@ -55,11 +65,11 @@ final class RuleSessionPreparation {
         if (
             timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE
         ) return Optional.empty();
-        var subject = identity(event, subjectField, id);
-        var occurrence = identity(event, occurrenceField, id);
+        var subject = ObservationFields.identity(event, subjectField, id);
+        var occurrence = ObservationFields.identity(event, occurrenceField, id);
         if (
             (subject != null && occurrence != null) ||
-            input.select(observationFields(event, id)) == VclJournalInputPlan.Selection.EXCLUDED
+            input.select(ObservationFields.all(event, id)) == VclJournalInputPlan.Selection.EXCLUDED
         ) return Optional.empty();
         return Optional.of(
             new UnresolvedSessionInput(subject, occurrence, at, maximumAgeUs, timing)
@@ -78,7 +88,7 @@ final class RuleSessionPreparation {
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
-        var input = VclJournalInputPlan.compile(compilation, node, snapshot.new Metadata());
+        var input = VclJournalInputPlan.compile(compilation, node, snapshot.metadata());
         var source = input.source();
         var target = new SourceBindingSnapshots.Target(
             UUID.fromString(source.config().path("bindingId").textValue()),
@@ -89,7 +99,7 @@ final class RuleSessionPreparation {
         var plan = com.voltcanary.analytics.vcl.VclWindowSessionKernel.compile(
             compilation,
             nodeId,
-            snapshot.new Metadata()
+            snapshot.metadata()
         );
         return new RuleSessionBatch(
             snapshot,
@@ -151,7 +161,7 @@ final class RuleSessionPreparation {
             )
             .findFirst()
             .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
-        var input = VclJournalInputPlan.compile(compilation, node, snapshot.new Metadata());
+        var input = VclJournalInputPlan.compile(compilation, node, snapshot.metadata());
         var source = input.source();
         var target = new SourceBindingSnapshots.Target(
             UUID.fromString(source.config().path("bindingId").textValue()),
@@ -172,7 +182,7 @@ final class RuleSessionPreparation {
         return VclSessionAbsenceKernel.compile(
             snapshot.compile(compiler),
             nodeId,
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             hold,
             geometry,
             zone
@@ -240,7 +250,7 @@ final class RuleSessionPreparation {
             new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "")
         );
         var plans = new ArrayList<VclSessionAbsenceKernel.Plan>();
-        var metadata = snapshot.new Metadata();
+        var metadata = snapshot.metadata();
         if (zone) {
             var session = compilation
                 .graph()
@@ -453,13 +463,13 @@ final class RuleSessionPreparation {
                         "WINDOW_INPUT_EVENT_DUPLICATE",
                         ""
                     );
-                    var subject = identity(event, plan.subjectField(), id);
-                    var occurrence = identity(event, plan.occurrenceField(), id);
+                    var subject = ObservationFields.identity(event, plan.subjectField(), id);
+                    var occurrence = ObservationFields.identity(event, plan.occurrenceField(), id);
                     if (
                         (subject != null && !subject.equals(key.subjectDigest())) ||
                         (occurrence != null && !occurrence.equals(key.occurrenceDigest()))
                     ) continue;
-                    var fields = observationFields(event, id);
+                    var fields = ObservationFields.all(event, id);
                     var selection = plan.input().select(fields);
                     if (selection == VclJournalInputPlan.Selection.EXCLUDED) continue;
                     long checkpoint = VclObservationReadiness.checkpoint(
@@ -521,28 +531,5 @@ final class RuleSessionPreparation {
             proof,
             lastRelevantCheckpoint
         );
-    }
-
-    static Map<UUID, ScalarValue> observationFields(JsonNode event, UUID id) {
-        var fields = new LinkedHashMap<UUID, ScalarValue>();
-        event
-            .path("fields")
-            .forEach(field ->
-                fields.put(
-                    UUID.fromString(field.path("fieldId").textValue()),
-                    RuleCompilationSnapshot.observationValue(field, id)
-                )
-            );
-        return fields;
-    }
-
-    static String identity(JsonNode event, UUID field, UUID observation) {
-        var value = RuleCompilationSnapshot.observationValue(
-            RuleCompilationSnapshot.observationField(event, field.toString()),
-            observation
-        );
-        return value.status() == ScalarValue.Status.OK && !value.isNull()
-            ? VclWindowSessionKernel.identity(value)
-            : null;
     }
 }

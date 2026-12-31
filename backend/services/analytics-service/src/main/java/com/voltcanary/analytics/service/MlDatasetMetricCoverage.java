@@ -118,28 +118,12 @@ public class MlDatasetMetricCoverage {
         int minSamples,
         long maxGapSeconds
     ) {
-        MetricMetadata metadata = metricsByDevice
-            .values()
-            .stream()
-            .map(metrics -> metrics.get(metricName))
-            .filter(item -> item != null)
-            .findFirst()
-            .orElseGet(() -> {
-                MlDatasetNormalizedMetric normalized = support.normalizeMetric(metricName);
-                return new MetricMetadata(
-                    metricName,
-                    metricName,
-                    normalized.canonicalMetricName(),
-                    normalized.canonicalUnit()
-                );
-            });
+        MetricMetadata metadata = metadata(metricName, metricsByDevice);
         int devicesWithMetric = 0;
         long sampleCount = 0;
         long maxGapObserved = 0;
         long duplicateTimestamps = 0;
         long nonFinite = 0;
-        List<String> blockingReasons = new ArrayList<>();
-        List<String> warningReasons = new ArrayList<>();
         for (UUID deviceId : deviceIds) {
             if (!metricsByDevice.getOrDefault(deviceId, Map.of()).containsKey(metricName)) {
                 continue;
@@ -155,26 +139,15 @@ public class MlDatasetMetricCoverage {
             ? 0.0
             : (double) devicesWithMetric / deviceIds.size();
         double duplicateRate = sampleCount == 0 ? 0.0 : (double) duplicateTimestamps / sampleCount;
-        if (devicesWithMetric == 0) {
-            blockingReasons.add("Metric is not available on selected devices.");
-        }
-        if (
-            metricSelectionMode == MlMetricSelectionMode.COMMON &&
-            devicesWithMetric < deviceIds.size()
-        ) {
-            blockingReasons.add("Metric is not present on every selected device.");
-        } else if (
-            metricSelectionMode == MlMetricSelectionMode.ALL_AVAILABLE &&
-            devicesWithMetric < deviceIds.size()
-        ) {
-            warningReasons.add(
-                "Metric is available on only " +
-                    devicesWithMetric +
-                    " of " +
-                    deviceIds.size() +
-                    " selected devices."
-            );
-        }
+        List<String> blockingReasons = new ArrayList<>();
+        List<String> warningReasons = new ArrayList<>();
+        addDeviceReasons(
+            blockingReasons,
+            warningReasons,
+            metricSelectionMode,
+            devicesWithMetric,
+            deviceIds.size()
+        );
         if (sampleCount == 0) {
             warningReasons.add("Metric has no samples in the selected window.");
         }
@@ -206,6 +179,56 @@ public class MlDatasetMetricCoverage {
             List.copyOf(blockingReasons),
             List.copyOf(warningReasons)
         );
+    }
+
+    private MetricMetadata metadata(
+        String metricName,
+        Map<UUID, Map<String, MetricMetadata>> metricsByDevice
+    ) {
+        return metricsByDevice
+            .values()
+            .stream()
+            .map(metrics -> metrics.get(metricName))
+            .filter(item -> item != null)
+            .findFirst()
+            .orElseGet(() -> {
+                MlDatasetNormalizedMetric normalized = support.normalizeMetric(metricName);
+                return new MetricMetadata(
+                    metricName,
+                    metricName,
+                    normalized.canonicalMetricName(),
+                    normalized.canonicalUnit()
+                );
+            });
+    }
+
+    private static void addDeviceReasons(
+        List<String> blockingReasons,
+        List<String> warningReasons,
+        MlMetricSelectionMode metricSelectionMode,
+        int devicesWithMetric,
+        int selectedDevices
+    ) {
+        if (devicesWithMetric == 0) {
+            blockingReasons.add("Metric is not available on selected devices.");
+        }
+        if (
+            metricSelectionMode == MlMetricSelectionMode.COMMON &&
+            devicesWithMetric < selectedDevices
+        ) {
+            blockingReasons.add("Metric is not present on every selected device.");
+        } else if (
+            metricSelectionMode == MlMetricSelectionMode.ALL_AVAILABLE &&
+            devicesWithMetric < selectedDevices
+        ) {
+            warningReasons.add(
+                "Metric is available on only " +
+                    devicesWithMetric +
+                    " of " +
+                    selectedDevices +
+                    " selected devices."
+            );
+        }
     }
 
     private static MlWorkbenchStatus status(

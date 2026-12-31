@@ -23,7 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +40,9 @@ import org.springframework.stereotype.Component;
 public class MlTrainingWorker {
 
     private static final Duration LEASE_DURATION = Duration.ofMinutes(15);
+
+    private static final String FAILED_SUMMARY =
+        "Training failed before model artifact registration.";
 
     private final MlTrainingRunRepository trainingRunRepository;
     private final MlTrainingLeases leases;
@@ -77,191 +80,216 @@ public class MlTrainingWorker {
         );
 
         try {
-            assertNotCanceled(run);
-            MlDatasetVersion datasetVersion = datasetVersionRepository
-                .findById(run.getDatasetVersionId())
-                .orElseThrow(() -> new IllegalStateException("Dataset version is missing"));
-            if (datasetVersion.getStatus() != MlDatasetStatus.READY) {
-                throw new IllegalStateException("Dataset version is not READY");
-            }
-            heartbeat(run);
-            assertNotCanceled(run);
-            MlFeatureSnapshot featureSnapshot = input.snapshot(run.getFeatureSnapshotId());
-            List<MlFeatureRow> featureRows = input.rows(featureSnapshot.getId());
-            List<MlTrainingMetricRow> trainingRows = input.trainingRows(featureRows);
-            if (trainingRows.isEmpty()) {
-                throw new IllegalStateException("Feature snapshot has no numeric feature rows");
-            }
-            heartbeat(run);
-            assertNotCanceled(run);
-
-            MlTrainingResponse trainingResponse = mlClient.requestTraining(
-                input.request(run, datasetVersion, trainingRows)
-            );
-            if (
-                trainingResponse == null ||
-                trainingResponse.status() != MlTrainingRunStatus.SUCCEEDED
-            ) {
-                throw new IllegalStateException(
-                    "ML-service training did not produce a succeeded model artifact"
-                );
-            }
-            heartbeat(run);
-            assertNotCanceled(run);
+            var prepared = prepare(run);
+            MlTrainingResponse trainingResponse = train(run, prepared);
             UUID modelVersionId = UUID.fromString(trainingResponse.modelVersionId());
-            Map<String, Object> smokeMetrics = input.smokeMetrics(featureRows);
-            MlInferenceResponse smokeResponse = mlClient.requestPrediction(
-                UUID.fromString(trainingRows.get(0).deviceId()),
-                Instant.parse(trainingRows.get(0).timestamp()),
-                smokeMetrics,
-                List.of(),
-                null,
-                MlInferenceRecentWindow.builder().sampleCount(trainingRows.size()).build(),
-                MlInferenceModelPreference.builder()
-                    .modelVersionId(modelVersionId.toString())
-                    .artifactUri(
-                        trainingResponse.artifactUri() == null ? "" : trainingResponse.artifactUri()
-                    )
-                    .manifestUri(
-                        trainingResponse.manifestUri() == null ? "" : trainingResponse.manifestUri()
-                    )
-                    .artifactHash(
-                        trainingResponse.artifactHash() == null
-                            ? ""
-                            : trainingResponse.artifactHash()
-                    )
-                    .artifactSizeBytes(
-                        trainingResponse.artifactSizeBytes() == null
-                            ? 0L
-                            : trainingResponse.artifactSizeBytes()
-                    )
-                    .modelFamily(run.getModelFamily().name())
-                    .modelVersion(
-                        trainingResponse.modelVersion() == null
-                            ? ""
-                            : trainingResponse.modelVersion()
-                    )
-                    .modelType(modelType(run))
-                    .modelStatus("READY")
-                    .allowBaselineHeuristic(false)
-                    .build()
-            );
-            if (
-                smokeResponse == null ||
-                smokeResponse.predictionStatus() != MlInferenceStatus.TRAINED_MODEL ||
-                !modelVersionId.toString().equals(smokeResponse.modelVersionId())
-            ) {
-                throw new IllegalStateException(
-                    "ML-service model artifact failed load-test inference"
-                );
-            }
-            heartbeat(run);
-            assertNotCanceled(run);
-
+            var smokeStatus = loadTest(run, prepared, trainingResponse, modelVersionId);
             String metricsJson = candidates.metricsJson(
                 run,
-                featureSnapshot,
+                prepared.featureSnapshot(),
                 trainingResponse,
-                trainingRows.size(),
-                smokeResponse.predictionStatus()
+                prepared.trainingRows().size(),
+                smokeStatus
             );
-
             run.setMetricsJson(metricsJson);
             run.setArtifactUri(trainingResponse.artifactUri());
-            run.setLogsSummary("Training delegated to ML-service and load-test inference passed.");
-            run.setStatus(MlTrainingRunStatus.SUCCEEDED);
-            run.setCompletedAt(clock.instant());
+            close(
+                run,
+                MlTrainingRunStatus.SUCCEEDED,
+                "Training delegated to ML-service and load-test inference passed."
+            );
             run = leases.finish(run, () ->
                 candidates.register(
                     runId,
-                    datasetVersion,
-                    featureSnapshot,
+                    prepared.datasetVersion(),
+                    prepared.featureSnapshot(),
                     metricsJson,
                     trainingResponse,
                     modelVersionId
                 )
             );
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.duration",
-                    "status",
-                    "succeeded",
-                    "algorithm",
-                    run.getAlgorithm()
-                )
-            );
+            recordDuration(sample, run);
             log.info(
                 "mlTrainingSucceeded runId={} accountId={} durationMs={} artifactUri={} trainingRows={}",
                 run.getId(),
                 run.getAccountId(),
                 Duration.between(started, run.getCompletedAt()).toMillis(),
                 trainingResponse.artifactUri(),
-                trainingRows.size()
-            );
-            return run;
-        } catch (TrainingCanceledException exception) {
-            run.setStatus(MlTrainingRunStatus.CANCELED);
-            run.setFailureReason(null);
-            run.setLogsSummary("Training canceled before candidate model registration.");
-            run.setCompletedAt(clock.instant());
-            try {
-                run = leases.finish(run, () -> {});
-            } catch (MlTrainingLeases.Lost lost) {
-                return trainingRunRepository.findById(run.getId()).orElse(run);
-            }
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.duration",
-                    "status",
-                    "canceled",
-                    "algorithm",
-                    run.getAlgorithm()
-                )
-            );
-            log.info(
-                "mlTrainingCanceled runId={} accountId={} durationMs={}",
-                run.getId(),
-                run.getAccountId(),
-                Duration.between(started, run.getCompletedAt()).toMillis()
+                prepared.trainingRows().size()
             );
             return run;
         } catch (MlTrainingLeases.Lost lost) {
             return trainingRunRepository.findById(run.getId()).orElse(run);
+        } catch (TrainingCanceledException exception) {
+            return finishCanceled(run, sample, started);
         } catch (Exception exception) {
-            run.setStatus(MlTrainingRunStatus.FAILED);
-            run.setFailureReason(publicReason(exception));
-            run.setLogsSummary("Training failed before model artifact registration.");
-            run.setCompletedAt(clock.instant());
-            try {
-                run = leases.finish(run, () -> {});
-            } catch (MlTrainingLeases.Lost lost) {
-                return trainingRunRepository.findById(run.getId()).orElse(run);
-            }
-            meterRegistry
-                .counter(
-                    "analytics.ml.training.failures",
-                    "reason",
-                    exception.getClass().getSimpleName()
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.duration",
-                    "status",
-                    "failed",
-                    "algorithm",
-                    run.getAlgorithm()
-                )
-            );
-            log.warn(
-                "mlTrainingFailed runId={} accountId={} durationMs={} reason={}",
-                run.getId(),
-                run.getAccountId(),
-                Duration.between(started, run.getCompletedAt()).toMillis(),
-                run.getFailureReason()
-            );
-            return run;
+            return finishFailed(run, sample, started, exception);
         }
+    }
+
+    /** Input of one run, checked before the training request. */
+    private record Prepared(
+        MlDatasetVersion datasetVersion,
+        MlFeatureSnapshot featureSnapshot,
+        List<MlFeatureRow> featureRows,
+        List<MlTrainingMetricRow> trainingRows
+    ) {}
+
+    private Prepared prepare(MlTrainingRun run) {
+        assertNotCanceled(run);
+        MlDatasetVersion datasetVersion = datasetVersionRepository
+            .findById(run.getDatasetVersionId())
+            .orElseThrow(() -> new IllegalStateException("Dataset version is missing"));
+        if (datasetVersion.getStatus() != MlDatasetStatus.READY) {
+            throw new IllegalStateException("Dataset version is not READY");
+        }
+        proceed(run);
+        MlFeatureSnapshot featureSnapshot = input.snapshot(run.getFeatureSnapshotId());
+        List<MlFeatureRow> featureRows = input.rows(featureSnapshot.getId());
+        List<MlTrainingMetricRow> trainingRows = input.trainingRows(featureRows);
+        if (trainingRows.isEmpty()) {
+            throw new IllegalStateException("Feature snapshot has no numeric feature rows");
+        }
+        proceed(run);
+        return new Prepared(datasetVersion, featureSnapshot, featureRows, trainingRows);
+    }
+
+    private MlTrainingResponse train(MlTrainingRun run, Prepared prepared) {
+        MlTrainingResponse trainingResponse = mlClient.requestTraining(
+            input.request(run, prepared.datasetVersion(), prepared.trainingRows())
+        );
+        if (
+            trainingResponse == null || trainingResponse.status() != MlTrainingRunStatus.SUCCEEDED
+        ) {
+            throw new IllegalStateException(
+                "ML-service training did not produce a succeeded model artifact"
+            );
+        }
+        proceed(run);
+        return trainingResponse;
+    }
+
+    /** One prediction with the new artifact before it may become a candidate. */
+    private MlInferenceStatus loadTest(
+        MlTrainingRun run,
+        Prepared prepared,
+        MlTrainingResponse trainingResponse,
+        UUID modelVersionId
+    ) {
+        MlInferenceResponse smokeResponse = mlClient.requestPrediction(
+            UUID.fromString(prepared.trainingRows().get(0).deviceId()),
+            Instant.parse(prepared.trainingRows().get(0).timestamp()),
+            input.smokeMetrics(prepared.featureRows()),
+            List.of(),
+            null,
+            MlInferenceRecentWindow.builder().sampleCount(prepared.trainingRows().size()).build(),
+            MlInferenceModelPreference.builder()
+                .modelVersionId(modelVersionId.toString())
+                .artifactUri(
+                    trainingResponse.artifactUri() == null ? "" : trainingResponse.artifactUri()
+                )
+                .manifestUri(
+                    trainingResponse.manifestUri() == null ? "" : trainingResponse.manifestUri()
+                )
+                .artifactHash(
+                    trainingResponse.artifactHash() == null ? "" : trainingResponse.artifactHash()
+                )
+                .artifactSizeBytes(
+                    trainingResponse.artifactSizeBytes() == null
+                        ? 0L
+                        : trainingResponse.artifactSizeBytes()
+                )
+                .modelFamily(run.getModelFamily().name())
+                .modelVersion(
+                    trainingResponse.modelVersion() == null ? "" : trainingResponse.modelVersion()
+                )
+                .modelType(modelType(run))
+                .modelStatus("READY")
+                .allowBaselineHeuristic(false)
+                .build()
+        );
+        if (
+            smokeResponse == null ||
+            smokeResponse.predictionStatus() != MlInferenceStatus.TRAINED_MODEL ||
+            !modelVersionId.toString().equals(smokeResponse.modelVersionId())
+        ) {
+            throw new IllegalStateException("ML-service model artifact failed load-test inference");
+        }
+        proceed(run);
+        return smokeResponse.predictionStatus();
+    }
+
+    private MlTrainingRun finishCanceled(MlTrainingRun run, Timer.Sample sample, Instant started) {
+        run.setFailureReason(null);
+        close(
+            run,
+            MlTrainingRunStatus.CANCELED,
+            "Training canceled before candidate model registration."
+        );
+        MlTrainingRun finished;
+        try {
+            finished = leases.finish(run, () -> {});
+        } catch (MlTrainingLeases.Lost lost) {
+            return trainingRunRepository.findById(run.getId()).orElse(run);
+        }
+        recordDuration(sample, finished);
+        log.info(
+            "mlTrainingCanceled runId={} accountId={} durationMs={}",
+            finished.getId(),
+            finished.getAccountId(),
+            Duration.between(started, finished.getCompletedAt()).toMillis()
+        );
+        return finished;
+    }
+
+    private MlTrainingRun finishFailed(
+        MlTrainingRun run,
+        Timer.Sample sample,
+        Instant started,
+        Exception exception
+    ) {
+        run.setFailureReason(publicReason(exception));
+        close(run, MlTrainingRunStatus.FAILED, FAILED_SUMMARY);
+        MlTrainingRun finished;
+        try {
+            finished = leases.finish(run, () -> {});
+        } catch (MlTrainingLeases.Lost lost) {
+            return trainingRunRepository.findById(run.getId()).orElse(run);
+        }
+        meterRegistry
+            .counter(
+                "analytics.ml.training.failures",
+                "reason",
+                exception.getClass().getSimpleName()
+            )
+            .increment();
+        recordDuration(sample, finished);
+        log.warn(
+            "mlTrainingFailed runId={} accountId={} durationMs={} reason={}",
+            finished.getId(),
+            finished.getAccountId(),
+            Duration.between(started, finished.getCompletedAt()).toMillis(),
+            finished.getFailureReason()
+        );
+        return finished;
+    }
+
+    private void close(MlTrainingRun run, MlTrainingRunStatus status, String summary) {
+        run.setLogsSummary(summary);
+        run.setStatus(status);
+        run.setCompletedAt(clock.instant());
+    }
+
+    private void recordDuration(Timer.Sample sample, MlTrainingRun run) {
+        sample.stop(
+            meterRegistry.timer(
+                "analytics.ml.training.duration",
+                "status",
+                run.getStatus().name().toLowerCase(Locale.ROOT),
+                "algorithm",
+                run.getAlgorithm()
+            )
+        );
     }
 
     void recoverStaleRuns() {
@@ -271,8 +299,10 @@ public class MlTrainingWorker {
             .increment(recovered);
     }
 
-    private void heartbeat(MlTrainingRun run) {
+    /** Between two steps: keeps the lease and stops a canceled run. */
+    private void proceed(MlTrainingRun run) {
         leases.heartbeat(run, LEASE_DURATION);
+        assertNotCanceled(run);
     }
 
     private void assertNotCanceled(MlTrainingRun run) {
@@ -304,7 +334,7 @@ public class MlTrainingWorker {
                 "Could not serialize training metrics"
             ).contains(message == null ? "" : message)
         ) return message;
-        return "Training failed before model artifact registration.";
+        return FAILED_SUMMARY;
     }
 
     private static class TrainingCanceledException extends RuntimeException {}

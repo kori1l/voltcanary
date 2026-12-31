@@ -12,7 +12,6 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -102,7 +101,21 @@ public final class WorkerGrantReads {
         ) {
             throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
         }
-        String digest = VclCanonical.sha256(
+        if (!expected.equals(digest(result))) throw new VclException("GRANT_CHANGED", "");
+        if (
+            !active.equals(
+                deployments
+                    .find(account, epoch)
+                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
+            )
+        ) {
+            throw new VclException("DEPLOYMENT_CHANGED", "");
+        }
+        return result;
+    }
+
+    private static String digest(VclAutomationGrantDescription result) {
+        return VclCanonical.sha256(
             "AUTOMATION_GRANT/1:" +
                 result.id() +
                 ":" +
@@ -118,16 +131,5 @@ public final class WorkerGrantReads {
                 ":" +
                 result.definitionDigest()
         );
-        if (!expected.equals(digest)) throw new VclException("GRANT_CHANGED", "");
-        if (
-            !active.equals(
-                deployments
-                    .find(account, epoch)
-                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
-            )
-        ) {
-            throw new VclException("DEPLOYMENT_CHANGED", "");
-        }
-        return result;
     }
 }
