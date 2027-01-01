@@ -13,9 +13,11 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Dashboard composition, undo and draft-version admission; returns a review candidate only. */
@@ -31,7 +33,11 @@ final class PrimaryDashboardReviews {
     private final DashboardCompositionCompiler compositions;
     private final DashboardDraftTarget draftTarget;
 
-    record Candidate(AgentPlan plan, AuthorizedPlanningContext.Prepared context) {}
+    record Candidate(
+        AgentPlan plan,
+        AuthorizedPlanningContext.Prepared context,
+        OrchestrationPorts.Refinement refinement
+    ) {}
 
     Candidate prepare(
         AgentPlan plan,
@@ -43,15 +49,32 @@ final class PrimaryDashboardReviews {
         JsonNode payload,
         UUID requestId,
         String authorization,
-        Object pinnedDraftTarget
+        Object pinnedDraftTarget,
+        DashboardGoalScope goals
     ) {
-        DashboardSkillContract.validate(mapper, validator, intentId, payload, context.context());
+        DashboardSkillContract.validate(
+            mapper,
+            validator,
+            intentId,
+            payload,
+            context.context(),
+            goals
+        );
+        var verification = new DashboardRefinement(mapper, prior, goals, requestId);
+        OrchestrationPorts.Refinement refinement;
         var domainPayload = DashboardSkillContract.domainPayload(mapper, intentId, payload);
         var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
         if (DashboardEditScope.of(context.context()) == DashboardEditScope.NAME_ONLY) {
-            return new Candidate(
-                rename(plan, action, context, prior, envelope, authorization, pinnedDraftTarget),
-                context
+            return rename(
+                plan,
+                action,
+                context,
+                prior,
+                envelope,
+                authorization,
+                pinnedDraftTarget,
+                verification,
+                DashboardOperationGoals.read(payload, goals)
             );
         }
         var compiled = DashboardOperationCompiler.compile(envelope, context, requestId.toString());
@@ -93,6 +116,15 @@ final class PrimaryDashboardReviews {
             }
             plan = restored.plan();
             context = restored.context();
+            refinement =
+                context.context().get(DashboardReviewHistory.RESTORED_FROM) instanceof
+                    String saved &&
+                compiled.restoreSteps() != 0
+                    ? verification.restored(
+                          plan,
+                          reviews.find(UUID.fromString(saved), context.scope())
+                      )
+                    : verification.kept();
         } else {
             var proposed = new AgentAction(
                 action.id(),
@@ -107,6 +139,13 @@ final class PrimaryDashboardReviews {
                 plan.explanation()
             );
             PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
+            refinement = verification.verify(
+                plan,
+                envelope,
+                compiled,
+                context,
+                DashboardOperationGoals.read(payload, goals)
+            );
             var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
             metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
             metadata.put("operationChanges", compiled.allowedChanges());
@@ -144,18 +183,20 @@ final class PrimaryDashboardReviews {
                 )
             );
         }
-        return new Candidate(plan, context);
+        return new Candidate(plan, context, refinement);
     }
 
     /** Saves the owner's exact definition with one field replaced; nothing is recomposed. */
-    private AgentPlan rename(
+    private Candidate rename(
         AgentPlan plan,
         AgentAction action,
         AuthorizedPlanningContext.Prepared context,
         PlanStore.Stored prior,
         DashboardOperationProtocol.Envelope envelope,
         String authorization,
-        Object pinnedDraftTarget
+        Object pinnedDraftTarget,
+        DashboardRefinement verification,
+        Map<String, Set<String>> goalsByOperation
     ) {
         if (
             envelope.operations().size() != DashboardReviewPolicy.ACTION_COUNT ||
@@ -173,12 +214,19 @@ final class PrimaryDashboardReviews {
             "DASHBOARD_DRAFT_VERSION_CHANGED"
         );
         // The owner stores a trimmed dashboard name.
-        var definition = draft.definition().<ObjectNode>deepCopy().put("name", renamed.name().trim());
+        String name = renamed.name().trim();
+        var definition = draft.definition().<ObjectNode>deepCopy().put("name", name);
+        var refinement = verification.renamed(
+            draft,
+            definition,
+            name,
+            goalsByOperation.get(renamed.id())
+        );
         var values = new LinkedHashMap<String, Object>(draft.target());
         values.put("definition", mapper.convertValue(definition, Map.class));
         values.put(DEVICE_NAMES, context.context().getOrDefault(DEVICE_NAMES, List.of()));
         values.put("planningProtocol", DashboardOperationProtocol.VERSION);
-        return replace(
+        var reviewed = replace(
             plan,
             new AgentAction(
                 action.id(),
@@ -189,5 +237,6 @@ final class PrimaryDashboardReviews {
                 Map.copyOf(values)
             )
         );
+        return new Candidate(reviewed, context, refinement);
     }
 }

@@ -8,6 +8,8 @@ import com.voltcanary.aiagent.domain.DashboardEditScope;
 import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
+import com.voltcanary.aiagent.orchestration.contract.RefinementChangeKind;
+import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardLookupFixture;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
@@ -43,12 +45,39 @@ class DashboardByIdScenarioTest {
     void renameByIdChangesOnlyTheNameOfTheOwnersDefinition() {
         ownerDashboard();
         var before = f.draft().path("definition");
-        var renamed = f.confirm(prepareRename(), EDIT_STEP);
+        var prepared = prepareRename();
+        var outcome = prepared.step(EDIT_STEP).refinementOutcome();
+        assertEquals(RefinementOutcomeType.APPLIED, outcome.type());
+        assertNull(outcome.baseReviewId(), "no review of ours describes this dashboard");
+        assertEquals(1, outcome.changes().size());
+        var change = outcome.changes().getFirst();
+        assertEquals(RefinementChangeKind.DASHBOARD_RENAMED, change.kind());
+        assertEquals(OLD_NAME, change.before());
+        assertEquals(NEW_NAME, change.after());
+        var renamed = f.confirm(prepared, EDIT_STEP);
 
         assertEquals(PlanStatus.SUCCEEDED, renamed.status());
         assertEquals(dashboard.toString(), f.dashboardId());
         var expected = before.<ObjectNode>deepCopy().put("name", NEW_NAME);
         assertEquals(expected, f.draft().path("definition"));
+        f.assertScriptConsumed();
+    }
+
+    @Test
+    void renamingToTheCurrentNameIsReportedAsAlreadySatisfied() {
+        ownerDashboard();
+        var before = f.draft().path("definition");
+        f.script(this::boundEdit);
+        f.script(step -> f.rename(DashboardSkillContract.UPDATE, OLD_NAME));
+        var prepared = f.send(null, renameMessage());
+
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, prepared.status(), () ->
+            f.describe(prepared)
+        );
+        var outcome = prepared.step(EDIT_STEP).refinementOutcome();
+        assertEquals(RefinementOutcomeType.ALREADY_SATISFIED, outcome.type());
+        assertTrue(outcome.changes().isEmpty());
+        assertEquals(before, f.draft().path("definition"));
         f.assertScriptConsumed();
     }
 

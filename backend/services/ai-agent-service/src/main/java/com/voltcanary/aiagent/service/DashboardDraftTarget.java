@@ -34,7 +34,11 @@ public final class DashboardDraftTarget {
     }
 
     /** The owner's current version together with the exact definition it protects. */
-    record Draft(Map<String, Object> target, JsonNode definition) {}
+    record Draft(Map<String, Object> target, JsonNode definition) {
+        String etag() {
+            return String.valueOf(target.get(DRAFT_ETAG));
+        }
+    }
 
     /** A dashboard named by the user has no review of ours; the owner's draft is the only base. */
     Draft read(String dashboardId, String authorization) {

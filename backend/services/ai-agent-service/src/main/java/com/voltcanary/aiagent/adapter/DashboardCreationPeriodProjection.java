@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.service.DashboardOperationGoals;
 import java.util.HashSet;
 
 /** Explicit model choice on the wire; existing reviewed operation payloads never change shape. */
@@ -100,19 +101,30 @@ final class DashboardCreationPeriodProjection {
         for (var operation : payload.path("operations")) ids.add(operation.path("id").asText());
         String id = "dashboard_period";
         for (int suffix = 1; ids.contains(id); suffix++) id = "dashboard_period_" + suffix;
-        operations
+        var global = operations
             .addObject()
             .put("op", "set_period")
             .put("id", id)
-            .putNull("targets")
-            .set("period", period.deepCopy());
+            .putNull("targets");
+        global.set("period", period.deepCopy());
+        // Name and period are the two dashboard-wide choices, so they serve the same goals.
+        for (var operation : payload.path("operations"))
+            if (
+                operation.path("op").asText().equals("rename_dashboard") &&
+                operation.has(DashboardOperationGoals.FIELD)
+            ) global.set(
+                DashboardOperationGoals.FIELD,
+                operation.path(DashboardOperationGoals.FIELD).deepCopy()
+            );
         for (var operation : payload.path("operations")) {
-            boolean global = global(operation);
-            if (global && !operation.path("period").equals(period)) throw new ModelProposalRejected(
+            boolean repeated = global(operation);
+            if (
+                repeated && !operation.path("period").equals(period)
+            ) throw new ModelProposalRejected(
                 proposal,
                 "dashboardPeriod conflicts with a global set_period; choose one whole-dashboard period."
             );
-            if (!global) operations.add(operation.deepCopy());
+            if (!repeated) operations.add(operation.deepCopy());
         }
         payload.remove("dashboardPeriod");
         payload.set("operations", operations);

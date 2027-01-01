@@ -419,6 +419,7 @@ export function AssistantDrawer() {
           {conversation.orchestration ? (
             <AssistantPlanProgress
               plan={conversation.orchestration}
+              requestId={conversation.turns[conversation.turns.length - 1]?.requestId}
               busy={locked}
               onControl={(action, step) => void assistant.control(action, step)}
               onContinue={(step) =>

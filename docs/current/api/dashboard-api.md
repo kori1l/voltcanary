@@ -540,7 +540,9 @@ stays empty and the console names it under the chart.
 
 The service compiles normal queries, fixed bindings and desktop/tablet/mobile layouts
 with12/6/1 columns. The response is READY with canonical digest and exact definition,
-or NEEDS_INPUT with diagnostics and no alternative definition. `vehicle-map` uses
+or NEEDS_INPUT with diagnostics and no alternative definition. Each entry of `devices`
+carries `sources`, a list of `{id,sourceId}`. `id` is the catalogue UUID a caller selects,
+`sourceId` is the external identity stored in the definition. `vehicle-map` uses
 registered source identities and VEHICLE equipment; ambiguous sources require selection.
 Maps and charts can coexist without any task template. Map history is bounded to24h;
 per-widget relative periods can differ explicitly. Source-bound variables, energy,

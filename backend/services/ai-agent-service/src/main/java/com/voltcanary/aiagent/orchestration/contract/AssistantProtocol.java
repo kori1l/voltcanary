@@ -379,6 +379,36 @@ public final class AssistantProtocol {
 
     public record ExistingDevice(UUID deviceId, String name) {}
 
+    /** Every widget of a full dashboard in each change category. */
+    public static final int MAX_REFINEMENT_CHANGES = 128;
+
+    /** One verified difference. Before and after are present where a short text describes it. */
+    public record RefinementChange(
+        RefinementChangeKind kind,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String widgetId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String before,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String after
+    ) {}
+
+    /** Server-owned result of the latest dashboard preparation; it never rewrites a saved review. */
+    public record RefinementOutcome(
+        RefinementOutcomeType type,
+        String requestId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String baseReviewId,
+        List<RefinementChange> changes,
+        List<String> settledGoalIds,
+        List<String> openGoalIds,
+        List<String> failedChecks
+    ) {
+        public RefinementOutcome {
+            changes = List.copyOf(changes);
+            settledGoalIds = List.copyOf(settledGoalIds);
+            openGoalIds = List.copyOf(openGoalIds);
+            failedChecks = List.copyOf(failedChecks);
+        }
+    }
+
     public record StepState(
         String stepId,
         String intentId,
@@ -392,10 +422,21 @@ public final class AssistantProtocol {
         String reviewId,
         String receiptId,
         Diagnostic diagnostic,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ExistingDevice> existingDevices
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ExistingDevice> existingDevices,
+        @JsonInclude(JsonInclude.Include.NON_NULL) RefinementOutcome refinementOutcome
     ) {
         public StepState {
             existingDevices = existingDevices == null ? List.of() : List.copyOf(existingDevices);
+        }
+
+        public StepState(
+            String stepId, String intentId, String skillVersion, String schemaVersion,
+            Long revision, List<String> dependsOn, List<Input> inputs, List<String> goalIds,
+            StepStatus status, String reviewId, String receiptId, Diagnostic diagnostic,
+            List<ExistingDevice> existingDevices
+        ) {
+            this(stepId, intentId, skillVersion, schemaVersion, revision, dependsOn, inputs, goalIds,
+                status, reviewId, receiptId, diagnostic, existingDevices, null);
         }
 
         public StepState(

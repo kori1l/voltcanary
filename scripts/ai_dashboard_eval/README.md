@@ -21,6 +21,7 @@ See the authoritative [AI verification runbook](../../docs/current/flows/ai-crea
 | account_lock.py | Prevent overlapping planning inventory and fixture execution/cleanup jobs on one account |
 | fixtures.py | Fresh synthetic GPS/boolean/text observations and owned cleanup |
 | grading.py | Independent requested-outcome, identity/binding/order checks |
+| calibration.py | Offline false acceptance/rejection of an evaluator against independent labels; repaired attempts are not scored |
 | runner.py | Real multi-turn planning, recovery, branching and trial reporting |
 | conversations.py | Durable conversation submission plus per-turn authenticated history/trace export, including transport failures |
 | observer.py | Explicit opt-in disposable-provider call/usage observation and one labelled preparation fault |
@@ -65,7 +66,7 @@ An outcome mismatch may be interpretation, compilation or a predicate limitation
 inspect actual candidates and definitions before assigning a cause. Historical
 scores remain unchanged when a follow-up audit identifies a predicate limitation.
 Run offline checks as `python -m unittest scripts.ai_dashboard_eval.test_evaluation
-scripts.ai_dashboard_eval.test_conversations`; this preserves the package identity
+scripts.ai_dashboard_eval.test_conversations scripts.ai_dashboard_eval.test_calibration`; this preserves the package identity
 used by the existing mock patch targets.
 
 `../ai-dashboard-task-state-smoke.py` is the separate state-contract job. It requires

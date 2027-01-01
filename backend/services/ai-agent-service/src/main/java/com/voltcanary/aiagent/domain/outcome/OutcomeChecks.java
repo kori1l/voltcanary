@@ -25,17 +25,27 @@ final class OutcomeChecks {
         DefinitionView candidate,
         Consumer<VerificationFailure> failures
     ) {
-        for (var expected : input.outcomes()) {
-            unmet(expected.outcome(), base, candidate).forEach(failure ->
-                failures.accept(failure.forGoals(expected.goalIds()))
-            );
-        }
+        facts(input, base, candidate, failures);
         inventory(input, base, candidate, failures);
         candidate.widgets().forEach((id, widget) -> {
             if (!consistentBinding(widget)) failures.accept(
                 VerificationFailure.widget(VerificationCheck.WIDGET_BINDING_CONSISTENT, id, QUERY)
             );
         });
+    }
+
+    /** Requested facts alone, without a verdict on widgets that the request leaves alone. */
+    static void facts(
+        VerificationInput input,
+        DefinitionView base,
+        DefinitionView candidate,
+        Consumer<VerificationFailure> failures
+    ) {
+        for (var expected : input.outcomes()) {
+            unmet(expected.outcome(), base, candidate).forEach(failure ->
+                failures.accept(failure.forGoals(expected.goalIds()))
+            );
+        }
     }
 
     private static Stream<VerificationFailure> unmet(

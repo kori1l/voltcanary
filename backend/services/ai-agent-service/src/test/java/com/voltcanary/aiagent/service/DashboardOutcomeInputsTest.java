@@ -201,7 +201,13 @@ class DashboardOutcomeInputsTest {
         var restore = envelope(List.of(new DashboardOperation.Restore("a", 1)));
         var compiled = DashboardOperationCompiler.compile(restore, context(), TURN);
         assertThatThrownBy(() ->
-            DashboardOutcomeInputs.outcomes(restore, compiled, context(), Set.of("goal"), mapper)
+            DashboardOutcomeInputs.outcomes(
+                restore,
+                compiled,
+                context(),
+                evidence(restore.operations()),
+                mapper
+            )
         ).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -230,12 +236,26 @@ class DashboardOutcomeInputsTest {
                     envelope(operations),
                     compiled,
                     context(),
-                    Set.of("goal"),
+                    evidence(operations),
                     mapper
                 ),
                 List.of(),
                 Set.of("message")
             )
+        );
+    }
+
+    /** Every operation serves the only goal; the stand-in owner names sources "feed-<device>". */
+    private static DashboardOutcomeInputs.Evidence evidence(List<DashboardOperation> operations) {
+        return new DashboardOutcomeInputs.Evidence(
+            operations
+                .stream()
+                .collect(
+                    java.util.stream.Collectors.toMap(DashboardOperation::id, operation ->
+                        Set.of("goal")
+                    )
+                ),
+            Map.of("source-id", "feed-device-id")
         );
     }
 

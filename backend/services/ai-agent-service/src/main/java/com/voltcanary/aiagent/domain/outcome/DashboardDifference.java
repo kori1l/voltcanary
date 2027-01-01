@@ -26,4 +26,12 @@ public record DashboardDifference(
     public DashboardDifference {
         path = List.copyOf(path);
     }
+
+    /** A placement difference is either a size or a position. */
+    public boolean changesSize() {
+        return (
+            kind == Kind.LAYOUT_PLACEMENT &&
+            (path.contains(DashboardLayouts.COLUMNS) || path.contains(DashboardLayouts.ROWS))
+        );
+    }
 }

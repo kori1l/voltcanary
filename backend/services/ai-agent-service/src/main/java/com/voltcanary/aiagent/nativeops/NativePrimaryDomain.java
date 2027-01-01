@@ -2,17 +2,15 @@ package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
-import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
-import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DashboardCandidateCheck;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.aiagent.service.PrimaryDomainPreparation;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 
 /** Dispatches one new generic owner slice without expanding dashboard/device preparation. */
@@ -115,7 +113,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         AssistantProtocol.Command command,
         OrchestrationPorts.Session session,
         AiResolvedModel selected,
-        BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
+        DashboardCandidateCheck candidateCheck
     ) {
         if (mappingStep(input)) return nativeTables.prepareMapping(
             input,

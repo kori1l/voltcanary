@@ -704,6 +704,70 @@ class DashboardOutcomeVerifierTest {
             assertThatThrownBy(invalid::run).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A gap in the owner's grid is not a reason to refuse another name. */
+    @Test
+    void rootEditAcceptsAnOwnerLayoutThatACompositionCouldNotHave() {
+        var owned = base.deepCopy();
+        ((ObjectNode) owned.at("/layouts/desktop/0")).put("y", 7);
+        var renamed = owned.deepCopy().put("name", "Depot");
+        var report = rootEdit(owned, renamed, List.of(PENDING), name("Depot"));
+        assertThat(report.failures()).isEmpty();
+        assertThat(report.status()).isEqualTo(VerificationStatus.APPLIED);
+        assertThat(report.differences()).hasSize(1);
+        assertThat(
+            rootEdit(owned, owned.deepCopy(), List.of(PENDING), name("Line")).status()
+        ).isEqualTo(VerificationStatus.ALREADY_SATISFIED);
+    }
+
+    @Test
+    void rootEditCannotHideAnotherChangeOrDropAGoal() {
+        var renamed = base.deepCopy().put("name", "Depot");
+        var widget = renamed.deepCopy();
+        ((ObjectNode) widget.at("/widgets/0")).put("title", "Hidden");
+        assertThat(
+            checks(rootEdit(base, widget, List.of(PENDING), name("Depot")))
+        ).containsExactly(VerificationCheck.WIDGET_FIELD_PRESERVED);
+
+        var layout = renamed.deepCopy();
+        ((ObjectNode) layout.at("/layouts/desktop/0")).put("y", 7);
+        assertThat(
+            checks(rootEdit(base, layout, List.of(PENDING), name("Depot")))
+        ).containsExactly(VerificationCheck.LAYOUT_PRESERVED);
+
+        assertThat(
+            rootEdit(base, renamed, List.of(PENDING), name("Other")).status()
+        ).isEqualTo(VerificationStatus.REJECTED);
+
+        var second = goal("goal-2", PENDING.sourceMessageId(), GoalDisposition.PENDING, null);
+        assertThat(
+            checks(rootEdit(base, renamed, List.of(PENDING, second), name("Depot")))
+        ).containsExactly(VerificationCheck.GOAL_COVERED);
+    }
+
+    private static VerificationReport rootEdit(
+        ObjectNode owned,
+        ObjectNode candidate,
+        List<AssistantProtocol.Goal> goals,
+        ExpectedOutcome outcome
+    ) {
+        return DashboardOutcomeVerifier.verifyRootEdit(
+            input(
+                prepared(owned, "base-digest"),
+                candidate,
+                new DashboardChangeMask(Set.of(DashboardField.NAME), Map.of()),
+                goals,
+                outcome
+            )
+        );
+    }
+
+    private static ExpectedOutcome name(String expected) {
+        return new ExpectedOutcome.DashboardValue(
+            DashboardField.NAME,
+            TextNode.valueOf(expected)
+        );
+    }
+
     private VerificationReport verify(
         ObjectNode candidate,
         DashboardChangeMask mask,

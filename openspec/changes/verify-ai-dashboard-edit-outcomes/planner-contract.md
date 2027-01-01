@@ -1,8 +1,8 @@
 # Outcome verifier contract for the planner
 
-Status: tasks 1.1 and 1.2 are implemented as separate components with local tests. Nothing calls them
-at runtime yet. Wiring them before `PlanStore.save` is task 1.3. The existing
-`PrimaryDashboardVerification` stays active and unchanged.
+Status: the primary runtime calls the verifier before `PlanStore.save`. The existing
+`PrimaryDashboardVerification` stays active and runs first. The older conversation path does not
+call the verifier, see the limits below.
 
 ## API
 
@@ -23,8 +23,10 @@ VerificationReport report = DashboardOutcomeVerifier.verify(new VerificationInpu
 `DashboardOutcomeInputs` in the `service` package converts existing compiler output:
 
 - `mask(compiled)` turns string tokens into typed fields and fails on an unknown token.
-- `outcomes(envelope, compiled, context, goalIds, mapper)` derives facts from operations and
-  server-resolved choices. It rejects Restore and Keep, which have no compiled edit.
+- `outcomes(envelope, compiled, context, evidence, mapper)` derives facts from operations and
+  server-resolved choices. `Evidence(goalsByOperation, sources)` carries the goals each operation
+  serves and the owner's mapping from catalogue UUID to external source ID. Restore and Keep have no
+  compiled edit, so `DashboardRefinement` handles them.
 
 | Status | Meaning | Caller action |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ VerificationReport report = DashboardOutcomeVerifier.verify(new VerificationInpu
 | REJECTED | At least one check failed | Keep the previous review and pending goals |
 
 A compound candidate has one status. `failureCount` and `differenceCount` are exact. The lists are
-capped at 32 failures and 128 differences.
+capped at 32 failures and 512 differences.
 
 ## What the planner must supply
 
@@ -44,9 +46,10 @@ capped at 32 failures and 128 differences.
 3. Use resolved widget and device IDs. `@operation` and `dataRef` tokens are not accepted as facts.
 4. A mask only permits a change. Each created, removed or edited widget also needs an outcome naming
    that widget. `WidgetOrder` does not count, because a full order lists every widget.
-5. Operations do not name goals today, so the projection assigns every fact to every goal of the step.
-   One satisfied goal can therefore hide another omitted goal of the same step. Adding goal IDs to
-   operations closes this gap without a verifier change.
+5. With one open goal every operation serves it. With several, each operation must carry `goalIds`
+   from `context.goals`. The step schema lists the allowed IDs. The server rejects unknown IDs and
+   removes the field before the operation compiler. The generated global period copies the goals of
+   `rename_dashboard`. A goal without an operation fails GOAL_COVERED.
 6. Save only the candidate whose digest equals `report.candidateDigest()`.
 
 ## Field masks
@@ -83,31 +86,44 @@ Object key order and number representation are ignored. Array order and absent v
 A failure carries the check, widget ID, breakpoint, path and goal IDs. It carries no definition values,
 so it is safe for traces and repair. `DashboardDifference` does carry reviewed values for summaries.
 
-## Connection point for the integrator
+## Runtime connection
 
-In `PrimaryDashboardReviews.prepare`, next to the existing `PrimaryDashboardVerification.verify` call:
+`PrimaryDashboardReviews.prepare` runs `DashboardRefinement` on every candidate:
 
-1. Base is `prior` action parameters `definition` and `prepareDigest`, or null without a prior review.
-2. Candidate is the compiled action parameters `definition` and `prepareDigest`.
-3. Pass goals and user message IDs into `prepare`. It does not receive them today.
-4. Map REJECTED to `StepPreparationFailure` with the check ID as the diagnostic code. The recovery
-   change owns any retry.
-5. Route ALREADY_SATISFIED to the existing review. The response sidecar is task 1.4.
+| Result | Saved review | Goals |
+| --- | --- | --- |
+| APPLIED | New READY review | Named goals are settled and wait for execution |
+| ALREADY_SATISFIED | Same review | Named goals are settled |
+| KEPT | Same review | All open goals stay PENDING, also after confirmation |
+| RESTORED | New review with the exact saved definition and digest | All live goals are settled |
+| REJECTED | None | All open goals stay PENDING |
 
-`DashboardCreationCompiler` compiles operations on the older path and needs the same decision there.
-No change to `DashboardOperationCompiler` is required.
+REJECTED becomes `StepPreparationFailure` with the check name as its code. Only OUTCOME_MISSING and
+NO_EFFECT may use the existing single repair. `StepState.refinementOutcome` stores the result, and
+`DashboardChangeSummary` writes the visible summary from verified differences. An expired base is
+saved again with the same definition. A restored definition that differs from the saved one fails with
+`RESTORED_REVIEW_CHANGED`.
+
+A dashboard named by its ID was not composed here, so only its name may change. `verifyRootEdit`
+compares the result with the owner's current draft: the requested name holds, every open goal is served
+and all widgets and layouts stay equal. The owner's existing layout is not judged. If the name already
+holds and no earlier review exists, the unchanged definition is saved as a review.
 
 ## Limits and open checks
 
 - Code proves recorded facts, not the interpretation of a user's sentence. A goal misread by both the
   planner and the operations still passes. Task 1.6 owns that assessment.
-- The expected source is not verified. The definition stores the owner's external source ID, while the
-  assistant knows only the catalogue UUID. A permitted data change to a wrong source passes when
-  device and field match. The owner's prepare response needs to return that mapping.
+- The expected source is checked for recorded vehicle fields through the owner's
+  `devices[].sources` mapping. Registered metrics have no source identity to check.
 - The digest is carried, not recomputed. Its algorithm belongs to dashboard-service.
 - Columns are 12, 6 and 1, as composition prepares them. Custom screen grids and the legacy
   eight-column tablet layout need explicit columns before they can use this verifier.
 - An owner release that changes prepared defaults makes edits of older reviews fail as unexpected
   changes. Prepare the base again before comparing in that case.
-- Restore needs a comparison with the exact saved definition. That is task 3.2.
-- Tests use a local stand-in for owner preparation. A run against dashboard-service is still required.
+- `common-test/contracts/dashboard-composition.json` records owner answers. `CompositionContractTest`
+  proves that the real dashboard-service preparation returns them. `OwnerCompositionContractTest`
+  proves that operations produce those requests, that the verifier accepts the answers and that the
+  local stand-in composes the same definitions. Change the record in both services together. No test
+  has called a running dashboard-service over HTTP.
+- The older path (`DashboardCreationCompiler`) compiles operations only with
+  `AI_DASHBOARD_OPERATIONS_ENABLED=true`, which is off by default. It does not call the verifier.

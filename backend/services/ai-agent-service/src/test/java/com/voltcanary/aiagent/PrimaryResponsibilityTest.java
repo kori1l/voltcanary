@@ -249,7 +249,7 @@ class PrimaryResponsibilityTest {
             var body = mapper.readTree(
                 transport.serialize(request, validator.projection("assessmentResponse"), mode)
             );
-            assertTrue(body.path("instructions").asText().contains("dashboard-assessment-v1"));
+            assertTrue(body.path("instructions").asText().contains("dashboard-assessment-v2"));
             assertFalse(body.toString().contains("WRITER_"));
             assertTrue(body.toString().contains("Original request"));
             assertTrue(body.toString().contains("Actual candidate"));

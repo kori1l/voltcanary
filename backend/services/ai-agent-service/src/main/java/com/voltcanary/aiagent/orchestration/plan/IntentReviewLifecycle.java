@@ -42,7 +42,8 @@ public final class IntentReviewLifecycle {
         var actual = receipts.inspect(prepared.review(), session);
         if (
             !actual.review().equals(prepared.review()) ||
-            actual.status() != ReviewedPlanStatus.READY ||
+            (actual.status() != ReviewedPlanStatus.READY &&
+                !prepared.alreadyExecuted(actual.status())) ||
             actual.review().actions().isEmpty()
         ) throw reject("REVIEW_NOT_READY");
         var keys = new HashSet<String>();
@@ -76,7 +77,12 @@ public final class IntentReviewLifecycle {
             null
         );
         var next = IntentPlans.replace(state, step, PlanStatus.WAITING_CONFIRMATION, null);
-        return next.revise(
+        if (prepared.refinement() != null) next = IntentPlans.outcome(
+            next,
+            stepId,
+            prepared.refinement().outcome()
+        );
+        var attached = next.revise(
             next.revision(),
             next.status(),
             next.steps(),
@@ -94,6 +100,10 @@ public final class IntentReviewLifecycle {
             reviews,
             outputs
         );
+        // The saved result is its own proof, so the step finishes without another confirmation.
+        return prepared.alreadyExecuted(actual.status())
+            ? collect(attached, stepId, session)
+            : attached;
     }
 
     public IntentPlans.State collect(
@@ -194,6 +204,9 @@ public final class IntentReviewLifecycle {
                           )
                     ? PlanStatus.FAILED
                     : PlanStatus.ACTIVE;
+        // Executing a kept version does not carry out requests that were never applied to it.
+        var refinement = old.refinementOutcome();
+        var unproven = refinement == null ? List.<String>of() : refinement.openGoalIds();
         var goals = next
             .goals()
             .stream()
@@ -207,6 +220,7 @@ public final class IntentReviewLifecycle {
                     )
                     .toList();
                 return goal.disposition() == GoalDisposition.PENDING &&
+                    !unproven.contains(goal.goalId()) &&
                     !owners.isEmpty() &&
                     owners.stream().allMatch(item -> item.status() == StepStatus.SUCCEEDED)
                     ? new Goal(

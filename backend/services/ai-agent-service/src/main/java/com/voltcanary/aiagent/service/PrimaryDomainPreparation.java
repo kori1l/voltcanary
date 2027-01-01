@@ -279,7 +279,7 @@ public final class PrimaryDomainPreparation
         if (position != null) throw IntentPlans.reject("WORKFLOW_CURSOR_UNSUPPORTED");
         var context = build(input, session, arguments);
         save(input, context);
-        return page(input.state().step(step(input)).intentId(), context);
+        return page(input, session, context);
     }
 
     @Override
@@ -288,7 +288,7 @@ public final class PrimaryDomainPreparation
         var context = stored == null ? build(input, session, mapper.createObjectNode()) : stored;
         authority.revalidate(context.refs(), session.authorization());
         save(input, context);
-        var page = page(input.state().step(step(input)).intentId(), context);
+        var page = page(input, session, context);
         return new AssistantProtocol.LoadedContext(
             id(),
             page.snapshotId(),
@@ -313,13 +313,23 @@ public final class PrimaryDomainPreparation
         return context != null && context.context().containsKey("dashboardDataChoices");
     }
 
-    private ContextSources.Page page(String intent, AuthorizedPlanningContext.Prepared context) {
+    private ContextSources.Page page(
+        IntentPlans.ModelInput input,
+        Session session,
+        AuthorizedPlanningContext.Prepared context
+    ) {
+        String intent = input.state().step(step(input)).intentId();
         var data = mapper.createObjectNode();
         data.set("context", mapper.valueToTree(context.context()));
         data.set(
             "operationSchema",
             DashboardSkillContract.supports(intent)
-                ? DashboardSkillContract.schema(mapper, intent, context.context())
+                ? DashboardSkillContract.schema(
+                      mapper,
+                      intent,
+                      context.context(),
+                      goals(input, session.owner())
+                  )
                 : mapper.createObjectNode()
         );
         return new ContextSources.Page(
@@ -327,6 +337,18 @@ public final class PrimaryDomainPreparation
             Instant.now(),
             data,
             null
+        );
+    }
+
+    /** Goals change with a replan, so they are read from the plan and never cached with the context. */
+    private DashboardGoalScope goals(
+        IntentPlans.ModelInput input,
+        AuthorizedPlanningContext.Scope owner
+    ) {
+        return DashboardGoalScope.of(
+            input.state(),
+            step(input),
+            plans.sourceMessages(owner, input.state().conversationId())
         );
     }
 
@@ -624,6 +646,13 @@ public final class PrimaryDomainPreparation
                 "DASHBOARD_NAME_BINDING_CHANGED: prepare rename_dashboard using the exact name in the current user message."
             );
         }
+        if (DashboardSkillContract.supports(intent) && outcome == StepOutcome.NO_CHANGE) {
+            throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+                response,
+                "DASHBOARD_NO_CHANGE_UNPROVEN: return PREPARED with operations that state the requested final values. " +
+                    "The server compares them with the accepted version and creates no duplicate when they already hold."
+            );
+        }
         if (outcome != StepOutcome.PREPARED) return;
         if (AgentTool.OPEN_TELEMETRY_WINDOW.name().equals(intent)) {
             try {
@@ -706,7 +735,8 @@ public final class PrimaryDomainPreparation
                 validator,
                 intent,
                 response.at("/command/payload"),
-                context.context()
+                context.context(),
+                goals(input, input.token().owner())
             );
         } catch (ProtocolValidator.RegisteredViolation invalid) {
             throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
@@ -760,7 +790,14 @@ public final class PrimaryDomainPreparation
         Session session,
         com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected
     ) {
-        return prepare(input, skill, command, session, selected, (candidate, context) -> {});
+        return prepare(
+            input,
+            skill,
+            command,
+            session,
+            selected,
+            (candidate, context, refinement) -> {}
+        );
     }
 
     public OrchestrationPorts.Prepared prepare(
@@ -769,7 +806,7 @@ public final class PrimaryDomainPreparation
         AssistantProtocol.Command command,
         Session session,
         com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
-        java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
+        DashboardCandidateCheck candidateCheck
     ) {
         try {
             return prepareChecked(input, skill, command, session, selected, candidateCheck);
@@ -794,7 +831,7 @@ public final class PrimaryDomainPreparation
         AssistantProtocol.Command command,
         Session session,
         com.voltcanary.aiagent.llm.adapter.AiResolvedModel selected,
-        java.util.function.BiConsumer<AgentPlan, AuthorizedPlanningContext.Prepared> candidateCheck
+        DashboardCandidateCheck candidateCheck
     ) {
         return commands.prepare(
             input,
@@ -805,7 +842,8 @@ public final class PrimaryDomainPreparation
             candidateCheck,
             cached(input),
             skill.intentId().equals(DashboardSkillContract.CREATE) ? null : base(input, session),
-            step(input)
+            step(input),
+            goals(input, session.owner())
         );
     }
 

@@ -11,7 +11,7 @@ import java.util.List;
 /** Focused, versioned skill instructions. Examples are complete responses validated in offline tests. */
 public final class DashboardSkillGuide {
 
-    public static final String VERSION = "dashboard-skills-v19";
+    public static final String VERSION = "dashboard-skills-v20";
 
     private DashboardSkillGuide() {}
 
@@ -47,7 +47,7 @@ public final class DashboardSkillGuide {
                   ? "Use restore_review only for exact saved review ancestry and keep_review only for an explicit request to retain the exact accepted variant."
                   : "With workflow.context.dashboardEditScope=NAME_ONLY emit only rename_dashboard. " +
                     "If anything else is requested, return UNSUPPORTED and point to the dashboard editor. " +
-                    "Use the current versioned draft target supplied by the server; a conflict requires a new review. Use restore_review for exact previous saved versions of this dashboard.");
+                    "A version conflict requires a new review. Use restore_review for exact previous saved versions of this dashboard.");
         var text = new StringBuilder(
             VERSION + " / " + intent + "\nPurpose: " + purpose(intent) + "\n"
         );
@@ -142,7 +142,9 @@ public final class DashboardSkillGuide {
         );
         text.append(
             "Cover every effect in changeRequest and retained goals, including quantifiers. Preserve unrelated roles, bindings, settings and order. " +
-                "Disclose unsupported effects. Use NO_CHANGE/keep only when it fulfills the request.\n"
+                (creation
+                    ? "Disclose unsupported effects. Never return NO_CHANGE.\n"
+                    : "Disclose unsupported effects. Never return NO_CHANGE: state the requested final values; the server compares them with the accepted version.\n")
         );
         return text.toString();
     }

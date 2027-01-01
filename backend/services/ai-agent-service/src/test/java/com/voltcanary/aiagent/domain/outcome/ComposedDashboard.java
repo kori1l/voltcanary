@@ -31,6 +31,17 @@ public final class ComposedDashboard {
         List<String> devices,
         List<? extends Map<String, ?>> panels
     ) {
+        return definition(name, period, devices, panels, Map.of());
+    }
+
+    /** Sources map catalogue IDs to external ones; a device without a choice has "feed-<device>". */
+    public static ObjectNode definition(
+        String name,
+        String period,
+        List<String> devices,
+        List<? extends Map<String, ?>> panels,
+        Map<String, String> sources
+    ) {
         var definition = JSON.createObjectNode();
         definition.put("schemaVersion", 1).put("name", name).put("description", "");
         var context = definition.putObject("defaultContext");
@@ -38,14 +49,19 @@ public final class ComposedDashboard {
         context.set("time", time(period));
         definition.putArray("sections");
         var widgets = definition.putArray("widgets");
-        for (var panel : panels) widgets.add(widget(panel, period, devices));
+        for (var panel : panels) widgets.add(widget(panel, period, devices, sources));
         var layouts = definition.putObject("layouts");
         COLUMNS.forEach((breakpoint, columns) -> layouts.set(breakpoint, pack(panels, columns)));
         definition.putArray("screens");
         return definition;
     }
 
-    private static ObjectNode widget(Map<String, ?> panel, String period, List<String> devices) {
+    private static ObjectNode widget(
+        Map<String, ?> panel,
+        String period,
+        List<String> devices,
+        Map<String, String> external
+    ) {
         String type = (String) panel.get("type");
         var selected = panel.containsKey("deviceIds")
             ? ((List<?>) panel.get("deviceIds")).stream().map(String::valueOf).toList()
@@ -81,7 +97,14 @@ public final class ComposedDashboard {
             }
         }
         if (type.startsWith("vehicle-")) {
-            if (selected.size() == 1) query.put("sourceId", "feed-" + selected.getFirst());
+            presentation.put("showMapDetails", false).put("follow", true);
+            if (selected.size() == 1) query.put(
+                "sourceId",
+                external.getOrDefault(
+                    String.valueOf(panel.get("sourceId")),
+                    "feed-" + selected.getFirst()
+                )
+            );
             else {
                 var sources = query.putObject("vehicleSources");
                 for (String device : selected) sources.put(device, "feed-" + device);

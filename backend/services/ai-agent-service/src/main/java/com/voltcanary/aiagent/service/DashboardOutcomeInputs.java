@@ -40,6 +40,7 @@ final class DashboardOutcomeInputs {
     private static final String WIDGET_KEY = "key";
     private static final String WIDGET_TYPE = "type";
     private static final String CHOICE_DEVICE_ID = "deviceId";
+    private static final String CHOICE_SOURCE_ID = "sourceId";
     private static final String CHOICE_KEY = "key";
     private static final String CHOICE_UNIT = "unit";
     private static final String DESCRIPTOR_SETTINGS = "settings";
@@ -49,19 +50,49 @@ final class DashboardOutcomeInputs {
     private final DashboardOperationCompiler.Result compiled;
     private final AuthorizedPlanningContext.Prepared context;
     private final ObjectMapper mapper;
+    private final Evidence evidence;
     private final Map<String, Object> references = new LinkedHashMap<>();
     /** The last operation on a fact wins, as it does during compilation. */
-    private final Map<Object, ExpectedOutcome> facts = new LinkedHashMap<>();
+    private final Map<Object, GoalOutcome> facts = new LinkedHashMap<>();
     private final List<String> order = new ArrayList<>();
-    private boolean placed;
+    private final Set<String> placementGoals = new HashSet<>();
+    private final Set<String> periodGoals = new HashSet<>();
+    /** Goals of the operation being projected. */
+    private Set<String> goals = Set.of();
+
+    /**
+     * Facts that the operations alone do not carry: the goals each operation ID serves and the owner's
+     * external source ID for every catalogue source ID.
+     */
+    record Evidence(Map<String, Set<String>> goalsByOperation, Map<String, String> sources) {
+        Evidence {
+            goalsByOperation = Map.copyOf(goalsByOperation);
+            sources = Map.copyOf(sources);
+        }
+
+        private Set<String> goals(DashboardOperation operation) {
+            var served = goalsByOperation.get(operation.id());
+            if (served == null) throw new IllegalArgumentException(
+                "Every operation must serve a goal"
+            );
+            return served;
+        }
+
+        /** An unmapped source keeps its catalogue ID, which no definition holds, and is rejected. */
+        private String external(String sourceId) {
+            return sources.getOrDefault(sourceId, sourceId);
+        }
+    }
 
     private DashboardOutcomeInputs(
         DashboardOperationCompiler.Result compiled,
         AuthorizedPlanningContext.Prepared context,
+        Evidence evidence,
         ObjectMapper mapper
     ) {
         this.compiled = compiled;
         this.context = context;
+        this.evidence = evidence;
         this.mapper = mapper;
         if (context.context().get(PREVIOUS_INTENT) instanceof Map<?, ?> previous) order.addAll(
             widgets(previous).keySet()
@@ -88,28 +119,27 @@ final class DashboardOutcomeInputs {
     }
 
     /**
-     * Expected facts of one compiled edit. All facts serve every goal of the step until operations name
-     * their own goals. Restoring or keeping a review has no compiled edit and is not projected here.
+     * Expected facts of one compiled edit, each with the goals of the operations that asked for it.
+     * Restoring or keeping a review has no compiled edit and is not projected here.
      */
     static List<GoalOutcome> outcomes(
         DashboardOperationProtocol.Envelope envelope,
         DashboardOperationCompiler.Result compiled,
         AuthorizedPlanningContext.Prepared context,
-        Set<String> goalIds,
+        Evidence evidence,
         ObjectMapper mapper
     ) {
         if (compiled.restoreSteps() != null) throw new IllegalArgumentException(
             "A restored review is compared with its saved definition"
         );
-        var projection = new DashboardOutcomeInputs(compiled, context, mapper);
-        envelope.operations().forEach(projection::project);
-        projection.inheritPeriod(envelope);
-        if (projection.placed) projection.expect(new ExpectedOutcome.WidgetOrder(projection.order));
-        return projection.facts
-            .values()
-            .stream()
-            .map(outcome -> new GoalOutcome(goalIds, outcome))
-            .toList();
+        var projection = new DashboardOutcomeInputs(compiled, context, evidence, mapper);
+        for (var operation : envelope.operations()) {
+            projection.goals = evidence.goals(operation);
+            projection.project(operation);
+        }
+        projection.inheritPeriod();
+        projection.finalOrder();
+        return List.copyOf(projection.facts.values());
     }
 
     private void project(DashboardOperation operation) {
@@ -209,13 +239,15 @@ final class DashboardOutcomeInputs {
                 )
             );
             case DashboardOperation.Period period -> {
-                if (globalPeriod(period)) expect(
-                    new ExpectedOutcome.DashboardValue(
-                        DashboardField.PERIOD,
-                        TextNode.valueOf(period.period().wireValue())
-                    )
-                );
-                else for (String key : targets(period.targets()))
+                if (globalPeriod(period)) {
+                    periodGoals.addAll(goals);
+                    expect(
+                        new ExpectedOutcome.DashboardValue(
+                            DashboardField.PERIOD,
+                            TextNode.valueOf(period.period().wireValue())
+                        )
+                    );
+                } else for (String key : targets(period.targets()))
                     value(key, WidgetField.PERIOD, period.period().wireValue());
             }
             case DashboardOperation.Restore ignored -> throw notAnEdit();
@@ -245,10 +277,18 @@ final class DashboardOutcomeInputs {
         if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
             value(key, WidgetField.METRIC, (String) choice.get(CHOICE_KEY));
             value(key, WidgetField.UNIT, (String) choice.get(CHOICE_UNIT));
-        } else if (
-            family == DashboardDataFamily.RECORDED_VEHICLE_FIELD &&
-            choice.get(CHOICE_KEY) instanceof String field
-        ) value(key, WidgetField.VEHICLE_FIELD, field);
+        } else if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD) {
+            if (choice.get(CHOICE_KEY) instanceof String field) value(
+                key,
+                WidgetField.VEHICLE_FIELD,
+                field
+            );
+            if (choice.get(CHOICE_SOURCE_ID) instanceof String source) value(
+                key,
+                WidgetField.SOURCE,
+                evidence.external(source)
+            );
+        }
     }
 
     private void place(DashboardOperation.Place place) {
@@ -261,18 +301,18 @@ final class DashboardOutcomeInputs {
             case AFTER -> order.indexOf(target(place.anchor())) + 1;
         };
         order.addAll(index, moved);
-        placed = true;
+        placementGoals.addAll(goals);
     }
 
-    private void inheritPeriod(DashboardOperationProtocol.Envelope envelope) {
-        boolean changed = envelope
-            .operations()
-            .stream()
-            .anyMatch(
-                operation ->
-                    operation instanceof DashboardOperation.Period period && globalPeriod(period)
-            );
-        if (!changed) return;
+    private void finalOrder() {
+        if (placementGoals.isEmpty()) return;
+        goals = placementGoals;
+        expect(new ExpectedOutcome.WidgetOrder(order));
+    }
+
+    private void inheritPeriod() {
+        if (periodGoals.isEmpty()) return;
+        goals = periodGoals;
         String period = String.valueOf(compiled.intent().get(DashboardField.PERIOD.wireValue()));
         widgets(compiled.intent()).forEach((key, panel) -> {
             if (panel.get(WidgetField.PERIOD.wireValue()) == null) value(
@@ -350,7 +390,7 @@ final class DashboardOutcomeInputs {
     }
 
     private void expect(ExpectedOutcome outcome) {
-        facts.put(
+        facts.merge(
             switch (outcome) {
                 case ExpectedOutcome.WidgetValue value -> List.of(value.widgetId(), value.field());
                 case ExpectedOutcome.WidgetSetting setting -> List.of(
@@ -364,8 +404,17 @@ final class DashboardOutcomeInputs {
                 case ExpectedOutcome.DashboardValue value -> value.field();
                 case ExpectedOutcome.WidgetOrder order -> order.getClass();
             },
-            outcome
+            new GoalOutcome(goals, outcome),
+            DashboardOutcomeInputs::latest
         );
+    }
+
+    /** Two goals may ask for the same value; a different value replaces the earlier one. */
+    private static GoalOutcome latest(GoalOutcome earlier, GoalOutcome later) {
+        if (!earlier.outcome().equals(later.outcome())) return later;
+        var shared = new HashSet<>(earlier.goalIds());
+        shared.addAll(later.goalIds());
+        return new GoalOutcome(shared, later.outcome());
     }
 
     private static Map<String, Map<?, ?>> widgets(Map<?, ?> intent) {

@@ -507,11 +507,12 @@ public final class PrimaryRuntime {
                         command,
                         current,
                         selected,
-                        (candidatePlan, context) -> {
+                        (candidatePlan, context, refinement) -> {
                             if (profile.modelJudge()) assessment.verify(
                                 input,
                                 current,
-                                candidatePlan
+                                candidatePlan,
+                                refinement.outcome()
                             );
                         }
                     ),

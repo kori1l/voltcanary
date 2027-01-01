@@ -23,6 +23,9 @@ import org.springframework.web.client.RestClientException;
 /** Resolves model references; the owning dashboard service compiles the real definition. */
 public final class DashboardCompositionCompiler {
 
+    private static final String SOURCE_BINDINGS = "sourceBindings";
+    private static final String SOURCE_ID = "sourceId";
+    private static final String EXTERNAL_SOURCE_ID = "externalSourceId";
     private static final Set<String> FIELDS = Set.of("name", "period", "deviceRefs", "widgets");
     static final Set<String> PANEL_FIELDS = Set.of(
         "key",
@@ -219,9 +222,16 @@ public final class DashboardCompositionCompiler {
         }
         var bindings = new ArrayList<Map<String, Object>>();
         for (JsonNode device : response.path("devices"))
-            for (JsonNode source : device.path("sourceIds")) {
+            for (JsonNode source : device.path("sources")) {
                 bindings.add(
-                    Map.of("deviceId", device.path("id").asText(), "sourceId", source.asText())
+                    Map.of(
+                        "deviceId",
+                        device.path("id").asText(),
+                        SOURCE_ID,
+                        source.path("id").asText(),
+                        EXTERNAL_SOURCE_ID,
+                        source.path("sourceId").asText()
+                    )
                 );
             }
         Map<String, Object> parameters = new LinkedHashMap<>();
@@ -242,7 +252,7 @@ public final class DashboardCompositionCompiler {
                 .map(ref -> ref.summary().get("name"))
                 .toList()
         );
-        parameters.put("sourceBindings", bindings);
+        parameters.put(SOURCE_BINDINGS, bindings);
         var action = new AgentAction(
             proposed.id(),
             proposed.tool(),
@@ -261,6 +271,18 @@ public final class DashboardCompositionCompiler {
                 textHistoryNotice(widgets, context),
             List.of(action)
         );
+    }
+
+    /** External source IDs of the owner's definition by the catalogue IDs that callers select. */
+    static Map<String, String> externalSources(Map<String, Object> reviewed) {
+        var result = new LinkedHashMap<String, String>();
+        if (reviewed.get(SOURCE_BINDINGS) instanceof List<?> bindings) for (Object item : bindings)
+            if (
+                item instanceof Map<?, ?> binding &&
+                binding.get(SOURCE_ID) instanceof String id &&
+                binding.get(EXTERNAL_SOURCE_ID) instanceof String external
+            ) result.put(id, external);
+        return result;
     }
 
     private String textHistoryNotice(List<Map<String, Object>> widgets, Prepared context) {
