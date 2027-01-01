@@ -16,6 +16,8 @@ import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.adapter.ScopedReviewContext;
 import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
+import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
@@ -192,7 +194,8 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
                 new JdbcCollaborationStore(f.jdbc, f.transactions, f.mapper),
                 f.contexts,
                 io.micrometer.observation.ObservationRegistry.NOOP,
-                f.clock
+                f.clock,
+                (question, session) -> question
             ),
             registry,
             domain
@@ -360,6 +363,38 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             .put("title", "Shift notes")
             .put("text", "Check the pump");
         return response;
+    }
+
+    ObjectNode createEmpty(String name) {
+        var response = rename(DashboardSkillContract.CREATE, name);
+        response
+            .withObject("/command/payload")
+            .put("dashboardPeriod", "LAST_24_HOURS")
+            .withArray("operations")
+            .addObject()
+            .put("op", DashboardOperation.LEAVE_EMPTY)
+            .put("id", "empty");
+        return response;
+    }
+
+    /** Stores an earlier message of this conversation without running a turn. */
+    void message(ConversationMessageKind kind, String text) {
+        support.jdbc.update(
+            "update ai_conversations set revision=revision+1 where id=?",
+            support.conversation
+        );
+        support.jdbc.update(
+            """
+            insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,created_at)
+            select ?,id,revision,?,?,?,?,false,updated_at from ai_conversations where id=?
+            """,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            kind.role().wireValue(),
+            kind.name(),
+            text,
+            support.conversation
+        );
     }
 
     ObjectNode rename(String intent, String name) {

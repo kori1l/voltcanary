@@ -384,7 +384,8 @@ export function useServerConversation() {
       if (!active(version, actor)) return;
       if (response.pendingStatus !== ConversationRequestStatus.PENDING) retry.current = null;
       if (response.pendingStatus === ConversationRequestStatus.COMPLETED) {
-        saveConversationDraft(previous.id, "");
+        // An offered choice is sent on its own, so text the user is still typing stays.
+        saveConversationDraft(previous.id, override === undefined ? "" : previous.draft);
         saveConversationDraft("new", "");
       }
       const restored = await hydrate(response, previous);

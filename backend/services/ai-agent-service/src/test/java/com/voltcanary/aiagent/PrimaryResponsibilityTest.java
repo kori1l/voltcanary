@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
@@ -327,8 +328,11 @@ class PrimaryResponsibilityTest {
             )
         );
         for (var entry : registry.catalogue(intents, Set.of())) {
+            // Only an edit may target a dashboard that the user named by its ID.
             assertEquals(
-                Set.of("deviceId", "deviceIds", "sourceId"),
+                entry.intentId().equals(DashboardSkillContract.UPDATE)
+                    ? Set.of("deviceId", "deviceIds", "sourceId", ExplicitDashboardLookup.TARGET_FIELD)
+                    : Set.of("deviceId", "deviceIds", "sourceId"),
                 Set.copyOf(entry.inputKeys())
             );
             assertEquals(

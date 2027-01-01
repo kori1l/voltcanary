@@ -4,6 +4,9 @@ import static com.voltcanary.aiagent.service.PrimaryReviewPlans.replace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.DashboardEditScope;
+import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
@@ -11,12 +14,15 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /** Dashboard composition, undo and draft-version admission; returns a review candidate only. */
 @lombok.RequiredArgsConstructor
 final class PrimaryDashboardReviews {
+
+    static final String DEVICE_NAMES = "deviceNames";
 
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
@@ -42,6 +48,12 @@ final class PrimaryDashboardReviews {
         DashboardSkillContract.validate(mapper, validator, intentId, payload, context.context());
         var domainPayload = DashboardSkillContract.domainPayload(mapper, intentId, payload);
         var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
+        if (DashboardEditScope.of(context.context()) == DashboardEditScope.NAME_ONLY) {
+            return new Candidate(
+                rename(plan, action, context, prior, envelope, authorization, pinnedDraftTarget),
+                context
+            );
+        }
         var compiled = DashboardOperationCompiler.compile(envelope, context, requestId.toString());
         if (compiled.restoreSteps() != null) {
             if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
@@ -133,5 +145,49 @@ final class PrimaryDashboardReviews {
             );
         }
         return new Candidate(plan, context);
+    }
+
+    /** Saves the owner's exact definition with one field replaced; nothing is recomposed. */
+    private AgentPlan rename(
+        AgentPlan plan,
+        AgentAction action,
+        AuthorizedPlanningContext.Prepared context,
+        PlanStore.Stored prior,
+        DashboardOperationProtocol.Envelope envelope,
+        String authorization,
+        Object pinnedDraftTarget
+    ) {
+        if (
+            envelope.operations().size() != DashboardReviewPolicy.ACTION_COUNT ||
+            !(envelope.operations().getFirst() instanceof
+                    DashboardOperation.RenameDashboard renamed)
+        ) throw IntentPlans.reject("DASHBOARD_NAME_ONLY_EDIT");
+        if (
+            !draftTarget.current(prior, pinnedDraftTarget, authorization).equals(pinnedDraftTarget)
+        ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        var draft = draftTarget.read(
+            String.valueOf(((Map<?, ?>) pinnedDraftTarget).get(DashboardDraftTarget.DASHBOARD_ID)),
+            authorization
+        );
+        if (!draft.target().equals(pinnedDraftTarget)) throw IntentPlans.conflict(
+            "DASHBOARD_DRAFT_VERSION_CHANGED"
+        );
+        // The owner stores a trimmed dashboard name.
+        var definition = draft.definition().<ObjectNode>deepCopy().put("name", renamed.name().trim());
+        var values = new LinkedHashMap<String, Object>(draft.target());
+        values.put("definition", mapper.convertValue(definition, Map.class));
+        values.put(DEVICE_NAMES, context.context().getOrDefault(DEVICE_NAMES, List.of()));
+        values.put("planningProtocol", DashboardOperationProtocol.VERSION);
+        return replace(
+            plan,
+            new AgentAction(
+                action.id(),
+                AgentTool.UPDATE_DASHBOARD_DRAFT,
+                AssistantMessages.UPDATE_DASHBOARD_DRAFT.text(),
+                AssistantMessages.THIS_DASHBOARD_WILL_BE_UPDATED_AFTER_ITS_VERSION_IS.text(),
+                true,
+                Map.copyOf(values)
+            )
+        );
     }
 }

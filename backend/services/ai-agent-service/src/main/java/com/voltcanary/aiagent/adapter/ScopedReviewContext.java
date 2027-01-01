@@ -23,6 +23,7 @@ public final class ScopedReviewContext implements ContextSources.Reviews {
 
     @Override
     public ContextSources.BaseReview read(IntentPlans.ModelInput input, Session session) {
+        if (ReviewSubject.requestedDashboard(input).isPresent()) return null;
         var submitted = validator.parse(
             plans.request(session.owner(), input.state().planId(), input.token().requestId())
         );

@@ -275,7 +275,9 @@ final class PrimaryCommandPreparation {
         authority.revalidate(context.refs(), session.authorization());
         if (
             tool == AgentTool.UPDATE_DASHBOARD_DRAFT &&
-            !draftTarget.load(prior, session.authorization()).equals(pinnedDraftTarget)
+            !draftTarget
+                .current(prior, pinnedDraftTarget, session.authorization())
+                .equals(pinnedDraftTarget)
         ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
         var metadata = new LinkedHashMap<>(context.context());
         checkedHsl.ifPresent(target -> {

@@ -34,6 +34,15 @@ export type ConsultationStatus = z.infer<typeof ConsultationStatusSchema>;
 export const terminalPlanStatuses: ReadonlySet<PlanStatus> = new Set([
   PlanStatus.SUCCEEDED, PlanStatus.CANCELLED, PlanStatus.EXPIRED,
 ]);
+/** Steps that never reached an owner, so an expired plan can no longer complete them. */
+export const undispatchedStepStatuses: ReadonlySet<StepStatus> = new Set([
+  StepStatus.BLOCKED, StepStatus.READY, StepStatus.PREPARING, StepStatus.WAITING_INPUT,
+  StepStatus.WAITING_CONFIRMATION, StepStatus.WAITING_DATA,
+]);
+/** The plan can still accept an answer to its pending question. */
+export const answerablePlanStatuses: ReadonlySet<PlanStatus> = new Set([
+  PlanStatus.ACTIVE, PlanStatus.WAITING_INPUT, PlanStatus.WAITING_CONFIRMATION, PlanStatus.WAITING_DATA,
+]);
 export const cancellableConsultationStatuses: ReadonlySet<ConsultationStatus> = new Set([
   ConsultationStatus.QUEUED, ConsultationStatus.RUNNING, ConsultationStatus.WAITING_DATA,
   ConsultationStatus.WAITING_CHILD, ConsultationStatus.WAITING_USER,
@@ -44,7 +53,10 @@ export const OrchestrationProgressSchema = z.object({
   planId: z.string().min(1),
   revision: z.number().int().nonnegative(),
   status: PlanStatusSchema,
-  pendingQuestion: z.object({ questionId: z.string().min(1) }).nullish(),
+  pendingQuestion: z.object({
+    questionId: z.string().min(1),
+    question: z.object({ choices: z.array(z.object({ label: z.string().min(1) })) }),
+  }).nullish(),
   steps: z.array(z.object({
     stepId: z.string().min(1),
     intentId: z.string().min(1),

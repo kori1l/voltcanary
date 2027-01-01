@@ -65,7 +65,8 @@ public final class PrimaryRuntime {
         CollaborationStore collaboration,
         AuthorizedPlanningContext authority,
         io.micrometer.observation.ObservationRegistry observations,
-        Clock clock
+        Clock clock,
+        OrchestrationPorts.QuestionChoices choices
     ) {}
 
     public record Engine(
@@ -490,7 +491,8 @@ public final class PrimaryRuntime {
                             item.path("ref").equals(input.resolvedInputs().get("name"))
                     )
                 );
-            }
+            },
+            ports.choices()
         );
         var assessment = new DashboardAssessment(ports.mapper(), models, ports.traces());
         return new Engine(

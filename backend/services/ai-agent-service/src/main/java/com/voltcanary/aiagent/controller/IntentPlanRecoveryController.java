@@ -6,8 +6,10 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanState
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.PlanExpiry;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,27 +57,12 @@ public class IntentPlanRecoveryController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id
     ) {
-        var state = store.read(scope(authorization), id);
-        PlanStatus status = state.expiresAt().isAfter(java.time.Instant.now())
-            ? state.status()
-            : PlanStatus.EXPIRED;
-        if (status == PlanStatus.EXPIRED) state = state.revise(
-            state.revision(),
-            status,
-            state.steps(),
-            state.goals(),
-            state.facts(),
-            state.pendingQuestion(),
-            state.focus(),
-            state.skills(),
-            state.reviews(),
-            state.outputs()
-        );
+        var state = PlanExpiry.project(store.read(scope(authorization), id), Instant.now());
         return new Recovery(
             state.planId(),
             state.conversationId(),
             state.revision(),
-            status,
+            state.status(),
             state.wire(),
             state.pendingQuestion(),
             state.focus()

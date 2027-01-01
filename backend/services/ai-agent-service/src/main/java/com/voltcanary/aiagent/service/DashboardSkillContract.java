@@ -2,7 +2,10 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.DashboardEditScope;
+import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import java.util.List;
@@ -22,12 +25,16 @@ public final class DashboardSkillContract {
         "show_current",
         "show_history",
         "add_note",
+        DashboardOperation.LEAVE_EMPTY,
         "place_widgets",
         "resize_widgets",
         "set_presentation",
         "rename_widget",
         "set_period"
     );
+
+    private static final String RENAME_DASHBOARD = "rename_dashboard";
+    private static final int SINGLE_OPERATION = 1;
 
     private DashboardSkillContract() {}
 
@@ -47,6 +54,7 @@ public final class DashboardSkillContract {
             intent,
             mapper.valueToTree(DashboardOperationSchema.envelope(scoped))
         );
+        if (DashboardEditScope.of(context) == DashboardEditScope.NAME_ONLY) nameOnly(schema);
         if (context.get("requestedDashboardName") instanceof String name) {
             for (var variant : schema.at("/properties/operations/items/anyOf")) {
                 if ("rename_dashboard".equals(variant.at("/properties/op/enum/0").asText())) {
@@ -57,19 +65,31 @@ public final class DashboardSkillContract {
         return schema;
     }
 
+    /** Without an accepted composition the only lossless edit is the dashboard's own name. */
+    private static void nameOnly(JsonNode schema) {
+        var operations = (ObjectNode) schema.at("/properties/operations");
+        operations.put("maxItems", SINGLE_OPERATION);
+        var variants = (ArrayNode) operations.at("/items/anyOf");
+        for (int index = variants.size() - 1; index >= 0; index--) if (
+            !RENAME_DASHBOARD.equals(variants.get(index).at("/properties/op/enum/0").asText())
+        ) variants.remove(index);
+    }
+
     private static JsonNode project(ObjectMapper mapper, String intent, JsonNode original) {
         if (!supports(intent)) throw new IllegalArgumentException("UNKNOWN_DASHBOARD_SKILL");
         var schema = original.<ObjectNode>deepCopy();
-        if (UPDATE.equals(intent)) {
+        if (!CREATE.equals(intent)) {
+            var unavailable = UPDATE.equals(intent)
+                ? Set.of(DashboardOperation.KEEP_REVIEW, DashboardOperation.LEAVE_EMPTY)
+                : Set.of(DashboardOperation.LEAVE_EMPTY);
             var variants = mapper.createArrayNode();
             for (var variant : schema.at("/properties/operations/items/anyOf"))
                 if (
-                    !"keep_review".equals(variant.at("/properties/op/enum/0").asText())
+                    !unavailable.contains(variant.at("/properties/op/enum/0").asText())
                 ) variants.add(variant);
             ((ObjectNode) schema.at("/properties/operations/items")).set("anyOf", variants);
             return schema;
         }
-        if (!CREATE.equals(intent)) return schema;
         var variants = mapper.createArrayNode();
         for (var originalVariant : schema.at("/properties/operations/items/anyOf")) {
             var variant = originalVariant.<ObjectNode>deepCopy();
@@ -116,6 +136,7 @@ public final class DashboardSkillContract {
             "For PREPARED creation, start with exactly one rename_dashboard operation. " +
                 "Its name is the exact supplied dashboard name or a short proposed name, up to 80 characters. " +
                 "Include at least one widget and keep the resulting dashboard within 12 widgets. " +
+                "Only if the user explicitly asks for an empty dashboard, use leave_empty and no widget operation. " +
                 "If asking for a required name, return QUESTION without operations."
         );
         operations
@@ -139,7 +160,8 @@ public final class DashboardSkillContract {
             .add("show_map")
             .add("show_current")
             .add("show_history")
-            .add("add_note");
+            .add("add_note")
+            .add(DashboardOperation.LEAVE_EMPTY);
         return schema;
     }
 

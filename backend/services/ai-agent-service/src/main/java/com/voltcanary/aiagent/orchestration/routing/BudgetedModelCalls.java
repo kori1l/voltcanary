@@ -229,7 +229,6 @@ public final class BudgetedModelCalls {
                         ? "registered schema: " + registered.locations()
                         : validator.violations(responseDefinition, proposal);
                 if (diagnostic.isEmpty()) diagnostic = java.util.Set.of(
-                    "UNKNOWN_QUESTION_FIELD",
                     "UNKNOWN_COMMAND_SCHEMA",
                     "UNKNOWN_LOADER",
                     "UNKNOWN_OR_UNAVAILABLE_INTENT"

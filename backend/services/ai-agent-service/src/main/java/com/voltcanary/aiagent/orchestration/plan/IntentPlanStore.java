@@ -6,6 +6,11 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface IntentPlanStore {
+    /** Rejection of a commit that was prepared from an older plan revision. */
+    String STALE_REVISION = "LATE_OR_STALE_RESULT";
+    /** Rejection of a request that was addressed to an older plan revision. */
+    String REVISION_CHANGED = "REVISION_CHANGED";
+
     IntentPlans.Claim begin(
         Scope owner,
         IntentPlans.State seed,

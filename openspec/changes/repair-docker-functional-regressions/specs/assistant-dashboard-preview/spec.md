@@ -64,6 +64,53 @@ A failed step whose receipt contains a successful action SHALL stay in history.
 - **THEN** that workflow remains available
 - **AND** a draft edit still reports the owner's exact conflict without a mutation
 
+### Requirement: A dashboard named by its ID can be renamed
+The assistant SHALL look up a dashboard whose ID is stated in the current message
+through its owner and the caller's authorization. An editable dashboard SHALL
+become a typed step input that every draft edit in that turn must bind. Without a
+saved composition of this conversation only its name SHALL be editable, and the
+owner's remaining definition SHALL stay unchanged. The owner's current draft
+version SHALL fence the update.
+
+#### Scenario: Rename a dashboard created elsewhere
+- **WHEN** the user asks to rename an accessible dashboard by its ID
+- **THEN** one review shows the new name and confirmation updates that same dashboard
+- **AND** widgets, layouts and fields unknown to the assistant are preserved
+
+#### Scenario: Another dashboard is the current subject
+- **GIVEN** the conversation already has a different dashboard as its subject
+- **WHEN** the message states another dashboard's ID
+- **THEN** a step that does not bind the stated dashboard is rejected with an exact correction
+
+#### Scenario: The requested change is not a rename
+- **WHEN** only the name of the stated dashboard is editable and the user requests another change
+- **THEN** the assistant reports it as unsupported and does not apply a part of the request silently
+
+#### Scenario: The dashboard is read-only, missing or unverified
+- **WHEN** the owner denies editing, does not find the dashboard or cannot answer
+- **THEN** no edit step is prepared and these outcomes stay distinct
+
+### Requirement: An explicitly empty dashboard is supported
+Creation SHALL accept a dashboard without widgets only through an explicit typed
+operation. Missing data or an omitted widget SHALL NOT be treated as that request.
+
+#### Scenario: The user asks for an empty dashboard
+- **WHEN** the user explicitly requests an empty dashboard for a device
+- **THEN** the review contains its name and no widgets, and no note is invented
+
+#### Scenario: Widgets are missing by mistake
+- **WHEN** a creation proposal has no widgets and no explicit empty operation
+- **THEN** preparation rejects it with DASHBOARD_WIDGETS_EMPTY
+
+### Requirement: Clarification names registered parameters
+A skill question SHALL name only parameters registered for that skill. The provider
+schema SHALL offer exactly those names, and a rejected name SHALL be reported with
+the allowed ones.
+
+#### Scenario: Two devices match one description
+- **WHEN** a dashboard request matches several accessible devices
+- **THEN** the question asks for deviceId and offers every matching device as a bound choice
+
 ### Requirement: Graph corrections name exact plan references
 Planner feedback SHALL use the code that canonical graph admission uses and name
 the exact step, goal and output IDs for unavailable dependencies, cycles, protected

@@ -163,4 +163,27 @@ class LatestTelemetryReadTest {
             );
         }
     }
+
+    @Test
+    void aMeasuredSpeedIsExplainedInWordsWithoutClaimingAnOldReadingIsCurrent() throws Exception {
+        when(owner.metrics(device, "Bearer owner")).thenReturn(
+            mapper.readTree("[{\"name\":\"speedKmh\",\"unit\":\"km/h\"}]")
+        );
+        assertThat(speedSummary(0, now)).startsWith("The vehicle is standing still now.");
+        assertThat(speedSummary(12.5, now)).startsWith("The vehicle is moving now.");
+        var old = now.minusSeconds(86400);
+        assertThat(speedSummary(0, old)).startsWith("The vehicle was standing still");
+        assertThat(speedSummary(12.5, old)).startsWith("The vehicle was moving");
+        assertThat(speedSummary(0, now.plusSeconds(60))).startsWith("As of");
+    }
+
+    private String speedSummary(double speed, Instant measured) {
+        var value = observation(measured);
+        value.putObject("readings").put("speedKmh", speed);
+        when(owner.latest(device, "speedKmh", "Bearer owner")).thenReturn(value);
+        return read
+            .read(Map.of("deviceId", device.toString(), "metric", "speedKmh"), "Bearer owner")
+            .get("summary")
+            .toString();
+    }
 }

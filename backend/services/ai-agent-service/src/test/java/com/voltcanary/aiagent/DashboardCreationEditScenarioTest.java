@@ -2,6 +2,7 @@ package com.voltcanary.aiagent;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.voltcanary.aiagent.conversation.ConversationMessageKind;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
@@ -11,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,9 @@ class DashboardCreationEditScenarioTest {
     private static final String EDIT_GOAL = "edit-goal";
     private static final String CREATED_NAME = "Overview";
     private static final String EDITED_NAME = "Workshop";
+    private static final int EARLIER_TURNS = 8;
+    /** Leaves a third of the 128k context, counted as one token per byte, for the live data. */
+    private static final int MAX_PLANNER_REQUEST_BYTES = 80_000;
 
     private PrimaryRuntimeFixture f;
 
@@ -234,6 +239,88 @@ class DashboardCreationEditScenarioTest {
         f.script(step -> f.create(EDITED_NAME));
         var next = f.send(open, "Leave it. Create another dashboard instead");
         assertEquals(PlanStatus.WAITING_CONFIRMATION, next.status(), () -> f.describe(next));
+        f.assertScriptConsumed();
+    }
+
+    @Test
+    void anExplicitlyEmptyDashboardIsCreatedAndRenamedWithoutInventedWidgets() throws Exception {
+        f.script(planner ->
+            f.plan(PlannerDecision.PLAN, CREATE_STEP, DashboardSkillContract.CREATE, CREATE_GOAL)
+        );
+        f.script(step -> f.needContext());
+        f.script(step -> f.createEmpty(CREATED_NAME));
+        var prepared = f.send(null, "Create an empty dashboard");
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, prepared.status(), () ->
+            f.describe(prepared)
+        );
+        f.confirm(prepared, CREATE_STEP);
+        assertTrue(f.draft().at("/definition/widgets").isArray());
+        assertTrue(f.draft().at("/definition/widgets").isEmpty());
+
+        f.script(planner ->
+            f.plan(PlannerDecision.PLAN, EDIT_STEP, DashboardSkillContract.UPDATE, EDIT_GOAL)
+        );
+        f.script(step -> f.rename(DashboardSkillContract.UPDATE, EDITED_NAME));
+        var edited = f.send(null, "Rename it to Workshop");
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, edited.status(), () -> f.describe(edited));
+        f.confirm(edited, EDIT_STEP);
+        assertEquals(EDITED_NAME, f.draft().at("/definition/name").asText());
+        assertTrue(f.draft().at("/definition/widgets").isEmpty());
+        f.assertScriptConsumed();
+    }
+
+    /** A plan that already has steps offers more alternatives per step; the request must still fit. */
+    @Test
+    void changingAWaitingReviewFitsTheModelContext() throws Exception {
+        f.script(planner ->
+            f.plan(PlannerDecision.PLAN, CREATE_STEP, DashboardSkillContract.CREATE, CREATE_GOAL)
+        );
+        f.script(step -> f.needContext());
+        f.script(step -> f.create(CREATED_NAME));
+        var prepared = f.send(null, "Create a dashboard with a note");
+        f.script(planner -> {
+            int bytes = f.lastRequest().getBytes(StandardCharsets.UTF_8).length;
+            assertTrue(bytes < MAX_PLANNER_REQUEST_BYTES, () -> "Planner request bytes: " + bytes);
+            var proposal = f.plan(
+                PlannerDecision.AMEND,
+                EDIT_STEP,
+                DashboardSkillContract.REFINE,
+                EDIT_GOAL
+            );
+            proposal.withArray("/supersedesStepIds").add(CREATE_STEP);
+            proposal.withArray("/supersedesGoalIds").add(CREATE_GOAL);
+            return proposal;
+        });
+        f.script(step -> f.rename(DashboardSkillContract.REFINE, EDITED_NAME));
+        var refined = f.send(prepared, "Call it Workshop");
+        assertEquals(PlanStatus.WAITING_CONFIRMATION, refined.status(), () -> f.describe(refined));
+        f.assertScriptConsumed();
+    }
+
+    /** The model sees what the user decided early, not only the last few replies. */
+    @Test
+    void earlierUserMessagesStayVisibleInALongConversation() throws Exception {
+        var decisions = new java.util.ArrayList<String>();
+        for (int turn = 0; turn < EARLIER_TURNS; turn++) {
+            decisions.add("User decision " + turn);
+            f.message(ConversationMessageKind.INPUT, decisions.getLast());
+            f.message(ConversationMessageKind.REPLY, "Assistant question " + turn);
+        }
+        f.script(planner -> {
+            // Dialogue texts travel as separate provider messages next to the structured request.
+            var request = f.lastRequest();
+            for (var decision : decisions) assertTrue(request.contains(decision), decision);
+            assertTrue(request.contains("Assistant question " + (EARLIER_TURNS - 1)));
+            return f.plan(
+                PlannerDecision.PLAN,
+                CREATE_STEP,
+                DashboardSkillContract.CREATE,
+                CREATE_GOAL
+            );
+        });
+        f.script(step -> f.needContext());
+        f.script(step -> f.create(CREATED_NAME));
+        f.send(null, "Create a dashboard with a note");
         f.assertScriptConsumed();
     }
 

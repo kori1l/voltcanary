@@ -17,6 +17,7 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -532,12 +533,21 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
         if (
             messages.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES
         ) throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
-        for (var message : history.recent(
+        var candidates = history.recent(
             session,
             state.conversationId(),
             through,
-            DialogueProjectionLimits.RECENT_MESSAGE_CANDIDATES
-        )) {
+            DialogueProjectionLimits.MESSAGE_CANDIDATES
+        );
+        var latest = candidates.stream().limit(DialogueProjectionLimits.LATEST_MESSAGES).toList();
+        var earlier = candidates.stream().skip(DialogueProjectionLimits.LATEST_MESSAGES).toList();
+        var preferred = new ArrayList<>(latest);
+        earlier.stream().filter(BoundedSkillRequests::fromUser).forEach(preferred::add);
+        earlier
+            .stream()
+            .filter(message -> !fromUser(message))
+            .forEach(preferred::add);
+        for (var message : preferred) {
             if (
                 messages.size() < DialogueProjectionLimits.MAX_VISIBLE_MESSAGES &&
                 !message.messageId().equals(input.currentMessage().messageId().toString())
@@ -598,6 +608,12 @@ public final class BoundedSkillRequests implements RoutedIntentModels.Requests {
             omitted == 0 ? ContextCompleteness.COMPLETE : ContextCompleteness.PARTIAL,
             omitted,
             cursor
+        );
+    }
+
+    private static boolean fromUser(AssistantProtocol.DialogueMessagesItem message) {
+        return (
+            message.role() == com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole.USER
         );
     }
 

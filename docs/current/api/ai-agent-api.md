@@ -271,6 +271,15 @@ persisted in the execution reply. Receipt replay retains the original evidence
 and `asOf`; it does not remeasure or call a model. This action is read-only and
 does not require mutation confirmation.
 
+`READ_LATEST_TELEMETRY`, `CHECK_CONNECTION` and `EXPLAIN_TELEMETRY_INTERVAL` are
+answered by the message request itself. After the turn is saved, the server executes
+the prepared review once through the same version, digest, ownership and receipt
+checks, so the response already contains `plan.execution`. The transcript records an
+automatic read, not a user confirmation. If the read cannot start, for example
+because of a usage limit, the turn stays saved and the review keeps its read button.
+For `speedKmh` the summary begins with whether the vehicle stands still or moves; a
+stale value describes the moment of measurement.
+
 `OPEN_TELEMETRY_WINDOW` remains navigation. Preparation and execution reject metric
 names absent from current owner discovery rather than returning a successful route
 to an invented enum name. Dashboard operation data references similarly require
@@ -394,8 +403,12 @@ The durable state uses additive V008 with three tables: `ai_orchestrations`
 `ai_orchestration_resource_events` (ordered references to existing action receipts).
 All records are scoped through the existing conversation, user and account;
 conversation deletion cascades. Plan expiry prevents new work without deleting
-the conversation's confirmed resource chronology. Reading expired state projects
-EXPIRED without writing or invoking a model. Unknown persisted schema versions
+the conversation's confirmed resource chronology. Conversation detail and both
+orchestration readers use one projection: after `expiresAt` an unfinished plan reads
+as EXPIRED with `pendingQuestion=null`, without a write or a model call. SUCCEEDED
+stays SUCCEEDED. An unexecuted review of an expired plan reads as EXPIRED even if its
+own retry window is longer. The next message starts a new plan in the same
+conversation. Unknown persisted schema versions
 fail explicitly instead of being silently interpreted as the current version.
 Referenced ordinary review/action receipts have their retention extended through
 conversation expiry, including conversations configured longer than 30 days;
@@ -427,7 +440,12 @@ preference before entering A2. A4 remains the owner of full bounded history,
 catalogue/context paging and mandatory-context selection.
 
 Questions persist their server ID, exact text/choices, assistant-message reference,
-step and revision. Receipt-backed facts retain their original input-message links.
+step and revision. Before saving, `DeviceQuestionChoices` renames every choice that stands
+for one device from the device owner's record. Devices with the same name also show the model
+or location that differs, and a short ID when nothing else does. Bindings stay unchanged, and
+the next model turn reads the same names. If the owner is unavailable, the proposed names stay.
+The console lists `orchestration.pendingQuestion.question.choices[].label` under the question;
+choosing one sends its name as an ordinary message. Receipt-backed facts retain their original input-message links.
 Completed plans retain resource events and recent focus for new plans. A resource
 ref never grants access: `ConfirmedInputs` reads successful action receipts and
 revalidates current access through `ExistingOrchestrationReceipts`. Proposed,
@@ -442,7 +460,9 @@ current access. It checkpoints EXECUTING, then delegates to existing reviewed
 execution. The stored action receipts establish actual outputs. A failed later
 step preserves earlier successful steps/resources. RETRY on UNKNOWN/executing work
 uses ordinary receipt reconciliation; it cannot re-create a completed dependency.
-An interrupted dispatch with no conclusive receipt stays UNKNOWN. A partially
+After a process stops during dispatch the step remains EXECUTING. Once the request
+lease ends, the console offers the same RETRY, which reconciles the existing receipt
+and does not create a second result. An interrupted dispatch with no conclusive receipt stays UNKNOWN. A partially
 successful multi-action review requires explicit amendment instead of replaying
 its successful actions. NO_CHANGE remains WAITING_DATA until the V owner supplies
 server postcondition verification; model assertions do not establish success.
@@ -504,7 +524,9 @@ rechecked and the existing credential/depth guard remains in force.
 The mandatory dialogue kernel retains source messages for every retained goal,
 fact and resource event plus the exact answered question and all choices. The raw
 current message is at the request root, without duplication in `dialogue.messages`.
-Up to six recent neighbours fill the remaining window of at most 12 messages.
+The remaining window of at most 12 messages first takes the six latest ones, whoever
+wrote them. Free places go to earlier user messages and then to earlier replies from
+the last 24 messages, so an early decision of the user outlives later questions.
 Only optional neighbours can be removed for size; counts/cursors/completeness
 disclose every omission. User confirmation/control events project to wire `INPUT`;
 ordinary execution entries project to `EXECUTION_RESULT`. This reads the existing
@@ -687,7 +709,10 @@ Submission fields: `requestId` (UUID), `expectedRevision` (nonnegative integer),
 Input is committed before provider invocation. Matching requestId/payload returns
 the recorded status, including failure, without preparing again. Changed payload
 under the same ID, stale revision, or a second pending submission returns 409:
-GET current state before explicitly submitting a new request. Validation returns
+GET current state before explicitly submitting a new request. Confirmations of
+different reviewed steps of one plan are the exception: they may be pending together
+and each saves only its own step. A message or plan change sent meanwhile returns 409
+`TURN_IN_PROGRESS`; cancellation still interrupts. Validation returns
 400, missing authentication 401, other owners/expired conversations 404.
 
 Metadata: `id`, `title`, `revision`, `lastPlanId`, `createdAt`, `updatedAt`,
@@ -1281,6 +1306,7 @@ has a unique short `id` and discriminator `op`. Its writable arguments are:
 | show_map, show_current | current authorized dataRef; optional existing widgetKey |
 | show_history | dataRef; optional widgetKey, compatible view and relative period |
 | add_note | title, text (up to 1000 characters) |
+| leave_empty | no arguments; initial creation only, without widget operations, when the user explicitly asks for an empty dashboard |
 | place_widgets | targets, TOP/BOTTOM/BEFORE/AFTER position; anchor for BEFORE/AFTER |
 | resize_widgets | targets; FULL/HALF/THIRD width and/or height 1–12 or heightPercent 1–400 |
 | set_presentation | targets; settings list of `{key,value}`; null resets exactly one setting |
@@ -1832,6 +1858,16 @@ workflows remain available, and only a draft edit step loads that receipt's revi
 If the draft changed elsewhere, the planner receives no recent subject; an edit
 returns 409 `DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT` without a mutation.
 
+A dashboard ID in the current message is looked up through
+`GET /dashboards/{id}` with the caller's authorization. `lookupOutcome` in
+`resourceChoices` is `AVAILABLE` (may be edited), `READ_ONLY`, `UNAVAILABLE` or
+`UNVERIFIED`. An `AVAILABLE` choice carries `dashboardId`,
+`requiredIntent=UPDATE_DASHBOARD_DRAFT` and `dashboardEditScope=NAME_ONLY`. A draft
+edit must bind that `dashboardId`, otherwise it is corrected with
+`REQUESTED_DASHBOARD_NOT_BOUND`. The conversation has no widget composition for such
+a dashboard, so only `rename_dashboard` is accepted. The server changes the name in
+the owner's exact current definition and fences it with the draft ETag.
+
 One lifecycle policy serves planner choices and preparation:
 
 | Dashboard review | Edit intent |
@@ -1864,7 +1900,7 @@ change needs its own confirmation. See the
 
 | Intent | Behaviour |
 | --- | --- |
-| `CREATE_DEVICE_GROUP` | Reads pasted rows on the server and shows one review with missing fields and duplicates. The approved rows are created one by one. |
+| `CREATE_DEVICE_GROUP` | Reads pasted rows, one device per row, on the server and shows one review with missing fields and duplicates. The approved rows are created one by one. Devices named in a sentence are separate `CREATE_DEVICE` steps with their own reviews. |
 | `CREATE_DEMO_DEVICE` | Creates a temporary simulated device from a named template. The review states that it expires and that nothing is sent outside. |
 | `CHECK_CONNECTION` | Reads the evidence of each source of one device. No confirmation. |
 | `EXPLAIN_TELEMETRY_INTERVAL` | Describes stored values for a stated period. No confirmation. |

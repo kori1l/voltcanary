@@ -150,6 +150,9 @@ final class DashboardOutcomeInputs {
                 value(key, WidgetField.TITLE, note.title());
                 value(key, WidgetField.TEXT, note.text());
             }
+            // The identity check already compares the complete, empty widget list.
+            case DashboardOperation.LeaveEmpty ignored -> {
+            }
             case DashboardOperation.Place place -> place(place);
             case DashboardOperation.Resize resize -> {
                 for (String key : targets(resize.targets())) {

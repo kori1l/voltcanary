@@ -96,6 +96,16 @@ public class PrimaryAssistantConfiguration {
     }
 
     @Bean
+    static com.voltcanary.aiagent.port.PrimaryDeviceReads primaryDeviceReads(
+        AiAgentProperties properties,
+        RestClient.Builder builder
+    ) {
+        return new com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads(
+            builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build()
+        );
+    }
+
+    @Bean
     public static PrimaryDomainPreparation primaryDomain(
         ObjectMapper mapper,
         ProtocolValidator validator,
@@ -122,9 +132,7 @@ public class PrimaryAssistantConfiguration {
             ),
             journal,
             new com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore(jdbc, mapper, validator),
-            new com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads(
-                builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build()
-            ),
+            primaryDeviceReads(properties, builder),
             new com.voltcanary.aiagent.service.DashboardDraftTarget(
                 builder,
                 properties.getServices().getDashboardBaseUrl(),
@@ -200,6 +208,7 @@ public class PrimaryAssistantConfiguration {
         com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore collaboration,
         io.micrometer.observation.ObservationRegistry observations,
         Clock clock,
+        com.voltcanary.aiagent.port.PrimaryDeviceReads devices,
         org.springframework.beans.factory.ObjectProvider<com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge> knowledge,
         WidgetEmbeddingProperties embeddings,
         com.voltcanary.aiagent.nativeops.NativeOwnerClient nativeOwner,
@@ -279,7 +288,8 @@ public class PrimaryAssistantConfiguration {
                 collaboration,
                 authority,
                 observations,
-                clock
+                clock,
+                new com.voltcanary.aiagent.service.DeviceQuestionChoices(devices)
             ),
             registry,
             domain,

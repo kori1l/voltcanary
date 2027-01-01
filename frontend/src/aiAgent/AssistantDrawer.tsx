@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { AssistantReviewHistory } from "./AssistantReviewHistory";
 import { AssistantPlanProgress } from "./AssistantPlanProgress";
+import { AssistantQuestionChoices } from "./AssistantQuestionChoices";
+import { PlanStatus } from "./assistantStates";
 import { AssistantConsultations } from "./AssistantConsultations";
 import { AssistantTurnTrace, AssistantTraceProgress } from "./AssistantTurnTrace";
 import { DashboardCreationPreview } from "./DashboardCreationPreview";
@@ -404,6 +406,16 @@ export function AssistantDrawer() {
               <DashboardCreationPreview action={conversation.retainedPreview.actions[0]} />
             </section>
           ) : null}
+          {conversation.orchestration && conversation.resourceStatus !== "UNAVAILABLE" ? (
+            <AssistantQuestionChoices
+              plan={conversation.orchestration}
+              disabled={locked}
+              onChoose={(label) => {
+                autoReply.cancel();
+                void assistant.send(label);
+              }}
+            />
+          ) : null}
           {conversation.orchestration ? (
             <AssistantPlanProgress
               plan={conversation.orchestration}
@@ -419,7 +431,9 @@ export function AssistantDrawer() {
               }
             />
           ) : null}
-          {open && conversation.orchestration ? (
+          {open &&
+          conversation.orchestration &&
+          conversation.orchestration.status !== PlanStatus.EXPIRED ? (
             <AssistantConsultations
               key={conversation.orchestration.planId}
               planId={conversation.orchestration.planId}

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -16,6 +17,13 @@ public record ReviewSubject(UUID reviewId, FocusOrigin origin) {
         if (selectedReviewId != null) return selected(selectedReviewId);
         if (focusedOnOtherWork(state)) return recentDashboard(state).or(() -> focused(state));
         return focused(state).or(() -> recentDashboard(state));
+    }
+
+    /** The dashboard that the user named by ID; the step then has no review of ours as its base. */
+    public static Optional<String> requestedDashboard(IntentPlans.ModelInput input) {
+        return Optional.ofNullable(
+            input.resolvedInputs().get(ExplicitDashboardLookup.TARGET_FIELD)
+        ).map(id -> UUID.fromString(id.asText()).toString());
     }
 
     /** The base of the step being prepared. Only a draft edit may continue from a recent result. */

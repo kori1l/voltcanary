@@ -3,6 +3,11 @@ package com.voltcanary.aiagent.i18n;
 import com.voltcanary.common.web.LocalizedMessages;
 
 public enum AssistantMessages {
+    AUTOMATIC_READ,
+    VEHICLE_STANDING_NOW,
+    VEHICLE_MOVING_NOW,
+    VEHICLE_STANDING_THEN,
+    VEHICLE_MOVING_THEN,
     LATEST_TELEMETRY_READING,
     READ_LATEST_MEASUREMENT,
     LATEST_TELEMETRY_NO_DATA,
@@ -178,6 +183,7 @@ public enum AssistantMessages {
     PREVIOUS_SELECTION,
     UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS,
     CONTINUE_WITH_THE_NEXT_PLAN_STEP,
+    PLAN_EXPIRED_SEND_A_NEW_REQUEST,
     ANSWER_MANUALLY,
     REVIEW_THE_PREPARED_ACTION,
     PREPARED_THROUGH_ASSISTANT_V2,
@@ -260,7 +266,9 @@ public enum AssistantMessages {
     RULE_UNIT_MISMATCH,
     RULE_RECIPIENTS_REQUIRED,
     RULE_RECIPIENT_DISABLED,
-    RULE_RECOVERY_UNAVAILABLE;
+    RULE_RECOVERY_UNAVAILABLE,
+    QUESTION_DEVICE_DETAIL,
+    QUESTION_DEVICE_IDENTIFIER;
 
     public String text() {
         return LocalizedMessages.text("ai-agent-messages", name());

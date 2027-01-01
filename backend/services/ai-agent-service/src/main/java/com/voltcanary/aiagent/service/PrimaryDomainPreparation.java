@@ -3,6 +3,8 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
+import com.voltcanary.aiagent.domain.DashboardEditScope;
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
@@ -104,7 +106,10 @@ public final class PrimaryDomainPreparation
 
     @Override
     public boolean includesBaseReview(IntentPlans.ModelInput input) {
-        return !input.state().step(step(input)).intentId().equals(DashboardSkillContract.CREATE);
+        return (
+            !input.state().step(step(input)).intentId().equals(DashboardSkillContract.CREATE) &&
+            ReviewSubject.requestedDashboard(input).isEmpty()
+        );
     }
 
     @Override
@@ -114,9 +119,11 @@ public final class PrimaryDomainPreparation
     ) {
         var selected = selectedDevices(input, session);
         var result = new ArrayList<AssistantProtocol.Choice>();
-        authority
+        var requested = authority
             .dashboardLookup(input.currentMessage().text(), session.authorization())
-            .ifPresent(lookup -> result.add(lookup.evidence(mapper)));
+            .orElse(null);
+        var subject = subjectFor(requested, input, session);
+        if (requested != null && subject.isEmpty()) result.add(requested.evidence(mapper));
         for (String id : selected) {
             var device = devices.device(UUID.fromString(id), session.authorization());
             var properties = mapper
@@ -127,8 +134,42 @@ public final class PrimaryDomainPreparation
             if (name.length() > 255) throw IntentPlans.reject("RESOURCE_LABEL_EXCEEDS_LIMIT");
             result.add(new AssistantProtocol.Choice(id, "device", name, properties));
         }
-        dashboardSubject(input, session).ifPresent(result::add);
+        subject.ifPresent(result::add);
         return List.copyOf(result);
+    }
+
+    /**
+     * A dashboard named by ID outranks the ambient one. The accepted review stays the subject only
+     * when it belongs to that same dashboard, because it allows more than a rename.
+     */
+    private Optional<AssistantProtocol.Choice> subjectFor(
+        ExplicitDashboardLookup requested,
+        IntentPlans.ModelInput input,
+        Session session
+    ) {
+        if (requested == null) return dashboardSubject(input, session);
+        if (!requested.outcome().found()) return Optional.empty();
+        try {
+            return dashboardSubject(input, session).filter(choice ->
+                requested
+                    .dashboardId()
+                    .toString()
+                    .equals(
+                        choice
+                            .properties()
+                            .at("/draftTarget/" + DashboardDraftTarget.DASHBOARD_ID)
+                            .asText()
+                    )
+            );
+        } catch (IntentPlans.Rejected | ResponseStatusException unavailable) {
+            AssistantTrace.event(
+                "SELECTION",
+                "OBSERVED",
+                "AMBIENT_DASHBOARD_UNAVAILABLE",
+                Map.of("dashboardId", requested.dashboardId().toString())
+            );
+            return Optional.empty();
+        }
     }
 
     private Optional<AssistantProtocol.Choice> dashboardSubject(
@@ -395,7 +436,12 @@ public final class PrimaryDomainPreparation
                         base.status()
                     ) != DashboardEditAvailability.PREVIEW_REFINEMENT)
             ) throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
-            Map<String, Object> target = intent.equals("UPDATE_DASHBOARD_DRAFT")
+            if (
+                intent.equals(DashboardSkillContract.UPDATE) &&
+                !dashboardBase &&
+                (base == null || dashboardReview(base))
+            ) return nameOnly(input, session, base);
+            Map<String, Object> target = intent.equals(DashboardSkillContract.UPDATE)
                 ? draftTarget.load(base, session.authorization())
                 : null;
             var initial = new LinkedHashMap<String, Object>();
@@ -475,6 +521,76 @@ public final class PrimaryDomainPreparation
             );
         }
         return prepared;
+    }
+
+    /**
+     * The dashboard was named by ID, or its last review came from such an edit. The composition that
+     * would rebuild its widgets is unknown, so the step may change only the name.
+     */
+    private AuthorizedPlanningContext.Prepared nameOnly(
+        IntentPlans.ModelInput input,
+        Session session,
+        PlanStore.Stored base
+    ) {
+        String requested = ReviewSubject.requestedDashboard(input).orElse(null);
+        String dashboardId =
+            requested != null
+                ? requested
+                : String.valueOf(
+                      draftTarget
+                          .load(base, session.authorization())
+                          .get(DashboardDraftTarget.DASHBOARD_ID)
+                  );
+        var draft = draftTarget.read(dashboardId, session.authorization());
+        String name = draft.definition().path("name").asText();
+        var context = new LinkedHashMap<String, Object>();
+        context.put(DashboardEditScope.CONTEXT_FIELD, DashboardEditScope.NAME_ONLY.name());
+        context.put("currentDashboardName", name);
+        context.put("dashboardDraftTarget", draft.target());
+        context.put("dashboardPlanningProtocol", DashboardOperationProtocol.VERSION);
+        context.put("dashboardTurnId", input.token().requestId().toString());
+        context.put(
+            PrimaryDashboardReviews.DEVICE_NAMES,
+            deviceNames(draft.definition(), session.authorization())
+        );
+        String requestedName = DashboardTaskName.standaloneCommand(input.currentMessage().text());
+        if (requestedName != null) context.put("requestedDashboardName", requestedName);
+        return new AuthorizedPlanningContext.Prepared(
+            session.owner(),
+            Map.copyOf(context),
+            List.of(
+                new AuthorizedPlanningContext.ResourceRef(
+                    ExplicitDashboardLookup.TARGET_FIELD,
+                    PlanningResourceKind.DASHBOARD,
+                    dashboardId,
+                    Map.of("name", name)
+                )
+            )
+        );
+    }
+
+    /** Labels for the preview only. A device that this user cannot read does not block a rename. */
+    private List<String> deviceNames(JsonNode definition, String authorization) {
+        var names = new ArrayList<String>();
+        for (var id : definition.at("/defaultContext/scope/deviceIds")) {
+            if (names.size() == DashboardCompositionLimits.MAX_DEVICES) break;
+            try {
+                names.add(
+                    devices
+                        .device(UUID.fromString(id.asText()), authorization)
+                        .path("name")
+                        .asText(id.asText())
+                );
+            } catch (ResponseStatusException unavailable) {
+                AssistantTrace.event(
+                    "SELECTION",
+                    "OBSERVED",
+                    "DASHBOARD_DEVICE_LABEL_UNAVAILABLE",
+                    Map.of("deviceId", id.asText())
+                );
+            }
+        }
+        return List.copyOf(names);
     }
 
     private boolean dashboardBase(PlanStore.Stored base) {
@@ -606,6 +722,7 @@ public final class PrimaryDomainPreparation
     }
 
     private PlanStore.Stored base(IntentPlans.ModelInput input, Session session) {
+        if (ReviewSubject.requestedDashboard(input).isPresent()) return null;
         return ReviewSubject.forStep(selectedReviewId(input, session), input.state())
             .map(subject -> review(subject, session))
             .orElse(null);

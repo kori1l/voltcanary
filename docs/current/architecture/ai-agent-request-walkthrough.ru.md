@@ -418,7 +418,7 @@ IntentOrchestration.compile
   -> IntentReviewLifecycle.attach
 ```
 
-[PrimaryDomainPreparation] требует cached workflow context того же owner. Создаёт `AgentAction` и `AgentPlan` как серверные объекты с серверными UUID. Operation compiler переводит разрешённые semantic operations в конкретный intent, resolves refs и фиксирует expected outcomes. [DashboardCompositionCompiler] проверяет допустимые поля, 1–12 widgets, связи устройств и источников, разрешает `dataRef` через [DashboardDataReferences], затем посылает доменному сервису конкретные deviceIds/widgets/name/period.
+[PrimaryDomainPreparation] требует cached workflow context того же owner. Создаёт `AgentAction` и `AgentPlan` как серверные объекты с серверными UUID. Operation compiler переводит разрешённые semantic operations в конкретный intent, resolves refs и фиксирует expected outcomes. [DashboardCompositionCompiler] проверяет допустимые поля, до 12 widgets (пустой дашборд только по явной операции `leave_empty`), связи устройств и источников, разрешает `dataRef` через [DashboardDataReferences], затем посылает доменному сервису конкретные deviceIds/widgets/name/period.
 
 [DashboardCompositionController] вызывает [DashboardCompositionPreparation]. Этот доменный слой готовит реальную definition и digest; проверяет собственные widget/data/layout contracts. Только `READY` принимается как успешная preparation. Подготовка не равна сохранению нового dashboard: для создания отдельный `POST /dashboards` будет после подтверждения. Сохранённый action содержит `compositionVersion`, `prepareIntent`, `prepareDigest`, `definition` и связанные метаданные. Это объект review, который можно показать без повторного обращения к LLM.
 

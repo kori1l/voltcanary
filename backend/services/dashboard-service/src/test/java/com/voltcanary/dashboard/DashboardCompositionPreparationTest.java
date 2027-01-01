@@ -220,6 +220,16 @@ class DashboardCompositionPreparationTest {
     }
 
     @Test
+    void preparesAnEmptyDashboardForTheAuthorizedDevices() {
+        vehicle(1);
+        var prepared = service().prepare(actor, "Bearer owner", request(List.of()));
+        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.definition().widgets()).isEmpty();
+        assertThat(prepared.definition().layouts().path("desktop")).isEmpty();
+        assertThat(prepared.digest()).isEqualTo(digests.digest(prepared.definition()));
+    }
+
+    @Test
     void rejectsForeignSelectionBeforeReadingLabels() {
         assertThatThrownBy(() ->
             service().prepare(

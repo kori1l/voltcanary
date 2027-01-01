@@ -7,7 +7,7 @@ public final class GpsMetrics {
 
     public static final String LATITUDE_KEY = "latitude";
     public static final String LONGITUDE_KEY = "longitude";
-    private static final String SPEED_KEY = "speedKmh";
+    public static final String SPEED_KEY = "speedKmh";
     private static final String HEADING_KEY = "headingDeg";
     private static final String IGNITION_KEY = "ignition";
     private static final String FUEL_PERCENT_KEY = "fuelPercent";

@@ -234,6 +234,11 @@ public class DashboardCreationCompiler {
                     name
                 );
             }
+            if (
+                operations == null &&
+                proposed.parameters().get("widgets") instanceof List<?> panels &&
+                panels.isEmpty()
+            ) return question(plan, AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
             var compiled = compositions.compile(plan, context, proposed, authorization);
             if (operations == null) return compiled;
             var action = compiled.actions().getFirst();

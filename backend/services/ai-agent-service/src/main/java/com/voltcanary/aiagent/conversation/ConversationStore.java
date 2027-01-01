@@ -288,9 +288,14 @@ public class ConversationStore {
     public ConversationRequestStatus pending(Scope user, UUID id) {
         get(user, id);
         var rows = jdbc.query(
-            "select status from ai_conversation_requests where conversation_id=? order by lease_until desc limit ?",
+            // A finished confirmation must not hide a parallel one that is still executing.
+            """
+            select status from ai_conversation_requests where conversation_id=?
+            order by case when status=? then 0 else 1 end, lease_until desc limit ?
+            """,
             (row, index) -> ConversationRequestStatus.fromStored(row.getString(1)),
             id,
+            ConversationRequestStatus.PENDING.name(),
             LATEST_REQUEST_ROWS
         );
         return rows.isEmpty() ? null : rows.getFirst();

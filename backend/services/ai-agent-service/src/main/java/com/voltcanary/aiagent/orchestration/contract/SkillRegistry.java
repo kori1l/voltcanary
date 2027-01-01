@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.contract;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.IntentSummary;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +58,10 @@ public final class SkillRegistry {
         Set<String> plannerFields
     ) {}
 
+    private static final List<String> QUESTION_FIELD_POINTERS = List.of(
+        "/$defs/question/properties/missingFields/items",
+        "/$defs/input/properties/field"
+    );
     private final Map<String, Entry> entries;
     private final ProtocolValidator validator;
 
@@ -105,7 +110,7 @@ public final class SkillRegistry {
                     manifest.intentId(),
                     new Entry(
                         manifest,
-                        pkg.schemas(),
+                        withQuestionFields(manifest, pkg.schemas()),
                         pkg.requires(),
                         pkg.loaderSchemas(),
                         pkg.plannerFields()
@@ -114,6 +119,32 @@ public final class SkillRegistry {
             ) reject("DUPLICATE_INTENT");
         }
         entries = Map.copyOf(registered);
+    }
+
+    /** A question may name only the parameters of its own skill, on the wire as well as in validation. */
+    private static Map<String, JsonNode> withQuestionFields(
+        Manifest manifest,
+        Map<String, JsonNode> schemas
+    ) {
+        if (manifest.parameterRules().isEmpty()) return schemas;
+        var output = schemas.get(manifest.outputSchemaId()).deepCopy();
+        for (String pointer : QUESTION_FIELD_POINTERS) {
+            if (!(output.at(pointer) instanceof ObjectNode field)) continue;
+            var allowed = field.putArray("enum");
+            questionFields(manifest).forEach(allowed::add);
+        }
+        var narrowed = new LinkedHashMap<>(schemas);
+        narrowed.put(manifest.outputSchemaId(), output);
+        return narrowed;
+    }
+
+    private static List<String> questionFields(Manifest manifest) {
+        return manifest
+            .parameterRules()
+            .stream()
+            .map(rule -> rule.field())
+            .sorted()
+            .toList();
     }
 
     public List<IntentSummary> catalogue(Set<String> authorizedIntents, Set<String> capabilities) {
@@ -316,6 +347,20 @@ public final class SkillRegistry {
             if (rule.required() && !values.has(rule.field())) reject("MISSING_PARAMETER");
     }
 
+    private static void requireQuestionFields(Manifest manifest, JsonNode response) {
+        var allowed = questionFields(manifest);
+        var named = new java.util.ArrayList<JsonNode>();
+        response.at("/question/missingFields").forEach(named::add);
+        for (var choice : response.at("/question/choices"))
+            for (var binding : choice.path("bindings")) named.add(binding.path("field"));
+        if (
+            !allowed.containsAll(named.stream().map(JsonNode::asText).toList())
+        ) throw new ProtocolValidator.RegisteredViolation(
+            "UNKNOWN_QUESTION_FIELD: use only the parameters of this skill: " +
+                String.join(", ", allowed)
+        );
+    }
+
     public void validateStep(
         JsonNode request,
         JsonNode response,
@@ -328,31 +373,13 @@ public final class SkillRegistry {
         var entry = entries.get(manifest.intentId());
         var operations =
             outcome == StepOutcome.PREPARED ? response.at("/command/payload/operations") : null;
+        if (outcome == StepOutcome.QUESTION) requireQuestionFields(manifest, response);
         validator.validateOperationDocument(
             entry.schemas().get(manifest.outputSchemaId()),
             response,
             entry.schemas().get(manifest.commandSchemaId()),
             operations
         );
-        if (outcome == StepOutcome.QUESTION) {
-            for (var field : response.path("question").path("missingFields")) {
-                if (
-                    manifest
-                        .parameterRules()
-                        .stream()
-                        .noneMatch(rule -> rule.field().equals(field.asText()))
-                ) reject("UNKNOWN_QUESTION_FIELD");
-            }
-            for (var choice : response.path("question").path("choices"))
-                for (var binding : choice.path("bindings")) {
-                    if (
-                        manifest
-                            .parameterRules()
-                            .stream()
-                            .noneMatch(rule -> rule.field().equals(binding.path("field").asText()))
-                    ) reject("UNKNOWN_QUESTION_FIELD");
-                }
-        }
         if (outcome == StepOutcome.PREPARED) {
             var command = response.path("command");
             if (

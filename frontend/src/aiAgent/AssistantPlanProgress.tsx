@@ -2,6 +2,7 @@ import {
   PlanStatus,
   StepStatus,
   terminalPlanStatuses,
+  undispatchedStepStatuses,
   type ControlAction,
 } from "./assistantStates";
 import { DEVICE_GROUP_INTENT } from "./deviceGroup";
@@ -44,6 +45,18 @@ const intents: Partial<Record<string, MessageKey>> = {
   START_SIMULATION: "aiAgent.startingSimulation",
   STOP_SIMULATION: "aiAgent.stoppingSimulation",
 };
+
+/** A step still EXECUTING while no request is pending was interrupted before its receipt was read. */
+function needsReceiptCheck(status: StepStatus, busy: boolean) {
+  return status === StepStatus.UNKNOWN || (status === StepStatus.EXECUTING && !busy);
+}
+
+function stepLabel(planStatus: PlanStatus, status: StepStatus): MessageKey {
+  return planStatus === PlanStatus.EXPIRED && undispatchedStepStatuses.has(status)
+    ? "aiAgent.notCompletedPlanExpired"
+    : labels[status];
+}
+
 export function AssistantPlanProgress({
   plan,
   busy,
@@ -64,7 +77,7 @@ export function AssistantPlanProgress({
         {plan.steps.map((step) => (
           <li key={step.stepId}>
             <span>
-              {t(intents[step.intentId] ?? "aiAgent.action")}: {t(labels[step.status])}
+              {t(intents[step.intentId] ?? "aiAgent.action")}: {t(stepLabel(plan.status, step.status))}
             </span>
             {step.existingDevices?.length ? (
               <ul>
@@ -91,7 +104,7 @@ export function AssistantPlanProgress({
                 )}
               </button>
             ) : null}
-            {step.status === StepStatus.UNKNOWN && plan.status !== PlanStatus.EXPIRED ? (
+            {needsReceiptCheck(step.status, busy) && plan.status !== PlanStatus.EXPIRED ? (
               <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
                 {t("aiAgent.checkExecutionResult")}
               </button>
@@ -104,7 +117,7 @@ export function AssistantPlanProgress({
           {t("aiAgent.cancelPlan")}
         </button>
       ) : null}
-      {plan.status === PlanStatus.CANCELLED ? (
+      {plan.status === PlanStatus.CANCELLED || plan.status === PlanStatus.EXPIRED ? (
         <p>{t("aiAgent.completedActionsHaveBeenPreservedStartANewPlanFor")}</p>
       ) : null}
     </section>

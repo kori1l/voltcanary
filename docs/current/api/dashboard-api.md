@@ -526,7 +526,7 @@ Authenticated read-only `GET /dashboards/composition/widget-types` returns suppo
 widget types, versions, reducers and compatible visualizations from the real catalogue.
 `POST /dashboards/composition/prepare` takes `{name,period,deviceIds,widgets}` and writes
 no dashboard, receipt, preference or publication. The complete ordered widgets list
-contains1-12 items: `{key,type,title,deviceIds?,metric?,unit?,sourceId?,visualization?,
+contains 0-12 items (an empty list prepares an empty dashboard): `{key,type,title,deviceIds?,metric?,unit?,sourceId?,visualization?,
 reducer?,text?,width?,height?,period?}`. Names are bounded to80 characters, titles120,
 keys60 ASCII characters; device selections contain1-20 distinct authorized IDs.
 Width is FULL/HALF/THIRD and height is an integer2-12. Unknown fields/types, duplicate

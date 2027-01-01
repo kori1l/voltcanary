@@ -31,8 +31,15 @@ public final class PrimaryPlannerProjection {
     private static final int SINGLE_TARGET_BINDING = 1;
     private static final int SINGLE_SELECTED_DEVICE = 1;
     private static final int EMPTY_PARAMETER_COUNT = 0;
+    private static final java.util.Set<String> DASHBOARD_EDITS = java.util.Set.of(
+        com.voltcanary.aiagent.service.DashboardSkillContract.UPDATE,
+        com.voltcanary.aiagent.service.DashboardSkillContract.REFINE
+    );
+    private static final String DEFINITIONS_POINTER = "#/$defs/";
+    private static final String CANONICAL_STEP_DEFINITION = "stepProposal";
+    private static final String PROPOSED_STEP_DEFINITION = "proposedStep";
 
-    public static final String VERSION = "planner-references-v19";
+    public static final String VERSION = "planner-references-v20";
     public static final String GUIDANCE =
         "Planner wire contract " +
         VERSION +
@@ -99,7 +106,7 @@ public final class PrimaryPlannerProjection {
         this.unresolvedDashboardTarget = resources
             .values()
             .stream()
-            .anyMatch(ExplicitDashboardLookup::isEvidence);
+            .anyMatch(ExplicitDashboardLookup::unresolved);
         var projected = canonicalSchema.<ObjectNode>deepCopy();
         var bindings = (ArrayNode) projected.at("/$defs/binding/oneOf");
         // Canonical literal is free JSON; planner resource identities must instead come from the scoped snapshot.
@@ -442,6 +449,9 @@ public final class PrimaryPlannerProjection {
         return switch (choice.path("kind").asText()) {
             case "device" -> List.of("deviceId", "deviceIds");
             case "source" -> List.of("sourceId");
+            case "dashboard" -> ExplicitDashboardLookup.editable(choice)
+                ? List.of(ExplicitDashboardLookup.TARGET_FIELD)
+                : List.of();
             default -> List.of();
         };
     }
@@ -502,7 +512,7 @@ public final class PrimaryPlannerProjection {
         }
         if (groups.isEmpty()) return;
         var definitions = (ObjectNode) projected.path("$defs");
-        var original = (ObjectNode) definitions.path("stepProposal");
+        var original = (ObjectNode) definitions.path(CANONICAL_STEP_DEFINITION);
         var alternatives = mapper.createArrayNode();
         groups.forEach((fields, intents) -> {
             var step = original.deepCopy();
@@ -529,7 +539,10 @@ public final class PrimaryPlannerProjection {
             alternatives.add(step);
         });
         var steps = (ObjectNode) definitions.at("/plannerResponse/properties/steps");
-        steps.putObject("items").set("oneOf", alternatives);
+        // Every decision variant repeats plannerResponse. A shared definition keeps the steps to one copy.
+        definitions.putObject(PROPOSED_STEP_DEFINITION).set("oneOf", alternatives);
+        steps.putObject("items").put("$ref", DEFINITIONS_POINTER + PROPOSED_STEP_DEFINITION);
+        definitions.remove(CANONICAL_STEP_DEFINITION);
     }
 
     public JsonNode normalize(JsonNode wire, ProtocolValidator validator) {
@@ -555,6 +568,7 @@ public final class PrimaryPlannerProjection {
                 );
             }
         for (var step : wire.path("steps")) checkReferences(step.path("inputs"), wire);
+        requireRequestedDashboard(wire);
         for (var choice : wire.at("/question/choices"))
             checkReferences(choice.path("bindings"), wire);
         for (var step : wire.path("steps")) {
@@ -646,6 +660,37 @@ public final class PrimaryPlannerProjection {
         for (var choice : result.at("/question/choices"))
             lowerInputs(choice.path("bindings"), wire);
         return result;
+    }
+
+    /** Without the binding an edit would silently fall back to another dashboard of the dialogue. */
+    private void requireRequestedDashboard(JsonNode wire) {
+        String requested = resources
+            .entrySet()
+            .stream()
+            .filter(entry -> ExplicitDashboardLookup.editable(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElse(null);
+        if (requested == null) return;
+        for (var step : wire.path("steps")) {
+            if (!DASHBOARD_EDITS.contains(step.path("intentId").asText())) continue;
+            boolean bound = java.util.stream.StreamSupport.stream(
+                step.path("inputs").spliterator(),
+                false
+            ).anyMatch(
+                input ->
+                    ExplicitDashboardLookup.TARGET_FIELD.equals(input.path("field").asText()) &&
+                    requested.equals(input.at("/binding/refs/0").asText())
+            );
+            if (!bound) throw new ModelProposalRejected(
+                wire,
+                "REQUESTED_DASHBOARD_NOT_BOUND: the message names " +
+                    requested +
+                    ". Use its requiredIntent and bind " +
+                    ExplicitDashboardLookup.TARGET_FIELD +
+                    " to it with resource_refs."
+            );
+        }
     }
 
     private boolean selectedDeviceIsOnlyTarget(JsonNode wire) {
@@ -761,6 +806,10 @@ public final class PrimaryPlannerProjection {
         if (kind.equals("source") && field.equals("sourceId")) return choice
             .path("properties")
             .get("sourceId");
+        if (
+            field.equals(ExplicitDashboardLookup.TARGET_FIELD) &&
+            ExplicitDashboardLookup.editable(choice)
+        ) return choice.path("properties").get(field);
         return null;
     }
 
@@ -777,7 +826,7 @@ public final class PrimaryPlannerProjection {
             VERSION +
                 ": " +
                 code +
-                ". Bind deviceId/deviceIds only to device choices and sourceId only to source choices. Leave unknown resources unbound for the selected skill."
+                ". Bind deviceId/deviceIds only to device choices, sourceId only to source choices and dashboardId only to a dashboard choice that offers it. Leave unknown resources unbound for the selected skill."
         );
     }
 }
