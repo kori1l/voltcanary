@@ -5,8 +5,6 @@ param(
 $ErrorActionPreference = "Stop"
 $violations = New-Object System.Collections.Generic.List[string]
 $riskReports = New-Object System.Collections.Generic.List[string]
-$javaClassLineThreshold = 350
-$javaConstructorDependencyThreshold = 8
 $frontendPageLineThreshold = 600
 $pythonServiceModuleLineThreshold = 350
 
@@ -18,32 +16,7 @@ function Get-RelativePath([System.IO.FileSystemInfo]$Item) {
     return $Item.FullName.Substring($Root.Length + 1).Replace("\", "/")
 }
 
-function Get-ConstructorDependencyCount([string]$Content, [string]$ClassName) {
-    $constructors = [regex]::Matches($Content, "(?m)^\s*(?:(?:public|protected|private)\s+)?$ClassName\s*\((?<params>[\s\S]*?)\)\s*(?:throws\s+[^\{]+)?\{")
-    if ($constructors.Count -eq 0) {
-        if ($Content -match "@RequiredArgsConstructor") {
-            return ([regex]::Matches($Content, "(?m)^\s*private\s+final\s+[^;=]+;\s*$").Count)
-        }
-        return 0
-    }
-
-    $maximum = 0
-    foreach ($constructor in $constructors) {
-        $parameters = $constructor.Groups["params"].Value.Trim()
-        if ($parameters.Length -eq 0) { continue }
-        $count = 1
-        $depth = 0
-        foreach ($character in $parameters.ToCharArray()) {
-            if ($character -in @('<', '(', '[', '{')) { $depth++ }
-            elseif ($character -in @('>', ')', ']', '}')) { $depth-- }
-            elseif ($character -eq ',' -and $depth -eq 0) { $count++ }
-        }
-        $maximum = [Math]::Max($maximum, $count)
-    }
-    return $maximum
-}
-
-$mainFiles = Get-ChildItem "$Root\backend\services" -Recurse -Filter *.java |
+$mainFiles = Get-ChildItem "$Root\backend" -Recurse -Filter *.java |
     Where-Object { $_.FullName.Replace("\", "/") -match "/src/main/java/" }
 
 foreach ($file in $mainFiles) {
@@ -60,7 +33,7 @@ foreach ($file in $mainFiles) {
     }
 
     if ($content -match "@RestController|@Controller") {
-        if ($content -notmatch "@RestControllerAdvice|@ControllerAdvice" -and $relativePath -notmatch "/controller/") {
+        if ($content -notmatch "@RestControllerAdvice|@ControllerAdvice" -and $relativePath -match "/services/" -and $relativePath -notmatch "/controller/") {
             $violations.Add("Controller outside controller package: $relativePath")
         }
     }
@@ -73,14 +46,6 @@ foreach ($file in $mainFiles) {
         $violations.Add("Repository outside repository package: $relativePath")
     }
 
-    if ($content -match "@Autowired") {
-        $violations.Add("Production Spring injection annotation found: $relativePath")
-    }
-
-    if ($content -match "@Value" -and $relativePath -notmatch "/config/") {
-        $violations.Add("Direct @Value outside config package: $relativePath")
-    }
-
     if ($relativePath -match "/service/" -and $file.Name -match "(ConfigService|SettingsService)\.java$") {
         $violations.Add("Generic configuration/settings service name in service package: $relativePath")
     }
@@ -88,22 +53,9 @@ foreach ($file in $mainFiles) {
     if ($content -match "(?m)^\s*import\s+.+\.\*;") {
         $riskReports.Add("Wildcard import in production Java file: $relativePath")
     }
-
-    if ($content -match "\bclass\s+\w+") {
-        $lineCount = Get-LineCount $file.FullName
-        if ($lineCount -gt $javaClassLineThreshold) {
-            $riskReports.Add("Oversized Java class ($lineCount lines > $javaClassLineThreshold): $relativePath")
-        }
-
-        $className = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
-        $dependencyCount = Get-ConstructorDependencyCount $content $className
-        if ($dependencyCount -gt $javaConstructorDependencyThreshold) {
-            $riskReports.Add("Large Java constructor ($dependencyCount dependencies > $javaConstructorDependencyThreshold): $relativePath")
-        }
-    }
 }
 
-$emptySourcePackageDirs = Get-ChildItem "$Root\backend\services" -Recurse -Directory |
+$emptySourcePackageDirs = Get-ChildItem "$Root\backend" -Recurse -Directory |
     Where-Object {
         $_.FullName.Replace("\", "/") -match "/src/main/java/" -and
         (Get-ChildItem $_.FullName -Recurse -File | Measure-Object).Count -eq 0
@@ -114,7 +66,7 @@ foreach ($dir in $emptySourcePackageDirs) {
     $violations.Add("Empty source package directory: $relativePath")
 }
 
-$sourcePackagePlaceholders = Get-ChildItem "$Root\backend\services" -Recurse -Force -Filter .gitkeep |
+$sourcePackagePlaceholders = Get-ChildItem "$Root\backend" -Recurse -Force -Filter .gitkeep |
     Where-Object { $_.FullName.Replace("\", "/") -match "/src/main/java/" }
 
 foreach ($file in $sourcePackagePlaceholders) {

@@ -1,0 +1,14 @@
+en | /missing    | 404 | not_found             | Device not found
+ru | /missing    | 404 | not_found             | Устройство не найдено.
+de | /missing    | 404 | not_found             | Device not found
+en | /inactive   | 403 | account_inactive      | Device account is disabled
+ru | /inactive   | 403 | account_inactive      | Аккаунт устройств отключён.
+en | /unsigned   | 401 | authentication_failed | Invalid access token
+ru | /unsigned   | 401 | authentication_failed | Недействительный токен доступа.
+en | /concurrent | 409 | concurrent_change     | Record changed. Reload it before retrying.
+ru | /concurrent | 409 | concurrent_change     | Запись изменилась. Загрузите её заново перед повтором.
+en | /too-long   | 400 | bad_request           | notes must be at most 2000 characters
+ru | /too-long   | 400 | bad_request           | Поле notes: не более 2000 символов.
+de | /too-long   | 400 | bad_request           | notes must be at most 2000 characters
+en | /internal   | 400 | bad_request           | The request is invalid. Check the values and try again.
+ru | /internal   | 400 | bad_request           | Запрос некорректен. Проверьте значения и повторите попытку.

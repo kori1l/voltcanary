@@ -11,16 +11,16 @@ import com.voltcanary.aiagent.domain.DashboardOperationValues.HistoryView;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.Period;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.Position;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.Width;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import com.voltcanary.aiagent.domain.outcome.ComposedDashboard;
 import com.voltcanary.aiagent.domain.outcome.DashboardOutcomeVerifier;
 import com.voltcanary.aiagent.domain.outcome.PreparedDefinition;
+import com.voltcanary.aiagent.domain.outcome.RetainedGoal;
 import com.voltcanary.aiagent.domain.outcome.VerificationCheck;
 import com.voltcanary.aiagent.domain.outcome.VerificationFailure;
 import com.voltcanary.aiagent.domain.outcome.VerificationInput;
 import com.voltcanary.aiagent.domain.outcome.VerificationReport;
 import com.voltcanary.aiagent.domain.outcome.VerificationStatus;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -220,15 +220,7 @@ class DashboardOutcomeInputsTest {
                 new PreparedDefinition(prepare(previous()), "base-digest"),
                 new PreparedDefinition(candidate, "candidate-digest"),
                 DashboardOutcomeInputs.mask(compiled),
-                List.of(
-                    new AssistantProtocol.Goal(
-                        "goal",
-                        "message",
-                        "text",
-                        GoalDisposition.PENDING,
-                        null
-                    )
-                ),
+                List.of(new RetainedGoal("goal", "message", GoalDisposition.PENDING, null)),
                 DashboardOutcomeInputs.outcomes(
                     envelope(operations),
                     compiled,

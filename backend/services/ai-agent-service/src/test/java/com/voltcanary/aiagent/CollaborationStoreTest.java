@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.aiagent.adapter.JdbcCollaborationStore;
 import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
@@ -14,7 +15,6 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;

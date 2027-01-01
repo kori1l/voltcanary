@@ -80,7 +80,8 @@ export function AssistantPlanProgress({
         {plan.steps.map((step) => (
           <li key={step.stepId}>
             <span>
-              {t(intents[step.intentId] ?? "aiAgent.action")}: {t(stepLabel(plan.status, step.status))}
+              {t(intents[step.intentId] ?? "aiAgent.action")}:{" "}
+              {t(stepLabel(plan.status, step.status))}
             </span>
             {step.existingDevices?.length ? (
               <ul>

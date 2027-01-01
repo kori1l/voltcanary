@@ -3,11 +3,11 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import com.voltcanary.aiagent.domain.outcome.VerificationCheck;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.RefinementChangeKind;

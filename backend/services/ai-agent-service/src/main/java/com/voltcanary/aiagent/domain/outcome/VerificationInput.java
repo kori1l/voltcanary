@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.domain.outcome;
 
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -13,7 +12,7 @@ public record VerificationInput(
     PreparedDefinition base,
     PreparedDefinition candidate,
     DashboardChangeMask mask,
-    List<AssistantProtocol.Goal> goals,
+    List<RetainedGoal> goals,
     List<GoalOutcome> outcomes,
     List<GoalDeferral> deferrals,
     Set<String> userMessageIds

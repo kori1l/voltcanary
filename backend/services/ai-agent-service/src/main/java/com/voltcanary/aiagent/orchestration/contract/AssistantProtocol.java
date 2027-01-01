@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;

@@ -44,6 +44,7 @@ Priority: **P1** can cause wrong behavior, an outage or a security problem. **P2
 | D14 | P2 | `MlFeaturePartitions.java`, `failure_evaluation.py` | Training and test periods touch each other. A label looks ahead by its horizon, so training rows near the border can contain information from the test period. |
 | D15 | P3 | device `DeviceDeletionCoordinator` | `steps.size() == participants.size() ? "COMPLETED" : "PENDING"` follows a `continue` for the same condition, so it always gives `PENDING`. |
 | D16 | P3 | ingestion `IngestionRateLimiter.allowRedis` | The counter and its expiry are set by two Redis commands. A crash between them leaves a key forever. |
+| D17 | P2 | 33 container test classes; service tests without their own database address | The classes had no `docker` tag, so the `local-tests` profile started containers. Other tests used the default localhost addresses and could reach a running development stack. Found during implementation. |
 
 ### Commands that fail now
 
@@ -110,7 +111,7 @@ There are only four JPA relations, all lazy, so the classic lazy collection prob
 - **Logic in controllers:** `DashboardCatalogController.get` 73 lines, `DashboardQueryController.progressive` 70, `DashboardPositionController.read` 69. `parseUserId` is copied into four analytics controllers and two services.
 - **Package cycles:** 19 pairs in ai-agent, 11 in device, 4 in identity, 3 each in ingestion, simulator and telemetry. The largest are `orchestration` with `service` and `adapter` with `service` in ai-agent.
 - **Crowded packages:** ai-agent `service` 94 files, analytics `service` 93, analytics `vcl/adapter` 72, device `configurable/adapter` 62.
-- **Injection:** one `@Value` field in `OrganizationSelectionFilter:17`. The structure script misses it because it does not scan `backend/common`. The script also looks only for the short names `@Autowired` and `@Value`, so five constructors with a fully qualified `@Autowired` pass unnoticed: `AiAgentOrchestrator`, `ToolExecutor`, `HttpDashboardOwnership`, `DashboardWidgetQueries`, `SourceResolver`.
+- **Injection:** one `@Value` field in `OrganizationSelectionFilter:17`. The structure script misses it because it does not scan `backend/common`. The script also looks only for the short names `@Autowired` and `@Value`, so five places with a fully qualified `@Autowired` pass unnoticed, a field in `AiAgentOrchestrator` and constructors in `ToolExecutor`, `HttpDashboardOwnership`, `DashboardWidgetQueries`, `SourceResolver`.
 - **Created by hand:** `ToolExecutor` builds its own clients and mappers; `AlertAccessService.workspaceAction` creates a client on every call; `JdbcCompilationBundleStore` is created in six classes; `JwtAccessTokenService` in at least five places; `IntentOrchestration.meter` changes a field after construction. `ObjectMapper` is created outside configuration in 36 files, so JSON settings differ.
 - **Too many dependencies:** `DurableJournalWindow` 23, `ConsultationWorker` 15, `SimulationRunManager` 14, `BoundedSkillRequests` 14, `DefaultTelemetryIngestionPipeline` 13, `TelemetryEventProcessor` 13, `PrimaryDomainPreparation` 13, `RuleJournalWindowBatch` 13, `DeviceService` 11. The `Panel` record has 20 fields and repeats its constructor with shorter parameter lists.
 

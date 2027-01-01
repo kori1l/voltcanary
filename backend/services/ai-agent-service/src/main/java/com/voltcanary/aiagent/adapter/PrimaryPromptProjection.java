@@ -2,10 +2,10 @@ package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;

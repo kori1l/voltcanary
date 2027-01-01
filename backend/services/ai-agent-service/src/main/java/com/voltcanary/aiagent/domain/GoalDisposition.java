@@ -1,4 +1,4 @@
-package com.voltcanary.aiagent.orchestration.contract;
+package com.voltcanary.aiagent.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 

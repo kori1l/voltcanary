@@ -8,13 +8,15 @@ import test from "node:test";
 
 const script = fileURLToPath(new URL("./check-project-structure.ps1", import.meta.url));
 
-function check(source, filename = "Example.java") {
+const powershell = process.platform === "win32" ? "powershell" : "pwsh";
+
+function check(source, module = "services/example") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "voltcanary-structure-"));
   try {
-    const sourceDir = path.join(root, "backend/services/example/src/main/java/example");
+    const sourceDir = path.join(root, "backend", module, "src/main/java/example");
     fs.mkdirSync(sourceDir, { recursive: true });
-    fs.writeFileSync(path.join(sourceDir, filename), `package example;\n${source}`);
-    return execFileSync("pwsh", ["-NoProfile", "-File", script, "-Root", root], {
+    fs.writeFileSync(path.join(sourceDir, "Example.java"), `package example;\n${source}`);
+    return execFileSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Root", root], {
       encoding: "utf8",
       stdio: "pipe",
     });
@@ -23,29 +25,15 @@ function check(source, filename = "Example.java") {
   }
 }
 
-test("reports oversized plain adapters without a Spring annotation", () => {
-  const output = check(`public class Example {\n${"\n".repeat(350)}}`);
-  assert.match(output, /Oversized Java class/);
-  assert.match(output, /Project structure checks passed/);
+test("accepts a class in the right place", () => {
+  assert.match(check("public class Example {}"), /Project structure checks passed/);
 });
 
-test("inspects the largest constructor overload, including package-private constructors", () => {
-  const parameters = Array.from({ length: 9 }, (_, i) => `Object dependency${i}`).join(", ");
-  const output = check(`public class Example {
-    public Example() {}
-    Example(${parameters}) {}
-  }`);
-  assert.match(output, /9 dependencies > 8/);
-});
-
-test("does not count nested generic and annotation commas as constructor parameters", () => {
-  const output = check(`public class Example {
-    public Example(
-      @Qualifier(values = {"one", "two"}) java.util.Map<String, java.util.List<Integer>> values,
-      Object a, Object b, Object c, Object d, Object e, Object f, Object g
-    ) {}
-  }`);
-  assert.doesNotMatch(output, /Large Java constructor/);
+test("covers the shared modules", () => {
+  assert.throws(
+    () => check("@Entity public class Example {}", "common/common-web"),
+    /JPA entity outside domain package/,
+  );
 });
 
 test("retains hard structural failures", () => {

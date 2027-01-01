@@ -152,4 +152,24 @@ class UserIdentityFilterTest {
         );
         assertThat(response.getStatus()).isEqualTo(401);
     }
+
+    @Test
+    void batchReadsAcceptABodyButStillNeedTheInternalCredential() throws Exception {
+        var internal = new InternalTelemetryFilter("isolated-internal");
+        for (String path : new String[] {
+            "/internal/telemetry/metrics",
+            "/internal/telemetry/readings",
+        }) {
+            for (String credential : new String[] { "isolated-internal", "foreign" }) {
+                var request = new MockHttpServletRequest("POST", path);
+                request.addHeader("X-Internal-Service-Token", credential);
+                var response = new MockHttpServletResponse();
+                AtomicBoolean called = new AtomicBoolean();
+                internal.doFilter(request, response, (req, res) -> called.set(true));
+                boolean trusted = "isolated-internal".equals(credential);
+                assertThat(called.get()).isEqualTo(trusted);
+                assertThat(response.getStatus()).isEqualTo(trusted ? 200 : 401);
+            }
+        }
+    }
 }

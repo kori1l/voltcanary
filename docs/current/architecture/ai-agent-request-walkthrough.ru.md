@@ -669,7 +669,8 @@ deploy/                        отдельная конфигурация за�
 | `controller` | HTTP входы conversation, execution, control, requirements, traces | Какой endpoint вызвал UI и какой DTO он принимает? |
 | `conversation` | ConversationContracts, store, redaction и проекции истории | Где хранится текст/порядок сообщений, как восстановить разговор? |
 | `security` | JwtIdentityService и локальная identity | Кто пользователь данного HTTP-запроса? |
-| `config` | Properties и composition roots | Какие ports реально wired и что default-off? |
+| `config` | Composition roots | Какие ports реально wired? |
+| `settings` | Классы `*Properties` | Какие лимиты и что default-off? |
 | `orchestration/contract` | AssistantProtocol, ProtocolValidator, SkillRegistry | Какая структура предложения допустима? |
 | `orchestration/plan` | IntentOrchestration, IntentPlanGraph, IntentPlanActions, lifecycle и ports | Как принять turn, подготовить шаг и подтвердить review? |
 | `orchestration/context` | BoundedSkillRequests, ContextLoading, ContextSources | Какие данные разрешены и помещаются в request? |
@@ -677,7 +678,7 @@ deploy/                        отдельная конфигурация за�
 | `orchestration/collaboration` | Requirements, консультации, PrivateKnowledge ports | Как ограниченная консультация связана с исходной задачей? |
 | `adapter` | JDBC stores, PrimaryModelTransport, scoped readers, retrieval adapters | Как port реализован через SQL/HTTP/framework? |
 | `adapter/langgraph4j` | Единственный graph runner adapter | Как application nodes превращаются в StateGraph? |
-| `adapter/springai` | Chat/embedding exchange, provider clients, advisors, role projection | Как подготовленные данные уходят к провайдеру? |
+| `llm/springai` | Chat/embedding exchange, provider clients, advisors, role projection | Как подготовленные данные уходят к провайдеру? |
 | `service` | PrimaryAssistant/Runtime/DomainPreparation и существующие review/domain executors | Как соединены HTTP use case, orchestration и owning domain API? |
 | `llm/adapter` | AiModelResolver, resolved user model и run recorder | Как выбирается доступная пользовательская конфигурация модели? |
 | `model`, `dto`, `port`, `trace` | Reviewed actions/plans, API projections, наблюдаемость | Какая форма у результата и кто обязан её записать? |
@@ -768,71 +769,71 @@ flowchart TD
 
 | Символ / файл | Исходник (проверенная строка) |
 | --- | --- |
-| `AiAgentOrchestrator` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java:25](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java#L25) |
-| `AiModelResolver` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java:20](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java#L20) |
-| `AssistantConversationController` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java:24](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java#L24) |
-| `AssistantDrawer` | [frontend/src/aiAgent/AssistantDrawer.tsx:21](../../../frontend/src/aiAgent/AssistantDrawer.tsx#L21) |
-| `AssistantExecutionController` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java:20](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java#L20) |
-| `AssistantProtocol` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java:11](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java#L11) |
+| `AiAgentOrchestrator` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java:21](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java#L21) |
+| `AiModelResolver` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java#L22) |
+| `AssistantConversationController` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java:27](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java#L27) |
+| `AssistantDrawer` | [frontend/src/aiAgent/AssistantDrawer.tsx:50](../../../frontend/src/aiAgent/AssistantDrawer.tsx#L50) |
+| `AssistantExecutionController` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java#L14) |
+| `AssistantProtocol` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java:12](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java#L12) |
 | `AssistantTraceRecorder` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/AssistantTraceRecorder.java:8](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/AssistantTraceRecorder.java#L8) |
 | `AttemptLedger` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/AttemptLedger.java:9](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/AttemptLedger.java#L9) |
-| `AuthorizedPlanningContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java:30](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java#L30) |
-| `BoundedSkillRequests` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java:24](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java#L24) |
-| `BudgetedEmbedding` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java:19](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java#L19) |
-| `BudgetedModelCalls` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java:13](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java#L13) |
-| `ContextLoading` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java:20](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java#L20) |
-| `ConversationContracts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java#L14) |
-| `ConversationStore` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java:29](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java#L29) |
+| `AuthorizedPlanningContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java:40](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java#L40) |
+| `BoundedSkillRequests` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java:18](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java#L18) |
+| `BudgetedEmbedding` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java#L22) |
+| `BudgetedModelCalls` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java:27](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java#L27) |
+| `ContextLoading` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java:25](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java#L25) |
+| `ConversationContracts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java:18](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java#L18) |
+| `ConversationStore` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java:37](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java#L37) |
 | `CreationReconciliation` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/CreationReconciliation.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/CreationReconciliation.java#L16) |
 | `DashboardCapabilityContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCapabilityContext.java:20](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCapabilityContext.java#L20) |
-| `DashboardCapabilityResolution` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java:24](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java#L24) |
-| `DashboardCatalog` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java:37](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java#L37) |
-| `DashboardCatalogController` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java:28](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java#L28) |
-| `DashboardCompositionCompiler` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java#L22) |
-| `DashboardCompositionController` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java:18](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java#L18) |
-| `DashboardCompositionPreparation` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java:29](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java#L29) |
-| `DashboardCreationExecutor` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java:21](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java#L21) |
-| `DashboardDataReferences` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java:12](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java#L12) |
-| `DashboardDraftTarget` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java:13](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java#L13) |
-| `DashboardOperationSchema` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java:12](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java#L12) |
-| `DashboardPlanningContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java:26](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java#L26) |
-| `DashboardSkillContract` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java:12](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java#L12) |
-| `DeviceController` | [backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java:30](../../../backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java#L30) |
-| `DeviceService` | [backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java:224](../../../backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java#L224) |
-| `ExistingOrchestrationReceipts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java:18](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java#L18) |
-| `HttpDashboardCapabilityEvidence` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java:21](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java#L21) |
-| `HttpTemplateDeviceCatalogue` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java:19](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java#L19) |
-| `IntentOrchestration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java:33](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java#L33) |
-| `IntentPlanActions` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java:41](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java#L41) |
-| `IntentPlanGraph` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java:23](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java#L23) |
-| `IntentReviewLifecycle` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java#L15) |
-| `JdbcAttemptLedger` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java#L22) |
-| `JdbcDashboardStorage` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java:31](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java#L31) |
-| `JdbcIntentPlanStore` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java:42](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java#L42) |
-| `JdbcPrivateKnowledge` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java:21](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java#L21) |
+| `DashboardCapabilityResolution` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java:16](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java#L16) |
+| `DashboardCatalog` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java:28](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java#L28) |
+| `DashboardCatalogController` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java:26](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java#L26) |
+| `DashboardCompositionCompiler` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java:26](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java#L26) |
+| `DashboardCompositionController` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java:24](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java#L24) |
+| `DashboardCompositionPreparation` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java:33](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java#L33) |
+| `DashboardCreationExecutor` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java:24](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java#L24) |
+| `DashboardDataReferences` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java:13](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java#L13) |
+| `DashboardDraftTarget` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java#L14) |
+| `DashboardOperationSchema` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java#L15) |
+| `DashboardPlanningContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java:33](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java#L33) |
+| `DashboardSkillContract` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java#L16) |
+| `DeviceController` | [backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java:34](../../../backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java#L34) |
+| `DeviceService` | [backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java:26](../../../backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java#L26) |
+| `ExistingOrchestrationReceipts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java:19](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java#L19) |
+| `HttpDashboardCapabilityEvidence` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java:28](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java#L28) |
+| `HttpTemplateDeviceCatalogue` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java:22](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java#L22) |
+| `IntentOrchestration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java:20](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java#L20) |
+| `IntentPlanActions` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java:48](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java#L48) |
+| `IntentPlanGraph` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java:24](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java#L24) |
+| `IntentReviewLifecycle` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java#L16) |
+| `JdbcAttemptLedger` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java:26](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java#L26) |
+| `JdbcDashboardStorage` | [backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java:36](../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java#L36) |
+| `JdbcIntentPlanStore` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java:33](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java#L33) |
+| `JdbcPrivateKnowledge` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java:23](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java#L23) |
 | `JwtAccessTokenService` | [backend/common/common-security/src/main/java/com/voltcanary/common/security/JwtAccessTokenService.java:25](../../../backend/common/common-security/src/main/java/com/voltcanary/common/security/JwtAccessTokenService.java#L25) |
 | `JwtIdentityService` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/security/JwtIdentityService.java:11](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/security/JwtIdentityService.java#L11) |
-| `LangGraphAgentRunner` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java:25](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java#L25) |
-| `NameConsultation` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java#L16) |
-| `OrchestrationPersistenceConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java:32](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java#L32) |
-| `OrchestrationPorts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java#L14) |
-| `PlanReview` | [frontend/src/aiAgent/PlanReview.tsx:39](../../../frontend/src/aiAgent/PlanReview.tsx#L39) |
+| `LangGraphAgentRunner` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java:29](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java#L29) |
+| `NameConsultation` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java#L22) |
+| `OrchestrationPersistenceConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java:42](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java#L42) |
+| `OrchestrationPorts` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java#L15) |
+| `PlanReview` | [frontend/src/aiAgent/PlanReview.tsx:58](../../../frontend/src/aiAgent/PlanReview.tsx#L58) |
 | `PlanStore` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/PlanStore.java:18](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/PlanStore.java#L18) |
-| `PrimaryAssistant` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java:41](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java#L41) |
-| `PrimaryAssistantConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java:41](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java#L41) |
-| `PrimaryDomainPreparation` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java:61](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java#L61) |
-| `PrimaryExecutionProfile` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryExecutionProfile.java:4](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryExecutionProfile.java#L4) |
-| `PrimaryModelTransport` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java:19](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java#L19) |
-| `PrimaryOrchestrationJournal` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java:13](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java#L13) |
-| `PrimaryRuntime` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java:72](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java#L72) |
-| `PrimarySkillPackages` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java:17](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java#L17) |
-| `PrivateKnowledgeSearchLoader` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java#L16) |
-| `RestClientConfig` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java:8](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java#L8) |
-| `RoutedIntentModels` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java:100](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java#L100) |
-| `SpringAiCapabilityEmbeddings` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiCapabilityEmbeddings.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiCapabilityEmbeddings.java#L14) |
-| `SpringAiConversationContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiConversationContext.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiConversationContext.java#L14) |
-| `SpringAiExchange` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiExchange.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiExchange.java#L15) |
-| `SpringAiModels` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiModels.java:21](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiModels.java#L21) |
+| `PrimaryAssistant` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java:50](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java#L50) |
+| `PrimaryAssistantConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java:53](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java#L53) |
+| `PrimaryDomainPreparation` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java:25](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java#L25) |
+| `PrimaryExecutionProfile` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/PrimaryExecutionProfile.java:4](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/PrimaryExecutionProfile.java#L4) |
+| `PrimaryModelTransport` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java:35](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java#L35) |
+| `PrimaryOrchestrationJournal` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java#L16) |
+| `PrimaryRuntime` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java:16](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java#L16) |
+| `PrimarySkillPackages` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java:27](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java#L27) |
+| `PrivateKnowledgeSearchLoader` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java:26](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java#L26) |
+| `RestClientConfig` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java:17](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java#L17) |
+| `RoutedIntentModels` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java:108](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java#L108) |
+| `SpringAiCapabilityEmbeddings` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiCapabilityEmbeddings.java:17](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiCapabilityEmbeddings.java#L17) |
+| `SpringAiConversationContext` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiConversationContext.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiConversationContext.java#L15) |
+| `SpringAiExchange` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiExchange.java:21](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiExchange.java#L21) |
+| `SpringAiModels` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiModels.java:31](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiModels.java#L31) |
 | `ToolExecutor` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/ToolExecutor.java:15](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/ToolExecutor.java#L15) |
 | `V002` | [backend/services/ai-agent-service/src/main/resources/db/migration/V002__durable_reviewed_plans.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/migration/V002__durable_reviewed_plans.sql#L1) |
 | `V004` | [backend/services/ai-agent-service/src/main/resources/db/migration/V004__assistant_conversations.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/migration/V004__assistant_conversations.sql#L1) |
@@ -845,82 +846,82 @@ flowchart TD
 | `V012` | [backend/services/ai-agent-service/src/main/resources/db/migration/V012__assistant_private_knowledge.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/migration/V012__assistant_private_knowledge.sql#L1) |
 | `V013` | [backend/services/ai-agent-service/src/main/resources/db/migration/V013__assistant_knowledge_search_indexes.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/migration/V013__assistant_knowledge_search_indexes.sql#L1) |
 | `V014` | [backend/services/ai-agent-service/src/main/resources/db/migration/V014__assistant_knowledge_row_security.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/migration/V014__assistant_knowledge_row_security.sql#L1) |
-| `WidgetCatalogueConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java:12](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java#L12) |
-| `WidgetCatalogueSearch` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java:22](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java#L22) |
-| `WidgetEmbeddingProperties` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetEmbeddingProperties.java:6](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetEmbeddingProperties.java#L6) |
+| `WidgetCatalogueConfiguration` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java:14](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java#L14) |
+| `WidgetCatalogueSearch` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java:24](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java#L24) |
+| `WidgetEmbeddingProperties` | [backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/WidgetEmbeddingProperties.java:6](../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/WidgetEmbeddingProperties.java#L6) |
 | `agent-pom` | [backend/services/ai-agent-service/pom.xml:1](../../../backend/services/ai-agent-service/pom.xml#L1) |
 | `aiAgentApi` | [frontend/src/aiAgent/aiAgentApi.ts:1](../../../frontend/src/aiAgent/aiAgentApi.ts#L1) |
 | `api-client` | [frontend/src/api/client.ts:1](../../../frontend/src/api/client.ts#L1) |
 | `conversationApi` | [frontend/src/aiAgent/conversationApi.ts:1](../../../frontend/src/aiAgent/conversationApi.ts#L1) |
 | `gateway-config` | [backend/services/api-gateway/src/main/resources/application.yml:1](../../../backend/services/api-gateway/src/main/resources/application.yml#L1) |
 | `knowledge-vectors` | [backend/services/ai-agent-service/src/main/resources/db/knowledge/V001__private_knowledge_vectors.sql:1](../../../backend/services/ai-agent-service/src/main/resources/db/knowledge/V001__private_knowledge_vectors.sql#L1) |
-| `useServerConversation` | [frontend/src/aiAgent/useServerConversation.ts:75](../../../frontend/src/aiAgent/useServerConversation.ts#L75) |
+| `useServerConversation` | [frontend/src/aiAgent/useServerConversation.ts:89](../../../frontend/src/aiAgent/useServerConversation.ts#L89) |
 
-[AiAgentOrchestrator]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java#L25
-[AiModelResolver]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java#L20
-[AssistantConversationController]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java#L24
-[AssistantDrawer]: ../../../frontend/src/aiAgent/AssistantDrawer.tsx#L21
-[AssistantExecutionController]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java#L20
-[AssistantProtocol]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java#L11
+[AiAgentOrchestrator]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AiAgentOrchestrator.java#L21
+[AiModelResolver]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/adapter/AiModelResolver.java#L22
+[AssistantConversationController]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantConversationController.java#L27
+[AssistantDrawer]: ../../../frontend/src/aiAgent/AssistantDrawer.tsx#L50
+[AssistantExecutionController]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/controller/AssistantExecutionController.java#L14
+[AssistantProtocol]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/contract/AssistantProtocol.java#L12
 [AssistantTraceRecorder]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/AssistantTraceRecorder.java#L8
 [AttemptLedger]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/AttemptLedger.java#L9
-[AuthorizedPlanningContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java#L30
-[BoundedSkillRequests]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java#L24
-[BudgetedEmbedding]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java#L19
-[BudgetedModelCalls]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java#L13
-[ContextLoading]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java#L20
-[ConversationContracts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java#L14
-[ConversationStore]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java#L29
+[AuthorizedPlanningContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/AuthorizedPlanningContext.java#L40
+[BoundedSkillRequests]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/BoundedSkillRequests.java#L18
+[BudgetedEmbedding]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/BudgetedEmbedding.java#L22
+[BudgetedModelCalls]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/routing/BudgetedModelCalls.java#L27
+[ContextLoading]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/context/ContextLoading.java#L25
+[ConversationContracts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationContracts.java#L18
+[ConversationStore]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/conversation/ConversationStore.java#L37
 [CreationReconciliation]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/CreationReconciliation.java#L16
 [DashboardCapabilityContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCapabilityContext.java#L20
-[DashboardCapabilityResolution]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java#L24
-[DashboardCatalog]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java#L37
-[DashboardCatalogController]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java#L28
-[DashboardCompositionCompiler]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java#L22
-[DashboardCompositionController]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java#L18
-[DashboardCompositionPreparation]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java#L29
-[DashboardCreationExecutor]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java#L21
-[DashboardDataReferences]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java#L12
-[DashboardDraftTarget]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java#L13
-[DashboardOperationSchema]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java#L12
-[DashboardPlanningContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java#L26
-[DashboardSkillContract]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java#L12
-[DeviceController]: ../../../backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java#L30
-[DeviceService]: ../../../backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java#L224
-[ExistingOrchestrationReceipts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java#L18
-[HttpDashboardCapabilityEvidence]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java#L21
-[HttpTemplateDeviceCatalogue]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java#L19
-[IntentOrchestration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java#L33
-[IntentPlanActions]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java#L41
-[IntentPlanGraph]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java#L23
-[IntentReviewLifecycle]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java#L15
-[JdbcAttemptLedger]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java#L22
-[JdbcDashboardStorage]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java#L31
-[JdbcIntentPlanStore]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java#L42
-[JdbcPrivateKnowledge]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java#L21
+[DashboardCapabilityResolution]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCapabilityResolution.java#L16
+[DashboardCatalog]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/application/DashboardCatalog.java#L28
+[DashboardCatalogController]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCatalogController.java#L26
+[DashboardCompositionCompiler]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCompositionCompiler.java#L26
+[DashboardCompositionController]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/controller/DashboardCompositionController.java#L24
+[DashboardCompositionPreparation]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/templates/DashboardCompositionPreparation.java#L33
+[DashboardCreationExecutor]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardCreationExecutor.java#L24
+[DashboardDataReferences]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDataReferences.java#L13
+[DashboardDraftTarget]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardDraftTarget.java#L14
+[DashboardOperationSchema]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardOperationSchema.java#L15
+[DashboardPlanningContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardPlanningContext.java#L33
+[DashboardSkillContract]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/DashboardSkillContract.java#L16
+[DeviceController]: ../../../backend/services/device-service/src/main/java/com/voltcanary/device/controller/DeviceController.java#L34
+[DeviceService]: ../../../backend/services/device-service/src/main/java/com/voltcanary/device/service/DeviceService.java#L26
+[ExistingOrchestrationReceipts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/ExistingOrchestrationReceipts.java#L19
+[HttpDashboardCapabilityEvidence]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpDashboardCapabilityEvidence.java#L28
+[HttpTemplateDeviceCatalogue]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/HttpTemplateDeviceCatalogue.java#L22
+[IntentOrchestration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentOrchestration.java#L20
+[IntentPlanActions]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanActions.java#L48
+[IntentPlanGraph]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentPlanGraph.java#L24
+[IntentReviewLifecycle]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/IntentReviewLifecycle.java#L16
+[JdbcAttemptLedger]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcAttemptLedger.java#L26
+[JdbcDashboardStorage]: ../../../backend/services/dashboard-service/src/main/java/com/voltcanary/dashboard/adapter/JdbcDashboardStorage.java#L36
+[JdbcIntentPlanStore]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcIntentPlanStore.java#L33
+[JdbcPrivateKnowledge]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/JdbcPrivateKnowledge.java#L23
 [JwtAccessTokenService]: ../../../backend/common/common-security/src/main/java/com/voltcanary/common/security/JwtAccessTokenService.java#L25
 [JwtIdentityService]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/security/JwtIdentityService.java#L11
-[LangGraphAgentRunner]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java#L25
-[NameConsultation]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java#L16
-[OrchestrationPersistenceConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java#L32
-[OrchestrationPorts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java#L14
-[PlanReview]: ../../../frontend/src/aiAgent/PlanReview.tsx#L39
+[LangGraphAgentRunner]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/langgraph4j/LangGraphAgentRunner.java#L29
+[NameConsultation]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/collaboration/NameConsultation.java#L22
+[OrchestrationPersistenceConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/OrchestrationPersistenceConfiguration.java#L42
+[OrchestrationPorts]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/OrchestrationPorts.java#L15
+[PlanReview]: ../../../frontend/src/aiAgent/PlanReview.tsx#L58
 [PlanStore]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/port/PlanStore.java#L18
-[PrimaryAssistant]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java#L41
-[PrimaryAssistantConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java#L41
-[PrimaryDomainPreparation]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java#L61
-[PrimaryExecutionProfile]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryExecutionProfile.java#L4
-[PrimaryModelTransport]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java#L19
-[PrimaryOrchestrationJournal]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java#L13
-[PrimaryRuntime]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java#L72
-[PrimarySkillPackages]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java#L17
-[PrivateKnowledgeSearchLoader]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java#L16
-[RestClientConfig]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java#L8
-[RoutedIntentModels]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java#L100
-[SpringAiCapabilityEmbeddings]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiCapabilityEmbeddings.java#L14
-[SpringAiConversationContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiConversationContext.java#L14
-[SpringAiExchange]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiExchange.java#L15
-[SpringAiModels]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/springai/SpringAiModels.java#L21
+[PrimaryAssistant]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryAssistant.java#L50
+[PrimaryAssistantConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/PrimaryAssistantConfiguration.java#L53
+[PrimaryDomainPreparation]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryDomainPreparation.java#L25
+[PrimaryExecutionProfile]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/PrimaryExecutionProfile.java#L4
+[PrimaryModelTransport]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryModelTransport.java#L35
+[PrimaryOrchestrationJournal]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrimaryOrchestrationJournal.java#L16
+[PrimaryRuntime]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimaryRuntime.java#L16
+[PrimarySkillPackages]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/PrimarySkillPackages.java#L27
+[PrivateKnowledgeSearchLoader]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/adapter/PrivateKnowledgeSearchLoader.java#L26
+[RestClientConfig]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/RestClientConfig.java#L17
+[RoutedIntentModels]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/orchestration/plan/RoutedIntentModels.java#L108
+[SpringAiCapabilityEmbeddings]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiCapabilityEmbeddings.java#L17
+[SpringAiConversationContext]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiConversationContext.java#L15
+[SpringAiExchange]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiExchange.java#L21
+[SpringAiModels]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/llm/springai/SpringAiModels.java#L31
 [ToolExecutor]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/ToolExecutor.java#L15
 [V002]: ../../../backend/services/ai-agent-service/src/main/resources/db/migration/V002__durable_reviewed_plans.sql#L1
 [V004]: ../../../backend/services/ai-agent-service/src/main/resources/db/migration/V004__assistant_conversations.sql#L1
@@ -933,13 +934,13 @@ flowchart TD
 [V012]: ../../../backend/services/ai-agent-service/src/main/resources/db/migration/V012__assistant_private_knowledge.sql#L1
 [V013]: ../../../backend/services/ai-agent-service/src/main/resources/db/migration/V013__assistant_knowledge_search_indexes.sql#L1
 [V014]: ../../../backend/services/ai-agent-service/src/main/resources/db/migration/V014__assistant_knowledge_row_security.sql#L1
-[WidgetCatalogueConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java#L12
-[WidgetCatalogueSearch]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java#L22
-[WidgetEmbeddingProperties]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetEmbeddingProperties.java#L6
+[WidgetCatalogueConfiguration]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/config/WidgetCatalogueConfiguration.java#L14
+[WidgetCatalogueSearch]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/service/WidgetCatalogueSearch.java#L24
+[WidgetEmbeddingProperties]: ../../../backend/services/ai-agent-service/src/main/java/com/voltcanary/aiagent/settings/WidgetEmbeddingProperties.java#L6
 [agent-pom]: ../../../backend/services/ai-agent-service/pom.xml#L1
 [aiAgentApi]: ../../../frontend/src/aiAgent/aiAgentApi.ts#L1
 [api-client]: ../../../frontend/src/api/client.ts#L1
 [conversationApi]: ../../../frontend/src/aiAgent/conversationApi.ts#L1
 [gateway-config]: ../../../backend/services/api-gateway/src/main/resources/application.yml#L1
 [knowledge-vectors]: ../../../backend/services/ai-agent-service/src/main/resources/db/knowledge/V001__private_knowledge_vectors.sql#L1
-[useServerConversation]: ../../../frontend/src/aiAgent/useServerConversation.ts#L75
+[useServerConversation]: ../../../frontend/src/aiAgent/useServerConversation.ts#L89

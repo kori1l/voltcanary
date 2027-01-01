@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
@@ -10,7 +11,6 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Focus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Goal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;

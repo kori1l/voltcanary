@@ -11,8 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.Width;
 import com.voltcanary.aiagent.domain.DashboardWidgetRole;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -31,12 +30,7 @@ class DashboardOutcomeVerifierTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String GOAL = "goal-1";
     private static final String MESSAGE = "message-1";
-    private static final AssistantProtocol.Goal PENDING = goal(
-        GOAL,
-        MESSAGE,
-        GoalDisposition.PENDING,
-        null
-    );
+    private static final RetainedGoal PENDING = goal(GOAL, MESSAGE, GoalDisposition.PENDING, null);
 
     private final Map<String, Object> map = panel("map", "vehicle-map", "FULL", 8);
     private final Map<String, Object> speed = panel(
@@ -591,7 +585,7 @@ class DashboardOutcomeVerifierTest {
         var mask = edits("map", WidgetField.TITLE);
         var outcome = value("map", WidgetField.TITLE, "Route");
         var baseline = prepared(base, "base-digest");
-        record Case(AssistantProtocol.Goal goal, List<GoalDeferral> deferrals, Object expected) {}
+        record Case(RetainedGoal goal, List<GoalDeferral> deferrals, Object expected) {}
         for (var item : List.of(
             new Case(
                 goal("move", MESSAGE, GoalDisposition.PENDING, null),
@@ -755,7 +749,7 @@ class DashboardOutcomeVerifierTest {
     private static VerificationReport rootEdit(
         ObjectNode owned,
         ObjectNode candidate,
-        List<AssistantProtocol.Goal> goals,
+        List<RetainedGoal> goals,
         ExpectedOutcome outcome
     ) {
         return DashboardOutcomeVerifier.verifyRootEdit(
@@ -787,7 +781,7 @@ class DashboardOutcomeVerifierTest {
         PreparedDefinition base,
         ObjectNode candidate,
         DashboardChangeMask mask,
-        List<AssistantProtocol.Goal> goals,
+        List<RetainedGoal> goals,
         ExpectedOutcome... outcomes
     ) {
         return new VerificationInput(
@@ -807,13 +801,13 @@ class DashboardOutcomeVerifierTest {
         return new PreparedDefinition(definition, digest);
     }
 
-    private static AssistantProtocol.Goal goal(
+    private static RetainedGoal goal(
         String id,
         String source,
         GoalDisposition disposition,
         String supersededBy
     ) {
-        return new AssistantProtocol.Goal(id, source, "text", disposition, supersededBy);
+        return new RetainedGoal(id, source, disposition, supersededBy);
     }
 
     private static List<VerificationCheck> checks(VerificationReport report) {

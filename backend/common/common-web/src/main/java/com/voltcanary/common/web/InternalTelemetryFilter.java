@@ -5,10 +5,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Set;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Protects the explicitly declared, read-only telemetry service contracts. */
 public final class InternalTelemetryFilter extends OncePerRequestFilter {
+
+    private static final String ROOT = "/internal/telemetry/";
+
+    /** Reads of many series or devices. They take their selection as a request body. */
+    private static final Set<String> BATCH_READS = Set.of(ROOT + "metrics", ROOT + "readings");
 
     private final String token;
 
@@ -18,11 +25,7 @@ public final class InternalTelemetryFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getServletPath();
-        if (path == null || path.isEmpty()) {
-            path = request.getRequestURI().substring(request.getContextPath().length());
-        }
-        return !path.startsWith("/internal/telemetry/");
+        return !path(request).startsWith(ROOT);
     }
 
     @Override
@@ -32,10 +35,24 @@ public final class InternalTelemetryFilter extends OncePerRequestFilter {
         FilterChain chain
     ) throws ServletException, IOException {
         String supplied = request.getHeader(InternalServiceToken.HEADER);
-        if (!"GET".equals(request.getMethod()) || !InternalServiceToken.matches(token, supplied)) {
+        if (!isRead(request) || !InternalServiceToken.matches(token, supplied)) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private static boolean isRead(HttpServletRequest request) {
+        return (
+            HttpMethod.GET.matches(request.getMethod()) ||
+            (HttpMethod.POST.matches(request.getMethod()) && BATCH_READS.contains(path(request)))
+        );
+    }
+
+    private static String path(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return path == null || path.isEmpty()
+            ? request.getRequestURI().substring(request.getContextPath().length())
+            : path;
     }
 }

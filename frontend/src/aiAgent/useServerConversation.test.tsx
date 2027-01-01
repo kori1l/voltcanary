@@ -122,7 +122,9 @@ it("sends a saved name question through the typed answer endpoint", async () => 
               planId: "root",
               revision: answered ? 6 : 4,
               status: answered ? "ACTIVE" : "WAITING_INPUT",
-              pendingQuestion: answered ? null : { questionId: "question", question: { choices: [] } },
+              pendingQuestion: answered
+                ? null
+                : { questionId: "question", question: { choices: [] } },
               steps: [],
             },
           }),

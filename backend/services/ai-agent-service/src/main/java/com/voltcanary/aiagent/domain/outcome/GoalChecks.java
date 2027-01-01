@@ -1,7 +1,6 @@
 package com.voltcanary.aiagent.domain.outcome;
 
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import java.util.HashSet;
 import java.util.function.Consumer;
 
@@ -50,7 +49,7 @@ final class GoalChecks {
     }
 
     /** Only a user message can release a goal. */
-    private static boolean released(AssistantProtocol.Goal goal, VerificationInput input) {
+    private static boolean released(RetainedGoal goal, VerificationInput input) {
         return switch (goal.disposition()) {
             case VERIFIED -> false;
             case SUPERSEDED -> fromUser(goal.supersededByMessageId(), input);

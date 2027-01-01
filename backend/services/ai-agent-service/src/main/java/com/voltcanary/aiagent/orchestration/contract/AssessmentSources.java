@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.contract;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.domain.GoalDisposition;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;

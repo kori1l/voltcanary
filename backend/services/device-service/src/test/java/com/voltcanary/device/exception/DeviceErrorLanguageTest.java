@@ -12,7 +12,7 @@ import com.voltcanary.device.metrics.DeviceOperationalMetrics;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.CsvFileSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -30,25 +30,7 @@ class DeviceErrorLanguageTest {
         .build();
 
     @ParameterizedTest
-    @CsvSource(
-        delimiter = '|',
-        textBlock = """
-        en | /missing    | 404 | not_found             | Device not found
-        ru | /missing    | 404 | not_found             | Устройство не найдено.
-        de | /missing    | 404 | not_found             | Device not found
-        en | /inactive   | 403 | account_inactive      | Device account is disabled
-        ru | /inactive   | 403 | account_inactive      | Аккаунт устройств отключён.
-        en | /unsigned   | 401 | authentication_failed | Invalid access token
-        ru | /unsigned   | 401 | authentication_failed | Недействительный токен доступа.
-        en | /concurrent | 409 | concurrent_change     | Record changed. Reload it before retrying.
-        ru | /concurrent | 409 | concurrent_change     | Запись изменилась. Загрузите её заново перед повтором.
-        en | /too-long   | 400 | bad_request           | notes must be at most 2000 characters
-        ru | /too-long   | 400 | bad_request           | Поле notes: не более 2000 символов.
-        de | /too-long   | 400 | bad_request           | notes must be at most 2000 characters
-        en | /internal   | 400 | bad_request           | The request is invalid. Check the values and try again.
-        ru | /internal   | 400 | bad_request           | Запрос некорректен. Проверьте значения и повторите попытку.
-        """
-    )
+    @CsvFileSource(resources = "/error-language.csv", delimiter = '|')
     void answersInTheLanguageOfTheRequest(
         String language,
         String path,
@@ -69,7 +51,9 @@ class DeviceErrorLanguageTest {
             var failure = new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, "name");
 
             assertThat(failure).hasMessage("name is required");
-            assertThat(failure.userText()).isEqualTo("Поле name обязательно.");
+            assertThat(failure.userText())
+                .isEqualTo(DeviceMessages.FIELD_REQUIRED.text("name"))
+                .isNotEqualTo(failure.getMessage());
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }

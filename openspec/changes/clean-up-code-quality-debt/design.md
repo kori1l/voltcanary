@@ -19,11 +19,13 @@ The findings mix four kinds of work: a few defects, structural problems, thousan
 
 Formatting, inline class names and braces change hundreds of files without changing behavior. Each gets its own commit made by a tool, with no manual edits in it. The commit is listed in `.git-blame-ignore-revs`.
 
-OpenRewrite is the first choice, with its recipes for braces and for shortening full class names. Prettier runs afterwards. If a recipe handles Java 21 syntax badly, the repository's own Java syntax tree is used instead.
+A script uses the Java syntax tree that the repository already has for Prettier. OpenRewrite was the first idea, but it would need new build plugins only for one run. Prettier runs afterwards.
 
 ### Errors below the controller
 
-Service and domain code throws a typed exception with an error code from an enum. The exception handler of each service turns the code into a status and a localized message. The existing response format is kept.
+Service and domain code throws a typed exception with an error code from an enum. `ApplicationFailure`, `FailureCode` and `FailureKind` live in `common-business-contracts` and know nothing about HTTP. One shared handler in `common-web` maps the kind to a status and calls `sendError`, so status and body are the same as with `ResponseStatusException`. Identity keeps its own body and maps the failure in its own handler.
+
+The text of `ResponseStatusException` never reached clients: no service sets `server.error.include-message`, and Spring Boot leaves the message out by default. The same holds for `ApplicationFailure`, whose text is an English diagnostic for logs. Only texts that a service returns through its own handler need localization.
 
 Alternative considered: keep `ResponseStatusException` and only ban it in domain code. This is less work, but consumers and jobs would still handle HTTP errors.
 
@@ -45,7 +47,11 @@ A batch read accepts a bounded set of identifiers and returns a map. Access rule
 
 ### Checks that prevent a return
 
-New rules go into `scripts/lib/java-boundaries.mjs` and `scripts/check-project-structure.ps1`. A category that is not clean yet gets a baseline list, and the check fails only for new places. The baseline may only shrink.
+New rules live in `scripts/lib/java-quality.mjs` and run with `npm run architecture:check`. Places that exist when a rule is added are counted per file in `scripts/java-quality-baseline.json`. The check fails for new places and for entries that are no longer needed, so the baseline only shrinks.
+
+### Tests and the running development stack
+
+Default service addresses point to localhost, where a developer often runs the full stack. A test without its own address then reads real data. `IsolatedTestEnvironment` in `common-test` replaces every default address with a closed port, so each test must name the database or server that it uses.
 
 ## Risks
 

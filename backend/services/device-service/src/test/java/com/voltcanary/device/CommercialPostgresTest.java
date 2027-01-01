@@ -77,6 +77,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -407,7 +408,7 @@ class CommercialPostgresTest {
         var second = company();
         var pool = contract(Set.of(new AccountRef(first), new AccountRef(second)), State.ACTIVE);
         assertThatThrownBy(() -> controller.provision("invalid", actor, pool)).isInstanceOf(
-            ApplicationFailure.class
+            ResponseStatusException.class
         );
         assertThatThrownBy(() ->
             agreements.provision(actor, new Agreements.Provision(pool.agreement(), Set.of()))

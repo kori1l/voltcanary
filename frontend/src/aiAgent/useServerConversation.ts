@@ -656,8 +656,7 @@ export function useServerConversation() {
     draftSaved,
     patch,
     send,
-    choose: (choice: QuestionChoice) =>
-      send(choice.label, false, undefined, undefined, choice),
+    choose: (choice: QuestionChoice) => send(choice.label, false, undefined, undefined, choice),
     recover,
     reload,
     newConversation,

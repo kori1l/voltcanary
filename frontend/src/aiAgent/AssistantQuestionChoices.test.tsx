@@ -28,10 +28,7 @@ const choice = (label: string, field: string, value: unknown): QuestionChoice =>
   label,
   bindings: [{ field, binding: { kind: "literal", value } }],
 });
-const buses = [
-  choice(FIRST_BUS, "deviceId", FIRST_ID),
-  choice(SECOND_BUS, "deviceId", SECOND_ID),
-];
+const buses = [choice(FIRST_BUS, "deviceId", FIRST_ID), choice(SECOND_BUS, "deviceId", SECOND_ID)];
 
 const plan = (
   status: PlanStatus = PlanStatus.WAITING_INPUT,
@@ -50,11 +47,7 @@ const plan = (
 
 it("offers every choice and nothing when the question has none", () => {
   const view = render(
-    <AssistantQuestionChoices
-      plan={plan()}
-      disabled={false}
-      onChoose={vi.fn()}
-    />,
+    <AssistantQuestionChoices plan={plan()} disabled={false} onChoose={vi.fn()} />,
   );
   expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
     FIRST_BUS,

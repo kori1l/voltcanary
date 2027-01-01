@@ -1,0 +1,8 @@
+# Mechanical rewrites. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the remaining Java sources with Prettier
+3c28a2883c086007f74446b6668ba8276de1d76c
+# Replace inline class names in Java with imports
+fe5229f50fc4475409f0cc96aba176b612becf34
+# Add braces to every Java if and loop body
+e02f8a53e07bbc527cd79966e7d13587f578c39b

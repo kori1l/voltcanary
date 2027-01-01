@@ -1,7 +1,8 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.GoalDisposition;
+import com.voltcanary.aiagent.domain.outcome.RetainedGoal;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
-import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -89,19 +90,19 @@ record DashboardGoalScope(
     }
 
     /** Goals for the verifier: an already settled one needs no new evidence. */
-    List<AssistantProtocol.Goal> evidence() {
+    List<RetainedGoal> evidence() {
         return goals
             .stream()
             .map(goal ->
-                settledIds.contains(goal.goalId()) && goal.disposition() == GoalDisposition.PENDING
-                    ? new AssistantProtocol.Goal(
-                          goal.goalId(),
-                          goal.sourceMessageId(),
-                          goal.text(),
-                          GoalDisposition.VERIFIED,
-                          null
-                      )
-                    : goal
+                new RetainedGoal(
+                    goal.goalId(),
+                    goal.sourceMessageId(),
+                    settledIds.contains(goal.goalId()) &&
+                        goal.disposition() == GoalDisposition.PENDING
+                        ? GoalDisposition.VERIFIED
+                        : goal.disposition(),
+                    goal.supersededByMessageId()
+                )
             )
             .toList();
     }
