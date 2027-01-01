@@ -31,7 +31,9 @@ final class NativeRowReviewRows {
             query.setObject(2, account);
             query.setObject(3, actor);
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new VclException("REVIEW_UNAVAILABLE", "");
+                if (!row.next()) {
+                    throw new VclException("REVIEW_UNAVAILABLE", "");
+                }
                 return new NativeRowReview(
                     id,
                     account,
@@ -58,6 +60,8 @@ final class NativeRowReviewRows {
     }
 
     static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

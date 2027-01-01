@@ -169,9 +169,9 @@ abstract class RuleDeploymentContract {
                 deployments().activate(account, staged.epoch(), ignored -> {
                     entered.countDown();
                     try {
-                        if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException(
-                            "authority wait timeout"
-                        );
+                        if (!release.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("authority wait timeout");
+                        }
                     } catch (InterruptedException error) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(error);

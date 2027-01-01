@@ -41,7 +41,8 @@ public record ExplicitDashboardLookup(UUID dashboardId, Outcome outcome, String 
     }
 
     public static Optional<UUID> referenceIn(String message) {
-        var ids = REFERENCE.matcher(message).results()
+        var ids = REFERENCE.matcher(message)
+            .results()
             .map(match -> UUID.fromString(match.group("id")))
             .distinct()
             .limit(AMBIGUOUS_TARGET_COUNT)
@@ -51,10 +52,12 @@ public record ExplicitDashboardLookup(UUID dashboardId, Outcome outcome, String 
 
     public AssistantProtocol.Choice evidence(ObjectMapper mapper) {
         var properties = mapper.createObjectNode().put(OUTCOME_FIELD, outcome.name());
-        if (outcome == Outcome.AVAILABLE) properties
-            .put(TARGET_FIELD, dashboardId.toString())
-            .put("requiredIntent", AgentTool.UPDATE_DASHBOARD_DRAFT.name())
-            .put(DashboardEditScope.CONTEXT_FIELD, DashboardEditScope.NAME_ONLY.name());
+        if (outcome == Outcome.AVAILABLE) {
+            properties
+                .put(TARGET_FIELD, dashboardId.toString())
+                .put("requiredIntent", AgentTool.UPDATE_DASHBOARD_DRAFT.name())
+                .put(DashboardEditScope.CONTEXT_FIELD, DashboardEditScope.NAME_ONLY.name());
+        }
         return new AssistantProtocol.Choice(
             dashboardId.toString(),
             PlanningResourceKind.DASHBOARD.wireValue(),
@@ -65,7 +68,9 @@ public record ExplicitDashboardLookup(UUID dashboardId, Outcome outcome, String 
 
     /** The requested dashboard could not be read, so no workflow may act on it. */
     public static boolean unresolved(JsonNode choice) {
-        return outcomeOf(choice).filter(outcome -> !outcome.found()).isPresent();
+        return outcomeOf(choice)
+            .filter(outcome -> !outcome.found())
+            .isPresent();
     }
 
     /** The requested dashboard exists and its owner lets this user edit it. */

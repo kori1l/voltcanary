@@ -15,14 +15,25 @@ public record TelemetryOrigin(
     Long adapterVersion
 ) {
     public TelemetryOrigin(
-        AdapterType adapterType, ProtocolType protocol, TransportType transport, String adapterId,
+        AdapterType adapterType,
+        ProtocolType protocol,
+        TransportType transport,
+        String adapterId,
         Map<String, String> metadata
     ) {
         this(adapterType, protocol, transport, adapterId, metadata, ObservationClock.SOURCE, null);
     }
 
     public TelemetryOrigin sampledAt(ObservationClock actualClock, long configVersion) {
-        return new TelemetryOrigin(adapterType, protocol, transport, adapterId, metadata, actualClock, configVersion);
+        return new TelemetryOrigin(
+            adapterType,
+            protocol,
+            transport,
+            adapterId,
+            metadata,
+            actualClock,
+            configVersion
+        );
     }
 
     public TelemetryOrigin {

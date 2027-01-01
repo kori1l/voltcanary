@@ -20,10 +20,9 @@ public class SourceCaptureDescriptions {
 
     public VclSourceCaptureDescription describe(AuthenticatedUser actor, UUID id, long revision) {
         var source = sources.describe(actor.id(), id, revision);
-        if (source.schemaRevision() != source.currentSchemaRevision()) throw new VclException(
-            "BINDING_REVISION_CHANGED",
-            ""
-        );
+        if (source.schemaRevision() != source.currentSchemaRevision()) {
+            throw new VclException("BINDING_REVISION_CHANGED", "");
+        }
         var publication = sources
             .publication(source.accountId(), id)
             .orElseThrow(() -> new VclException("BINDING_METADATA_STALE", ""));
@@ -40,11 +39,12 @@ public class SourceCaptureDescriptions {
         var capture = source.sourceActive()
             ? journals.read(pin)
             : VclObservationReadiness.absent(pin, VclJournalState.DISABLED);
-        if (!source.equals(sources.describe(actor.id(), id, revision))) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
-        if (!pin.equals(capture.pin())) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        if (!source.equals(sources.describe(actor.id(), id, revision))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
+        if (!pin.equals(capture.pin())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         try {
             return new VclSourceCaptureDescription(source, capture);
         } catch (IllegalArgumentException failure) {

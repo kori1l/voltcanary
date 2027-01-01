@@ -2,12 +2,17 @@ package com.voltcanary.telemetry.controller;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
+import com.voltcanary.telemetry.dto.TelemetryMetricResponse;
 import com.voltcanary.telemetry.service.DashboardEvidenceReads;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -28,17 +33,15 @@ public class WorkspaceEvidenceController {
         return reads.workspace(authorization, workspaceId, request);
     }
 
-    @org.springframework.web.bind.annotation.GetMapping(
-        "/telemetry/workspaces/{workspace}/devices/{device}/metrics"
-    )
-    public java.util.List<com.voltcanary.telemetry.dto.TelemetryMetricResponse> metrics(
+    @GetMapping("/telemetry/workspaces/{workspace}/devices/{device}/metrics")
+    public List<TelemetryMetricResponse> metrics(
         @RequestHeader("Authorization") String authorization,
         @RequestHeader("X-User-Id") UUID user,
         @PathVariable("workspace") UUID workspace,
         @PathVariable("device") UUID device,
-        @org.springframework.web.bind.annotation.RequestParam("accountId") UUID account,
-        @org.springframework.web.bind.annotation.RequestParam("from") java.time.Instant from,
-        @org.springframework.web.bind.annotation.RequestParam("to") java.time.Instant to
+        @RequestParam("accountId") UUID account,
+        @RequestParam("from") Instant from,
+        @RequestParam("to") Instant to
     ) {
         return reads.metrics(authorization, user, workspace, device, account, from, to);
     }

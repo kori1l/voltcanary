@@ -28,9 +28,13 @@ public final class StableOrder {
     }
 
     public static <K, V> Map<K, V> of(Map<K, V> values) {
-        if (values instanceof SequencedMap<?, ?> || values instanceof EnumMap<?, ?>) return values;
+        if (values instanceof SequencedMap<?, ?> || values instanceof EnumMap<?, ?>) {
+            return values;
+        }
         var ordered = new LinkedHashMap<K, V>();
-        for (K key : sorted(values.keySet())) ordered.put(key, values.get(key));
+        for (K key : sorted(values.keySet())) {
+            ordered.put(key, values.get(key));
+        }
         return ordered;
     }
 

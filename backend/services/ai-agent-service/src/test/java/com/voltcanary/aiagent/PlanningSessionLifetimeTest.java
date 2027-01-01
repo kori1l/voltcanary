@@ -5,20 +5,25 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
+import com.voltcanary.aiagent.controller.AssistantConversationController;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ControlAction;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
@@ -28,10 +33,17 @@ import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class PlanningSessionLifetimeTest {
 
@@ -49,14 +61,11 @@ class PlanningSessionLifetimeTest {
         var journal = mock(PrimaryOrchestrationJournal.class);
         var models = mock(AiModelResolver.class);
         var runtime = mock(PrimaryRuntime.class);
-        var turns = mock(com.voltcanary.aiagent.orchestration.plan.IntentOrchestration.class);
-        var skills = new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration.Skills(
-            java.util.Set.of("CREATE_ALERT_RULE"),
-            java.util.Set.of()
-        );
-        var model = new com.voltcanary.aiagent.domain.AiModelConfig();
+        var turns = mock(IntentOrchestration.class);
+        var skills = new IntentOrchestration.Skills(Set.of("CREATE_ALERT_RULE"), Set.of());
+        var model = new AiModelConfig();
         model.setId(UUID.randomUUID());
-        var selected = new com.voltcanary.aiagent.llm.AiResolvedModel(null, model, "unused");
+        var selected = new AiResolvedModel(null, model, "unused");
         when(models.resolve(user, null, null)).thenReturn(Optional.of(selected));
         when(runtime.engine(any(), eq(selected))).thenReturn(
             new PrimaryRuntime.Engine(turns, null, skills, "policy", "1")
@@ -83,30 +92,28 @@ class PlanningSessionLifetimeTest {
         var conversation = UUID.randomUUID();
         var detail = new ConversationContracts.Detail(null, null, null, null);
         doReturn(detail).when(assistant).detail(user, conversation, "Bearer fixture");
-        var identity = mock(com.voltcanary.aiagent.security.JwtIdentityService.class);
+        var identity = mock(JwtIdentityService.class);
         when(identity.parseBearerToken("Bearer fixture")).thenReturn(user);
-        var controller = new com.voltcanary.aiagent.controller.AssistantConversationController(
+        var controller = new AssistantConversationController(
             identity,
             null,
             null,
             authority,
             assistant
         );
-        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-            controller
-        ).build();
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         var corpus = UUID.randomUUID();
-        var selections = java.util.List.of(
-            Map.of("knowledgeCorpusRefs", java.util.List.of(corpus.toString(), corpus.toString())),
-            Map.of("knowledgeCorpusRefs", java.util.List.<String>of()),
-            Map.<String, java.util.List<String>>of()
+        var selections = List.of(
+            Map.of("knowledgeCorpusRefs", List.of(corpus.toString(), corpus.toString())),
+            Map.of("knowledgeCorpusRefs", List.<String>of()),
+            Map.<String, List<String>>of()
         );
         for (var selection : selections) {
             var request = new ConversationContracts.Submit(
                 UUID.randomUUID(),
                 0,
                 "Prepare an alert rule",
-                new java.util.LinkedHashMap<>(selection),
+                new LinkedHashMap<>(selection),
                 null,
                 null,
                 null,
@@ -115,18 +122,13 @@ class PlanningSessionLifetimeTest {
                 null
             );
             mvc.perform(
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
-                    "/ai-agent/conversations/{id}/messages",
-                    conversation
-                )
+                MockMvcRequestBuilders.post("/ai-agent/conversations/{id}/messages", conversation)
                     .header("Authorization", "Bearer fixture")
                     .contentType("application/json")
                     .content(mapper.writeValueAsBytes(request))
-            ).andExpect(
-                org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()
-            );
+            ).andExpect(MockMvcResultMatchers.status().isOk());
         }
-        var submitted = org.mockito.ArgumentCaptor.forClass(AssistantProtocol.TurnSubmit.class);
+        var submitted = ArgumentCaptor.forClass(AssistantProtocol.TurnSubmit.class);
         verify(turns, times(3)).submit(
             any(),
             eq(conversation),
@@ -138,7 +140,7 @@ class PlanningSessionLifetimeTest {
             eq(0L)
         );
         assertEquals(
-            java.util.List.of(
+            List.of(
                 new AssistantProtocol.TurnSubmitSelectionItem(
                     "knowledgeCorpusRef",
                     corpus.toString()
@@ -147,9 +149,7 @@ class PlanningSessionLifetimeTest {
             submitted.getAllValues().getFirst().selection()
         );
         assertEquals(
-            java.util.List.of(
-                new AssistantProtocol.TurnSubmitSelectionItem("knowledgeCorpusScope", "CLEAR")
-            ),
+            List.of(new AssistantProtocol.TurnSubmitSelectionItem("knowledgeCorpusScope", "CLEAR")),
             submitted.getAllValues().get(1).selection()
         );
         assertTrue(submitted.getValue().selection().isEmpty());
@@ -206,11 +206,7 @@ class PlanningSessionLifetimeTest {
         );
         var saved = mock(PlanResponse.class);
         when(saved.planId()).thenReturn(review);
-        var receipt = new ExecutePlanResponse(
-            review,
-            ReviewedPlanStatus.SUCCESS,
-            java.util.List.of()
-        );
+        var receipt = new ExecutePlanResponse(review, ReviewedPlanStatus.SUCCESS, List.of());
         when(saved.execution()).thenReturn(receipt);
         when(reviews.getPlan(user, review, authorization)).thenReturn(saved);
 

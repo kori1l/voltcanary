@@ -14,10 +14,13 @@ import com.voltcanary.simulator.generator.GenericApplianceGenerator;
 import com.voltcanary.simulator.generator.MetricValueGenerator;
 import com.voltcanary.simulator.generator.SimulationContext;
 import com.voltcanary.simulator.yaml.AnomalyConfig;
+import com.voltcanary.simulator.yaml.ScheduleConfig;
 import com.voltcanary.simulator.yaml.SimulationConfigModel;
+import com.voltcanary.simulator.yaml.TargetConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -175,14 +178,9 @@ class GenericApplianceGeneratorTest {
             SimulationProfile.FRIDGE,
             "NORMAL",
             SimulationProtocol.HTTP,
-            new com.voltcanary.simulator.yaml.TargetConfig("sim-1"),
-            new com.voltcanary.simulator.yaml.ScheduleConfig(
-                Duration.ofSeconds(5),
-                Duration.ZERO,
-                Duration.ZERO,
-                1.0
-            ),
-            java.util.Map.of(),
+            new TargetConfig("sim-1"),
+            new ScheduleConfig(Duration.ofSeconds(5), Duration.ZERO, Duration.ZERO, 1.0),
+            Map.of(),
             List.of(anomaly)
         );
     }

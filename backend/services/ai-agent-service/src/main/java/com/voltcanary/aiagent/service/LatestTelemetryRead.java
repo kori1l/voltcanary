@@ -27,9 +27,13 @@ public final class LatestTelemetryRead {
         UUID device = UUID.fromString(String.valueOf(parameters.get("deviceId")));
         var choices = TelemetryWindowMetrics.choices(owner.metrics(device, authorization));
         Instant asOf = clock.instant();
-        if (choices.isEmpty()) return noData(device, asOf);
+        if (choices.isEmpty()) {
+            return noData(device, asOf);
+        }
         Object requested = parameters.get("metric");
-        if (requested == null) throw new IllegalArgumentException("TELEMETRY_METRIC_REQUIRED");
+        if (requested == null) {
+            throw new IllegalArgumentException("TELEMETRY_METRIC_REQUIRED");
+        }
         TelemetryWindowMetrics.require(requested, choices);
         String metric = (String) requested;
         var metadata = choices
@@ -47,9 +51,9 @@ public final class LatestTelemetryRead {
             throw new IllegalArgumentException("TELEMETRY_OWNER_EVIDENCE_INVALID");
         }
         double value = observation.path("readings").path(metric).doubleValue();
-        if (!Double.isFinite(value)) throw new IllegalArgumentException(
-            "TELEMETRY_OWNER_EVIDENCE_INVALID"
-        );
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("TELEMETRY_OWNER_EVIDENCE_INVALID");
+        }
         Instant observed = Instant.parse(observation.path("timestamp").textValue());
         // Capture after the owner response: network time is part of the evidence age.
         asOf = clock.instant();
@@ -76,22 +80,24 @@ public final class LatestTelemetryRead {
             evidence,
             "summary",
             motion(metric, value, freshness) +
-            String.format(
-                Locale.ROOT,
-                AssistantMessages.LATEST_TELEMETRY_READING.text(),
-                asOf,
-                metric,
-                Double.toString(value),
-                metadata.get("unit"),
-                observed,
-                freshnessText
-            )
+                String.format(
+                    Locale.ROOT,
+                    AssistantMessages.LATEST_TELEMETRY_READING.text(),
+                    asOf,
+                    metric,
+                    Double.toString(value),
+                    metadata.get("unit"),
+                    observed,
+                    freshnessText
+                )
         );
     }
 
     /** Says in words what a measured speed means; other metrics have no such reading. */
     private static String motion(String metric, double value, Freshness freshness) {
-        if (!GpsMetrics.SPEED_KEY.equals(metric) || value < STANDING_SPEED_KMH) return "";
+        if (!GpsMetrics.SPEED_KEY.equals(metric) || value < STANDING_SPEED_KMH) {
+            return "";
+        }
         boolean standing = value == STANDING_SPEED_KMH;
         var message = switch (freshness) {
             case FRESH -> standing
@@ -125,7 +131,9 @@ public final class LatestTelemetryRead {
     }
 
     private static Freshness freshness(Duration age) {
-        if (age.isNegative()) return Freshness.FUTURE;
+        if (age.isNegative()) {
+            return Freshness.FUTURE;
+        }
         return age.compareTo(STALE_AFTER) > 0 ? Freshness.STALE : Freshness.FRESH;
     }
 }

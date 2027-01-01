@@ -3,6 +3,8 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.adapter.JdbcContextCursors;
+import com.voltcanary.aiagent.adapter.JdbcContextHistory;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -11,10 +13,12 @@ import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.DialogueContext;
 import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -94,12 +98,12 @@ class DashboardAssessmentTest {
                 BigDecimal.ONE,
                 null
             );
-            var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
+            var history = new JdbcContextHistory(f.jdbc, f.clock);
             var loading = new ContextLoading(
                 f.mapper,
                 f.registry,
                 f.validator,
-                new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
+                new JdbcContextCursors(f.jdbc, Clock.systemUTC()),
                 List.of(),
                 f.clock
             );
@@ -137,28 +141,32 @@ class DashboardAssessmentTest {
                             request.at("/loadResults/0/data/command/payload/name").asText()
                         );
                     }
-                    if (n == 1 || (recover && n == 3)) return new BudgetedModelCalls.Reply(
-                        ModelOutputMode.JSON_TEXT,
-                        f.mapper.writeValueAsString(
-                            f.prepared(
-                                "CREATE_DASHBOARD",
-                                f.mapper
-                                    .createObjectNode()
-                                    .put("name", n == 1 ? "Design" : "Corrected")
-                                    .put("deviceId", UUID.randomUUID().toString())
-                            )
-                        ),
-                        null
-                    );
+                    if (n == 1 || (recover && n == 3)) {
+                        return new BudgetedModelCalls.Reply(
+                            ModelOutputMode.JSON_TEXT,
+                            f.mapper.writeValueAsString(
+                                f.prepared(
+                                    "CREATE_DASHBOARD",
+                                    f.mapper
+                                        .createObjectNode()
+                                        .put("name", n == 1 ? "Design" : "Corrected")
+                                        .put("deviceId", UUID.randomUUID().toString())
+                                )
+                            ),
+                            null
+                        );
+                    }
                     assertEquals(
                         "verification.candidate",
                         request.path("loadResults").get(0).path("loaderId").asText()
                     );
-                    if (verdict.equals("INVALID_JSON")) return new BudgetedModelCalls.Reply(
-                        ModelOutputMode.JSON_TEXT,
-                        "broken",
-                        null
-                    );
+                    if (verdict.equals("INVALID_JSON")) {
+                        return new BudgetedModelCalls.Reply(
+                            ModelOutputMode.JSON_TEXT,
+                            "broken",
+                            null
+                        );
+                    }
                     var data = request.path("loadResults").get(0).path("data");
                     String resolved = recover
                         ? n == 2
@@ -173,9 +181,7 @@ class DashboardAssessmentTest {
                         "assistant-v2",
                         "assessment.response",
                         data.path("candidateDigest").asText(),
-                        com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
-                            resolved
-                        ),
+                        AssessmentVerdict.fromWire(resolved),
                         List.of(
                             new AssistantProtocol.AssessmentCheck(
                                 request.path("messageId").asText(),
@@ -183,9 +189,7 @@ class DashboardAssessmentTest {
                                     ? "invented requirement"
                                     : request.path("message").asText(),
                                 "Explicit request coverage",
-                                com.voltcanary.aiagent.orchestration.contract.AssessmentVerdict.fromWire(
-                                    resolved
-                                ),
+                                AssessmentVerdict.fromWire(resolved),
                                 List.of("actual"),
                                 "Candidate configuration evidence"
                             )
@@ -246,7 +250,9 @@ class DashboardAssessmentTest {
                     if (
                         verdict.equals("VERIFICATION_TRACE_UNAVAILABLE") &&
                         stage.equals("OUTCOME_VERIFICATION")
-                    ) throw new IllegalStateException("Fixture verification trace unavailable");
+                    ) {
+                        throw new IllegalStateException("Fixture verification trace unavailable");
+                    }
                     f.traces.append(correlation, attemptId, stage, status, code, duration, details);
                 }
             );
@@ -365,9 +371,7 @@ class DashboardAssessmentTest {
             );
             boolean passed = verdict.equals("RECOVERED") || verdict.equals("SATISFIED");
             assertEquals(
-                passed
-                    ? com.voltcanary.aiagent.orchestration.contract.PlanStatus.WAITING_CONFIRMATION
-                    : com.voltcanary.aiagent.orchestration.contract.PlanStatus.FAILED,
+                passed ? PlanStatus.WAITING_CONFIRMATION : PlanStatus.FAILED,
                 state.status(),
                 verdict + f.mapper.valueToTree(state).toString() + f.traceEvents.toString()
             );

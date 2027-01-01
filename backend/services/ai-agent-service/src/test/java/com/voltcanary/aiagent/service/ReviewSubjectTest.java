@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.FactConfirmation;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
+import com.voltcanary.aiagent.orchestration.contract.ParameterOrigin;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
@@ -82,10 +84,10 @@ class ReviewSubjectTest {
                 DASHBOARD_FACT,
                 "dashboardId",
                 null,
-                com.voltcanary.aiagent.orchestration.contract.ParameterOrigin.DOMAIN_RECEIPT,
+                ParameterOrigin.DOMAIN_RECEIPT,
                 null,
                 SAVED.toString(),
-                com.voltcanary.aiagent.orchestration.contract.FactConfirmation.CONFIRMED
+                FactConfirmation.CONFIRMED
             ),
             "dashboard-id",
             new IntentPlans.Output(

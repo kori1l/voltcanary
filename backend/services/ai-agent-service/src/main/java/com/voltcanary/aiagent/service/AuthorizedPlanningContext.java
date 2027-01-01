@@ -1,10 +1,11 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -13,16 +14,23 @@ import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.web.OrganizationSelection;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -34,7 +42,8 @@ public class AuthorizedPlanningContext {
     private static final int MAX_RESOURCE_LABEL_CHARACTERS = 255;
     private static final int DUPLICATE_NAME_SEARCH_LIMIT = 100;
     private static final int MAX_EXISTING_DEVICE_OPTIONS = 5;
-    private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE = "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
+    private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE =
+        "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
     private static final String DASHBOARD_RESOURCE_PATH = "/dashboards/";
     /** The owner's wire permission for changing a draft. */
     private static final String DASHBOARD_EDIT_PERMISSION = "edit";
@@ -52,11 +61,11 @@ public class AuthorizedPlanningContext {
         Map<String, Object> summary
     ) {
         public ResourceRef {
-            java.util.Objects.requireNonNull(kind, "Resource kind is required");
+            Objects.requireNonNull(kind, "Resource kind is required");
         }
     }
 
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record AccountScopeSnapshot(UUID id, UUID userId, AccountStatus status) {}
 
     public record Scope(UUID userId, UUID accountId) {}
@@ -100,43 +109,64 @@ public class AuthorizedPlanningContext {
         return ExplicitDashboardLookup.referenceIn(message).flatMap(id -> {
             try {
                 var dashboard = PlanningContextRead.read(
-                    dashboards, DASHBOARD_RESOURCE_PATH + id, authorization, false
+                    dashboards,
+                    DASHBOARD_RESOURCE_PATH + id,
+                    authorization,
+                    false
                 );
-                if (dashboard != null && id.toString().equals(dashboard.at("/dashboard/id").asText())) {
-                    boolean editable = java.util.stream.StreamSupport.stream(
-                        dashboard.path("permissions").spliterator(), false
+                if (
+                    dashboard != null &&
+                    id.toString().equals(dashboard.at("/dashboard/id").asText())
+                ) {
+                    boolean editable = StreamSupport.stream(
+                        dashboard.path("permissions").spliterator(),
+                        false
                     ).anyMatch(permission -> DASHBOARD_EDIT_PERMISSION.equals(permission.asText()));
-                    return Optional.of(new ExplicitDashboardLookup(
-                        id,
-                        editable
-                            ? ExplicitDashboardLookup.Outcome.AVAILABLE
-                            : ExplicitDashboardLookup.Outcome.READ_ONLY,
-                        dashboard.at("/dashboard/name").asText(id.toString())
-                    ));
+                    return Optional.of(
+                        new ExplicitDashboardLookup(
+                            id,
+                            editable
+                                ? ExplicitDashboardLookup.Outcome.AVAILABLE
+                                : ExplicitDashboardLookup.Outcome.READ_ONLY,
+                            dashboard.at("/dashboard/name").asText(id.toString())
+                        )
+                    );
                 }
-                return Optional.of(ExplicitDashboardLookup.missing(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
+                return Optional.of(
+                    ExplicitDashboardLookup.missing(id, ExplicitDashboardLookup.Outcome.UNVERIFIED)
+                );
             } catch (ApplicationFailure failure) {
-                var outcome = failure.kind() == FailureKind.NOT_FOUND
-                    ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
-                    : ExplicitDashboardLookup.Outcome.UNVERIFIED;
+                var outcome =
+                    failure.kind() == FailureKind.NOT_FOUND
+                        ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
+                        : ExplicitDashboardLookup.Outcome.UNVERIFIED;
                 return Optional.of(ExplicitDashboardLookup.missing(id, outcome));
             }
         });
     }
 
     public Scope scope(AuthenticatedUser user, String authorization) {
-        UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
+        UUID selected = OrganizationSelection.current();
         if (selected != null) {
-            var organization = PlanningContextRead.read(devices,
-                "/workspaces/" + selected + "/resource-accounts/organization", authorization, false);
-            if (organization == null ||
+            var organization = PlanningContextRead.read(
+                devices,
+                "/workspaces/" + selected + "/resource-accounts/organization",
+                authorization,
+                false
+            );
+            if (
+                organization == null ||
                 !selected.toString().equals(organization.at("/membership/workspaceId").asText()) ||
-                !user.userId().toString().equals(organization.at("/membership/userId").asText())) {
+                !user.userId().toString().equals(organization.at("/membership/userId").asText())
+            ) {
                 throw AiAgentFailure.ORGANIZATION_ACCESS_DENIED.because(
                     "Active organization membership required"
                 );
             }
-            return new Scope(user.userId(), UUID.fromString(organization.path("accountId").asText()));
+            return new Scope(
+                user.userId(),
+                UUID.fromString(organization.path("accountId").asText())
+            );
         }
         AccountScopeSnapshot account = PlanningContextRead.read(
             devices,
@@ -152,9 +182,11 @@ public class AuthorizedPlanningContext {
         ) {
             throw AiAgentFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active owned account required");
         }
-        if (account.id() == null) throw AiAgentFailure.ACCOUNT_SCOPE_UNAVAILABLE.because(
-            "Account scope snapshot unavailable"
-        );
+        if (account.id() == null) {
+            throw AiAgentFailure.ACCOUNT_SCOPE_UNAVAILABLE.because(
+                "Account scope snapshot unavailable"
+            );
+        }
         return new Scope(user.userId(), account.id());
     }
 
@@ -193,7 +225,7 @@ public class AuthorizedPlanningContext {
             )
         );
         guard.inspect(context);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "CONTEXT",
             TraceStatus.SUCCEEDED,
             null,
@@ -210,14 +242,12 @@ public class AuthorizedPlanningContext {
     }
 
     private void copyScalars(Map<String, Object> input, Map<String, Object> context) {
-        if (input.get("originalDeviceRequest") instanceof String original) context.put(
-            "originalDeviceRequest",
-            original
-        );
-        if (hslSourceAvailable()) context.put(
-            "deviceSetupCapabilities",
-            List.of(HslReviewTarget.PROVIDER)
-        );
+        if (input.get("originalDeviceRequest") instanceof String original) {
+            context.put("originalDeviceRequest", original);
+        }
+        if (hslSourceAvailable()) {
+            context.put("deviceSetupCapabilities", List.of(HslReviewTarget.PROVIDER));
+        }
         for (String key : Set.of(
             "name",
             "type",
@@ -237,14 +267,13 @@ public class AuthorizedPlanningContext {
             "priorAssistantQuestion"
         )) {
             Object value = input.get(key);
-            if (
-                value instanceof String || value instanceof Boolean || value instanceof Number
-            ) context.put(key, value);
+            if (value instanceof String || value instanceof Boolean || value instanceof Number) {
+                context.put(key, value);
+            }
         }
-        if (input.get("clarificationAnswers") instanceof List<?> answers) context.put(
-            "clarificationAnswers",
-            List.copyOf(answers)
-        );
+        if (input.get("clarificationAnswers") instanceof List<?> answers) {
+            context.put("clarificationAnswers", List.copyOf(answers));
+        }
     }
 
     private void select(
@@ -255,7 +284,9 @@ public class AuthorizedPlanningContext {
         String authorization
     ) {
         Object candidate = input.get(kind.wireValue() + "Id");
-        if (candidate == null) return;
+        if (candidate == null) {
+            return;
+        }
         UUID id;
         try {
             id = UUID.fromString(candidate.toString());
@@ -284,32 +315,38 @@ public class AuthorizedPlanningContext {
 
     public void revalidate(List<ResourceRef> refs, String authorization) {
         JsonNode widgetTypes = null;
-        var checkedPaths = new java.util.HashSet<String>();
+        var checkedPaths = new HashSet<String>();
         for (ResourceRef ref : refs) {
             switch (ref.kind()) {
                 case TYPE, TEMPLATE, METRIC -> {
                 }
                 case WIDGET_DESCRIPTOR -> {
-                    if (widgetTypes == null) widgetTypes = read(
-                        dashboards,
-                        "/dashboards/composition/widget-types",
-                        authorization
-                    );
+                    if (widgetTypes == null) {
+                        widgetTypes = read(
+                            dashboards,
+                            "/dashboards/composition/widget-types",
+                            authorization
+                        );
+                    }
                     requireDescriptor(ref, widgetTypes);
                     continue;
                 }
                 case DASHBOARD_DATA -> {
                     Object device = ref.summary().get("deviceId");
-                    if (device == null) throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
-                        "Dashboard data selection unavailable"
-                    );
+                    if (device == null) {
+                        throw AiAgentFailure.DASHBOARD_DATA_NOT_FOUND.because(
+                            "Dashboard data selection unavailable"
+                        );
+                    }
                     readOnce(devices, "/devices/" + device, authorization, checkedPaths);
-                    if (ref.summary().get("sourceId") != null) readOnce(
-                        devices,
-                        "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
-                        authorization,
-                        checkedPaths
-                    );
+                    if (ref.summary().get("sourceId") != null) {
+                        readOnce(
+                            devices,
+                            "/devices/" + device + "/data-sources/" + ref.summary().get("sourceId"),
+                            authorization,
+                            checkedPaths
+                        );
+                    }
                     continue;
                 }
                 case SOURCE -> {
@@ -360,13 +397,14 @@ public class AuthorizedPlanningContext {
         JsonNode descriptor = null;
         if (widgetTypes != null && widgetTypes.isArray()) {
             for (JsonNode candidate : widgetTypes) {
-                if (ref.resourceId().equals(candidate.path("type").asText())) descriptor =
-                    candidate;
+                if (ref.resourceId().equals(candidate.path("type").asText())) {
+                    descriptor = candidate;
+                }
             }
         }
-        if (descriptor == null) throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because(
-            "Widget descriptor unavailable"
-        );
+        if (descriptor == null) {
+            throw AiAgentFailure.WIDGET_DESCRIPTOR_CHANGED.because("Widget descriptor unavailable");
+        }
         JsonNode settings = descriptor.path("capabilities").path("settings");
         Object reviewed = ref.summary().get("settings");
         if (
@@ -446,7 +484,9 @@ public class AuthorizedPlanningContext {
         String authorization,
         Set<String> checkedPaths
     ) {
-        if (checkedPaths.add(path)) read(client, path, authorization);
+        if (checkedPaths.add(path)) {
+            read(client, path, authorization);
+        }
     }
 
     public boolean hasDeviceName(String name, String authorization) {
@@ -469,43 +509,60 @@ public class AuthorizedPlanningContext {
                 "Duplicate-name review unavailable"
             );
         }
-        if (matches == null || !matches.isArray()) throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
-            "Device catalogue unavailable"
-        );
-        for (JsonNode device : matches)
-            if (name.equalsIgnoreCase(device.path("name").asText())) return true;
+        if (matches == null || !matches.isArray()) {
+            throw AiAgentFailure.DEVICE_CATALOGUE_UNAVAILABLE.because(
+                "Device catalogue unavailable"
+            );
+        }
+        for (JsonNode device : matches) {
+            if (name.equalsIgnoreCase(device.path("name").asText())) {
+                return true;
+            }
+        }
         return false;
     }
 
     public List<AssistantProtocol.ExistingDevice> existingDevices(
-        String name, String deviceType, String authorization
+        String name,
+        String deviceType,
+        String authorization
     ) {
         var found = new ArrayList<AssistantProtocol.ExistingDevice>();
         int offset = 0;
         try {
             while (found.size() < MAX_EXISTING_DEVICE_OPTIONS) {
                 int pageOffset = offset;
-                var page = devices.get().uri(uri -> uri.path("/devices")
-                    .queryParam("search", "{name}")
-                    .queryParam("type", "{type}")
-                    .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
-                    .queryParam("offset", pageOffset)
-                    .build(name, deviceType))
-                    .header("Authorization", authorization).retrieve().body(JsonNode.class);
+                var page = devices
+                    .get()
+                    .uri(uri ->
+                        uri
+                            .path("/devices")
+                            .queryParam("search", "{name}")
+                            .queryParam("type", "{type}")
+                            .queryParam("limit", DUPLICATE_NAME_SEARCH_LIMIT)
+                            .queryParam("offset", pageOffset)
+                            .build(name, deviceType)
+                    )
+                    .header("Authorization", authorization)
+                    .retrieve()
+                    .body(JsonNode.class);
                 requireDeviceMatches(page);
                 for (var device : page) {
                     if (
                         name.strip().equalsIgnoreCase(device.path("name").asText().strip()) &&
                         deviceType.equals(device.path("type").asText()) &&
-                        com.voltcanary.common.events.device.DeviceStatus.valueOf(
-                            device.path("status").asText()
-                        ) != com.voltcanary.common.events.device.DeviceStatus.DECOMMISSIONED
+                        DeviceStatus.valueOf(device.path("status").asText()) !=
+                            DeviceStatus.DECOMMISSIONED
                     ) {
                         found.add(existingDevice(device, "id", "name"));
-                        if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) return List.copyOf(found);
+                        if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) {
+                            return List.copyOf(found);
+                        }
                     }
                 }
-                if (page.size() < DUPLICATE_NAME_SEARCH_LIMIT) break;
+                if (page.size() < DUPLICATE_NAME_SEARCH_LIMIT) {
+                    break;
+                }
                 offset += DUPLICATE_NAME_SEARCH_LIMIT;
             }
         } catch (RestClientException | IllegalArgumentException failure) {
@@ -514,20 +571,31 @@ public class AuthorizedPlanningContext {
         return List.copyOf(found);
     }
 
-    List<AssistantProtocol.ExistingDevice> existingDevices(HslReviewTarget target, String authorization) {
+    List<AssistantProtocol.ExistingDevice> existingDevices(
+        HslReviewTarget target,
+        String authorization
+    ) {
         try (
-            var lookup = com.voltcanary.aiagent.trace.AssistantTrace.start(
-                "CONTEXT_READ", Map.of("path", "/devices/data-source-matches")
+            var lookup = AssistantTrace.start(
+                "CONTEXT_READ",
+                Map.of("path", "/devices/data-source-matches")
             )
         ) {
-            var page = devices.post().uri("/devices/data-source-matches").header("Authorization", authorization)
-                .body(target.ownerLookup()).retrieve().body(JsonNode.class);
+            var page = devices
+                .post()
+                .uri("/devices/data-source-matches")
+                .header("Authorization", authorization)
+                .body(target.ownerLookup())
+                .retrieve()
+                .body(JsonNode.class);
             requireDeviceMatches(page);
             var found = new LinkedHashMap<UUID, AssistantProtocol.ExistingDevice>();
             for (var device : page) {
                 var option = existingDevice(device, "deviceId", "deviceName");
                 found.putIfAbsent(option.deviceId(), option);
-                if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) break;
+                if (found.size() == MAX_EXISTING_DEVICE_OPTIONS) {
+                    break;
+                }
             }
             lookup.success(Map.of("matchCount", found.size()));
             return List.copyOf(found.values());
@@ -536,30 +604,43 @@ public class AuthorizedPlanningContext {
         }
     }
 
-    private static AssistantProtocol.ExistingDevice existingDevice(JsonNode value, String id, String name) {
+    private static AssistantProtocol.ExistingDevice existingDevice(
+        JsonNode value,
+        String id,
+        String name
+    ) {
         String label = value.path(name).asText().strip();
         if (label.isEmpty() || label.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
             throw unavailableDeviceLookup();
         }
-        return new AssistantProtocol.ExistingDevice(UUID.fromString(value.path(id).asText()), label);
+        return new AssistantProtocol.ExistingDevice(
+            UUID.fromString(value.path(id).asText()),
+            label
+        );
     }
 
     private static void requireDeviceMatches(JsonNode page) {
-        if (page == null || !page.isArray()) throw unavailableDeviceLookup();
+        if (page == null || !page.isArray()) {
+            throw unavailableDeviceLookup();
+        }
     }
 
     private static StepPreparationFailure unavailableDeviceLookup() {
-        return new StepPreparationFailure(new AssistantProtocol.Diagnostic(
-            "DEPENDENCY", DEVICE_IDENTITY_LOOKUP_UNAVAILABLE,
-            AssistantMessages.DEVICE_IDENTITY_LOOKUP_UNAVAILABLE.text(), List.of(), false
-        ));
+        return new StepPreparationFailure(
+            new AssistantProtocol.Diagnostic(
+                "DEPENDENCY",
+                DEVICE_IDENTITY_LOOKUP_UNAVAILABLE,
+                AssistantMessages.DEVICE_IDENTITY_LOOKUP_UNAVAILABLE.text(),
+                List.of(),
+                false
+            )
+        );
     }
 
-    public void revalidateCreatedDevices(
-        com.voltcanary.aiagent.dto.ExecutePlanResponse execution,
-        String authorization
-    ) {
-        if (execution == null) return;
+    public void revalidateCreatedDevices(ExecutePlanResponse execution, String authorization) {
+        if (execution == null) {
+            return;
+        }
         for (var action : execution.actions()) {
             Object id = action.result().get("deviceId");
             if (id != null) {
@@ -592,16 +673,20 @@ public class AuthorizedPlanningContext {
         String idField,
         List<ResourceRef> refs
     ) {
-        if (values == null || !values.isArray()) throw AiAgentFailure.CATALOGUE_UNAVAILABLE.because(
-            "Catalogue unavailable"
-        );
-        if (values.size() > MAX_CATALOGUE_CHOICES) throw AiAgentFailure.CATALOGUE_TOO_LARGE.because(
-            "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
-        );
+        if (values == null || !values.isArray()) {
+            throw AiAgentFailure.CATALOGUE_UNAVAILABLE.because("Catalogue unavailable");
+        }
+        if (values.size() > MAX_CATALOGUE_CHOICES) {
+            throw AiAgentFailure.CATALOGUE_TOO_LARGE.because(
+                "Narrow the catalogue to at most " + MAX_CATALOGUE_CHOICES + " choices"
+            );
+        }
         List<Map<String, Object>> result = new ArrayList<>();
         for (JsonNode value : values) {
             String id = value.path(idField).asText();
-            if (id.isBlank()) continue;
+            if (id.isBlank()) {
+                continue;
+            }
             ResourceRef ref = new ResourceRef(
                 UUID.randomUUID().toString(),
                 kind,
@@ -611,7 +696,9 @@ public class AuthorizedPlanningContext {
             refs.add(ref);
             Map<String, Object> entry = StableOrder.copy(ref.summary());
             entry.put("ref", ref.ref());
-            if (kind == PlanningResourceKind.TYPE) entry.put("code", id);
+            if (kind == PlanningResourceKind.TYPE) {
+                entry.put("code", id);
+            }
             result.add(entry);
         }
         return result;
@@ -622,11 +709,11 @@ public class AuthorizedPlanningContext {
         for (String key : List.of("name", "displayName", "type", "code")) {
             if (value.hasNonNull(key) && value.path(key).isTextual()) {
                 String text = value.path(key).asText();
-                if (
-                    text.length() > MAX_RESOURCE_LABEL_CHARACTERS
-                ) throw AiAgentFailure.RESOURCE_LABEL_TOO_LONG.because(
-                    "Resource label exceeds limit"
-                );
+                if (text.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
+                    throw AiAgentFailure.RESOURCE_LABEL_TOO_LONG.because(
+                        "Resource label exceeds limit"
+                    );
+                }
                 result.put(key, text);
             }
         }

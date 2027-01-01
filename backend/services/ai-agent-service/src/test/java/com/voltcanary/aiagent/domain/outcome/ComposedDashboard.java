@@ -49,7 +49,9 @@ public final class ComposedDashboard {
         context.set("time", time(period));
         definition.putArray("sections");
         var widgets = definition.putArray("widgets");
-        for (var panel : panels) widgets.add(widget(panel, period, devices, sources));
+        for (var panel : panels) {
+            widgets.add(widget(panel, period, devices, sources));
+        }
         var layouts = definition.putObject("layouts");
         COLUMNS.forEach((breakpoint, columns) -> layouts.set(breakpoint, pack(panels, columns)));
         definition.putArray("screens");
@@ -89,31 +91,40 @@ public final class ComposedDashboard {
             query.put("reducer", "RAW");
             if (type.equals("time-series")) {
                 var series = query.putArray("series");
-                for (String device : selected)
+                for (String device : selected) {
                     series
                         .addObject()
                         .put("deviceId", device)
                         .put("metric", (String) panel.get("metric"));
+                }
             }
         }
         if (type.startsWith("vehicle-")) {
             presentation.put("showMapDetails", false).put("follow", true);
-            if (selected.size() == 1) query.put(
-                "sourceId",
-                external.getOrDefault(
-                    String.valueOf(panel.get("sourceId")),
-                    "feed-" + selected.getFirst()
-                )
-            );
-            else {
+            if (selected.size() == 1) {
+                query.put(
+                    "sourceId",
+                    external.getOrDefault(
+                        String.valueOf(panel.get("sourceId")),
+                        "feed-" + selected.getFirst()
+                    )
+                );
+            } else {
                 var sources = query.putObject("vehicleSources");
-                for (String device : selected) sources.put(device, "feed-" + device);
+                for (String device : selected) {
+                    sources.put(device, "feed-" + device);
+                }
             }
         }
-        if (panel.get("settings") instanceof Map<?, ?> settings) settings.forEach((key, value) -> {
-            if (value == null) presentation.remove((String) key);
-            else presentation.set((String) key, JSON.valueToTree(value));
-        });
+        if (panel.get("settings") instanceof Map<?, ?> settings) {
+            settings.forEach((key, value) -> {
+                if (value == null) {
+                    presentation.remove((String) key);
+                } else {
+                    presentation.set((String) key, JSON.valueToTree(value));
+                }
+            });
+        }
         widget.putObject("navigation");
         var payload = widget.putObject("payload");
         copy(panel, "text", payload);
@@ -151,7 +162,9 @@ public final class ComposedDashboard {
     }
 
     private static void copy(Map<String, ?> panel, String field, ObjectNode target) {
-        if (panel.get(field) instanceof String value) target.put(field, value);
+        if (panel.get(field) instanceof String value) {
+            target.put(field, value);
+        }
     }
 
     private static ObjectNode scope(List<String> devices) {

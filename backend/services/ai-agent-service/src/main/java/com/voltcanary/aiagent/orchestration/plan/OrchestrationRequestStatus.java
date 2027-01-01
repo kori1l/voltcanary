@@ -10,7 +10,9 @@ public enum OrchestrationRequestStatus {
 
     @JsonCreator
     public static OrchestrationRequestStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Protocol selection is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Protocol selection is required");
+        }
         return valueOf(value);
     }
 

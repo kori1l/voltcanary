@@ -2,6 +2,7 @@ package com.voltcanary.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.Method;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class PreparedEnergyCalculatorTest {
@@ -26,7 +28,7 @@ class PreparedEnergyCalculatorTest {
 
     @Test
     void overlappingCyclesNormalizeRawSamplesOnce() {
-        List<Reading> values = java.util.stream.IntStream.range(0, 20000)
+        List<Reading> values = IntStream.range(0, 20000)
             .mapToObj(index -> new Reading(base.plusSeconds(index), index, "Wh", "canonical", "OK"))
             .toList();
         var samples = new CountingList<>(values);
@@ -66,9 +68,9 @@ class PreparedEnergyCalculatorTest {
                     List.of()
                 )
             );
-            assertThat(
-                mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(actual)
-            ).isEqualTo(mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(expected));
+            assertThat(mapper.<JsonNode>valueToTree(actual)).isEqualTo(
+                mapper.<JsonNode>valueToTree(expected)
+            );
         }
         assertThat(samples.visits).isEqualTo(20000);
         assertThat(oldSamples.visits).isEqualTo(640000);
@@ -110,8 +112,12 @@ class PreparedEnergyCalculatorTest {
                 double value =
                     method == Method.COUNTER_DELTA ? (index % 120) * 50 : random.nextInt(2000);
                 String unit = method == Method.COUNTER_DELTA ? "Wh" : "W";
-                if (index % 31 == 0) value = Double.NaN;
-                if (index % 37 == 0) unit = "unknown";
+                if (index % 31 == 0) {
+                    value = Double.NaN;
+                }
+                if (index % 37 == 0) {
+                    unit = "unknown";
+                }
                 Instant time = base.plusSeconds(index * 60L + (index > 400 ? 3600 : 0));
                 var sample = new Reading(
                     time,
@@ -121,10 +127,12 @@ class PreparedEnergyCalculatorTest {
                     index % 23 == 0 ? "SUSPECT" : "OK"
                 );
                 samples.add(sample);
-                if (index % 19 == 0) samples.add(sample);
-                if (index % 17 == 0) samples.add(
-                    new Reading(time, value + 1, unit, "canonical", "OK")
-                );
+                if (index % 19 == 0) {
+                    samples.add(sample);
+                }
+                if (index % 17 == 0) {
+                    samples.add(new Reading(time, value + 1, unit, "canonical", "OK"));
+                }
             }
             Collections.shuffle(samples, random);
             var events = List.of(
@@ -195,11 +203,9 @@ class PreparedEnergyCalculatorTest {
                     to,
                     policy
                 );
-                assertThat(mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(actual))
+                assertThat(mapper.<JsonNode>valueToTree(actual))
                     .as("%s window%d", method, iteration)
-                    .isEqualTo(
-                        mapper.<com.fasterxml.jackson.databind.JsonNode>valueToTree(expected)
-                    );
+                    .isEqualTo(mapper.<JsonNode>valueToTree(expected));
             }
         }
     }

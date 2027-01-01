@@ -1,8 +1,8 @@
 package com.voltcanary.device.domain;
 
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
-import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import jakarta.persistence.Column;
@@ -12,6 +12,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -96,7 +97,9 @@ public class DataSource {
     private Instant updatedAt;
 
     public long runtimeConfigVersion() {
-        if (updatedAt == null) return 0L;
+        if (updatedAt == null) {
+            return 0L;
+        }
         return Math.addExact(
             Math.multiplyExact(updatedAt.getEpochSecond(), 1_000_000_000L),
             updatedAt.getNano()
@@ -104,7 +107,9 @@ public class DataSource {
     }
 
     public SourceStatus runtimeStatus(AccountStatus accountStatus, DeviceStatus deviceStatus) {
-        if (status == SourceStatus.REVOKED) return SourceStatus.REVOKED;
+        if (status == SourceStatus.REVOKED) {
+            return SourceStatus.REVOKED;
+        }
         return enabled &&
             status == SourceStatus.ACTIVE &&
             accountStatus == AccountStatus.ACTIVE &&
@@ -114,9 +119,9 @@ public class DataSource {
     }
 
     public void advanceRuntimeVersion(Instant now) {
-        Instant next = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant next = now.truncatedTo(ChronoUnit.MICROS);
         if (updatedAt != null && !next.isAfter(updatedAt)) {
-            next = updatedAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusNanos(1_000);
+            next = updatedAt.truncatedTo(ChronoUnit.MICROS).plusNanos(1_000);
         }
         updatedAt = next;
     }

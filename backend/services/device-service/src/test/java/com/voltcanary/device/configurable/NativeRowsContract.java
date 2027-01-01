@@ -2,30 +2,46 @@ package com.voltcanary.device.configurable;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
+import com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowMutations;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowQueries;
 import com.voltcanary.device.configurable.adapter.JdbcNativeRowReviews;
+import com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations;
 import com.voltcanary.device.configurable.adapter.JdbcNativeSharedRows;
 import com.voltcanary.device.configurable.adapter.JdbcNativeSharing;
 import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.domain.NativeQueryPage;
+import com.voltcanary.device.configurable.domain.NativeRow;
+import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
+import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
+import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
+import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -102,8 +118,11 @@ abstract class NativeRowsContract {
             .put("reviewId", review.id().toString())
             .put("operation", operation)
             .put("idempotencyKey", review.reservationKey());
-        if (version == null) spec.putNull("expectedRowVersion");
-        else spec.put("expectedRowVersion", version);
+        if (version == null) {
+            spec.putNull("expectedRowVersion");
+        } else {
+            spec.put("expectedRowVersion", version);
+        }
         spec.putObject("target")
             .put("datasetId", review.datasetId().toString())
             .put("schemaRevision", 1);
@@ -123,7 +142,7 @@ abstract class NativeRowsContract {
     }
 
     ObjectNode value(ObjectNode root, long id, String type) {
-        return ((com.fasterxml.jackson.databind.node.ArrayNode) root.at("/spec/values"))
+        return ((ArrayNode) root.at("/spec/values"))
             .addObject()
             .put("fieldId", new UUID(0, id).toString())
             .putObject("literal")
@@ -174,7 +193,7 @@ abstract class NativeRowsContract {
             f.account(),
             f.actor(),
             prepared.id(),
-            com.voltcanary.device.configurable.domain.NativeRowOutcome.FAILED,
+            NativeRowOutcome.FAILED,
             "FIXTURE_FAILURE"
         );
         assertEquals(NativeReviewStatus.FAILED, failed.status());
@@ -200,9 +219,9 @@ abstract class NativeRowsContract {
         insert(f, "archived row");
         var captured = head(f);
         var query = parser.parse(query(f, 10, null).toString());
-        var history = new com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows(
+        var history = new JdbcNativeHistoryRows(
             source(),
-            new com.voltcanary.device.configurable.adapter.NativeQueryCursor(new byte[32], clock),
+            new NativeQueryCursor(new byte[32], clock),
             null
         );
         var removed = reserve(f);
@@ -267,18 +286,16 @@ abstract class NativeRowsContract {
             .addObject()
             .put("fieldId", f.dataset().recordIdFieldId().toString())
             .put("direction", "ASC");
-        if (cursor == null) spec.putNull("cursor");
-        else spec.put("cursor", cursor);
+        if (cursor == null) {
+            spec.putNull("cursor");
+        } else {
+            spec.put("cursor", cursor);
+        }
         spec.putObject("read").put("mode", "LIVE");
         return root;
     }
 
-    private com.voltcanary.vcl.VclDocument snapshotQuery(
-        Fixture f,
-        int limit,
-        UUID snapshotId,
-        String cursor
-    ) {
+    private VclDocument snapshotQuery(Fixture f, int limit, UUID snapshotId, String cursor) {
         var document = query(f, limit, cursor);
         ((ObjectNode) document.path("spec"))
             .putObject("read")
@@ -297,7 +314,7 @@ abstract class NativeRowsContract {
         var pinnedQuery = snapshotQuery(f, 10, snapshot.snapshotId(), null);
         var original = queries(clock).query(f.account(), f.actor(), pinnedQuery);
 
-        var migrations = new com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations(
+        var migrations = new JdbcNativeSchemaMigrations(
             source(),
             clock,
             NativeRowsContract::emptyDependencyCuts
@@ -356,7 +373,7 @@ abstract class NativeRowsContract {
         var f = fixture(true);
         insert(f, "reset row");
         var before = head(f);
-        var migrations = new com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations(
+        var migrations = new JdbcNativeSchemaMigrations(
             source(),
             clock,
             NativeRowsContract::emptyDependencyCuts
@@ -435,7 +452,7 @@ abstract class NativeRowsContract {
         insert(f, "archived collection row");
         var before = head(f);
         var rowReview = reserve(f);
-        var migrations = new com.voltcanary.device.configurable.adapter.JdbcNativeSchemaMigrations(
+        var migrations = new JdbcNativeSchemaMigrations(
             source(),
             clock,
             NativeRowsContract::emptyDependencyCuts
@@ -485,9 +502,9 @@ abstract class NativeRowsContract {
                 .asText()
         );
         assertTrue(new JdbcNativeDatasetCatalog(source()).current(f.account(), dataset).isEmpty());
-        var history = new com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows(
+        var history = new JdbcNativeHistoryRows(
             source(),
-            new com.voltcanary.device.configurable.adapter.NativeQueryCursor(new byte[32], clock),
+            new NativeQueryCursor(new byte[32], clock),
             null
         );
         final int generationPageRows = 10;
@@ -499,10 +516,7 @@ abstract class NativeRowsContract {
             generationPageRows
         );
         assertEquals(1, generations.items().size());
-        assertEquals(
-            com.voltcanary.device.configurable.domain.NativeGenerationStatus.ARCHIVED,
-            generations.items().getFirst().status()
-        );
+        assertEquals(NativeGenerationStatus.ARCHIVED, generations.items().getFirst().status());
         assertEquals(
             "ARCHIVED",
             NativeFixtures.MAPPER.valueToTree(generations).at("/items/0/status").asText()
@@ -533,7 +547,7 @@ abstract class NativeRowsContract {
         );
     }
 
-    private static com.fasterxml.jackson.databind.JsonNode emptyDependencyCuts(
+    private static JsonNode emptyDependencyCuts(
         UUID account,
         UUID actor,
         UUID dataset,
@@ -548,7 +562,7 @@ abstract class NativeRowsContract {
                 .put("datasetId", dataset.toString())
                 .put("schemaRevision", revision)
                 .put("complete", true)
-                .put("cutDigest", com.voltcanary.vcl.VclCanonical.sha256("[]"));
+                .put("cutDigest", VclCanonical.sha256("[]"));
             empty.putArray("dependencies");
         }
         return cuts;
@@ -612,7 +626,9 @@ abstract class NativeRowsContract {
         var template = parser.parse(query(f, 1, null).toString());
         var sealed = queries(clock).seal(f.account(), f.actor(), template);
         var document = snapshotQuery(f, 1, sealed.snapshotId(), null);
-        for (int i = 1; i < 8; i++) queries(clock).seal(f.account(), f.actor(), template);
+        for (int i = 1; i < 8; i++) {
+            queries(clock).seal(f.account(), f.actor(), template);
+        }
         assertEquals(
             "SNAPSHOT_QUOTA",
             assertThrows(VclException.class, () ->
@@ -661,7 +677,7 @@ abstract class NativeRowsContract {
         var f = fixture(true);
         UUID interval = new UUID(0, 10);
         UUID keyField = new UUID(0, 3);
-        var key = java.util.Map.<UUID, com.fasterxml.jackson.databind.JsonNode>of(
+        var key = Map.<UUID, JsonNode>of(
             keyField,
             NativeFixtures.MAPPER.createObjectNode().put("type", "BOOLEAN").put("value", true)
         );
@@ -677,11 +693,7 @@ abstract class NativeRowsContract {
         apply(f, prepare(f, row, insert));
 
         var template = parser.parse(query(f, 10, null).toString());
-        var projection =
-            new com.voltcanary.device.configurable.port.NativeRowQueries.AsOfProjection(
-                interval,
-                List.of(keyField)
-            );
+        var projection = new NativeRowQueries.AsOfProjection(interval, List.of(keyField));
         var unindexed = queries(clock).seal(f.account(), f.actor(), template);
         assertEquals(
             "ASOF_PROJECTION_CONFLICT",
@@ -904,7 +916,7 @@ abstract class NativeRowsContract {
             var results = executor.invokeAll(
                 intents
                     .stream()
-                    .<java.util.concurrent.Callable<String>>map(review -> () -> {
+                    .<Callable<String>>map(review -> () -> {
                         try {
                             return apply(f, review).status().name();
                         } catch (VclException conflict) {
@@ -1034,7 +1046,7 @@ abstract class NativeRowsContract {
         );
         insert(f, "d");
         String cursor = second.nextCursor();
-        com.voltcanary.device.configurable.domain.NativeQueryPage last;
+        NativeQueryPage last;
         do {
             last = queries(clock).query(
                 f.account(),
@@ -1236,7 +1248,7 @@ abstract class NativeRowsContract {
         var prepared = prepare(f, reserved, mutation(f, reserved, "INSERT", "one", null));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var results = executor.invokeAll(
-                List.<java.util.concurrent.Callable<NativeRowReview>>of(
+                List.<Callable<NativeRowReview>>of(
                     () -> apply(f, prepared),
                     () -> apply(f, prepared)
                 )
@@ -1271,12 +1283,8 @@ abstract class NativeRowsContract {
             .putObject("target")
             .put("kind", "DATASET")
             .put("datasetId", target.dataset().schema().id().toString());
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) document.at(
-                "/spec/storage/indexedFieldIds"
-            )
-        ).add(new UUID(0, 9).toString());
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        ((ArrayNode) document.at("/spec/storage/indexedFieldIds")).add(new UUID(0, 9).toString());
+        var schema = NativeSchema.compile(
             document.toString(),
             JdbcNativeDatasetCatalog.emptyMetadata(target.account())
         );
@@ -1362,7 +1370,7 @@ abstract class NativeRowsContract {
         );
         sql().update(
             "UPDATE accounts SET updated_at=? WHERE id=?",
-            java.time.LocalDateTime.of(2030, 1, 1, 0, 0),
+            LocalDateTime.of(2030, 1, 1, 0, 0),
             f.account()
         );
         assertEquals(
@@ -1388,7 +1396,7 @@ abstract class NativeRowsContract {
             f.actor(),
             parser.parse(query(f, 10, null).toString())
         );
-        var actual = new java.util.ArrayList<UUID>();
+        var actual = new ArrayList<UUID>();
         String cursor = null;
         do {
             var document = query(f, 1, cursor);
@@ -1400,15 +1408,12 @@ abstract class NativeRowsContract {
             );
             actual.add(page.rows().getFirst().recordId());
             cursor = page.nextCursor();
-            if (cursor == null) assertEquals("COMPLETE", page.completeness().name());
+            if (cursor == null) {
+                assertEquals("COMPLETE", page.completeness().name());
+            }
         } while (cursor != null);
         assertEquals(
-            ascending
-                .rows()
-                .reversed()
-                .stream()
-                .map(com.voltcanary.device.configurable.domain.NativeRow::recordId)
-                .toList(),
+            ascending.rows().reversed().stream().map(NativeRow::recordId).toList(),
             actual
         );
     }
@@ -1432,7 +1437,7 @@ abstract class NativeRowsContract {
         var initial = fixture(false);
         var schemaDocument = NativeFixtures.document(UUID.randomUUID(), false);
         ((ObjectNode) schemaDocument.path("spec")).putArray("keyFieldIds");
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        var schema = NativeSchema.compile(
             schemaDocument.toString(),
             JdbcNativeDatasetCatalog.emptyMetadata(initial.account())
         );
@@ -1588,8 +1593,8 @@ abstract class NativeRowsContract {
             assertEquals("REVOKED", revoked.path("status").asText());
             assertEquals(2, revoked.path("revision").asLong());
             assertEquals(
-                com.voltcanary.vcl.VclCanonical.encode(revoked),
-                com.voltcanary.vcl.VclCanonical.encode(
+                VclCanonical.encode(revoked),
+                VclCanonical.encode(
                     sharing.revoke(f.account(), f.actor(), dataset, grant, 1, revokedKey)
                 )
             );
@@ -1613,7 +1618,7 @@ abstract class NativeRowsContract {
             f,
             prepare(f, deletion, mutation(f, deletion, "DELETE", "operation-contract", "2"))
         );
-        var receipts = java.util.Map.of("INSERT", inserted, "UPDATE", updated, "DELETE", deleted);
+        var receipts = Map.of("INSERT", inserted, "UPDATE", updated, "DELETE", deleted);
         for (var entry : receipts.entrySet()) {
             assertEquals(
                 entry.getKey(),

@@ -76,7 +76,9 @@ public class SourceConnections {
         var target = ConnectorTarget.from(request.protocol(), request.adapterConfig()).filter(
             value -> value.kind() == SourceConnectionMatch.Kind.SAME_TARGET
         );
-        if (target.isEmpty()) return;
+        if (target.isEmpty()) {
+            return;
+        }
         if (
             previous != null &&
             target.equals(
@@ -85,7 +87,9 @@ public class SourceConnections {
                     mappings.objectMap(previous.getAdapterConfigJson())
                 )
             )
-        ) return;
+        ) {
+            return;
+        }
         UUID previousId = previous == null ? null : previous.getId();
         if (
             connectionMatches(device.getAccountId(), target.get())

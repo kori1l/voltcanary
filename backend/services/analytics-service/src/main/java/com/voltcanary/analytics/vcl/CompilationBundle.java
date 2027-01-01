@@ -1,16 +1,24 @@
 package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Sealed static IR plus owner pins. It is neither a review nor permission to activate. */
@@ -18,7 +26,7 @@ public final class CompilationBundle {
 
     public static final int MAX_BYTES = 8_388_608;
     public static final String VERSION = "vcl-owner-compiled-bundle-1";
-    private static final com.voltcanary.vcl.VclParser PARSER = new com.voltcanary.vcl.VclParser();
+    private static final VclParser PARSER = new VclParser();
     private final UUID accountId;
     private final UUID id;
     private final String payload;
@@ -34,8 +42,8 @@ public final class CompilationBundle {
         CompilationOwnerValidation ownerValidation,
         VclCompilation compilation
     ) {
-        this.accountId = java.util.Objects.requireNonNull(accountId);
-        this.id = java.util.Objects.requireNonNull(id);
+        this.accountId = Objects.requireNonNull(accountId);
+        this.id = Objects.requireNonNull(id);
         this.payload = payload;
         this.digest = digest;
         this.ownerValidation = ownerValidation;
@@ -48,17 +56,18 @@ public final class CompilationBundle {
         VclCompilation compilation,
         CompilationOwnerValidation validation
     ) {
-        if (compilation.kind() != com.voltcanary.vcl.VclDocument.Kind.RULE) throw new VclException(
-            "RULE_REQUIRED",
-            ""
-        );
+        if (compilation.kind() != VclDocument.Kind.RULE) {
+            throw new VclException("RULE_REQUIRED", "");
+        }
         var parsed = PARSER.parse(compilation.canonicalDocument());
         JsonNode document = parsed.json();
         if (
             !VclCanonical.json(parsed).equals(compilation.canonicalDocument()) ||
             !VclCanonical.documentDigest(parsed).equals(compilation.documentDigest()) ||
             !VclCanonical.semanticDigest(parsed).equals(compilation.semanticDigest())
-        ) throw new VclException("BUNDLE_INVALID", "");
+        ) {
+            throw new VclException("BUNDLE_INVALID", "");
+        }
         verifyGraph(document.path("spec"), compilation);
         verifyDependencies(compilation);
         validation.verify(
@@ -74,11 +83,9 @@ public final class CompilationBundle {
         for (var node : typed.path("graph")) {
             node.path("fields").forEach(field -> {
                 if (field.path("enumValues").isArray()) {
-                    var values = new java.util.ArrayList<String>();
+                    var values = new ArrayList<String>();
                     field.path("enumValues").forEach(value -> values.add(value.asText()));
-                    var sorted = ((com.fasterxml.jackson.databind.node.ObjectNode) field).putArray(
-                        "enumValues"
-                    );
+                    var sorted = ((ObjectNode) field).putArray("enumValues");
                     values.stream().sorted().forEach(sorted::add);
                 }
             });
@@ -86,10 +93,9 @@ public final class CompilationBundle {
         root.set("compilation", typed);
         root.set("ownerValidation", PlainJson.MAPPER.valueToTree(validation));
         String payload = VclCanonical.encode(root);
-        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new VclException(
-            "BUNDLE_SIZE",
-            ""
-        );
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new VclException("BUNDLE_SIZE", "");
+        }
         return new CompilationBundle(
             accountId,
             id,
@@ -168,7 +174,9 @@ public final class CompilationBundle {
                 throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
             }
         }
-        if (!targets.isEmpty()) throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
+        if (!targets.isEmpty()) {
+            throw new VclException("BUNDLE_DEPENDENCIES_CHANGED", "");
+        }
     }
 
     /** Hydrates only sealed data. Execution must separately resolve its pinned compiler/operator versions. */
@@ -183,7 +191,9 @@ public final class CompilationBundle {
             payload.length() > MAX_BYTES ||
             payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES ||
             !VclCanonical.sha256(payload).equals(digest)
-        ) throw new VclException("BUNDLE_INTEGRITY", "");
+        ) {
+            throw new VclException("BUNDLE_INTEGRITY", "");
+        }
         try {
             JsonNode json = PlainJson.MAPPER.readTree(payload);
             if (
@@ -195,7 +205,9 @@ public final class CompilationBundle {
                 !"OWNER_VALIDATED_IR".equals(json.path("stage").asText()) ||
                 !accountId.toString().equals(json.path("accountId").asText()) ||
                 !id.toString().equals(json.path("bundleId").asText())
-            ) throw new VclException("BUNDLE_INTEGRITY", "");
+            ) {
+                throw new VclException("BUNDLE_INTEGRITY", "");
+            }
             var compilation = PlainJson.MAPPER.treeToValue(
                 json.path("compilation"),
                 VclCompilation.class
@@ -205,7 +217,9 @@ public final class CompilationBundle {
                 CompilationOwnerValidation.class
             );
             var restored = seal(accountId, id, compilation, validation);
-            if (!restored.payload().equals(payload)) throw new VclException("BUNDLE_INTEGRITY", "");
+            if (!restored.payload().equals(payload)) {
+                throw new VclException("BUNDLE_INTEGRITY", "");
+            }
             return restored;
         } catch (IOException | RuntimeException error) {
             throw new VclException("BUNDLE_INTEGRITY", "");
@@ -228,8 +242,8 @@ public final class CompilationBundle {
         return digest;
     }
 
-    public java.util.List<VclCompilation.Dependency> dependencies() {
-        return java.util.List.copyOf(compilation.dependencies());
+    public List<VclCompilation.Dependency> dependencies() {
+        return List.copyOf(compilation.dependencies());
     }
 
     /** Return a detached view of the verified bundle envelope. */
@@ -242,13 +256,10 @@ public final class CompilationBundle {
     }
 
     /** A reviewed start must use the boundary and input generations sealed at compilation. */
-    public void verifyStartInputs(
-        java.time.Instant boundary,
-        java.util.Map<UUID, UUID> bindingGenerations
-    ) {
+    public void verifyStartInputs(Instant boundary, Map<UUID, UUID> bindingGenerations) {
         var execution = ownerValidation.execution();
         if (
-            !java.time.Instant.parse(execution.startBoundary()).equals(boundary) ||
+            !Instant.parse(execution.startBoundary()).equals(boundary) ||
             !execution.bindingGenerations().equals(bindingGenerations)
         ) {
             throw new VclException("BUNDLE_START_INPUTS_CHANGED", "");
@@ -257,7 +268,9 @@ public final class CompilationBundle {
 
     public UUID inputGeneration(UUID binding) {
         var generation = ownerValidation.execution().bindingGenerations().get(binding);
-        if (generation == null) throw new VclException("WORKER_SOURCE_NOT_PINNED", "");
+        if (generation == null) {
+            throw new VclException("WORKER_SOURCE_NOT_PINNED", "");
+        }
         return generation;
     }
 

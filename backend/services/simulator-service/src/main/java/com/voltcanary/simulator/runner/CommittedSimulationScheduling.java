@@ -63,7 +63,9 @@ class CommittedSimulationScheduling {
             }
             registered.complete(null);
         } catch (RuntimeException failure) {
-            if (future != null) future.cancel(false);
+            if (future != null) {
+                future.cancel(false);
+            }
             registered.completeExceptionally(failure);
             failed.accept(failure);
         }

@@ -1,37 +1,40 @@
 package com.voltcanary.device;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
+import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
+import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Controlled internal dependency. Real generation SQL/HTTP behavior is verified in telemetry-service. */
 final class CaptureJournalFixture {
 
     static final ObjectMapper MAPPER = new ObjectMapper()
         .findAndRegisterModules()
-        .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     static final AtomicInteger READS = new AtomicInteger();
     static final AtomicReference<Runnable> AFTER_READ = new AtomicReference<>();
     static volatile Consumer<ObjectNode> mutate;
     static volatile int status = 200;
     static volatile VclJournalState state = VclJournalState.READY;
-    static volatile java.util.function.Function<
-        com.voltcanary.vcl.VclObservationRead,
-        com.voltcanary.vcl.VclObservationPage
-    > page;
+    static volatile Function<VclObservationRead, VclObservationPage> page;
     static final HttpServer SERVER;
 
     static {
@@ -60,7 +63,7 @@ final class CaptureJournalFixture {
                 }
                 ObjectNode value;
                 if (path.equals("/internal/observations/read")) {
-                    var request = com.voltcanary.vcl.VclObservationRead.parse(
+                    var request = VclObservationRead.parse(
                         exchange.getRequestBody().readAllBytes()
                     );
                     value = MAPPER.valueToTree(page.apply(request));
@@ -102,15 +105,17 @@ final class CaptureJournalFixture {
                     value = MAPPER.valueToTree(readiness);
                 }
                 var change = mutate;
-                if (change != null) change.accept(value);
+                if (change != null) {
+                    change.accept(value);
+                }
                 Runnable after = AFTER_READ.getAndSet(null);
-                if (after != null) after.run();
+                if (after != null) {
+                    after.run();
+                }
                 byte[] bytes =
                     status == 200
                         ? MAPPER.writeValueAsBytes(value)
-                        : "private capture owner detail".getBytes(
-                              java.nio.charset.StandardCharsets.UTF_8
-                          );
+                        : "private capture owner detail".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Location", "/redirected");
                 exchange.sendResponseHeaders(status, bytes.length);
                 try (var output = exchange.getResponseBody()) {
@@ -118,7 +123,7 @@ final class CaptureJournalFixture {
                 }
             });
             SERVER.start();
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new ExceptionInInitializerError(failure);
         }
     }

@@ -85,7 +85,9 @@ final class JdbcKeyedTimers {
                     "KEY_TIMER_CHANGED"
                 );
                 require(timer.digest().equals(transition.inputDigest()), "KEY_TIMER_INPUT_CHANGED");
-                if (!requireSessionCut || timer.kind() != TimerKind.SESSION_TIMEOUT) return null;
+                if (!requireSessionCut || timer.kind() != TimerKind.SESSION_TIMEOUT) {
+                    return null;
+                }
                 var cut = sessionCut(row);
                 require(cut != null, "SESSION_TIMEOUT_CUT_UNAVAILABLE");
                 return cut;
@@ -154,7 +156,9 @@ final class JdbcKeyedTimers {
 
     private static SessionCut sessionCut(ResultSet row) throws SQLException {
         var generation = row.getObject("input_generation", UUID.class);
-        if (generation == null) return null;
+        if (generation == null) {
+            return null;
+        }
         long checkpoint = row.getLong("input_checkpoint");
         require(!row.wasNull() && checkpoint >= 0, "SESSION_TIMEOUT_CUT_CHANGED");
         return new SessionCut(generation, checkpoint);
@@ -176,7 +180,9 @@ final class JdbcKeyedTimers {
             delete.setString(2, key.digest());
             delete.executeUpdate();
         }
-        if (timers.isEmpty()) return;
+        if (timers.isEmpty()) {
+            return;
+        }
         try (
             var insert = prepare(
                 connection,
@@ -307,6 +313,8 @@ final class JdbcKeyedTimers {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

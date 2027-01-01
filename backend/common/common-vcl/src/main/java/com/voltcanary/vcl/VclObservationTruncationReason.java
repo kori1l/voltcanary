@@ -8,7 +8,9 @@ public enum VclObservationTruncationReason {
 
     @JsonCreator
     public static VclObservationTruncationReason fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Truncation reason is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Truncation reason is required");
+        }
         return valueOf(value);
     }
 }

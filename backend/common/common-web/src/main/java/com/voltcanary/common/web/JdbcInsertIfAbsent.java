@@ -72,10 +72,9 @@ public final class JdbcInsertIfAbsent {
                         ") do nothing";
                 }
                 try (var statement = connection.prepareStatement(sql)) {
-                    for (int index = 0; index < values.length; index++) statement.setObject(
-                        index + 1,
-                        values[index]
-                    );
+                    for (int index = 0; index < values.length; index++) {
+                        statement.setObject(index + 1, values[index]);
+                    }
                     return statement.executeUpdate();
                 }
             }
@@ -83,8 +82,8 @@ public final class JdbcInsertIfAbsent {
     }
 
     private static void identifier(String value) {
-        if (value == null || !value.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException(
-            "Invalid SQL identifier"
-        );
+        if (value == null || !value.matches("[a-z][a-z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid SQL identifier");
+        }
     }
 }

@@ -61,10 +61,14 @@ public class WidgetOwnerChecks {
                     ownerRead.get(OWNER_BUDGET.toSeconds(), TimeUnit.SECONDS)
                 );
             } catch (ExecutionException failure) {
-                if (failure.getCause() instanceof DashboardFailure typed) throw typed;
+                if (failure.getCause() instanceof DashboardFailure typed) {
+                    throw typed;
+                }
                 throw failure;
             } finally {
-                if (!ownerRead.isDone()) ownerRead.cancel(true);
+                if (!ownerRead.isDone()) {
+                    ownerRead.cancel(true);
+                }
             }
         }
 
@@ -79,7 +83,9 @@ public class WidgetOwnerChecks {
                 );
                 case ENERGY_PERIOD, PEAK_AND_RANKING -> meters(config, scope, frame);
                 case VEHICLE_MAP, VEHICLE_VALUE, VEHICLE_TIMELINE -> {
-                    if (!scope.devices().isEmpty()) positions(config, scope, frame);
+                    if (!scope.devices().isEmpty()) {
+                        positions(config, scope, frame);
+                    }
                 }
                 default -> {
                 }
@@ -89,22 +95,26 @@ public class WidgetOwnerChecks {
         private void registeredMetrics(Config config, ScopeSnapshot scope, Frame frame)
             throws InterruptedException, ExecutionException, TimeoutException
         {
-            if (metricRegistry == null) metricRegistry = read(
-                EvidenceOwner.TELEMETRY,
-                new ReadRequest(
-                    List.of(),
-                    actor.accountId(),
-                    frame,
-                    Set.of(),
-                    List.of(),
-                    DashboardReadPolicy.MIN_ROWS,
-                    DashboardReadPolicy.MIN_OFFSET,
-                    IncidentMode.ACTIVE,
-                    List.of()
-                )
-            );
+            if (metricRegistry == null) {
+                metricRegistry = read(
+                    EvidenceOwner.TELEMETRY,
+                    new ReadRequest(
+                        List.of(),
+                        actor.accountId(),
+                        frame,
+                        Set.of(),
+                        List.of(),
+                        DashboardReadPolicy.MIN_ROWS,
+                        DashboardReadPolicy.MIN_OFFSET,
+                        IncidentMode.ACTIVE,
+                        List.of()
+                    )
+                );
+            }
             Set<String> requested = new HashSet<>();
-            if (config.metric() != null) requested.add(config.metric());
+            if (config.metric() != null) {
+                requested.add(config.metric());
+            }
             config.series().forEach(series -> requested.add(series.metric()));
             Set<String> registered = new HashSet<>();
             metricRegistry
@@ -160,18 +170,22 @@ public class WidgetOwnerChecks {
                     scope.workspaceId()
                 )
             );
-            if (validated.path("deniedBindingCount").asLong() > 0) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Meter resource access changed"
-            );
+            if (validated.path("deniedBindingCount").asLong() > 0) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Meter resource access changed"
+                );
+            }
             if (
                 !validated.path("validationOnly").asBoolean() ||
                 validated.path("evaluatedCount").asLong(UNKNOWN_EVALUATED_COUNT) !=
                     scope.devices().size()
-            ) throw new DashboardFailure(
-                DashboardFailureCode.INVALID_READ_RESPONSE,
-                "Invalid meter validation response"
-            );
+            ) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Invalid meter validation response"
+                );
+            }
         }
 
         private void positions(Config config, ScopeSnapshot scope, Frame frame)

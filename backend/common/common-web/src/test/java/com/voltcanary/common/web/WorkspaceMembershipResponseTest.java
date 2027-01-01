@@ -3,6 +3,7 @@ package com.voltcanary.common.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.security.WorkspaceRole;
 import java.util.UUID;
@@ -65,9 +66,6 @@ class WorkspaceMembershipResponseTest {
     void malformedOrForeignRolesCannotBecomeAuthorizationSnapshots(String role) {
         assertThatThrownBy(() ->
             mapper.readValue(snapshot(role), WorkspaceMembershipResponse.class).membership()
-        ).isInstanceOfAny(
-            com.fasterxml.jackson.databind.JsonMappingException.class,
-            NullPointerException.class
-        );
+        ).isInstanceOfAny(JsonMappingException.class, NullPointerException.class);
     }
 }

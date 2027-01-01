@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Command;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
@@ -33,7 +34,7 @@ public final class OrchestrationPorts {
             IntentPlans.ModelInput input,
             Session session,
             UUID callId,
-            com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Diagnostic diagnostic,
+            AssistantProtocol.Diagnostic diagnostic,
             Command rejected
         ) {
             throw IntentPlans.reject("REPAIR_UNAVAILABLE");
@@ -61,7 +62,12 @@ public final class OrchestrationPorts {
      */
     @FunctionalInterface
     public interface QuestionChoices {
-        Question present(Question question, IntentPlans.Token token, String stepId, Session session);
+        Question present(
+            Question question,
+            IntentPlans.Token token,
+            String stepId,
+            Session session
+        );
     }
 
     /** Verified result of a dashboard preparation. The summary is absent for an initial creation. */

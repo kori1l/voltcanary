@@ -6,11 +6,12 @@ import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.i18n.DeviceMessages;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Distinguishes declared credential references from inline secret-bearing configuration. */
 final class SourceCredentialConfiguration {
 
-    private static final java.util.regex.Pattern GRANT_REFERENCE = java.util.regex.Pattern.compile(
+    private static final Pattern GRANT_REFERENCE = Pattern.compile(
         "(?:credential:|vault://)[A-Za-z0-9][A-Za-z0-9._/-]{0,254}"
     );
 

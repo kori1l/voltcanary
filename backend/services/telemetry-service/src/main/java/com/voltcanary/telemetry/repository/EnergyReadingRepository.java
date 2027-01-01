@@ -7,6 +7,7 @@ import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -44,7 +45,9 @@ public class EnergyReadingRepository {
 
     public Map<UUID, List<StoredReading>> readSelected(UUID accountId, List<Range> ranges) {
         Map<UUID, List<StoredReading>> result = new HashMap<>();
-        if (ranges.isEmpty()) return result;
+        if (ranges.isEmpty()) {
+            return result;
+        }
         jdbc.execute(STATEMENT_TIMEOUT_SQL);
         ReadQuery query = selectedQuery(accountId, ranges);
         int[] count = { 0 };
@@ -60,7 +63,9 @@ public class EnergyReadingRepository {
                     );
                 }
                 double value = row.getDouble("metric_value");
-                if (row.wasNull()) value = Double.NaN;
+                if (row.wasNull()) {
+                    value = Double.NaN;
+                }
                 var reading = new Reading(
                     row.getTimestamp("recorded_at").toInstant(),
                     value,
@@ -102,7 +107,7 @@ public class EnergyReadingRepository {
         parameters.add(EnergyReadPolicy.MAX_RAW_SAMPLES + EnergyReadPolicy.OVERFLOW_ROWS);
         String values = String.join(
             ",",
-            java.util.Collections.nCopies(
+            Collections.nCopies(
                 merged.size(),
                 "(?::uuid,?::text,?::text,?::timestamp,?::timestamp,?::boolean)"
             )

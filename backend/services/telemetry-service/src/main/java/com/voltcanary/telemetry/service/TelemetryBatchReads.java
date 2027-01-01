@@ -57,7 +57,9 @@ public class TelemetryBatchReads {
                     item ->
                         item.deviceId() == null || item.metric() == null || item.metric().isBlank()
                 )
-        ) throw invalid("Every series needs a device and a metric");
+        ) {
+            throw invalid("Every series needs a device and a metric");
+        }
         var range = window.resolve(request.from(), request.to());
         return queries.charts(series, range.from(), range.to());
     }
@@ -68,7 +70,9 @@ public class TelemetryBatchReads {
             items.isEmpty() ||
             items.size() > limit ||
             items.stream().anyMatch(Objects::isNull)
-        ) throw invalid("A batch read needs 1 to " + limit + " items");
+        ) {
+            throw invalid("A batch read needs 1 to " + limit + " items");
+        }
     }
 
     private static ApplicationFailure invalid(String explanation) {

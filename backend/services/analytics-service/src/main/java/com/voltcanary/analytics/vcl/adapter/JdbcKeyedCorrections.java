@@ -14,10 +14,14 @@ import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.HistoricalWindow
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationReadiness;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,9 +56,11 @@ final class JdbcKeyedCorrections {
             query.setObject(1, deployment.account());
             query.setObject(2, deployment.rule());
             query.setObject(3, deployment.epoch());
-            if (after != null) query.setObject(4, after);
+            if (after != null) {
+                query.setObject(4, after);
+            }
             try (var rows = query.executeQuery()) {
-                var results = new java.util.ArrayList<HistoricalMeasureCandidate>();
+                var results = new ArrayList<HistoricalMeasureCandidate>();
                 while (rows.next()) {
                     results.add(
                         new HistoricalMeasureCandidate(
@@ -73,7 +79,7 @@ final class JdbcKeyedCorrections {
     UUID appendWindowCorrection(
         RuleDeployment deployment,
         ReviewedCorrection correction,
-        java.util.List<Output> outputs,
+        List<Output> outputs,
         RuleCompilationSnapshot.CorrectionCatchup catchup
     ) {
         var historical = correction.window();
@@ -86,7 +92,7 @@ final class JdbcKeyedCorrections {
         );
         JdbcKeyedStateStore.require(
             correction.confirmationDigest().equals(VclCanonical.sha256(correction.payload())) &&
-                correction.payload().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
+                correction.payload().getBytes(StandardCharsets.UTF_8).length <=
                     KeyedStateStore.MAX_STATE_BYTES,
             "WINDOW_CORRECTION_LIMIT"
         );
@@ -107,9 +113,13 @@ final class JdbcKeyedCorrections {
                 "WINDOW_MEASURE_CHANGED"
             );
             var recorded = recorded(connection, correction);
-            if (recorded.isEmpty()) insert(connection, correction);
+            if (recorded.isEmpty()) {
+                insert(connection, correction);
+            }
             UUID proposal = recorded.map(RecordedCorrection::proposal).orElse(null);
-            if (proposal != null || outputs.isEmpty()) return proposal;
+            if (proposal != null || outputs.isEmpty()) {
+                return proposal;
+            }
             JdbcKeyedStateStore.require(
                 outputs.size() == 2 &&
                     outputs.getFirst().kind() == OutputKind.MEASURE &&
@@ -182,7 +192,9 @@ final class JdbcKeyedCorrections {
             query.setObject(2, correction.key().deploymentEpoch());
             query.setObject(3, correction.id());
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
                 JdbcKeyedStateStore.require(
                     correction.key().digest().equals(rows.getString(1)) &&
                         correction.window().output().id().equals(rows.getObject(2, UUID.class)) &&
@@ -231,18 +243,12 @@ final class JdbcKeyedCorrections {
         List<Output> outputs
     ) {
         var checkpoint = JdbcKeyedStateStore.ALERT_PARSER.readJson(
-            correction
-                .window()
-                .output()
-                .payload()
-                .payload()
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            correction.window().output().payload().payload().getBytes(StandardCharsets.UTF_8)
         )
             .path("checkpoint")
             .textValue();
         boolean hasCatchup =
-            catchup.lastRelevant() >
-            com.voltcanary.vcl.VclObservationReadiness.checkpoint(checkpoint);
+            catchup.lastRelevant() > VclObservationReadiness.checkpoint(checkpoint);
         var next = hasCatchup
             ? schedule.advance(
                   Math.max(schedule.minimumCheckpoint(), catchup.lastRelevant()),
@@ -250,8 +256,8 @@ final class JdbcKeyedCorrections {
               )
             : schedule;
         var timers = hasCatchup
-            ? java.util.List.of(IntervalWindowSchedule.timer(row.pins(), next))
-            : java.util.List.<Timer>of();
+            ? List.of(IntervalWindowSchedule.timer(row.pins(), next))
+            : List.<Timer>of();
         return new Transition(
             correction.id(),
             1,
@@ -328,11 +334,7 @@ final class JdbcKeyedCorrections {
         }
     }
 
-    java.util.List<CorrectedWindow> correctedWindows(
-        RuleDeployment deployment,
-        Instant from,
-        Instant until
-    ) {
+    List<CorrectedWindow> correctedWindows(RuleDeployment deployment, Instant from, Instant until) {
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -354,7 +356,7 @@ final class JdbcKeyedCorrections {
             query.setObject(5, from.atOffset(ZoneOffset.UTC));
             query.setInt(6, JdbcKeyedStateStore.MAX_CORRECTED_WINDOWS + 1);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<CorrectedWindow>();
+                var result = new ArrayList<CorrectedWindow>();
                 while (rows.next()) {
                     var key = new Key(
                         deployment.account(),
@@ -370,20 +372,19 @@ final class JdbcKeyedCorrections {
                     );
                     result.add(new CorrectedWindow(key, rows.getString(4)));
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
-    java.util.List<CorrectedWindow> registeredWindows(
-        RuleDeployment deployment,
-        java.util.List<String> occurrences
-    ) {
-        if (occurrences.isEmpty()) return java.util.List.of();
+    List<CorrectedWindow> registeredWindows(RuleDeployment deployment, List<String> occurrences) {
+        if (occurrences.isEmpty()) {
+            return List.of();
+        }
         JdbcKeyedStateStore.require(occurrences.size() <= 64, "WINDOW_CORRECTION_LIMIT");
-        var parameters = String.join(",", java.util.Collections.nCopies(occurrences.size(), "?"));
+        var parameters = String.join(",", Collections.nCopies(occurrences.size(), "?"));
         try (
             var connection = ownerContext.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -401,10 +402,12 @@ final class JdbcKeyedCorrections {
             query.setObject(2, deployment.rule());
             query.setObject(3, deployment.epoch());
             int parameter = 4;
-            for (String occurrence : occurrences) query.setString(parameter++, occurrence);
+            for (String occurrence : occurrences) {
+                query.setString(parameter++, occurrence);
+            }
             query.setInt(parameter, JdbcKeyedStateStore.MAX_CORRECTED_WINDOWS + 1);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<CorrectedWindow>();
+                var result = new ArrayList<CorrectedWindow>();
                 while (rows.next()) {
                     var key = new Key(
                         deployment.account(),
@@ -420,7 +423,7 @@ final class JdbcKeyedCorrections {
                     );
                     result.add(new CorrectedWindow(key, rows.getString("pins_digest")));
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);

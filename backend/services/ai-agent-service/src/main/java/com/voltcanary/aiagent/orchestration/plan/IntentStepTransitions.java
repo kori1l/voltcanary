@@ -29,7 +29,9 @@ final class IntentStepTransitions {
         String reply = null;
         var old = state.step(stepId);
         if (response instanceof AssistantProtocol.StepResponseReplanRequired) {
-            if (!allowReplan || repaired) throw reject("REPLAN_LIMIT_REACHED");
+            if (!allowReplan || repaired) {
+                throw reject("REPLAN_LIMIT_REACHED");
+            }
             state = moved(
                 state,
                 old,
@@ -67,7 +69,9 @@ final class IntentStepTransitions {
                     .requests()
                     .stream()
                     .anyMatch(request -> !loaderIds.contains(request.loaderId()))
-            ) throw reject("LOADER_UNAVAILABLE");
+            ) {
+                throw reject("LOADER_UNAVAILABLE");
+            }
             state = moved(
                 state,
                 old,

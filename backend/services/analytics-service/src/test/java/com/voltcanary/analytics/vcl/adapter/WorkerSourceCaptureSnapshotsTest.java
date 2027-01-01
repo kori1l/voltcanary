@@ -17,6 +17,7 @@ import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
@@ -26,8 +27,10 @@ import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclSourceEventTimeBasis;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class WorkerSourceCaptureSnapshotsTest {
 
@@ -85,14 +88,14 @@ class WorkerSourceCaptureSnapshotsTest {
         when(reads.capture(account, epoch, binding, 1)).thenReturn(original);
         when(
             reads.observations(
-                org.mockito.ArgumentMatchers.eq(account),
-                org.mockito.ArgumentMatchers.eq(epoch),
-                org.mockito.ArgumentMatchers.eq(binding),
-                org.mockito.ArgumentMatchers.eq(1L),
+                ArgumentMatchers.eq(account),
+                ArgumentMatchers.eq(epoch),
+                ArgumentMatchers.eq(binding),
+                ArgumentMatchers.eq(1L),
                 any()
             )
         ).thenAnswer(call -> {
-            var request = (com.voltcanary.vcl.VclObservationRead) call.getArgument(4);
+            var request = (VclObservationRead) call.getArgument(4);
             var page = mock(VclObservationPage.class);
             when(page.request()).thenReturn(request);
             return page;
@@ -153,7 +156,7 @@ class WorkerSourceCaptureSnapshotsTest {
             from,
             boundary,
             VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1,
-            java.util.List.of()
+            List.of()
         );
         when(reads.capture(account, epoch, binding, 1)).thenReturn(original);
         when(

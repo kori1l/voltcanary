@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Request;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Role;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,9 +48,9 @@ public final class ConsultationContracts {
         this.types = types;
         var byId = new LinkedHashMap<String, Role>();
         for (var role : registered) {
-            if (byId.putIfAbsent(role.id(), role) != null) throw invalid(
-                "DUPLICATE_CONSULTATION_ROLE"
-            );
+            if (byId.putIfAbsent(role.id(), role) != null) {
+                throw invalid("DUPLICATE_CONSULTATION_ROLE");
+            }
         }
         this.roles = Map.copyOf(byId);
         this.loaderSchemas = Map.copyOf(loaderSchemas);
@@ -146,13 +147,13 @@ public final class ConsultationContracts {
             case NEED_DATA -> {
                 for (var request : response.path("requests")) {
                     String loader = request.path("loaderId").asText();
-                    if (!role.loaders().contains(loader)) throw invalid(
-                        "CONSULTATION_LOADER_UNAVAILABLE"
-                    );
+                    if (!role.loaders().contains(loader)) {
+                        throw invalid("CONSULTATION_LOADER_UNAVAILABLE");
+                    }
                     var registered = loaderSchemas.get(loader);
-                    if (
-                        !registered.schemaId().equals(request.path("argumentsSchemaId").asText())
-                    ) throw invalid("CONSULTATION_LOADER_SCHEMA_CHANGED");
+                    if (!registered.schemaId().equals(request.path("argumentsSchemaId").asText())) {
+                        throw invalid("CONSULTATION_LOADER_SCHEMA_CHANGED");
+                    }
                     validator.validateRegistered(registered.schema(), request.path("arguments"));
                 }
             }
@@ -205,10 +206,12 @@ public final class ConsultationContracts {
         Set<UUID> authorizedEvidence
     ) {
         var reads = task.assignment().reads();
-        var assigned = new java.util.HashSet<>(reads.artifacts().keySet());
+        var assigned = new HashSet<>(reads.artifacts().keySet());
         for (var slotId : reads.slots().keySet()) {
             var slot = requirements.slots().get(slotId);
-            if (slot != null) assigned.addAll(slot.evidence());
+            if (slot != null) {
+                assigned.addAll(slot.evidence());
+            }
         }
         assigned.retainAll(authorizedEvidence);
         return assigned;
@@ -222,45 +225,51 @@ public final class ConsultationContracts {
     ) {
         for (var question : response.path("questions")) {
             evidence(question.path("evidenceRefs"), authorizedEvidence);
-            var allowed = new java.util.HashSet<UUID>();
+            var allowed = new HashSet<UUID>();
             for (var id : question.path("slotIds")) {
                 UUID slot = UUID.fromString(id.asText());
                 requireSlot(assignment, slot);
                 requireUnresolved(requirements, slot);
                 allowed.add(slot);
             }
-            for (var choice : question.path("choices"))
+            for (var choice : question.path("choices")) {
                 choice
                     .path("bindings")
                     .fields()
                     .forEachRemaining(entry -> {
                         UUID slot = UUID.fromString(entry.getKey());
-                        if (!allowed.contains(slot)) throw invalid(
-                            "CONSULTATION_QUESTION_SLOT_CHANGED"
-                        );
+                        if (!allowed.contains(slot)) {
+                            throw invalid("CONSULTATION_QUESTION_SLOT_CHANGED");
+                        }
                         var declaration = requirements.slots().get(slot);
-                        if (declaration == null) throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+                        if (declaration == null) {
+                            throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+                        }
                         types.validate(declaration.schemaId(), entry.getValue());
                     });
+            }
         }
     }
 
     private void evidence(JsonNode references, Set<UUID> authorized) {
-        for (var reference : references)
+        for (var reference : references) {
             if (!authorized.contains(UUID.fromString(reference.asText()))) {
                 throw invalid("CONSULTATION_EVIDENCE_UNAVAILABLE");
             }
+        }
     }
 
     private void requireSlot(Assignment assignment, UUID id) {
-        if (!assignment.reads().slots().containsKey(id)) throw invalid(
-            "CONSULTATION_UNDECLARED_SLOT"
-        );
+        if (!assignment.reads().slots().containsKey(id)) {
+            throw invalid("CONSULTATION_UNDECLARED_SLOT");
+        }
     }
 
     private void requireUnresolved(Requirements.Snapshot requirements, UUID id) {
         var slot = requirements.slots().get(id);
-        if (slot == null) throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+        if (slot == null) {
+            throw invalid("UNKNOWN_REQUIREMENT_SLOT");
+        }
         if (
             Set.of(Requirements.Status.CONFIRMED, Requirements.Status.DERIVED).contains(
                 slot.status()

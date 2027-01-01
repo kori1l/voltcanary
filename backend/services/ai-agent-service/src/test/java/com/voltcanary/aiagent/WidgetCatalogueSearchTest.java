@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import com.voltcanary.aiagent.service.WidgetCatalogueSearch;
 import java.util.ArrayList;
@@ -64,10 +65,7 @@ class WidgetCatalogueSearchTest {
         assertEquals("HYBRID", first.path("mode").asText());
         assertEquals(2, first.path("embeddingCalls").asInt());
         assertEquals(1, search.search(catalogue, "opaque query").path("embeddingCalls").asInt());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) catalogue.get(0)).put(
-            "description",
-            "Changed contract"
-        );
+        ((ObjectNode) catalogue.get(0)).put("description", "Changed contract");
         var changed = search.search(catalogue, "opaque query");
         assertNotEquals(first.path("catalogueDigest"), changed.path("catalogueDigest"));
         assertEquals(2, changed.path("embeddingCalls").asInt());

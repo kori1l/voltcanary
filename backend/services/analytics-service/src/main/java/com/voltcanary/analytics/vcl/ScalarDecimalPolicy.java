@@ -22,7 +22,9 @@ public record ScalarDecimalPolicy(int precision, int scale, Rounding rounding) {
 
     BigDecimal apply(BigDecimal value) {
         var result = value.setScale(scale, mode());
-        if (result.precision() > precision) throw new ArithmeticException("Decimal overflow");
+        if (result.precision() > precision) {
+            throw new ArithmeticException("Decimal overflow");
+        }
         return result.signum() == 0 ? BigDecimal.ZERO : result.stripTrailingZeros();
     }
 }

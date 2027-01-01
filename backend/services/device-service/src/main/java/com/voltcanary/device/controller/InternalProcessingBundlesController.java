@@ -6,6 +6,7 @@ import com.voltcanary.device.domain.StoredProcessingBundle;
 import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeRequest;
 import com.voltcanary.device.service.ProcessingBundleReads;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,7 +40,7 @@ public class InternalProcessingBundlesController {
     }
 
     @GetMapping("/internal/device-variable-runtime-access")
-    public java.util.Map<String, Boolean> active(
+    public Map<String, Boolean> active(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String token,
         @RequestParam("deviceId") UUID device,
         @RequestParam("sourceId") UUID source,

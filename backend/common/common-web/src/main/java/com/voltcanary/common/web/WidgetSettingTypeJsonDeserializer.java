@@ -18,12 +18,14 @@ public final class WidgetSettingTypeJsonDeserializer extends StdDeserializer<Wid
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            WidgetSettingType.class,
-            JsonToken.VALUE_STRING,
-            "Widget setting type must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                WidgetSettingType.class,
+                JsonToken.VALUE_STRING,
+                "Widget setting type must be a textual name"
+            );
+        }
         try {
             return WidgetSettingType.fromWire(parser.getText());
         } catch (IllegalArgumentException invalid) {

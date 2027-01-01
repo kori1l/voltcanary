@@ -16,6 +16,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -92,10 +93,12 @@ public class Agreements {
     @Transactional
     public void trial(UUID account) {
         lock();
-        if (history.hasAllocation(account)) return;
+        if (history.hasAllocation(account)) {
+            return;
+        }
         // SQL timestamps are stored at microsecond precision. Rounding up could make
         // a just-created trial invisible to a second read in the same clock tick.
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var plan = new PlanRevision(
             UUID.randomUUID(),
             Plan.TRIAL,
@@ -141,11 +144,15 @@ public class Agreements {
         List<UUID> accounts = a.accounts().stream().map(AccountRef::id).toList();
         check(history.countAccounts(accounts) == accounts.size());
         Map<UUID, Timestamp> overlaps = history.overlapping(accounts, a.startsAt(), a.endsAt());
-        if (!overlaps.keySet().equals(request.replaces())) conflict();
-        if (!overlaps.isEmpty()) supersede(actor, overlaps, accounts, a.startsAt());
-        if (
-            history.contradicts(a.id(), a.payer() == null ? null : a.payer().id(), a.startsAt())
-        ) conflict();
+        if (!overlaps.keySet().equals(request.replaces())) {
+            conflict();
+        }
+        if (!overlaps.isEmpty()) {
+            supersede(actor, overlaps, accounts, a.startsAt());
+        }
+        if (history.contradicts(a.id(), a.payer() == null ? null : a.payer().id(), a.startsAt())) {
+            conflict();
+        }
         insert(actor, a, Change.PROVISIONED);
     }
 
@@ -157,9 +164,13 @@ public class Agreements {
         Instant start
     ) {
         var entitled = history.entitledAccounts(priorEnds.keySet());
-        if (!accounts.containsAll(entitled)) conflict();
+        if (!accounts.containsAll(entitled)) {
+            conflict();
+        }
         int ended = history.endRevisions(priorEnds.keySet(), start);
-        if (ended != priorEnds.size()) conflict();
+        if (ended != priorEnds.size()) {
+            conflict();
+        }
         Timestamp now = Timestamp.from(clock.instant());
         history.audit(
             priorEnds
@@ -193,7 +204,9 @@ public class Agreements {
                     m -> p.ceilings().get(m) != null && p.ceilings().get(m) >= 0
                 )
         );
-        if (history.hasRevision(p.id())) conflict();
+        if (history.hasRevision(p.id())) {
+            conflict();
+        }
         history.insert(a);
         audit(actor, action, p.id(), null);
     }
@@ -239,6 +252,8 @@ public class Agreements {
     }
 
     static void check(boolean valid) {
-        if (!valid) throw DeviceFailure.USAGE_REQUEST_INVALID.because("Invalid commercial request");
+        if (!valid) {
+            throw DeviceFailure.USAGE_REQUEST_INVALID.because("Invalid commercial request");
+        }
     }
 }

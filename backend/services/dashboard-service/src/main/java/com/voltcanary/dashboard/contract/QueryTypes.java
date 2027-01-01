@@ -1,11 +1,18 @@
 package com.voltcanary.dashboard.contract;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer;
+import com.voltcanary.common.web.DashboardScopeModeJsonDeserializer;
+import com.voltcanary.dashboard.domain.VisualizationCompatibility;
+import com.voltcanary.dashboard.domain.WidgetCapabilities;
 import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -54,10 +61,7 @@ public final class QueryTypes {
     }
 
     public record Scope(
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardScopeModeJsonDeserializer.class
-        )
-        DashboardScopeMode mode,
+        @JsonDeserialize(using = DashboardScopeModeJsonDeserializer.class) DashboardScopeMode mode,
         Set<UUID> deviceIds,
         Set<UUID> locationIds,
         boolean includeSubtree,
@@ -109,9 +113,7 @@ public final class QueryTypes {
         Compare compare,
         int rows,
         int offset,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
-        )
+        @JsonDeserialize(using = DashboardFreshnessPolicyJsonDeserializer.class)
         DashboardFreshnessPolicy freshnessPolicy,
         Long cadenceSeconds,
         IncidentMode incidentMode,
@@ -119,7 +121,7 @@ public final class QueryTypes {
         List<MatrixColumn> columns,
         boolean independentMetersConfirmed,
         String sourceId,
-        java.util.Map<UUID, String> vehicleSources
+        Map<UUID, String> vehicleSources
     ) {
         public Config(
             String metric,
@@ -299,19 +301,19 @@ public final class QueryTypes {
         ManifestTimeBasis timeBasis,
         SizeConstraints sizeConstraints
     ) {
-        @com.fasterxml.jackson.annotation.JsonProperty("description")
+        @JsonProperty("description")
         public String description() {
-            return com.voltcanary.dashboard.domain.WidgetCapabilities.description(type);
+            return WidgetCapabilities.description(type);
         }
 
-        @com.fasterxml.jackson.annotation.JsonProperty("capabilities")
-        public com.voltcanary.dashboard.domain.WidgetCapabilities.Descriptor capabilities() {
-            return com.voltcanary.dashboard.domain.WidgetCapabilities.forType(type);
+        @JsonProperty("capabilities")
+        public WidgetCapabilities.Descriptor capabilities() {
+            return WidgetCapabilities.forType(type);
         }
 
-        @com.fasterxml.jackson.annotation.JsonProperty("visualizations")
+        @JsonProperty("visualizations")
         public List<String> visualizations() {
-            return com.voltcanary.dashboard.domain.VisualizationCompatibility.choices(type);
+            return VisualizationCompatibility.choices(type);
         }
     }
 
@@ -346,7 +348,7 @@ public final class QueryTypes {
         Instant returnedAt,
         boolean cached,
         List<Panel> panels,
-        java.util.Map<String, JsonNode> scopes
+        Map<String, JsonNode> scopes
     ) {
         public Batch(
             UUID dashboardId,
@@ -367,7 +369,7 @@ public final class QueryTypes {
                 returnedAt,
                 cached,
                 panels,
-                java.util.Map.of()
+                Map.of()
             );
         }
     }

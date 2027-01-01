@@ -21,7 +21,9 @@ public final class EvidencePolicySnapshot {
     }
 
     public void reauthorize() {
-        if (!original.equals(refresh.get())) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        if (!original.equals(refresh.get())) {
+            throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        }
     }
 
     public CompilationOwnerValidation.ResourcePin pin() {

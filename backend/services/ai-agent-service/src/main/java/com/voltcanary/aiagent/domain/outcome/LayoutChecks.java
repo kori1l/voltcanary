@@ -16,16 +16,20 @@ final class LayoutChecks {
             long filledRows = 0;
             for (int index = 0; index < placements.size(); index++) {
                 var placement = placements.get(index);
-                if (!inBounds(placement, breakpoint)) failures.accept(
-                    failure(VerificationCheck.LAYOUT_BOUNDS, breakpoint, placement)
-                );
-                if (
-                    placements.subList(0, index).stream().anyMatch(placement::overlaps)
-                ) failures.accept(failure(VerificationCheck.LAYOUT_OVERLAP, breakpoint, placement));
+                if (!inBounds(placement, breakpoint)) {
+                    failures.accept(
+                        failure(VerificationCheck.LAYOUT_BOUNDS, breakpoint, placement)
+                    );
+                }
+                if (placements.subList(0, index).stream().anyMatch(placement::overlaps)) {
+                    failures.accept(
+                        failure(VerificationCheck.LAYOUT_OVERLAP, breakpoint, placement)
+                    );
+                }
                 // Reading order visits rows from the top, so an uncovered row is a real gap.
-                if (placement.y() > filledRows) failures.accept(
-                    failure(VerificationCheck.LAYOUT_GAP, breakpoint, placement)
-                );
+                if (placement.y() > filledRows) {
+                    failures.accept(failure(VerificationCheck.LAYOUT_GAP, breakpoint, placement));
+                }
                 filledRows = Math.max(filledRows, placement.bottom());
             }
         }
@@ -44,9 +48,15 @@ final class LayoutChecks {
                         base.rawLayout(breakpoint),
                         candidate.rawLayout(breakpoint)
                     )
-                ) failures.accept(
-                    VerificationFailure.layout(VerificationCheck.LAYOUT_PRESERVED, breakpoint, null)
-                );
+                ) {
+                    failures.accept(
+                        VerificationFailure.layout(
+                            VerificationCheck.LAYOUT_PRESERVED,
+                            breakpoint,
+                            null
+                        )
+                    );
+                }
                 continue;
             }
             sizes(mask, breakpoint, base.layouts(), candidate.layouts(), failures);
@@ -54,13 +64,15 @@ final class LayoutChecks {
                 !untouchedOrder(mask, breakpoint, base, candidate).equals(
                     untouchedOrder(mask, breakpoint, candidate, base)
                 )
-            ) failures.accept(
-                VerificationFailure.layout(
-                    VerificationCheck.LAYOUT_ORDER_PRESERVED,
-                    breakpoint,
-                    null
-                )
-            );
+            ) {
+                failures.accept(
+                    VerificationFailure.layout(
+                        VerificationCheck.LAYOUT_ORDER_PRESERVED,
+                        breakpoint,
+                        null
+                    )
+                );
+            }
             unaffectedPrefix(mask, breakpoint, base.layouts(), candidate.layouts(), failures);
         }
     }
@@ -73,7 +85,9 @@ final class LayoutChecks {
         for (var breakpoint : DashboardBreakpoint.values()) {
             for (var before : base.at(breakpoint)) {
                 var after = candidate.find(breakpoint, before.widgetId());
-                if (after == null) continue;
+                if (after == null) {
+                    continue;
+                }
                 difference(
                     breakpoint,
                     before.widgetId(),
@@ -133,16 +147,20 @@ final class LayoutChecks {
     ) {
         for (var before : base.at(breakpoint)) {
             var after = candidate.find(breakpoint, before.widgetId());
-            if (after == null) continue;
+            if (after == null) {
+                continue;
+            }
             boolean width =
                 before.columns() == after.columns() ||
                 mask.permits(before.widgetId(), WidgetField.WIDTH);
             boolean height =
                 before.rows() == after.rows() ||
                 mask.permits(before.widgetId(), WidgetField.HEIGHT);
-            if (!width || !height) failures.accept(
-                failure(VerificationCheck.LAYOUT_SIZE_PRESERVED, breakpoint, before)
-            );
+            if (!width || !height) {
+                failures.accept(
+                    failure(VerificationCheck.LAYOUT_SIZE_PRESERVED, breakpoint, before)
+                );
+            }
         }
     }
 
@@ -177,11 +195,17 @@ final class LayoutChecks {
             if (
                 !old.widgetId().equals(next.widgetId()) ||
                 mask.permits(old.widgetId(), WidgetField.WIDTH)
-            ) return;
-            if (old.x() != next.x() || old.y() != next.y()) failures.accept(
-                failure(VerificationCheck.LAYOUT_POSITION_PRESERVED, breakpoint, old)
-            );
-            if (mask.permits(old.widgetId(), WidgetField.HEIGHT)) return;
+            ) {
+                return;
+            }
+            if (old.x() != next.x() || old.y() != next.y()) {
+                failures.accept(
+                    failure(VerificationCheck.LAYOUT_POSITION_PRESERVED, breakpoint, old)
+                );
+            }
+            if (mask.permits(old.widgetId(), WidgetField.HEIGHT)) {
+                return;
+            }
         }
     }
 
@@ -193,16 +217,18 @@ final class LayoutChecks {
         int after,
         Consumer<DashboardDifference> differences
     ) {
-        if (before != after) differences.accept(
-            new DashboardDifference(
-                DashboardDifference.Kind.LAYOUT_PLACEMENT,
-                widgetId,
-                breakpoint,
-                List.of(coordinate),
-                IntNode.valueOf(before),
-                IntNode.valueOf(after)
-            )
-        );
+        if (before != after) {
+            differences.accept(
+                new DashboardDifference(
+                    DashboardDifference.Kind.LAYOUT_PLACEMENT,
+                    widgetId,
+                    breakpoint,
+                    List.of(coordinate),
+                    IntNode.valueOf(before),
+                    IntNode.valueOf(after)
+                )
+            );
+        }
     }
 
     private static VerificationFailure failure(

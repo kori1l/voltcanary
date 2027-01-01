@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
@@ -13,6 +14,7 @@ import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -57,9 +59,9 @@ final class NativeSchemaMigrationStages {
         var initial = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) ->
             confirmed(connection, account, actor, dataset, review, confirmation)
         );
-        if (
-            initial.status() == NativeReviewStatus.SUCCEEDED
-        ) return NativeSchemaMigrationReviews.view(initial);
+        if (initial.status() == NativeReviewStatus.SUCCEEDED) {
+            return NativeSchemaMigrationReviews.view(initial);
+        }
         var owners = dependencies.inspect(
             account,
             actor,
@@ -68,12 +70,16 @@ final class NativeSchemaMigrationStages {
         );
         var prepared = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = confirmed(connection, account, actor, dataset, review, confirmation);
-            if (saved.status() == NativeReviewStatus.SUCCEEDED) return null;
+            if (saved.status() == NativeReviewStatus.SUCCEEDED) {
+                return null;
+            }
             var stage = check(connection, account, dataset, saved, scope, owners);
             reserve(connection, stage);
             return stage;
         });
-        if (prepared == null) return inspect(account, actor, dataset, review);
+        if (prepared == null) {
+            return inspect(account, actor, dataset, review);
+        }
         // Creating only the reserved shadow is recoverable even on databases whose DDL auto-commits.
         // A READY shadow is verified, never recreated or repaired.
         boolean ddl = NativeRowUnitOfWork.run(
@@ -83,10 +89,14 @@ final class NativeSchemaMigrationStages {
             (connection, scope) ->
                 journal(connection, prepared) == NativeGenerationStatus.PROVISIONING
         );
-        if (ddl) createShadow(prepared.next());
+        if (ddl) {
+            createShadow(prepared.next());
+        }
         NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = confirmed(connection, account, actor, dataset, review, confirmation);
-            if (saved.status() == NativeReviewStatus.SUCCEEDED) return null;
+            if (saved.status() == NativeReviewStatus.SUCCEEDED) {
+                return null;
+            }
             fill(connection, check(connection, account, dataset, saved, scope, owners));
             return null;
         });
@@ -99,9 +109,9 @@ final class NativeSchemaMigrationStages {
         );
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             var saved = confirmed(connection, account, actor, dataset, review, confirmation);
-            if (
-                saved.status() == NativeReviewStatus.SUCCEEDED
-            ) return NativeSchemaMigrationReviews.view(saved);
+            if (saved.status() == NativeReviewStatus.SUCCEEDED) {
+                return NativeSchemaMigrationReviews.view(saved);
+            }
             var stage = check(connection, account, dataset, saved, scope, freshOwners);
             require(
                 journal(connection, stage) == NativeGenerationStatus.READY,
@@ -140,11 +150,9 @@ final class NativeSchemaMigrationStages {
                 ),
                 "STAGE_STATE_CONFLICT"
             );
-            if (status == NativeGenerationStatus.READY) NativeStageRows.verify(
-                connection,
-                stage.next(),
-                stage.plan()
-            );
+            if (status == NativeGenerationStatus.READY) {
+                NativeStageRows.verify(connection, stage.next(), stage.plan());
+            }
         }
         JdbcNativeDatasetCatalog.execute(
             connection,
@@ -159,12 +167,12 @@ final class NativeSchemaMigrationStages {
             connection.setAutoCommit(true);
             var layout = new NativeSqlLayout(next);
             JdbcNativeDatasetCatalog.execute(connection, layout.createTable());
-            if (next.schema().history()) JdbcNativeDatasetCatalog.execute(
-                connection,
-                layout.createHistory()
-            );
-            for (var index : layout.indexes())
+            if (next.schema().history()) {
+                JdbcNativeDatasetCatalog.execute(connection, layout.createHistory());
+            }
+            for (var index : layout.indexes()) {
                 JdbcNativeDatasetCatalog.execute(connection, layout.createIndex(index));
+            }
             NativeCatalogReadiness.verify(connection, layout);
         } catch (SQLException unavailable) {
             throw NativeRowTransactions.failure(unavailable);
@@ -173,12 +181,9 @@ final class NativeSchemaMigrationStages {
 
     private static void fill(Connection connection, Stage stage) throws SQLException {
         NativeGenerationStatus status = journal(connection, stage);
-        if (status == NativeGenerationStatus.READY) NativeStageRows.verify(
-            connection,
-            stage.next(),
-            stage.plan()
-        );
-        else {
+        if (status == NativeGenerationStatus.READY) {
+            NativeStageRows.verify(connection, stage.next(), stage.plan());
+        } else {
             require(status == NativeGenerationStatus.PROVISIONING, "STAGE_STATE_CONFLICT");
             NativeStageRows.populate(connection, stage.next(), stage.plan());
             NativeStageRows.verify(connection, stage.next(), stage.plan());
@@ -250,9 +255,9 @@ final class NativeSchemaMigrationStages {
         requireSamePlan(plan, previous, nextSchema);
         requireSameImpact(connection, previous, nextSchema, owners, saved);
         requireSameRows(connection, previous, next, scope, plan);
-        if (
-            NativeSchemaMigrationReviews.mode(request) == NativeSchemaDataMode.RESET
-        ) resetReferences(connection, previous);
+        if (NativeSchemaMigrationReviews.mode(request) == NativeSchemaDataMode.RESET) {
+            resetReferences(connection, previous);
+        }
         return new Stage(previous, next, plan, saved);
     }
 
@@ -290,16 +295,16 @@ final class NativeSchemaMigrationStages {
         NativeSchemaMigrationReview saved
     ) throws SQLException {
         var reviewedImpact = NativeImportPlans.payload(saved.impactJson(), false);
-        var currentImpact =
-            (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
-                connection,
-                previous,
-                nextSchema,
-                owners,
-                clock.instant()
-            );
-        for (String field : List.of("sourceRows", "validRows", "dataMode", "errors"))
+        var currentImpact = (ObjectNode) NativeMigrationImpact.inspect(
+            connection,
+            previous,
+            nextSchema,
+            owners,
+            clock.instant()
+        );
+        for (String field : List.of("sourceRows", "validRows", "dataMode", "errors")) {
             currentImpact.set(field, reviewedImpact.path(field));
+        }
         require(
             !currentImpact.path("blocked").asBoolean() &&
                 VclCanonical.encode(currentImpact).equals(saved.impactJson()),
@@ -325,7 +330,9 @@ final class NativeSchemaMigrationStages {
             previous.physicalId()
         );
         for (var row : plan) {
-            if (!row.has("document")) continue;
+            if (!row.has("document")) {
+                continue;
+            }
             String canonical = NativeMutationValidation.compile(
                 connection,
                 validationTarget,
@@ -349,7 +356,7 @@ final class NativeSchemaMigrationStages {
                     " ORDER BY record_id LIMIT ?"
             )
         ) {
-            var batch = new java.util.HashSet<UUID>();
+            var batch = new HashSet<UUID>();
             int count = 0;
             query.setInt(1, NativeSchemaMigrationLimits.SCAN_ROW_LIMIT);
             try (var rows = query.executeQuery()) {
@@ -400,7 +407,9 @@ final class NativeSchemaMigrationStages {
             query.setObject(2, stage.next().generation());
             query.setObject(3, stage.next().accountId());
             try (var row = query.executeQuery()) {
-                if (!row.next()) return null;
+                if (!row.next()) {
+                    return null;
+                }
                 require(
                     row.getObject(1, UUID.class).equals(stage.next().physicalId()) &&
                         row.getLong(2) == stage.next().schema().revision() &&
@@ -413,6 +422,8 @@ final class NativeSchemaMigrationStages {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -45,9 +45,9 @@ public final class DialogueContext {
         ContextLoading loading,
         int maxRequestBytes
     ) {
-        if (
-            maxRequestBytes < MIN_REQUEST_BYTES || maxRequestBytes > ProtocolValidator.MAX_BYTES
-        ) throw new IllegalArgumentException("CONTEXT_LIMIT_INVALID");
+        if (maxRequestBytes < MIN_REQUEST_BYTES || maxRequestBytes > ProtocolValidator.MAX_BYTES) {
+            throw new IllegalArgumentException("CONTEXT_LIMIT_INVALID");
+        }
         this.mapper = mapper;
         this.validator = validator;
         this.plans = plans;
@@ -68,16 +68,18 @@ public final class DialogueContext {
             input.token().answeredQuestion() == null
                 ? state.pendingQuestion()
                 : input.token().answeredQuestion();
-        if (pending != null) required.add(pending.assistantMessageId());
+        if (pending != null) {
+            required.add(pending.assistantMessageId());
+        }
         var events = plans.resources(
             session.owner(),
             state.conversationId(),
             0,
             MAX_RESOURCE_EVENTS + 1
         );
-        if (events.size() > MAX_RESOURCE_EVENTS) throw IntentPlans.reject(
-            "RESOURCE_CONTEXT_REQUIRES_NARROWING"
-        );
+        if (events.size() > MAX_RESOURCE_EVENTS) {
+            throw IntentPlans.reject("RESOURCE_CONTEXT_REQUIRES_NARROWING");
+        }
         events.forEach(event -> required.add(event.sourceMessageId().toString()));
         // The current raw input is already mandatory at the request root; dialogue contains actual prior messages.
         required.remove(input.currentMessage().messageId().toString());
@@ -114,7 +116,9 @@ public final class DialogueContext {
         required.add(input.currentMessage().messageId().toString());
         state.goals().forEach(goal -> required.add(goal.sourceMessageId()));
         state.facts().forEach(fact -> {
-            if (fact.fact().sourceMessageId() != null) required.add(fact.fact().sourceMessageId());
+            if (fact.fact().sourceMessageId() != null) {
+                required.add(fact.fact().sourceMessageId());
+            }
         });
         return required;
     }
@@ -134,15 +138,17 @@ public final class DialogueContext {
             if (
                 !(goal.disposition() == GoalDisposition.PENDING) ||
                 input.currentMessage().messageId().toString().equals(goal.sourceMessageId())
-            ) continue;
+            ) {
+                continue;
+            }
             var source = messages.get(goal.sourceMessageId());
-            if (
-                source == null || source.role() != DialogueMessageRole.USER
-            ) throw IntentPlans.reject("PENDING_GOAL_SOURCE_UNAVAILABLE");
+            if (source == null || source.role() != DialogueMessageRole.USER) {
+                throw IntentPlans.reject("PENDING_GOAL_SOURCE_UNAVAILABLE");
+            }
         }
-        if (
-            messages.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES
-        ) throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
+        if (messages.size() > DialogueProjectionLimits.MAX_MANDATORY_MESSAGES) {
+            throw IntentPlans.reject("MANDATORY_DIALOGUE_REQUIRES_NARROWING");
+        }
         var candidates = history.recent(
             session,
             state.conversationId(),
@@ -153,7 +159,9 @@ public final class DialogueContext {
             if (
                 messages.size() < DialogueProjectionLimits.MAX_VISIBLE_MESSAGES &&
                 !message.messageId().equals(input.currentMessage().messageId().toString())
-            ) messages.putIfAbsent(message.messageId(), message);
+            ) {
+                messages.putIfAbsent(message.messageId(), message);
+            }
         }
         return messages;
     }
@@ -224,7 +232,9 @@ public final class DialogueContext {
         // Fixed point includes the size metadata itself. UTF-8 bytes/token is conservative; A2 measures the entire provider body again.
         for (int i = 0; i < SIZE_FIXED_POINT_ITERATIONS; i++) {
             long bytes = request.toString().getBytes(StandardCharsets.UTF_8).length;
-            if (size.path("utf8Bytes").asLong() == bytes) break;
+            if (size.path("utf8Bytes").asLong() == bytes) {
+                break;
+            }
             size.put("utf8Bytes", bytes)
                 .put("inputTokens", bytes)
                 .put("estimate", RequestSizePrecision.ESTIMATED.name());
@@ -244,43 +254,47 @@ public final class DialogueContext {
             planner ? request.path("dialogue") : request.at("/context/dialogue")
         );
         var required = sourceMessages(input);
-        if (dialogue.hasNonNull("pendingQuestion")) required.add(
-            dialogue.at("/pendingQuestion/assistantMessageId").asText()
-        );
+        if (dialogue.hasNonNull("pendingQuestion")) {
+            required.add(dialogue.at("/pendingQuestion/assistantMessageId").asText());
+        }
         dialogue
             .path("resourceEvents")
             .forEach(event -> required.add(event.path("sourceMessageId").asText()));
         var messages = dialogue.withArray("messages");
         while (request.toString().getBytes(StandardCharsets.UTF_8).length > limit) {
             int remove = -1;
-            for (int index = 0; index < messages.size(); index++) if (
-                !required.contains(messages.get(index).path("messageId").asText())
-            ) {
-                remove = index;
-                break;
+            for (int index = 0; index < messages.size(); index++) {
+                if (!required.contains(messages.get(index).path("messageId").asText())) {
+                    remove = index;
+                    break;
+                }
             }
-            if (remove < 0) throw IntentPlans.reject("CONTEXT_INSUFFICIENT_REQUIRES_NARROWING");
+            if (remove < 0) {
+                throw IntentPlans.reject("CONTEXT_INSUFFICIENT_REQUIRES_NARROWING");
+            }
             messages.remove(remove);
             dialogue
                 .put("historyCompleteness", ContextCompleteness.PARTIAL.name())
                 .put("omittedMessageCount", dialogue.path("omittedMessageCount").asLong() + 1);
-            if (!dialogue.hasNonNull("historyCursor")) dialogue.put(
-                "historyCursor",
-                loading.historyCursor(
-                    input,
-                    session,
-                    stepId,
-                    mapper.createObjectNode().put("limit", HistoryPagePolicy.DEFAULT_MESSAGES),
-                    history.through(session, input.state().conversationId())
-                )
-            );
+            if (!dialogue.hasNonNull("historyCursor")) {
+                dialogue.put(
+                    "historyCursor",
+                    loading.historyCursor(
+                        input,
+                        session,
+                        stepId,
+                        mapper.createObjectNode().put("limit", HistoryPagePolicy.DEFAULT_MESSAGES),
+                        history.through(session, input.state().conversationId())
+                    )
+                );
+            }
             if (!planner) {
                 var context = request
                     .withObject("/context")
                     .put("completeness", ContextCompleteness.PARTIAL.name());
-                if (
-                    !context.withArray("omittedSections").toString().contains("dialogue.history")
-                ) context.withArray("omittedSections").add("dialogue.history");
+                if (!context.withArray("omittedSections").toString().contains("dialogue.history")) {
+                    context.withArray("omittedSections").add("dialogue.history");
+                }
                 size(request);
             }
         }
@@ -288,8 +302,8 @@ public final class DialogueContext {
 
     void requireBounded(JsonNode request) {
         validator.parse(request.toString());
-        if (
-            request.toString().getBytes(StandardCharsets.UTF_8).length > maxRequestBytes
-        ) throw IntentPlans.reject("CONTEXT_INSUFFICIENT_REQUIRES_NARROWING");
+        if (request.toString().getBytes(StandardCharsets.UTF_8).length > maxRequestBytes) {
+            throw IntentPlans.reject("CONTEXT_INSUFFICIENT_REQUIRES_NARROWING");
+        }
     }
 }

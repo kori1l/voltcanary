@@ -15,7 +15,9 @@ public enum RiskLevel {
 
     public static RiskLevel of(int score) {
         for (RiskLevel level : values()) {
-            if (score <= level.highestScore) return level;
+            if (score <= level.highestScore) {
+                return level;
+            }
         }
         return CRITICAL;
     }

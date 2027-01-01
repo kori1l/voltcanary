@@ -1,6 +1,7 @@
 package com.voltcanary.telemetry.producer;
 
 import com.voltcanary.common.web.EventOutboxPolicy;
+import com.voltcanary.common.web.JdbcOutboxPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class TelemetryOutboxPublisher {
 
-    private final com.voltcanary.common.web.JdbcOutboxPublisher publisher;
+    private final JdbcOutboxPublisher publisher;
 
     public TelemetryOutboxPublisher(
         JdbcTemplate jdbcTemplate,
@@ -29,7 +30,7 @@ public class TelemetryOutboxPublisher {
         @Qualifier("telemetryStringKafkaTemplate") KafkaTemplate<String, String> kafkaTemplate,
         MeterRegistry meterRegistry
     ) {
-        this.publisher = new com.voltcanary.common.web.JdbcOutboxPublisher(
+        this.publisher = new JdbcOutboxPublisher(
             jdbcTemplate,
             transactionTemplate,
             "telemetry_event_outbox",

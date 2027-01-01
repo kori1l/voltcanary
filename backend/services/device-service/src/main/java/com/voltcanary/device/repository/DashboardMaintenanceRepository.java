@@ -7,6 +7,8 @@ import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -104,7 +106,7 @@ public class DashboardMaintenanceRepository {
     }
 
     private void addDevices(DashboardOwnerReadRequest request, List<UUID> allowed, ArrayNode rows) {
-        var operations = new java.util.LinkedHashMap<UUID, ArrayNode>();
+        var operations = new LinkedHashMap<UUID, ArrayNode>();
         rows.forEach(row ->
             operations.put(
                 UUID.fromString(row.path("id").asText()),
@@ -130,6 +132,6 @@ public class DashboardMaintenanceRepository {
     }
 
     private String placeholders(int count) {
-        return String.join(",", java.util.Collections.nCopies(count, "?"));
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 }

@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
@@ -19,6 +20,7 @@ import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -28,9 +30,7 @@ import org.springframework.web.client.RestClient;
 @Slf4j
 final class WorkerWindowAlertDelivery {
 
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private static final int PAGE_SIZE = 16;
 
@@ -71,7 +71,9 @@ final class WorkerWindowAlertDelivery {
 
     @Scheduled(fixedDelayString = "${app.vcl.worker.delay:5s}")
     public void poll() {
-        if (signer == null) return;
+        if (signer == null) {
+            return;
+        }
         var page = store.pendingAlerts(PAGE_SIZE, offset);
         offset = page.size() < PAGE_SIZE || offset + PAGE_SIZE > 1_000_000 ? 0 : offset + PAGE_SIZE;
         for (var pending : page) {
@@ -122,7 +124,7 @@ final class WorkerWindowAlertDelivery {
             SessionAlertProposal.INTERVAL.equals(profile) ||
             SessionAlertProposal.COUNT.equals(profile) ||
             SessionAlertProposal.AGGREGATE.equals(profile);
-        boolean sustained = java.util.Set.of(
+        boolean sustained = Set.of(
             SessionAlertProposal.SUSTAINED,
             SessionAlertProposal.SUSTAINED_RETRACTION,
             SessionAlertProposal.SUSTAINED_CORRECTION
@@ -240,7 +242,9 @@ final class WorkerWindowAlertDelivery {
             ) {
                 throw new VclException("ALERT_EFFECT_RECEIPT_INVALID", "");
             }
-            if (!receipt.path("alertId").isNull()) uuid(receipt.path("alertId").textValue());
+            if (!receipt.path("alertId").isNull()) {
+                uuid(receipt.path("alertId").textValue());
+            }
             return new KeyedStateStore.Acknowledgement(
                 id,
                 proposal.digest(),
@@ -252,17 +256,16 @@ final class WorkerWindowAlertDelivery {
         }
     }
 
-    private static boolean matchesObservationReferences(
-        com.fasterxml.jackson.databind.JsonNode proposal,
-        com.fasterxml.jackson.databind.JsonNode measure
-    ) {
+    private static boolean matchesObservationReferences(JsonNode proposal, JsonNode measure) {
         var references = proposal.path("observationReferences");
         var available = SessionAlertProposal.observationReferences(measure);
-        if (
-            !references.isArray() || references.isEmpty() || references.size() > available.size()
-        ) return false;
+        if (!references.isArray() || references.isEmpty() || references.size() > available.size()) {
+            return false;
+        }
         for (int i = 0; i < references.size(); i++) {
-            if (!available.get(i).equals(references.get(i).textValue())) return false;
+            if (!available.get(i).equals(references.get(i).textValue())) {
+                return false;
+            }
         }
         return true;
     }
@@ -276,9 +279,9 @@ final class WorkerWindowAlertDelivery {
         try {
             return request(key, deployment, id, body, Request.RECEIPT);
         } catch (ConfigurableOwnerReads.Failure missing) {
-            if (
-                missing.code() != OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE
-            ) throw missing;
+            if (missing.code() != OwnerReadFailureCode.ALERT_EFFECT_RECEIPT_UNAVAILABLE) {
+                throw missing;
+            }
             return request(key, deployment, id, body, Request.SETTLEMENT);
         }
     }
@@ -315,7 +318,9 @@ final class WorkerWindowAlertDelivery {
     private static UUID uuid(String text) {
         try {
             var id = UUID.fromString(text);
-            if (!id.toString().equals(text)) throw new IllegalArgumentException();
+            if (!id.toString().equals(text)) {
+                throw new IllegalArgumentException();
+            }
             return id;
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new VclException("ALERT_EFFECT_RECEIPT_INVALID", "");

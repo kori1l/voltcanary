@@ -1,7 +1,10 @@
 package com.voltcanary.analytics.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -39,7 +42,7 @@ public class PredictionResult {
     @Column(name = "risk_level")
     private String riskLevel;
 
-    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
     private PredictionStatus status;
 
@@ -55,7 +58,7 @@ public class PredictionResult {
     @Column(name = "feature_schema_hash")
     private String featureSchemaHash;
 
-    @jakarta.persistence.Convert(converter = PredictionFallbackReasonConverter.class)
+    @Convert(converter = PredictionFallbackReasonConverter.class)
     @Column(name = "fallback_reason")
     private PredictionFallbackReason fallbackReason;
 

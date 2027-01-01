@@ -7,35 +7,61 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.JdbcContextCursors;
+import com.voltcanary.aiagent.adapter.JdbcContextHistory;
+import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
+import com.voltcanary.aiagent.adapter.ScopedReviewContext;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
+import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
+import com.voltcanary.aiagent.orchestration.context.ContextLoading;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
+import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.ControlAction;
+import com.voltcanary.aiagent.orchestration.contract.FactConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
+import com.voltcanary.aiagent.orchestration.contract.ParameterOrigin;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.ConfirmedInputs;
+import com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
+import com.voltcanary.aiagent.service.AiAgentOrchestrator;
+import com.voltcanary.aiagent.service.PrimaryAssistant;
+import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class IntentPlanningSafetyScenarioTest {
 
@@ -43,12 +69,12 @@ class IntentPlanningSafetyScenarioTest {
     void existingOwnedDeviceStopsTheGraphBeforeReviewAndSurvivesReload() throws Exception {
         var f = new IntentScenarioSupport();
         var existing = new AssistantProtocol.ExistingDevice(UUID.randomUUID(), "Existing bus");
-        var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
-        org.mockito.Mockito.when(
+        var models = Mockito.mock(OrchestrationPorts.Models.class);
+        Mockito.when(
             models.plan(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq(f.session),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.eq(f.session),
+                ArgumentMatchers.any()
             )
         ).thenAnswer(call ->
             f.plan(
@@ -56,18 +82,18 @@ class IntentPlanningSafetyScenarioTest {
                 List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
             )
         );
-        org.mockito.Mockito.when(
+        Mockito.when(
             models.step(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq(f.session),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.eq(f.session),
+                ArgumentMatchers.any()
             )
         ).thenReturn(
             f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus")))
         );
         var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
-            throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
-                com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
+            throw new DeviceReviewBlocked(
+                DeviceReviewBlocked.Reason.EXISTING_DEVICE,
                 List.of(existing)
             );
         });
@@ -89,7 +115,7 @@ class IntentPlanningSafetyScenarioTest {
         var f = new IntentScenarioSupport();
         var greeting = LanguageFixtures.text("ai-agent-service-ru-fixtures", "greeting.user");
         var reply = LanguageFixtures.text("ai-agent-service-ru-fixtures", "greeting.assistant");
-        var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
+        var models = Mockito.mock(OrchestrationPorts.Models.class);
         var response = new AssistantProtocol.PlannerResponse(
             AssistantProtocol.VERSION,
             "planner.response",
@@ -102,11 +128,11 @@ class IntentPlanningSafetyScenarioTest {
             List.of(),
             List.of()
         );
-        org.mockito.Mockito.when(
+        Mockito.when(
             models.plan(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq(f.session),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.any(),
+                ArgumentMatchers.eq(f.session),
+                ArgumentMatchers.any()
             )
         ).thenReturn(response);
 
@@ -118,20 +144,18 @@ class IntentPlanningSafetyScenarioTest {
         assertTrue(state.reviews().isEmpty());
         assertTrue(f.mutations.isEmpty());
 
-        var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
+        var conversations = new ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            new ConversationProperties(),
             f.mapper,
             Clock.systemUTC()
         );
-        var journal = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
+        var journal = Mockito.mock(PrimaryOrchestrationJournal.class);
+        Mockito.when(journal.current(f.session.owner(), f.conversation)).thenReturn(
+            Optional.of(f.store.read(f.session.owner(), state.planId()))
         );
-        org.mockito.Mockito.when(journal.current(f.session.owner(), f.conversation)).thenReturn(
-            java.util.Optional.of(f.store.read(f.session.owner(), state.planId()))
-        );
-        var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
+        var primary = new PrimaryAssistant(
             null,
             journal,
             f.store,
@@ -149,15 +173,17 @@ class IntentPlanningSafetyScenarioTest {
         assertEquals(ConversationRequestStatus.COMPLETED, detail.pendingStatus());
         assertNull(detail.plan());
         assertTrue(
-            conversations.messages(f.session.owner(), f.conversation, 0, messageLimit).items().stream()
+            conversations
+                .messages(f.session.owner(), f.conversation, 0, messageLimit)
+                .items()
+                .stream()
                 .anyMatch(message -> reply.equals(message.text()))
         );
 
-        var invalid = f.mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(response);
+        var invalid = f.mapper.<ObjectNode>valueToTree(response);
         invalid.put("targetStepId", "existing-step");
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> f.validator.validate("plannerResponse", invalid)
+        assertThrows(IllegalArgumentException.class, () ->
+            f.validator.validate("plannerResponse", invalid)
         );
     }
 
@@ -166,7 +192,7 @@ class IntentPlanningSafetyScenarioTest {
         var f = new IntentScenarioSupport();
         var plannerCalls = new AtomicInteger();
         var network = new AtomicInteger();
-        var rejectCorrection = new java.util.concurrent.atomic.AtomicBoolean();
+        var rejectCorrection = new AtomicBoolean();
         var limits = new AssistantProtocol.Limits(
             6L,
             4_000_000L,
@@ -215,45 +241,25 @@ class IntentPlanningSafetyScenarioTest {
             BigDecimal.ONE,
             null
         );
-        var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
-        var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+        var history = new JdbcContextHistory(f.jdbc, f.clock);
+        var loading = new ContextLoading(
             f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
+            new JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );
-        var requests = new com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests(
+        var requests = new BoundedSkillRequests(
             f.mapper,
             f.validator,
             f.registry,
-            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
-                f.mapper,
-                f.validator,
-                f.store,
-                history,
-                loading,
-                100_000
-            ),
-            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
-                f.mapper,
-                f.validator,
-                f.store,
-                loading,
-                null,
-                null
-            ),
+            new DialogueContext(f.mapper, f.validator, f.store, history, loading, 100_000),
+            new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
             (input, session) -> f.skills,
-            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
+            new ConfirmedContext(
                 f.receipts,
-                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                    f.reviews,
-                    f.store,
-                    f.contexts,
-                    f.validator,
-                    f.mapper
-                ),
+                new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
                 (ignored, current) -> null
             ),
             f.clock
@@ -267,14 +273,11 @@ class IntentPlanningSafetyScenarioTest {
                 JsonNode request,
                 JsonNode schema,
                 ModelOutputMode mode,
-                com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
+                ModelProposalRejected rejected
             ) {
                 assertTrue(rejected.diagnostic().contains("UNKNOWN_FACT"));
                 var body = request.deepCopy();
-                ((com.fasterxml.jackson.databind.node.ObjectNode) body).put(
-                    "correction",
-                    rejected.diagnostic()
-                );
+                ((ObjectNode) body).put("correction", rejected.diagnostic());
                 return body.toString();
             }
 
@@ -324,10 +327,12 @@ class IntentPlanningSafetyScenarioTest {
                         ),
                         List.of()
                     );
-                } else response = f.prepared(
-                    "CREATE_DEVICE",
-                    f.mapper.createObjectNode().put("name", "Reviewed")
-                );
+                } else {
+                    response = f.prepared(
+                        "CREATE_DEVICE",
+                        f.mapper.createObjectNode().put("name", "Reviewed")
+                    );
+                }
                 return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
                     f.mapper.writeValueAsString(response),
@@ -376,7 +381,9 @@ class IntentPlanningSafetyScenarioTest {
                     availability,
                     adapter,
                     response -> {
-                        if (phase != ModelCallPhase.PLANNER) return;
+                        if (phase != ModelCallPhase.PLANNER) {
+                            return;
+                        }
                         try {
                             f.graph.apply(
                                 input.state(),
@@ -392,10 +399,7 @@ class IntentPlanningSafetyScenarioTest {
                                 Set.of()
                             );
                         } catch (IntentPlans.Rejected invalid) {
-                            throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
-                                response,
-                                invalid.getMessage()
-                            );
+                            throw new ModelProposalRejected(response, invalid.getMessage());
                         }
                     }
                 ),
@@ -449,40 +453,42 @@ class IntentPlanningSafetyScenarioTest {
         assertTrue(f.mutations.isEmpty());
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void failedCandidateKeepsAcceptedReviewAndCannotBeConfirmedBeforeReplacement() throws Exception {
         var f = new IntentScenarioSupport();
         var stepCalls = new AtomicInteger();
         var runtime = f.orchestration(
-            new com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Models() {
+            new OrchestrationPorts.Models() {
                 public AssistantProtocol.PlannerResponse plan(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
                     UUID call
                 ) {
-                    if (
-                        input.state().status() == PlanStatus.FAILED
-                    ) return new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.AMEND,
-                        "Replace failed candidate",
-                        null,
-                        List.of("device"),
-                        null,
-                        List.of(
-                            proposal(
-                                "device-replacement",
-                                "CREATE_DEVICE",
-                                List.of(),
-                                List.of(),
-                                "g"
-                            )
-                        ),
-                        List.of(),
-                        List.of()
-                    );
-                    if (!input.state().steps().isEmpty()) return f.continued("device");
+                    if (input.state().status() == PlanStatus.FAILED) {
+                        return new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.AMEND,
+                            "Replace failed candidate",
+                            null,
+                            List.of("device"),
+                            null,
+                            List.of(
+                                proposal(
+                                    "device-replacement",
+                                    "CREATE_DEVICE",
+                                    List.of(),
+                                    List.of(),
+                                    "g"
+                                )
+                            ),
+                            List.of(),
+                            List.of()
+                        );
+                    }
+                    if (!input.state().steps().isEmpty()) {
+                        return f.continued("device");
+                    }
                     return f.plan(
                         input,
                         List.of(
@@ -506,14 +512,14 @@ class IntentPlanningSafetyScenarioTest {
                 }
 
                 public AssistantProtocol.StepResponse step(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
                     UUID call
                 ) {
                     int number = stepCalls.incrementAndGet();
                     if (number > 1) {
                         var previous = input.state().focus().reviewId();
-                        org.junit.jupiter.api.Assertions.assertNotNull(previous);
+                        Assertions.assertNotNull(previous);
                         assertTrue(
                             List.of(
                                 ReviewedPlanStatus.READY,
@@ -541,9 +547,9 @@ class IntentPlanningSafetyScenarioTest {
                             "the original proposal remains in persisted history"
                         );
                     }
-                    if (number == 2) throw new IllegalArgumentException(
-                        "FIXTURE_REJECTED_CANDIDATE"
-                    );
+                    if (number == 2) {
+                        throw new IllegalArgumentException("FIXTURE_REJECTED_CANDIDATE");
+                    }
                     return f.prepared(
                         "CREATE_DEVICE",
                         f.mapper.createObjectNode().put("name", input.currentMessage().text())
@@ -574,33 +580,29 @@ class IntentPlanningSafetyScenarioTest {
             ReviewedPlanStatus.READY,
             f.reviews.find(original.reviewId(), f.session.owner()).status()
         );
-        var journal = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
-        );
-        org.mockito.Mockito.when(journal.current(f.session.owner(), f.conversation)).thenReturn(
-            java.util.Optional.of(failed)
+        var journal = Mockito.mock(PrimaryOrchestrationJournal.class);
+        Mockito.when(journal.current(f.session.owner(), f.conversation)).thenReturn(
+            Optional.of(failed)
         );
         var oldResponse = f.mapper.treeToValue(
             f.mapper
                 .createObjectNode()
                 .put("planId", original.reviewId().toString())
                 .put("planningStatus", "READY"),
-            com.voltcanary.aiagent.dto.PlanResponse.class
+            PlanResponse.class
         );
-        var reviewApi = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.service.AiAgentOrchestrator.class
-        );
-        org.mockito.Mockito.when(
+        var reviewApi = Mockito.mock(AiAgentOrchestrator.class);
+        Mockito.when(
             reviewApi.getPlan(f.session.user(), original.reviewId(), f.session.authorization())
         ).thenReturn(oldResponse);
-        var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
+        var conversations = new ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            new ConversationProperties(),
             f.mapper,
             Clock.systemUTC()
         );
-        var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
+        var primary = new PrimaryAssistant(
             null,
             journal,
             f.store,
@@ -624,7 +626,7 @@ class IntentPlanningSafetyScenarioTest {
         );
         var pending = primary.detail(f.session.user(), f.conversation, f.session.authorization());
         assertEquals(ConversationRequestStatus.PENDING, pending.pendingStatus());
-        org.junit.jupiter.api.Assertions.assertNull(pending.plan());
+        Assertions.assertNull(pending.plan());
         assertEquals(original.reviewId(), pending.acceptedReview().planId());
         f.jdbc.update(
             "update ai_conversation_requests set status='COMPLETED' where conversation_id=?",
@@ -663,11 +665,9 @@ class IntentPlanningSafetyScenarioTest {
                 .parameters()
                 .get("name")
         );
-        var controls = org.mockito.Mockito.mock(
-            com.voltcanary.aiagent.service.PrimaryRuntime.class
-        );
-        org.mockito.Mockito.when(controls.actions()).thenReturn(f.actions());
-        var withoutModels = new com.voltcanary.aiagent.service.PrimaryAssistant(
+        var controls = Mockito.mock(PrimaryRuntime.class);
+        Mockito.when(controls.actions()).thenReturn(f.actions());
+        var withoutModels = new PrimaryAssistant(
             controls,
             journal,
             f.store,
@@ -780,45 +780,25 @@ class IntentPlanningSafetyScenarioTest {
                 return null;
             }
         };
-        var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
-        var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+        var history = new JdbcContextHistory(f.jdbc, f.clock);
+        var loading = new ContextLoading(
             f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
+            new JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );
-        var requests = new com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests(
+        var requests = new BoundedSkillRequests(
             f.mapper,
             f.validator,
             f.registry,
-            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
-                f.mapper,
-                f.validator,
-                f.store,
-                history,
-                loading,
-                100_000
-            ),
-            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
-                f.mapper,
-                f.validator,
-                f.store,
-                loading,
-                null,
-                null
-            ),
+            new DialogueContext(f.mapper, f.validator, f.store, history, loading, 100_000),
+            new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
             (input, session) -> f.skills,
-            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
+            new ConfirmedContext(
                 f.receipts,
-                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                    f.reviews,
-                    f.store,
-                    f.contexts,
-                    f.validator,
-                    f.mapper
-                ),
+                new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
                 (ignored, current) -> null
             ),
             f.clock
@@ -841,40 +821,44 @@ class IntentPlanningSafetyScenarioTest {
                 Object response;
                 if (request.path("kind").asText().equals("planner.request")) {
                     int number = planner.incrementAndGet();
-                    if (number == 1) response = new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.PLAN,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentPlanningSafetyScenarioTest.sample7"
-                        ),
-                        null,
-                        List.of(),
-                        null,
-                        List.of(
-                            proposal("a", "CREATE_DEVICE", List.of(), List.of(), "g1"),
-                            proposal("b", "CREATE_DEVICE", List.of(), List.of(), "g2")
-                        ),
-                        List.of(goal("g1", request), goal("g2", request)),
-                        List.of()
-                    );
-                    else if (number == 2) response = new AssistantProtocol.PlannerResponse(
-                        "assistant-v2",
-                        "planner.response",
-                        PlannerDecision.AMEND,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentPlanningSafetyScenarioTest.sample8"
-                        ),
-                        null,
-                        List.of("a", "b"),
-                        null,
-                        List.of(proposal("c", "CREATE_DEVICE", List.of(), List.of(), "g3")),
-                        List.of(goal("g3", request)),
-                        List.of("g1", "g2")
-                    );
-                    else response = f.continued("c");
+                    if (number == 1) {
+                        response = new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.PLAN,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "IntentPlanningSafetyScenarioTest.sample7"
+                            ),
+                            null,
+                            List.of(),
+                            null,
+                            List.of(
+                                proposal("a", "CREATE_DEVICE", List.of(), List.of(), "g1"),
+                                proposal("b", "CREATE_DEVICE", List.of(), List.of(), "g2")
+                            ),
+                            List.of(goal("g1", request), goal("g2", request)),
+                            List.of()
+                        );
+                    } else if (number == 2) {
+                        response = new AssistantProtocol.PlannerResponse(
+                            "assistant-v2",
+                            "planner.response",
+                            PlannerDecision.AMEND,
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "IntentPlanningSafetyScenarioTest.sample8"
+                            ),
+                            null,
+                            List.of("a", "b"),
+                            null,
+                            List.of(proposal("c", "CREATE_DEVICE", List.of(), List.of(), "g3")),
+                            List.of(goal("g3", request)),
+                            List.of("g1", "g2")
+                        );
+                    } else {
+                        response = f.continued("c");
+                    }
                 } else {
                     int number = steps.incrementAndGet();
                     {
@@ -1053,13 +1037,7 @@ class IntentPlanningSafetyScenarioTest {
             List.of(),
             List.of(),
             null,
-            new AssistantProtocol.Focus(
-                null,
-                null,
-                null,
-                null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
-            ),
+            new AssistantProtocol.Focus(null, null, null, null, FocusOrigin.NONE),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -1257,10 +1235,10 @@ class IntentPlanningSafetyScenarioTest {
                 "proposed",
                 "deviceId",
                 f.mapper.valueToTree(UUID.randomUUID().toString()),
-                com.voltcanary.aiagent.orchestration.contract.ParameterOrigin.MODEL_PROPOSED,
+                ParameterOrigin.MODEL_PROPOSED,
                 source,
                 null,
-                com.voltcanary.aiagent.orchestration.contract.FactConfirmation.PROPOSED
+                FactConfirmation.PROPOSED
             ),
             "device-id",
             null

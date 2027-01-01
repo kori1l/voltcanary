@@ -22,6 +22,7 @@ import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -395,17 +396,19 @@ abstract class KeyedOutputContract extends KeyedStateContract {
             transition(input, 0, List.of(), List.of(a, a))
         );
         assertThrows(IllegalArgumentException.class, () ->
-            transition(input, 0, List.of(), java.util.Collections.nCopies(65, a))
+            transition(input, 0, List.of(), Collections.nCopies(65, a))
         );
         var huge = new ArrayList<Output>();
-        for (int i = 0; i < 5; i++) huge.add(
-            new Output(
-                UUID.randomUUID(),
-                OutputKind.MEASURE,
-                null,
-                State.parse("{\"x\":\"" + "x".repeat(60000) + "\"}")
-            )
-        );
+        for (int i = 0; i < 5; i++) {
+            huge.add(
+                new Output(
+                    UUID.randomUUID(),
+                    OutputKind.MEASURE,
+                    null,
+                    State.parse("{\"x\":\"" + "x".repeat(60000) + "\"}")
+                )
+            );
+        }
         assertThrows(IllegalArgumentException.class, () -> transition(input, 0, List.of(), huge));
         var key = key();
         var store = store();

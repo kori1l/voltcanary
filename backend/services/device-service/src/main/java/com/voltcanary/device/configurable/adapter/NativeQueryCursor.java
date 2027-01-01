@@ -6,10 +6,13 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -30,9 +33,9 @@ public final class NativeQueryCursor {
     private final VclParser parser = new VclParser();
 
     public NativeQueryCursor(byte[] key, Clock clock) {
-        if (key.length < 32) throw new IllegalArgumentException(
-            "Cursor signing key must contain at least 32 bytes"
-        );
+        if (key.length < 32) {
+            throw new IllegalArgumentException("Cursor signing key must contain at least 32 bytes");
+        }
         this.key = key.clone();
         this.clock = clock;
     }
@@ -47,7 +50,7 @@ public final class NativeQueryCursor {
     }
 
     Instant now() {
-        return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     public String encode(
@@ -87,24 +90,32 @@ public final class NativeQueryCursor {
         String digest
     ) {
         try {
-            if (cursor.length() > 4096) throw invalid();
+            if (cursor.length() > 4096) {
+                throw invalid();
+            }
             String[] parts = cursor.split("\\.", -1);
-            if (parts.length != 2) throw invalid();
+            if (parts.length != 2) {
+                throw invalid();
+            }
             byte[] bytes = Base64.getUrlDecoder().decode(parts[0]);
-            if (
-                !MessageDigest.isEqual(sign(bytes), Base64.getUrlDecoder().decode(parts[1]))
-            ) throw invalid();
+            if (!MessageDigest.isEqual(sign(bytes), Base64.getUrlDecoder().decode(parts[1]))) {
+                throw invalid();
+            }
             var json = parser.readJson(bytes);
             if (
                 !json.isObject() ||
                 json.size() != 12 ||
                 !json.path("version").asText().equals("native-live-cursor-1")
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
             if (
                 !json.path("accountId").asText().equals(dataset.accountId().toString()) ||
                 !json.path("actorId").asText().equals(actor.toString()) ||
                 !json.path("scope").asText().equals(scope)
-            ) throw new VclException("CURSOR_SCOPE_CHANGED", "");
+            ) {
+                throw new VclException("CURSOR_SCOPE_CHANGED", "");
+            }
             if (
                 !json.path("datasetId").asText().equals(dataset.schema().id().toString()) ||
                 json.path("schemaRevision").asLong() != dataset.schema().revision() ||
@@ -114,17 +125,21 @@ public final class NativeQueryCursor {
                 throw new VclException("CURSOR_CONFLICT", "");
             }
             Instant expires = Instant.parse(json.path("expiresAt").asText());
-            if (!clock.instant().isBefore(expires)) throw new VclException("CURSOR_EXPIRED", "");
+            if (!clock.instant().isBefore(expires)) {
+                throw new VclException("CURSOR_EXPIRED", "");
+            }
             return new Position(
                 UUID.fromString(json.path("recordId").asText()),
                 json.path("initialDataVersion").asLong(),
                 json.path("drifted").asBoolean(),
                 expires
             );
-        } catch (java.time.DateTimeException invalid) {
+        } catch (DateTimeException invalid) {
             throw invalid();
         } catch (IllegalArgumentException invalid) {
-            if (invalid instanceof VclException typed) throw typed;
+            if (invalid instanceof VclException typed) {
+                throw typed;
+            }
             throw invalid();
         }
     }
@@ -134,7 +149,7 @@ public final class NativeQueryCursor {
             var mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return mac.doFinal(bytes);
-        } catch (java.security.GeneralSecurityException impossible) {
+        } catch (GeneralSecurityException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

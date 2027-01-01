@@ -21,10 +21,9 @@ public final class JdbcCompilationBundleStore implements CompilationBundleStore 
     public CompilationBundle put(CompilationBundle bundle) {
         try (var connection = dataSource.getConnection()) {
             // This adapter owns a single-statement commit; it must not silently join an outer transaction.
-            if (!connection.getAutoCommit()) throw new VclException(
-                "BUNDLE_AUTOCOMMIT_REQUIRED",
-                ""
-            );
+            if (!connection.getAutoCommit()) {
+                throw new VclException("BUNDLE_AUTOCOMMIT_REQUIRED", "");
+            }
             try (
                 var insert = connection.prepareStatement(
                     """
@@ -42,10 +41,9 @@ public final class JdbcCompilationBundleStore implements CompilationBundleStore 
                 return bundle;
             }
         } catch (SQLException error) {
-            if (!"23505".equals(error.getSQLState())) throw new VclException(
-                "BUNDLE_STORAGE_UNAVAILABLE",
-                ""
-            );
+            if (!"23505".equals(error.getSQLState())) {
+                throw new VclException("BUNDLE_STORAGE_UNAVAILABLE", "");
+            }
         }
         var existing = find(bundle.accountId(), bundle.id()).orElseThrow(() ->
             new VclException("BUNDLE_STORAGE_UNAVAILABLE", "")
@@ -53,7 +51,9 @@ public final class JdbcCompilationBundleStore implements CompilationBundleStore 
         if (
             !existing.digest().equals(bundle.digest()) ||
             !existing.payload().equals(bundle.payload())
-        ) throw new VclException("BUNDLE_ID_REUSED", "");
+        ) {
+            throw new VclException("BUNDLE_ID_REUSED", "");
+        }
         return existing;
     }
 
@@ -71,10 +71,12 @@ public final class JdbcCompilationBundleStore implements CompilationBundleStore 
             query.setObject(1, accountId);
             query.setObject(2, bundleId);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return Optional.empty();
-                if (
-                    !CompilationBundle.VERSION.equals(rows.getString("bundle_version"))
-                ) throw new VclException("BUNDLE_VERSION_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                if (!CompilationBundle.VERSION.equals(rows.getString("bundle_version"))) {
+                    throw new VclException("BUNDLE_VERSION_UNAVAILABLE", "");
+                }
                 return Optional.of(
                     CompilationBundle.restore(
                         accountId,

@@ -5,7 +5,9 @@ import com.voltcanary.aiagent.domain.ModelRunStatus;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.repository.AiAgentModelRunRepository;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -46,16 +48,11 @@ public class AiAgentModelRunRecorder {
         );
         run.setCreatedAt(clock.instant());
         repository.save(run);
-        var trace = new java.util.LinkedHashMap<String, Object>();
+        var trace = new LinkedHashMap<String, Object>();
         trace.put("modelRunId", run.getId());
         trace.put("reviewId", planId);
         trace.put("providerOutcome", status.name());
         trace.put("latencyMs", latencyMs);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
-            "MODEL_RUN",
-            TraceStatus.OBSERVED,
-            errorCode,
-            trace
-        );
+        AssistantTrace.event("MODEL_RUN", TraceStatus.OBSERVED, errorCode, trace);
     }
 }

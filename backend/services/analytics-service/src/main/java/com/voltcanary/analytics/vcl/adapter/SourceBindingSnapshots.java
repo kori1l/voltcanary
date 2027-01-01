@@ -7,6 +7,7 @@ import com.voltcanary.vcl.VclSourceBindingDescription;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,8 +18,10 @@ public class SourceBindingSnapshots {
 
     public record Target(UUID id, long revision) {
         public Target {
-            java.util.Objects.requireNonNull(id);
-            if (revision < 1) throw new IllegalArgumentException("Invalid binding revision");
+            Objects.requireNonNull(id);
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid binding revision");
+            }
         }
     }
 
@@ -39,10 +42,9 @@ public class SourceBindingSnapshots {
         List<Target> targets
     ) {
         var requested = List.copyOf(targets);
-        if (actorId == null || accountId == null) throw new VclException(
-            "OWNER_AUTHENTICATION_REQUIRED",
-            ""
-        );
+        if (actorId == null || accountId == null) {
+            throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+        }
         if (
             requested.isEmpty() ||
             requested.size() > 64 ||
@@ -79,11 +81,12 @@ public class SourceBindingSnapshots {
             ) {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
-            if (!value.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
-            if (value.currentSchemaRevision() != value.schemaRevision()) throw new VclException(
-                "BINDING_REVISION_CHANGED",
-                ""
-            );
+            if (!value.sourceActive()) {
+                throw new VclException("SOURCE_NOT_ACTIVE", "");
+            }
+            if (value.currentSchemaRevision() != value.schemaRevision()) {
+                throw new VclException("BINDING_REVISION_CHANGED", "");
+            }
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");

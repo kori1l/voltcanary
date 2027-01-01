@@ -2,16 +2,24 @@ package com.voltcanary.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
+import com.voltcanary.common.test.SignedUserTokens;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -22,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -38,13 +47,13 @@ import org.springframework.http.ResponseEntity;
 )
 class AlertRuleApiTest extends SignedUserTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.alert.access.AlertAccessService accountAccess;
+    @MockitoSpyBean
+    private AlertAccessService accountAccess;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void accountOwnership() {
-        org.mockito.Mockito.doReturn(ACCOUNT_ID).when(accountAccess).ownAccount(USER_ID.toString());
-        org.mockito.Mockito.doReturn(OTHER_ACCOUNT_ID)
+        Mockito.doReturn(ACCOUNT_ID).when(accountAccess).ownAccount(USER_ID.toString());
+        Mockito.doReturn(OTHER_ACCOUNT_ID)
             .when(accountAccess)
             .ownAccount(OTHER_ACCOUNT_ID.toString());
     }
@@ -65,9 +74,9 @@ class AlertRuleApiTest extends SignedUserTest {
     @Test
     void rulesAreFilteredBeforePagingAndRejectUnboundedPageSizes() {
         String metric = "paged_test_metric";
-        var ids = new java.util.ArrayList<UUID>();
+        var ids = new ArrayList<UUID>();
         for (int i = 0; i < 5; i++) {
-            var request = new java.util.HashMap<>(ruleRequest("Paged rule " + i));
+            var request = new HashMap<>(ruleRequest("Paged rule " + i));
             request.put("metric", metric);
             var created = restTemplate.exchange(
                 "/alert-rules",
@@ -78,7 +87,7 @@ class AlertRuleApiTest extends SignedUserTest {
             assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             ids.add(created.getBody().id());
         }
-        var found = new java.util.HashSet<UUID>();
+        var found = new HashSet<UUID>();
         for (int page = 0; page < 3; page++) {
             var response = restTemplate.exchange(
                 "/alert-rules?metric=" + metric + "&page=" + page + "&size=2",
@@ -88,7 +97,9 @@ class AlertRuleApiTest extends SignedUserTest {
             );
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody()).hasSize(page < 2 ? 2 : 1);
-            for (var rule : response.getBody()) assertThat(found.add(rule.id())).isTrue();
+            for (var rule : response.getBody()) {
+                assertThat(found.add(rule.id())).isTrue();
+            }
         }
         assertThat(found).containsExactlyInAnyOrderElementsOf(ids);
         var other = restTemplate.exchange(
@@ -182,7 +193,7 @@ class AlertRuleApiTest extends SignedUserTest {
         UUID id = created.getBody().id();
         for (String field : List.of("ruleType", "scopeType", "conditionType", "severity")) {
             for (Object invalid : List.of(0, 1, true, 1.5, "0", "UNSUPPORTED")) {
-                var body = new java.util.HashMap<>(ruleRequest("Rejected enum request"));
+                var body = new HashMap<>(ruleRequest("Rejected enum request"));
                 body.put(field, invalid);
                 assertThat(
                     restTemplate
@@ -226,7 +237,7 @@ class AlertRuleApiTest extends SignedUserTest {
 
     @Test
     void ruleFiltersKeepAllSeparateFromDomainValuesAndValidateActualHttpBinding() {
-        var body = new java.util.HashMap<>(ruleRequest("Filter vocabulary"));
+        var body = new HashMap<>(ruleRequest("Filter vocabulary"));
         body.put("metric", "enum_filter_metric");
         var created = restTemplate
             .exchange(
@@ -346,7 +357,7 @@ class AlertRuleApiTest extends SignedUserTest {
     @Test
     void repeatedCreationReturnsTheSameRuleAndDelayNeedsRecovery() {
         String key = UUID.randomUUID().toString();
-        var request = new java.util.HashMap<>(deviceRuleRequest("Repeated " + key, DEVICE_ID));
+        var request = new HashMap<>(deviceRuleRequest("Repeated " + key, DEVICE_ID));
         request.put("ruleType", AlertRuleType.THRESHOLD.name());
         request.put("conditionType", AlertRuleConditionType.ABOVE_THRESHOLD.name());
         request.put("threshold", 8);
@@ -364,7 +375,7 @@ class AlertRuleApiTest extends SignedUserTest {
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(second.getBody().path("id")).isEqualTo(first.getBody().path("id"));
-        var changed = new java.util.HashMap<>(request);
+        var changed = new HashMap<>(request);
         changed.put("metric", "anotherMetric");
         assertThat(createWithKey(key, changed).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         for (var config : List.of(
@@ -376,7 +387,7 @@ class AlertRuleApiTest extends SignedUserTest {
                 ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS + 1
             )
         )) {
-            var invalid = new java.util.HashMap<>(request);
+            var invalid = new HashMap<>(request);
             invalid.put("config", config);
             assertThat(
                 createWithKey(UUID.randomUUID().toString(), invalid).getStatusCode()
@@ -384,19 +395,16 @@ class AlertRuleApiTest extends SignedUserTest {
         }
     }
 
-    private ResponseEntity<com.fasterxml.jackson.databind.JsonNode> createWithKey(
-        String key,
-        Map<String, Object> request
-    ) {
+    private ResponseEntity<JsonNode> createWithKey(String key, Map<String, Object> request) {
         var original = entity(ACCOUNT_ID, request);
-        var headers = new org.springframework.http.HttpHeaders();
+        var headers = new HttpHeaders();
         headers.putAll(original.getHeaders());
         headers.set("Idempotency-Key", key);
         return restTemplate.exchange(
             "/alert-rules",
             HttpMethod.POST,
             new HttpEntity<>(original.getBody(), headers),
-            com.fasterxml.jackson.databind.JsonNode.class
+            JsonNode.class
         );
     }
 
@@ -444,7 +452,7 @@ class AlertRuleApiTest extends SignedUserTest {
     private HttpEntity<Object> entity(UUID accountId, Object body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
+            SignedUserTokens.create(
                 OTHER_ACCOUNT_ID.equals(accountId) ? OTHER_ACCOUNT_ID : USER_ID,
                 "actor@example.invalid",
                 "USER"

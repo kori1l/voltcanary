@@ -1,16 +1,19 @@
 package com.voltcanary.device.configurable.port;
 
+import com.voltcanary.vcl.VclCoverageSearch;
+import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceCoverage;
+import java.util.UUID;
 
 public interface SourceCaptureJournal {
     VclObservationReadiness read(VclObservationReadiness.Pin pin);
-    com.voltcanary.vcl.VclObservationPage page(com.voltcanary.vcl.VclObservationRead request);
-    com.voltcanary.vcl.VclSourceCoverage coverage(
-        VclObservationReadiness.Pin pin,
-        java.util.UUID proof
-    );
+    VclObservationPage page(VclObservationRead request);
+    VclSourceCoverage coverage(VclObservationReadiness.Pin pin, UUID proof);
 
-    default java.util.UUID findQualifiedCoverage(com.voltcanary.vcl.VclCoverageSearch request) {
-        throw new com.voltcanary.vcl.VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+    default UUID findQualifiedCoverage(VclCoverageSearch request) {
+        throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
     }
 }

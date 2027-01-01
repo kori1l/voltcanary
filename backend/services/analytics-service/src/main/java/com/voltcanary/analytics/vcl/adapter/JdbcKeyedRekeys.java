@@ -38,7 +38,9 @@ final class JdbcKeyedRekeys {
             query.setString(2, source.digest());
             query.setObject(3, output.output().id());
             try (var row = query.executeQuery()) {
-                if (!row.next()) return Optional.empty();
+                if (!row.next()) {
+                    return Optional.empty();
+                }
                 require(
                     target.digest().equals(row.getString("target_key_digest")) &&
                         pinsDigest.equals(row.getString("pins_digest")) &&
@@ -145,6 +147,8 @@ final class JdbcKeyedRekeys {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

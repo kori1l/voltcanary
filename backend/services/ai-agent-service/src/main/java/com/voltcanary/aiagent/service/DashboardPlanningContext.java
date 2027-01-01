@@ -114,68 +114,76 @@ public class DashboardPlanningContext {
             var choice = deviceChoice(refs, device, supplied);
             String id = device.path("id").asText();
             currentDeviceRefs.put(id, String.valueOf(choice.get("ref")));
-            if (!selected.isEmpty()) choice.put("sources", sources(refs, id, authorization));
+            if (!selected.isEmpty()) {
+                choice.put("sources", sources(refs, id, authorization));
+            }
             choices.add(choice);
         }
         context.put("dashboardDevices", choices);
-        if (!selected.isEmpty()) new DashboardCapabilityContext(dashboards).enrich(
-            context,
-            refs,
-            List.copyOf(selected),
-            currentDeviceRefs,
-            supplied,
-            authorization
-        );
-        if (
-            context.get("dashboardDataChoices") instanceof List<?> resolved
-        ) for (var device : choices) addMetricsAndFields(device, resolved, refs);
+        if (!selected.isEmpty()) {
+            new DashboardCapabilityContext(dashboards).enrich(
+                context,
+                refs,
+                List.copyOf(selected),
+                currentDeviceRefs,
+                supplied,
+                authorization
+            );
+        }
+        if (context.get("dashboardDataChoices") instanceof List<?> resolved) {
+            for (var device : choices) {
+                addMetricsAndFields(device, resolved, refs);
+            }
+        }
         var offeredRefs = choices
             .stream()
             .map(choice -> choice.get("ref"))
             .toList();
         context.put("selectedDashboardDeviceRefs", selected.isEmpty() ? List.of() : offeredRefs);
-        if (supplied.get("previousDashboardIntent") instanceof Map<?, ?> previous) context.put(
-            "previousDashboardIntent",
-            PreviousDashboardHint.of(previous, refs, currentDeviceRefs, offeredRefs)
-        );
-        if (properties.isDashboardOperationsEnabled()) DashboardOperationContext.compact(context);
+        if (supplied.get("previousDashboardIntent") instanceof Map<?, ?> previous) {
+            context.put(
+                "previousDashboardIntent",
+                PreviousDashboardHint.of(previous, refs, currentDeviceRefs, offeredRefs)
+            );
+        }
+        if (properties.isDashboardOperationsEnabled()) {
+            DashboardOperationContext.compact(context);
+        }
         inspect(context);
         recordSelection(context, refs, choices.size());
         return new Prepared(base.scope(), Map.copyOf(context), List.copyOf(refs));
     }
 
     private void addRequest(Map<String, Object> context, Prepared base, Map<String, Object> input) {
-        if (properties.isDashboardOperationsEnabled()) context.put(
-            "dashboardPlanningProtocol",
-            DashboardOperationProtocol.VERSION
-        );
-        if (input.get("dashboardTurnId") instanceof String turn) context.put(
-            "dashboardTurnId",
-            turn
-        );
-        if (input.get("conversationSelection") instanceof Map<?, ?> selection) context.put(
-            "conversationSelection",
-            selection
-        );
-        if (input.get("pendingDashboardChangeIds") instanceof List<?> ids) context.put(
-            "pendingDashboardChangeIds",
-            ids
-        );
-        if (base.context().get("name") instanceof String name) context.put("name", name);
-        if (base.context().get("priorAssistantQuestion") instanceof String question) context.put(
-            "priorAssistantQuestion",
-            question
-        );
-        if (base.context().get("clarificationAnswers") instanceof List<?> answers) context.put(
-            "clarificationAnswers",
-            answers
-        );
+        if (properties.isDashboardOperationsEnabled()) {
+            context.put("dashboardPlanningProtocol", DashboardOperationProtocol.VERSION);
+        }
+        if (input.get("dashboardTurnId") instanceof String turn) {
+            context.put("dashboardTurnId", turn);
+        }
+        if (input.get("conversationSelection") instanceof Map<?, ?> selection) {
+            context.put("conversationSelection", selection);
+        }
+        if (input.get("pendingDashboardChangeIds") instanceof List<?> ids) {
+            context.put("pendingDashboardChangeIds", ids);
+        }
+        if (base.context().get("name") instanceof String name) {
+            context.put("name", name);
+        }
+        if (base.context().get("priorAssistantQuestion") instanceof String question) {
+            context.put("priorAssistantQuestion", question);
+        }
+        if (base.context().get("clarificationAnswers") instanceof List<?> answers) {
+            context.put("clarificationAnswers", answers);
+        }
     }
 
     private List<Map<String, Object>> templates(List<ResourceRef> refs, String authorization) {
         List<Map<String, Object>> templates = new ArrayList<>();
         for (JsonNode template : array(read(dashboards, "/dashboard-templates", authorization))) {
-            if (!template.path("available").asBoolean()) continue;
+            if (!template.path("available").asBoolean()) {
+                continue;
+            }
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("name", template.path("title").asText());
             summary.put("version", template.path("version").asInt());
@@ -183,8 +191,11 @@ public class DashboardPlanningContext {
             List<Map<String, Object>> panels = new ArrayList<>();
             for (JsonNode panel : template.path("panels")) {
                 Map<String, Object> description = new LinkedHashMap<>();
-                for (String field : List.of("key", "type", "title", "metric", "unit"))
-                    if (panel.hasNonNull(field)) description.put(field, panel.path(field).asText());
+                for (String field : List.of("key", "type", "title", "metric", "unit")) {
+                    if (panel.hasNonNull(field)) {
+                        description.put(field, panel.path(field).asText());
+                    }
+                }
                 panels.add(description);
             }
             summary.put("panels", panels);
@@ -201,7 +212,9 @@ public class DashboardPlanningContext {
             read(dashboards, "/dashboards/composition/widget-types", authorization)
         )) {
             widgetTypes.add(descriptions.describe(widget));
-            if (properties.isDashboardOperationsEnabled()) refs.add(widgetDescriptor(widget));
+            if (properties.isDashboardOperationsEnabled()) {
+                refs.add(widgetDescriptor(widget));
+            }
         }
         return widgetTypes;
     }
@@ -224,16 +237,16 @@ public class DashboardPlanningContext {
             "pendingDashboardChange",
             "compositionRepair"
         )) {
-            if (input.get(key) != null) context.put(key, input.get(key));
+            if (input.get(key) != null) {
+                context.put(key, input.get(key));
+            }
         }
-        if (input.get("priorSuggestedValues") instanceof Map<?, ?> suggestions) context.put(
-            "priorSuggestedValues",
-            suggestions
-        );
-        if (input.get("dashboardReviewVersions") instanceof List<?> versions) context.put(
-            "dashboardReviewVersions",
-            versions
-        );
+        if (input.get("priorSuggestedValues") instanceof Map<?, ?> suggestions) {
+            context.put("priorSuggestedValues", suggestions);
+        }
+        if (input.get("dashboardReviewVersions") instanceof List<?> versions) {
+            context.put("dashboardReviewVersions", versions);
+        }
     }
 
     private static Set<UUID> selectedDevices(Prepared base, Map<String, Object> input) {
@@ -244,20 +257,24 @@ public class DashboardPlanningContext {
                 !(supplied instanceof Collection<?> ids) ||
                 ids.isEmpty() ||
                 ids.size() > MAX_SELECTED_DEVICES
-            ) throw invalid(
-                "Choose between one and " + MAX_SELECTED_DEVICES + " device selections"
-            );
-            for (Object id : ids) selected.add(uuid(id));
-            if (selected.size() != ((Collection<?>) supplied).size()) throw invalid(
-                "Select each device once"
-            );
+            ) {
+                throw invalid(
+                    "Choose between one and " + MAX_SELECTED_DEVICES + " device selections"
+                );
+            }
+            for (Object id : ids) {
+                selected.add(uuid(id));
+            }
+            if (selected.size() != ((Collection<?>) supplied).size()) {
+                throw invalid("Select each device once");
+            }
         }
-        if (base.context().get("deviceId") != null) selected.add(
-            uuid(base.context().get("deviceId"))
-        );
-        if (selected.size() > MAX_SELECTED_DEVICES) throw invalid(
-            "At most " + MAX_SELECTED_DEVICES + " selected devices"
-        );
+        if (base.context().get("deviceId") != null) {
+            selected.add(uuid(base.context().get("deviceId")));
+        }
+        if (selected.size() > MAX_SELECTED_DEVICES) {
+            throw invalid("At most " + MAX_SELECTED_DEVICES + " selected devices");
+        }
         return selected;
     }
 
@@ -311,7 +328,9 @@ public class DashboardPlanningContext {
                 !SourceStatus.ACTIVE.name().equals(
                     source.path("status").asText(SourceStatus.ACTIVE.name())
                 )
-            ) continue;
+            ) {
+                continue;
+            }
             sources.add(
                 entry(
                     refs,
@@ -331,13 +350,15 @@ public class DashboardPlanningContext {
     ) {
         var metrics = new ArrayList<Map<String, Object>>();
         var fields = new ArrayList<Map<String, Object>>();
-        for (Object item : choices)
+        for (Object item : choices) {
             if (
                 item instanceof Map<?, ?> data &&
                 Objects.equals(device.get("ref"), data.get("deviceRef"))
             ) {
                 DashboardDataFamily family = DashboardCapabilityContext.readFamily(data);
-                if (data.get("key") == null) continue;
+                if (data.get("key") == null) {
+                    continue;
+                }
                 if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
                     metrics.add(
                         entry(
@@ -351,6 +372,7 @@ public class DashboardPlanningContext {
                     fields.add(present(data, VEHICLE_FIELDS));
                 }
             }
+        }
         device.put("metrics", List.copyOf(metrics));
         device.put("fields", List.copyOf(fields));
     }
@@ -359,7 +381,9 @@ public class DashboardPlanningContext {
     private static Map<String, Object> present(Map<?, ?> data, Map<String, String> fields) {
         var result = new HashMap<String, Object>();
         fields.forEach((name, field) -> {
-            if (data.get(field) != null) result.put(name, data.get(field));
+            if (data.get(field) != null) {
+                result.put(name, data.get(field));
+            }
         });
         return Map.copyOf(result);
     }
@@ -432,7 +456,9 @@ public class DashboardPlanningContext {
         if (
             !(input.get(OFFERED_DEVICE_REFS) instanceof Map<?, ?> offered) ||
             !(offered.get(id) instanceof String ref)
-        ) return entry(refs, PlanningResourceKind.DEVICE, id, summary);
+        ) {
+            return entry(refs, PlanningResourceKind.DEVICE, id, summary);
+        }
         refs.add(new ResourceRef(ref, PlanningResourceKind.DEVICE, id, Map.copyOf(summary)));
         var entry = StableOrder.copy(summary);
         entry.put("ref", ref);
@@ -461,9 +487,9 @@ public class DashboardPlanningContext {
     }
 
     private static JsonNode array(JsonNode values) {
-        if (
-            values == null || !values.isArray() || values.size() > MAX_CATALOGUE_ENTRIES
-        ) throw invalid("Catalogue unavailable or exceeds " + MAX_CATALOGUE_ENTRIES + " entries");
+        if (values == null || !values.isArray() || values.size() > MAX_CATALOGUE_ENTRIES) {
+            throw invalid("Catalogue unavailable or exceeds " + MAX_CATALOGUE_ENTRIES + " entries");
+        }
         return values;
     }
 

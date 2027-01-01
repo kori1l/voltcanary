@@ -56,7 +56,9 @@ public class OperationalFacts {
             from,
             to
         );
-        if (facts.size() > MAX_FACTS_PER_READ) throw OperationalInputChecks.invalid();
+        if (facts.size() > MAX_FACTS_PER_READ) {
+            throw OperationalInputChecks.invalid();
+        }
         return facts;
     }
 
@@ -75,7 +77,9 @@ public class OperationalFacts {
             access
                 .subset(actor, account, workspace, ResourceAction.OPERATIONAL_READ, distinct)
                 .size() != devices.size()
-        ) throw DeviceFailure.OPERATIONAL_SCOPE_CHANGED.because("Operational scope changed");
+        ) {
+            throw DeviceFailure.OPERATIONAL_SCOPE_CHANGED.because("Operational scope changed");
+        }
         UUID owner =
             account == null
                 ? access.account(actor, null, workspace, ResourceAction.OPERATIONAL_READ)
@@ -126,9 +130,9 @@ public class OperationalFacts {
         List<OperationalFact> facts,
         boolean reviewed
     ) {
-        if (
-            facts == null || facts.isEmpty() || facts.size() > MAX_IMPORTED_FACTS || !reviewed
-        ) throw OperationalInputChecks.invalid();
+        if (facts == null || facts.isEmpty() || facts.size() > MAX_IMPORTED_FACTS || !reviewed) {
+            throw OperationalInputChecks.invalid();
+        }
         return facts
             .stream()
             .map(fact -> save(actor, account, workspace, fact, true))
@@ -153,9 +157,9 @@ public class OperationalFacts {
         );
         account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
-        if (
-            !repository.sourceOwned(request.deviceId(), request.sourceId())
-        ) throw OperationalInputChecks.invalid();
+        if (!repository.sourceOwned(request.deviceId(), request.sourceId())) {
+            throw OperationalInputChecks.invalid();
+        }
         OperationalFact previous = repository.bySource(
             account,
             request.sourceId(),
@@ -175,7 +179,11 @@ public class OperationalFacts {
             (previous != null &&
                 request.eventId() != null &&
                 !previous.eventId().equals(request.eventId()))
-        ) throw DeviceFailure.OPERATIONAL_FACT_CHANGED.because("Operational fact revision changed");
+        ) {
+            throw DeviceFailure.OPERATIONAL_FACT_CHANGED.because(
+                "Operational fact revision changed"
+            );
+        }
         OperationalFact saved = stored(
             previous == null ? UUID.randomUUID() : previous.eventId(),
             request.version() + 1,
@@ -212,7 +220,9 @@ public class OperationalFacts {
         account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
         var history = repository.schedules(account, Set.of(request.deviceId()));
-        if (history.size() >= MAX_SCHEDULE_REVISIONS) throw OperationalInputChecks.invalid();
+        if (history.size() >= MAX_SCHEDULE_REVISIONS) {
+            throw OperationalInputChecks.invalid();
+        }
         UUID id = request.scheduleId() == null ? UUID.randomUUID() : request.scheduleId();
         int latest = history
             .stream()
@@ -220,9 +230,9 @@ public class OperationalFacts {
             .mapToInt(OperatingSchedule::version)
             .max()
             .orElse(0);
-        if (latest != request.version()) throw DeviceFailure.OPERATING_SCHEDULE_CHANGED.because(
-            "Schedule revision changed"
-        );
+        if (latest != request.version()) {
+            throw DeviceFailure.OPERATING_SCHEDULE_CHANGED.because("Schedule revision changed");
+        }
         if (
             history
                 .stream()
@@ -232,7 +242,9 @@ public class OperationalFacts {
                         request.effectiveFrom().isBefore(s.effectiveTo()) &&
                         s.effectiveFrom().isBefore(request.effectiveTo())
                 )
-        ) throw OperationalInputChecks.invalid();
+        ) {
+            throw OperationalInputChecks.invalid();
+        }
         OperatingSchedule saved = new OperatingSchedule(
             id,
             latest + 1,
@@ -271,6 +283,8 @@ public class OperationalFacts {
             to == null ||
             !from.isBefore(to) ||
             Duration.between(from, to).compareTo(MAX_INTERVAL) > 0
-        ) throw OperationalInputChecks.invalid();
+        ) {
+            throw OperationalInputChecks.invalid();
+        }
     }
 }

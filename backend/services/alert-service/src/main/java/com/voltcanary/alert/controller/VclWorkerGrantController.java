@@ -39,7 +39,9 @@ public final class VclWorkerGrantController {
         @PathVariable UUID id,
         @RequestParam long revision
     ) {
-        if (verifier == null || revision != 1) throw denied();
+        if (verifier == null || revision != 1) {
+            throw denied();
+        }
         var path = "/internal/vcl/evidence-policies/" + id + "?revision=" + revision;
         VclWorkerAssertion.Scope scope;
         try {
@@ -61,7 +63,9 @@ public final class VclWorkerGrantController {
         @PathVariable UUID id,
         @RequestParam long grantEpoch
     ) {
-        if (verifier == null) throw denied();
+        if (verifier == null) {
+            throw denied();
+        }
         var path = "/internal/vcl/grants/" + id + "?grantEpoch=" + grantEpoch;
         VclWorkerAssertion.Scope scope;
         try {

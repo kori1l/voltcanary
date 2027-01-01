@@ -576,7 +576,9 @@ class DashboardOutcomeVerifierTest {
         var reordered = JSON.createObjectNode();
         var names = new ArrayList<String>();
         base.fieldNames().forEachRemaining(names::add);
-        for (String name : names.reversed()) reordered.set(name, base.get(name).deepCopy());
+        for (String name : names.reversed()) {
+            reordered.set(name, base.get(name).deepCopy());
+        }
         placement(reordered, "desktop", "map").put("h", 8L);
         assertThat(
             verify(reordered, mask(Map.of()), value("map", WidgetField.TITLE, "map title")).status()
@@ -630,10 +632,13 @@ class DashboardOutcomeVerifierTest {
                     Set.of(MESSAGE)
                 )
             );
-            if (item.expected() instanceof VerificationCheck check) assertThat(
-                report.failures()
-            ).containsExactly(VerificationFailure.goal(check, "move"));
-            else assertThat(report.status()).isEqualTo(VerificationStatus.APPLIED);
+            if (item.expected() instanceof VerificationCheck check) {
+                assertThat(report.failures()).containsExactly(
+                    VerificationFailure.goal(check, "move")
+                );
+            } else {
+                assertThat(report.status()).isEqualTo(VerificationStatus.APPLIED);
+            }
         }
     }
 
@@ -675,7 +680,9 @@ class DashboardOutcomeVerifierTest {
         var candidate = dashboard(basePanels);
         var payload = (ObjectNode) widget(candidate, "map").path("payload");
         int changes = VerificationReport.MAX_LISTED_DIFFERENCES + 1;
-        for (int index = 0; index < changes; index++) payload.put("extra" + index, index);
+        for (int index = 0; index < changes; index++) {
+            payload.put("extra" + index, index);
+        }
         var report = verify(
             candidate,
             mask(Map.of()),
@@ -700,8 +707,9 @@ class DashboardOutcomeVerifierTest {
             () -> new GoalOutcome(Set.of(), new ExpectedOutcome.WidgetPresent("map")),
             () -> prepared(base, " "),
             () -> prepared(MissingNode.getInstance(), "digest")
-        ))
+        )) {
             assertThatThrownBy(invalid::run).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     /** A gap in the owner's grid is not a reason to refuse another name. */
@@ -724,19 +732,19 @@ class DashboardOutcomeVerifierTest {
         var renamed = base.deepCopy().put("name", "Depot");
         var widget = renamed.deepCopy();
         ((ObjectNode) widget.at("/widgets/0")).put("title", "Hidden");
-        assertThat(
-            checks(rootEdit(base, widget, List.of(PENDING), name("Depot")))
-        ).containsExactly(VerificationCheck.WIDGET_FIELD_PRESERVED);
+        assertThat(checks(rootEdit(base, widget, List.of(PENDING), name("Depot")))).containsExactly(
+            VerificationCheck.WIDGET_FIELD_PRESERVED
+        );
 
         var layout = renamed.deepCopy();
         ((ObjectNode) layout.at("/layouts/desktop/0")).put("y", 7);
-        assertThat(
-            checks(rootEdit(base, layout, List.of(PENDING), name("Depot")))
-        ).containsExactly(VerificationCheck.LAYOUT_PRESERVED);
+        assertThat(checks(rootEdit(base, layout, List.of(PENDING), name("Depot")))).containsExactly(
+            VerificationCheck.LAYOUT_PRESERVED
+        );
 
-        assertThat(
-            rootEdit(base, renamed, List.of(PENDING), name("Other")).status()
-        ).isEqualTo(VerificationStatus.REJECTED);
+        assertThat(rootEdit(base, renamed, List.of(PENDING), name("Other")).status()).isEqualTo(
+            VerificationStatus.REJECTED
+        );
 
         var second = goal("goal-2", PENDING.sourceMessageId(), GoalDisposition.PENDING, null);
         assertThat(
@@ -762,10 +770,7 @@ class DashboardOutcomeVerifierTest {
     }
 
     private static ExpectedOutcome name(String expected) {
-        return new ExpectedOutcome.DashboardValue(
-            DashboardField.NAME,
-            TextNode.valueOf(expected)
-        );
+        return new ExpectedOutcome.DashboardValue(DashboardField.NAME, TextNode.valueOf(expected));
     }
 
     private VerificationReport verify(
@@ -854,10 +859,9 @@ class DashboardOutcomeVerifierTest {
         panel.put("deviceIds", List.of("tram-1"));
         panel.put("width", width);
         panel.put("height", height);
-        for (int index = 0; index < fields.length; index += 2) panel.put(
-            fields[index],
-            fields[index + 1]
-        );
+        for (int index = 0; index < fields.length; index += 2) {
+            panel.put(fields[index], fields[index + 1]);
+        }
         return panel;
     }
 
@@ -868,8 +872,11 @@ class DashboardOutcomeVerifierTest {
     }
 
     private static ObjectNode widget(ObjectNode definition, String id) {
-        for (var widget : definition.path("widgets"))
-            if (widget.path("id").asText().equals(id)) return (ObjectNode) widget;
+        for (var widget : definition.path("widgets")) {
+            if (widget.path("id").asText().equals(id)) {
+                return (ObjectNode) widget;
+            }
+        }
         throw new AssertionError(id);
     }
 
@@ -882,8 +889,11 @@ class DashboardOutcomeVerifierTest {
     }
 
     private static ObjectNode placement(ObjectNode definition, String breakpoint, String id) {
-        for (var item : layouts(definition).path(breakpoint))
-            if (item.path("widgetId").asText().equals(id)) return (ObjectNode) item;
+        for (var item : layouts(definition).path(breakpoint)) {
+            if (item.path("widgetId").asText().equals(id)) {
+                return (ObjectNode) item;
+            }
+        }
         throw new AssertionError(id);
     }
 }

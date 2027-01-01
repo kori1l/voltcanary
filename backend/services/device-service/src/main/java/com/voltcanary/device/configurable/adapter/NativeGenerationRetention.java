@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable.adapter;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -33,9 +34,9 @@ public final class NativeGenerationRetention {
     private final Duration grace;
 
     public NativeGenerationRetention(DataSource source, Clock clock, Duration grace) {
-        if (grace.compareTo(MIN_GRACE) < 0) throw new IllegalArgumentException(
-            "Native retention grace must be at least one day"
-        );
+        if (grace.compareTo(MIN_GRACE) < 0) {
+            throw new IllegalArgumentException("Native retention grace must be at least one day");
+        }
         this.source = source;
         this.clock = clock;
         this.grace = grace;
@@ -53,7 +54,7 @@ public final class NativeGenerationRetention {
         for (var candidate : candidates) {
             try {
                 reclaim(candidate);
-            } catch (com.voltcanary.vcl.VclException unavailable) {
+            } catch (VclException unavailable) {
                 log.warn(
                     "Native generation retention deferred for {} ({})",
                     candidate.generation(),
@@ -68,7 +69,9 @@ public final class NativeGenerationRetention {
             if (
                 DatabaseDriver.fromProductName(connection.getMetaData().getDatabaseProductName()) !=
                 DatabaseDriver.POSTGRESQL
-            ) return List.of();
+            ) {
+                return List.of();
+            }
             try (
                 var query = connection.prepareStatement(
                     """
@@ -96,7 +99,7 @@ public final class NativeGenerationRetention {
                 query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
                 var result = new ArrayList<Candidate>();
                 try (var rows = query.executeQuery()) {
-                    while (rows.next())
+                    while (rows.next()) {
                         result.add(
                             new Candidate(
                                 rows.getObject(1, UUID.class),
@@ -105,6 +108,7 @@ public final class NativeGenerationRetention {
                                 rows.getObject(4, UUID.class)
                             )
                         );
+                    }
                 }
                 return result;
             }
@@ -142,7 +146,9 @@ public final class NativeGenerationRetention {
                     query.setObject(7, now.atOffset(ZoneOffset.UTC));
                     query.setObject(8, now.atOffset(ZoneOffset.UTC));
                     try (var row = query.executeQuery()) {
-                        if (!row.next()) return null;
+                        if (!row.next()) {
+                            return null;
+                        }
                         physical = row.getObject(1, UUID.class);
                     }
                 }

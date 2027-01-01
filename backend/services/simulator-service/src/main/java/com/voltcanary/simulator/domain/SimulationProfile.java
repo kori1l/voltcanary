@@ -14,9 +14,9 @@ public enum SimulationProfile {
 
     @JsonCreator
     public static SimulationProfile fromWire(JsonNode value) {
-        if (value == null || !value.isTextual()) throw new IllegalArgumentException(
-            "Simulation profile must be a textual name"
-        );
+        if (value == null || !value.isTextual()) {
+            throw new IllegalArgumentException("Simulation profile must be a textual name");
+        }
         return valueOf(value.textValue());
     }
 }

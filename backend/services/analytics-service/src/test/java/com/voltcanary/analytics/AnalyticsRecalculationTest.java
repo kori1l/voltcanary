@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
+import com.voltcanary.analytics.domain.Anomaly;
 import com.voltcanary.analytics.domain.FailureRiskBand;
 import com.voltcanary.analytics.domain.FailureRiskDriver;
 import com.voltcanary.analytics.domain.FindingStatus;
@@ -41,6 +42,7 @@ import com.voltcanary.analytics.ml.MlInferenceBaseline;
 import com.voltcanary.analytics.ml.MlInferenceModelPreference;
 import com.voltcanary.analytics.ml.MlInferenceRecentWindow;
 import com.voltcanary.analytics.ml.MlInferenceResponse;
+import com.voltcanary.analytics.repository.AnalyticsEventOutboxRepository;
 import com.voltcanary.analytics.repository.AnalyticsJobRepository;
 import com.voltcanary.analytics.repository.AnomalyRepository;
 import com.voltcanary.analytics.repository.DeviceBaselineRepository;
@@ -48,14 +50,19 @@ import com.voltcanary.analytics.repository.MlDeploymentPolicyRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.repository.RecommendationRepository;
+import com.voltcanary.analytics.repository.RiskScoreRepository;
+import com.voltcanary.analytics.service.AlertRuleClient;
+import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.DeviceMetadataClient;
 import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowEventType;
+import com.voltcanary.common.test.SignedUserTokens;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -64,7 +71,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -75,6 +87,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -91,24 +105,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class AnalyticsRecalculationTest extends SignedUserTest {
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateUserReads() {
         TelemetryClientStubs.answerBatches(telemetryClient);
         when(telemetryClient.metrics(any(), any(), any())).thenReturn(
-            List.of(
-                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
-                    "activePowerW",
-                    "W",
-                    "number",
-                    0,
-                    10000,
-                    "Power"
-                )
-            )
+            List.of(new TelemetryMetricResponse("activePowerW", "W", "number", 0, 10000, "Power"))
         );
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
         restTemplate.getRestTemplate().setInterceptors(
-            java.util.List.of((request, body, execution) -> {
+            List.of((request, body, execution) -> {
                 if (
                     request.getURI().getPath().startsWith("/analytics/") &&
                     !request.getHeaders().containsHeader("Authorization")
@@ -116,8 +121,8 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                     request
                         .getHeaders()
                         .setBearerAuth(
-                            com.voltcanary.common.test.SignedUserTokens.create(
-                                java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                            SignedUserTokens.create(
+                                UUID.fromString("11111111-1111-1111-1111-111111111111"),
                                 "actor@example.invalid",
                                 "USER"
                             )
@@ -141,22 +146,20 @@ class AnalyticsRecalculationTest extends SignedUserTest {
     private DeviceMetadataClient deviceMetadataClient;
 
     @MockitoBean
-    private com.voltcanary.analytics.service.AlertRuleClient alertRuleClient;
+    private AlertRuleClient alertRuleClient;
 
     @Test
     void unavailableRulesFailTheJobWithoutReplacingTheLastSuccessfulResults() {
         UUID device = UUID.randomUUID();
         Instant start = Instant.parse("2026-05-13T00:00:00Z");
-        var points = java.util.stream.IntStream.range(0, 12)
+        var points = IntStream.range(0, 12)
             .mapToObj(index -> point(start.plusSeconds(index * 60L), 100 + index))
             .toList();
         when(telemetryClient.readings(eq(device), eq("activePowerW"), any(), any())).thenReturn(
             new TelemetryChartResponse(device, "activePowerW", points)
         );
-        org.mockito.Mockito.doAnswer(call -> {
-            assertThat(
-                org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
-            ).isFalse();
+        Mockito.doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return List.of();
         })
             .when(alertRuleClient)
@@ -216,7 +219,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
     void repeatedTelemetryWindowUpdatesDeterministicResultsWithoutDuplicateEvents() {
         UUID device = UUID.randomUUID();
         Instant start = Instant.parse("2026-05-13T00:00:00Z");
-        var points = java.util.stream.IntStream.range(0, 10)
+        var points = IntStream.range(0, 10)
             .mapToObj(index -> point(start.plusSeconds(index * 60L), index == 9 ? 400 : 100))
             .toList();
         when(telemetryClient.readings(eq(device), eq("activePowerW"), any(), any())).thenReturn(
@@ -236,12 +239,9 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         );
 
         assertThat(anomalyRepository.findTop100ByDeviceIdOrderByDetectedAtDesc(device))
-            .extracting(com.voltcanary.analytics.domain.Anomaly::getId)
+            .extracting(Anomaly::getId)
             .containsExactlyInAnyOrderElementsOf(
-                originalAnomalies
-                    .stream()
-                    .map(com.voltcanary.analytics.domain.Anomaly::getId)
-                    .toList()
+                originalAnomalies.stream().map(Anomaly::getId).toList()
             );
         assertThat(
             anomalyRepository.findTop100ByDeviceIdAndStatusOrderByDetectedAtDesc(
@@ -256,10 +256,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
     }
 
     @Autowired
-    private com.voltcanary.analytics.repository.RiskScoreRepository riskRepository;
+    private RiskScoreRepository riskRepository;
 
     @Autowired
-    private com.voltcanary.analytics.repository.AnalyticsEventOutboxRepository outboxRepository;
+    private AnalyticsEventOutboxRepository outboxRepository;
 
     @Test
     void recalculateCreatesBaselineAnomaliesRiskAndRecommendations() {
@@ -305,10 +305,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(
             new MlInferenceResponse(
@@ -341,9 +341,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(recalculated.getBody()).isNotNull();
         assertThat(recalculated.getBody().status()).isEqualTo("completed");
         assertThat(recalculated.getBody().jobId()).isNotNull();
-        org.mockito.ArgumentCaptor<Instant> windowEndCaptor = org.mockito.ArgumentCaptor.forClass(
-            Instant.class
-        );
+        ArgumentCaptor<Instant> windowEndCaptor = ArgumentCaptor.forClass(Instant.class);
         verify(telemetryClient, atLeastOnce()).readings(
             eq(deviceId),
             eq("activePowerW"),
@@ -524,10 +522,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(null);
 
@@ -602,16 +600,17 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId
         );
 
-        org.mockito.ArgumentCaptor<List<MlExcludedInterval>> exclusionsCaptor =
-            org.mockito.ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<MlExcludedInterval>> exclusionsCaptor = ArgumentCaptor.forClass(
+            List.class
+        );
         verify(mlClient).requestPrediction(
             eq(deviceId),
             any(Instant.class),
             any(),
             exclusionsCaptor.capture(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         assertThat(exclusionsCaptor.getValue())
             .extracting(MlExcludedInterval::maintenanceWindowId)
@@ -660,10 +659,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
@@ -707,10 +706,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(
             new MlInferenceResponse(
@@ -738,15 +737,16 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId
         );
 
-        org.mockito.ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor =
-            org.mockito.ArgumentCaptor.forClass(MlInferenceModelPreference.class);
+        ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor = ArgumentCaptor.forClass(
+            MlInferenceModelPreference.class
+        );
         verify(mlClient).requestPrediction(
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
             preferenceCaptor.capture()
         );
         assertThat(InferenceTestContext.asMap(preferenceCaptor.getValue()))
@@ -797,10 +797,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(deviceId, "trained-input-hash"));
 
@@ -811,15 +811,16 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId
         );
 
-        org.mockito.ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor =
-            org.mockito.ArgumentCaptor.forClass(MlInferenceModelPreference.class);
+        ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor = ArgumentCaptor.forClass(
+            MlInferenceModelPreference.class
+        );
         verify(mlClient).requestPrediction(
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
             preferenceCaptor.capture()
         );
         assertThat(InferenceTestContext.asMap(preferenceCaptor.getValue()))
@@ -892,10 +893,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(deviceId, "device-type-input-hash"));
 
@@ -906,17 +907,17 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId
         );
 
-        org.mockito.ArgumentCaptor<Map<String, Object>> metricsCaptor =
-            org.mockito.ArgumentCaptor.forClass(Map.class);
-        org.mockito.ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor =
-            org.mockito.ArgumentCaptor.forClass(MlInferenceModelPreference.class);
+        ArgumentCaptor<Map<String, Object>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor = ArgumentCaptor.forClass(
+            MlInferenceModelPreference.class
+        );
         verify(mlClient).requestPrediction(
             eq(deviceId),
             any(Instant.class),
             metricsCaptor.capture(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
             preferenceCaptor.capture()
         );
         assertThat(metricsCaptor.getValue()).containsEntry("deviceType", "washer");
@@ -967,10 +968,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(accountDeviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(accountDeviceId, "account-policy-input-hash"));
         when(
@@ -978,10 +979,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(systemDeviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(systemDeviceId, "system-policy-input-hash"));
 
@@ -1064,10 +1065,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
@@ -1102,10 +1103,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(includedDeviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(includedDeviceId, "canary-included-input-hash"));
 
@@ -1126,19 +1127,19 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             eq(includedDeviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         verify(mlClient, never()).requestPrediction(
             eq(excludedDeviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(includedDeviceId)
@@ -1197,10 +1198,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(
             failureModelResponse(deviceId, model.getId().toString(), "failure-input-hash")
@@ -1213,15 +1214,16 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             deviceId
         );
 
-        org.mockito.ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor =
-            org.mockito.ArgumentCaptor.forClass(MlInferenceModelPreference.class);
+        ArgumentCaptor<MlInferenceModelPreference> preferenceCaptor = ArgumentCaptor.forClass(
+            MlInferenceModelPreference.class
+        );
         verify(mlClient).requestPrediction(
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
             preferenceCaptor.capture()
         );
         assertThat(InferenceTestContext.asMap(preferenceCaptor.getValue()))
@@ -1308,10 +1310,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(modelResponse(deviceId, "shadow-input-hash"));
 
@@ -1418,10 +1420,10 @@ class AnalyticsRecalculationTest extends SignedUserTest {
             eq(deviceId),
             any(Instant.class),
             any(),
-            org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-            org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+            ArgumentMatchers.<List<MlExcludedInterval>>any(),
+            ArgumentMatchers.<MlInferenceBaseline>any(),
+            ArgumentMatchers.<MlInferenceRecentWindow>any(),
+            ArgumentMatchers.<MlInferenceModelPreference>any()
         );
         assertThat(
             predictionResultRepository.findFirstByDeviceIdOrderByCreatedAtDesc(deviceId)
@@ -1434,7 +1436,7 @@ class AnalyticsRecalculationTest extends SignedUserTest {
     void mlSettingsUpdateRejectsUsersWithoutWriteRole() {
         HttpHeaders headers = mlSettingsHeaders(UUID.randomUUID());
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
+            SignedUserTokens.create(
                 UUID.fromString(headers.getFirst("X-User-Id")),
                 "actor@example.invalid",
                 "SUPPORT"
@@ -1461,11 +1463,11 @@ class AnalyticsRecalculationTest extends SignedUserTest {
     }
 
     private void saveDeviceMlSettings(UUID accountId, UUID deviceId, MlSettingsRequest request) {
-        org.mockito.Mockito.doReturn(accountId)
+        Mockito.doReturn(accountId)
             .when(accountAccess)
             .accountIdForDevice(
-                org.mockito.ArgumentMatchers.eq(deviceId),
-                org.mockito.ArgumentMatchers.nullable(String.class)
+                ArgumentMatchers.eq(deviceId),
+                ArgumentMatchers.nullable(String.class)
             );
         ResponseEntity<String> response = restTemplate.exchange(
             "/analytics/ml-settings/devices/{deviceId}",
@@ -1477,21 +1479,21 @@ class AnalyticsRecalculationTest extends SignedUserTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.analytics.service.AnalyticsAccessService accountAccess;
+    @MockitoSpyBean
+    private AnalyticsAccessService accountAccess;
 
     private HttpHeaders mlSettingsHeaders(UUID accountId) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Account-Id", accountId.toString());
         headers.set("X-User-Id", UUID.randomUUID().toString());
-        org.mockito.Mockito.doReturn(accountId)
+        Mockito.doReturn(accountId)
             .when(accountAccess)
             .accountIdForUser(
-                org.mockito.ArgumentMatchers.eq(headers.getFirst("X-User-Id")),
-                org.mockito.ArgumentMatchers.nullable(String.class)
+                ArgumentMatchers.eq(headers.getFirst("X-User-Id")),
+                ArgumentMatchers.nullable(String.class)
             );
         headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
+            SignedUserTokens.create(
                 UUID.fromString(headers.getFirst("X-User-Id")),
                 "actor@example.invalid",
                 "ADMIN"

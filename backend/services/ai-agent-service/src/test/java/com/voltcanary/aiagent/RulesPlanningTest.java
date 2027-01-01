@@ -3,15 +3,21 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.voltcanary.aiagent.llm.LlmActionDraft;
+import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanSanitizer;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapterRegistry;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
+import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.ActionPlanner;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,13 +27,13 @@ class RulesPlanningTest {
 
     @Test
     void persistedDraftUpdateCannotEnterTheLegacyGeneratorWithoutItsVersionedContext() {
-        var draft = new com.voltcanary.aiagent.llm.LlmPlanDraft(
+        var draft = new LlmPlanDraft(
             "fixture",
             "fixture",
             "Update",
             "Update",
             List.of(
-                new com.voltcanary.aiagent.llm.LlmActionDraft(
+                new LlmActionDraft(
                     "UPDATE_DASHBOARD_DRAFT",
                     "Update",
                     "Update",
@@ -35,7 +41,7 @@ class RulesPlanningTest {
                 )
             )
         );
-        var fallback = new com.voltcanary.aiagent.model.AgentPlan(
+        var fallback = new AgentPlan(
             UUID.randomUUID(),
             user.userId(),
             "Update",
@@ -43,25 +49,23 @@ class RulesPlanningTest {
             "Unsupported",
             List.of(),
             List.of(),
-            java.time.Instant.now()
+            Instant.now()
         );
         assertThat(
-            new LlmPlanSanitizer(java.time.Clock.systemUTC())
+            new LlmPlanSanitizer(Clock.systemUTC())
                 .sanitize(user, "Update", draft, fallback)
                 .actions()
         ).isEmpty();
     }
 
-    private static final java.time.Instant PLANNED_AT = java.time.Instant.parse(
-        "2026-05-01T10:15:30Z"
-    );
+    private static final Instant PLANNED_AT = Instant.parse("2026-05-01T10:15:30Z");
     private final ActionPlanner planner = new ActionPlanner(
         List.of(),
-        new LlmPlanSanitizer(java.time.Clock.systemUTC()),
+        new LlmPlanSanitizer(Clock.systemUTC()),
         mock(AiModelResolver.class),
         mock(AiModelAdapterRegistry.class),
         mock(AiAgentModelRunRecorder.class),
-        java.time.Clock.fixed(PLANNED_AT, java.time.ZoneOffset.UTC)
+        Clock.fixed(PLANNED_AT, ZoneOffset.UTC)
     );
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),

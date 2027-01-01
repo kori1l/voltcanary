@@ -13,6 +13,7 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -49,10 +50,9 @@ public class NativeRowWorkflows {
 
     public View reserve(AuthenticatedUser actor, byte[] body) {
         var json = NativeReviewRequests.closed(body, Set.of("kind", "target", "idempotencyKey"));
-        if (!json.path("kind").asText().equals("MUTATION")) throw new VclException(
-            "RESERVATION_KIND_UNSUPPORTED",
-            ""
-        );
+        if (!json.path("kind").asText().equals("MUTATION")) {
+            throw new VclException("RESERVATION_KIND_UNSUPPORTED", "");
+        }
         var target = json.path("target");
         if (
             !target.isObject() ||
@@ -61,7 +61,9 @@ public class NativeRowWorkflows {
             !target.path("datasetId").asText().matches("[0-9a-fA-F-]{36}") ||
             !target.path("schemaRevision").isIntegralNumber() ||
             target.path("schemaRevision").asLong() < MIN_TARGET_SCHEMA_REVISION
-        ) throw new VclException("TARGET_INVALID", "");
+        ) {
+            throw new VclException("TARGET_INVALID", "");
+        }
         UUID id;
         try {
             id = UUID.fromString(target.path("datasetId").asText());
@@ -85,9 +87,9 @@ public class NativeRowWorkflows {
         NativeReviewRequests.Preparation request
     ) {
         var document = PARSER.parse(request.document());
-        if (
-            !document.spec().at("/target/datasetId").asText().equals(dataset.toString())
-        ) throw new VclException("TARGET_CONFLICT", "");
+        if (!document.spec().at("/target/datasetId").asText().equals(dataset.toString())) {
+            throw new VclException("TARGET_CONFLICT", "");
+        }
         return view(reviews.prepare(account(actor), actor.id(), request.reservationId(), document));
     }
 
@@ -108,11 +110,15 @@ public class NativeRowWorkflows {
         if (
             review.status() == NativeReviewStatus.SUCCEEDED ||
             review.status() == NativeReviewStatus.FAILED
-        ) return view(review);
+        ) {
+            return view(review);
+        }
         try {
             return view(mutations.apply(account, actor.id(), id));
         } catch (VclException failure) {
-            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) throw failure;
+            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) {
+                throw failure;
+            }
             NativeRowOutcome outcome = failure
                 .code()
                 .equals(NativeFailureCodes.ROW_COMMIT_UNCERTAIN)
@@ -131,7 +137,9 @@ public class NativeRowWorkflows {
                 NativeReviewStatus.SUCCEEDED,
                 NativeReviewStatus.FAILED
             ).contains(review.status())
-        ) throw new VclException("REVIEW_STATE_CONFLICT", "");
+        ) {
+            throw new VclException("REVIEW_STATE_CONFLICT", "");
+        }
         return view(review); // Read-only reconciliation: no unconfirmed redispatch.
     }
 
@@ -139,10 +147,9 @@ public class NativeRowWorkflows {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
-        if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
-            ""
-        );
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new VclException(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED, "");
+        }
         return account.getId();
     }
 
@@ -151,7 +158,7 @@ public class NativeRowWorkflows {
         if (review.resultJson() != null) {
             try {
                 result = PlainJson.MAPPER.readTree(review.resultJson());
-            } catch (java.io.IOException invalid) {
+            } catch (IOException invalid) {
                 throw new VclException("RECEIPT_INTEGRITY", "");
             }
         }

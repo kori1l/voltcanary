@@ -64,17 +64,19 @@ final class IntentPlanTurnClaims {
     IntentPlans.Claim claim(Turn turn) {
         rows.lockConversation(turn.owner(), turn.seed().conversationId());
         var prior = priorStatus(turn);
-        if (prior != null) return new IntentPlans.Claim(
-            null,
-            rows.read(turn.owner(), turn.seed().planId()),
-            false,
-            prior
-        );
+        if (prior != null) {
+            return new IntentPlans.Claim(
+                null,
+                rows.read(turn.owner(), turn.seed().planId()),
+                false,
+                prior
+            );
+        }
         requireConversationRevision(turn);
         var state = lockedState(turn);
-        if (state.revision() != turn.expected()) throw conflict(
-            IntentPlanStore.REVISION_CHANGED
-        );
+        if (state.revision() != turn.expected()) {
+            throw conflict(IntentPlanStore.REVISION_CHANGED);
+        }
         rows.requireNotExpired(state);
         releasePendingTurns(turn, state);
         return record(turn, state);
@@ -88,7 +90,9 @@ final class IntentPlanTurnClaims {
                 if (
                     !digest.equals(row.getString("payload_digest")) ||
                     !turn.seed().planId().equals(row.getObject("plan_id", UUID.class))
-                ) throw conflict("REQUEST_ID_CONFLICT");
+                ) {
+                    throw conflict("REQUEST_ID_CONFLICT");
+                }
                 return OrchestrationRequestStatus.fromStored(row.getString("status"));
             },
             turn.seed().conversationId(),
@@ -109,7 +113,9 @@ final class IntentPlanTurnClaims {
                         turn.seed().conversationId()
                     )
                 )
-        ) throw conflict("CONVERSATION_REVISION_CHANGED");
+        ) {
+            throw conflict("CONVERSATION_REVISION_CHANGED");
+        }
     }
 
     /** Creates the plan with its first turn. */
@@ -123,12 +129,16 @@ final class IntentPlanTurnClaims {
             if (
                 turn.expected() != IntentPlans.INITIAL_REVISION ||
                 turn.kind() != OrchestrationRequestKind.TURN
-            ) throw conflict("PLAN_NOT_CREATED");
+            ) {
+                throw conflict("PLAN_NOT_CREATED");
+            }
             if (
                 !turn.seed().steps().isEmpty() ||
                 !turn.seed().facts().isEmpty() ||
                 !turn.seed().reviews().isEmpty()
-            ) throw conflict("INVALID_PLAN_SEED");
+            ) {
+                throw conflict("INVALID_PLAN_SEED");
+            }
             jdbc.update(
                 "insert into ai_orchestrations(id,conversation_id,user_id,account_id,revision,state_json,expires_at,updated_at) values(?,?,?,?,?,?,?,?)",
                 turn.seed().planId(),
@@ -163,9 +173,9 @@ final class IntentPlanTurnClaims {
                 parallel.add(item.id());
                 continue;
             }
-            if (!turn.interrupt() && item.until().isAfter(rows.instant())) throw conflict(
-                "TURN_IN_PROGRESS"
-            );
+            if (!turn.interrupt() && item.until().isAfter(rows.instant())) {
+                throw conflict("TURN_IN_PROGRESS");
+            }
             jdbc.update(
                 "update ai_orchestration_requests set status=? where plan_id=? and request_id=?",
                 OrchestrationRequestStatus.UNKNOWN.name(),
@@ -193,7 +203,9 @@ final class IntentPlanTurnClaims {
             state.conversationId(),
             ConversationRequestStatus.PENDING.name()
         );
-        if (!parallel.containsAll(busy)) throw conflict("CONVERSATION_BUSY");
+        if (!parallel.containsAll(busy)) {
+            throw conflict("CONVERSATION_BUSY");
+        }
     }
 
     private IntentPlans.Claim record(Turn turn, IntentPlans.State state) {
@@ -215,7 +227,9 @@ final class IntentPlanTurnClaims {
             turn.seed().planId(),
             OrchestrationRequestStatus.PENDING.name()
         );
-        if (turn.kind() == OrchestrationRequestKind.TURN) rename(turn, state);
+        if (turn.kind() == OrchestrationRequestKind.TURN) {
+            rename(turn, state);
+        }
         UUID primary = IntentPlans.stable(turn.request(), "primary");
         UUID replan = IntentPlans.stable(turn.request(), "replan");
         jdbc.update(
@@ -237,12 +251,14 @@ final class IntentPlanTurnClaims {
             state.pendingQuestion() == null ? null : rows.json(state.pendingQuestion())
         );
         var claimed = state.revision(state.revision() + PLAN_REVISION_STEP);
-        if (turn.conversationRevision() != null) jdbc.update(
-            "update ai_orchestration_requests set client_revision=? where plan_id=? and request_id=?",
-            turn.conversationRevision(),
-            state.planId(),
-            turn.request()
-        );
+        if (turn.conversationRevision() != null) {
+            jdbc.update(
+                "update ai_orchestration_requests set client_revision=? where plan_id=? and request_id=?",
+                turn.conversationRevision(),
+                state.planId(),
+                turn.request()
+            );
+        }
         rows.write(turn.owner(), claimed, turn.request());
         return new IntentPlans.Claim(
             new IntentPlans.Token(
@@ -267,7 +283,9 @@ final class IntentPlanTurnClaims {
         String title = ConversationRedaction.text(turn.rawMessage())
             .replaceAll("\\s+", " ")
             .strip();
-        if (title.length() > MAX_TITLE_CHARACTERS) title = title.substring(0, MAX_TITLE_CHARACTERS);
+        if (title.length() > MAX_TITLE_CHARACTERS) {
+            title = title.substring(0, MAX_TITLE_CHARACTERS);
+        }
         jdbc.update(
             "update ai_conversations set title=? where id=? and not exists (select 1 from ai_conversation_messages where conversation_id=? and kind=? and request_id<>?)",
             title,
@@ -281,10 +299,12 @@ final class IntentPlanTurnClaims {
     /** The conversation message keeps the redacted text; the request keeps everything else. */
     private String withoutRawText(Turn turn) {
         var metadata = validator.parse(turn.requestJson()).deepCopy();
-        if (turn.kind() == OrchestrationRequestKind.TURN) ((ObjectNode) metadata).remove("message");
-        if (turn.kind() == OrchestrationRequestKind.REQUIREMENTS_ANSWER) (
-            (ObjectNode) metadata
-        ).remove("answer");
+        if (turn.kind() == OrchestrationRequestKind.TURN) {
+            ((ObjectNode) metadata).remove("message");
+        }
+        if (turn.kind() == OrchestrationRequestKind.REQUIREMENTS_ANSWER) {
+            ((ObjectNode) metadata).remove("answer");
+        }
         return metadata.toString();
     }
 }

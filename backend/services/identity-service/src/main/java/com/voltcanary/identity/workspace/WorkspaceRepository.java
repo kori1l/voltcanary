@@ -1,6 +1,7 @@
 package com.voltcanary.identity.workspace;
 
 import com.voltcanary.common.events.identity.UserStatus;
+import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Member;
 import com.voltcanary.identity.workspace.WorkspaceMembership.Team;
@@ -25,10 +26,15 @@ public class WorkspaceRepository {
     private final JdbcTemplate jdbc;
 
     public boolean activeSupport(UUID id) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status=? AND role=?)",
-            Boolean.class, id, UserStatus.ACTIVE.name(), com.voltcanary.common.security.UserRole.SUPPORT.name()
-        ));
+        return Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status=? AND role=?)",
+                Boolean.class,
+                id,
+                UserStatus.ACTIVE.name(),
+                UserRole.SUPPORT.name()
+            )
+        );
     }
 
     public boolean activeUser(UUID id) {
@@ -133,11 +139,13 @@ public class WorkspaceRepository {
             role.name(),
             status.name()
         );
-        if (status == WorkspaceMemberStatus.REMOVED) jdbc.update(
-            "DELETE FROM workspace_team_members WHERE workspace_id=? AND user_id=?",
-            workspace,
-            user
-        );
+        if (status == WorkspaceMemberStatus.REMOVED) {
+            jdbc.update(
+                "DELETE FROM workspace_team_members WHERE workspace_id=? AND user_id=?",
+                workspace,
+                user
+            );
+        }
     }
 
     public List<UUID> teamIds(UUID workspace, UUID user) {
@@ -183,7 +191,9 @@ public class WorkspaceRepository {
 
     /** Those of the users that are active and belong to the workspace now. */
     public Set<UUID> activeMembers(UUID workspace, Collection<UUID> users) {
-        if (users.isEmpty()) return Set.of();
+        if (users.isEmpty()) {
+            return Set.of();
+        }
         List<Object> arguments = new ArrayList<>(
             List.of(workspace, WorkspaceMemberStatus.ACTIVE.name(), UserStatus.ACTIVE.name())
         );
@@ -248,7 +258,7 @@ public class WorkspaceRepository {
         );
     }
 
-    public List<java.util.Map<String, Object>> audit(UUID workspace) {
+    public List<Map<String, Object>> audit(UUID workspace) {
         return jdbc.queryForList(
             "SELECT actor_id,action,subject_id,occurred_at FROM workspace_audit WHERE workspace_id=? ORDER BY occurred_at DESC LIMIT ?",
             workspace,

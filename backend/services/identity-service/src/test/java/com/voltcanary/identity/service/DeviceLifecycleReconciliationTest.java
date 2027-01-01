@@ -20,6 +20,7 @@ import com.voltcanary.identity.config.IdentityDownstreamProperties;
 import com.voltcanary.identity.domain.IdentityFailure;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.repository.UserRepository;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -63,7 +64,7 @@ class DeviceLifecycleReconciliationTest {
             JacksonRestClients.builder().requestFactory((uri, method) ->
                 new MockClientHttpRequest(method, uri) {
                     @Override
-                    protected ClientHttpResponse executeInternal() throws java.io.IOException {
+                    protected ClientHttpResponse executeInternal() throws IOException {
                         assertThat(getMethod()).isEqualTo(HttpMethod.POST);
                         assertThat(getURI()).hasPath("/internal/accounts/users/lifecycle-statuses");
                         return answer(mapper.readTree(getBodyAsBytes()));
@@ -174,7 +175,7 @@ class DeviceLifecycleReconciliationTest {
         return user;
     }
 
-    private ClientHttpResponse answer(JsonNode request) throws java.io.IOException {
+    private ClientHttpResponse answer(JsonNode request) throws IOException {
         List<UUID> ids = new ArrayList<>();
         request.path("userIds").forEach(id -> ids.add(UUID.fromString(id.asText())));
         requests.add(ids);

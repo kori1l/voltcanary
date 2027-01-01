@@ -18,12 +18,14 @@ public final class DashboardScopeModeJsonDeserializer extends StdDeserializer<Da
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            DashboardScopeMode.class,
-            JsonToken.VALUE_STRING,
-            "Dashboard scope mode must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                DashboardScopeMode.class,
+                JsonToken.VALUE_STRING,
+                "Dashboard scope mode must be a textual name"
+            );
+        }
         String value = parser.getText();
         try {
             return DashboardScopeMode.valueOf(value);

@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Front end for owner-supplied record scopes; uses the document compiler's type checker. */
 public final class VclScalarCompiler {
@@ -37,7 +38,7 @@ public final class VclScalarCompiler {
         fieldSnapshot.forEach((id, type) -> fields.put(id.toString(), type));
         var expression = parser.expression(json);
         var references = new LinkedHashMap<UUID, VclType>();
-        java.util.function.Function<UUID, VclType> resolve = id ->
+        Function<UUID, VclType> resolve = id ->
             references.computeIfAbsent(id, key -> {
                 VclException.require(
                     metadata.permits(VclMetadata.Resource.REFERENCE, key),
@@ -63,7 +64,9 @@ public final class VclScalarCompiler {
     }
 
     private static void collectFields(VclScalarProgram.Node node, Map<UUID, VclType> fields) {
-        if (node.fieldId() != null) fields.put(node.fieldId(), node.type());
+        if (node.fieldId() != null) {
+            fields.put(node.fieldId(), node.type());
+        }
         node.arguments().forEach(child -> collectFields(child, fields));
     }
 
@@ -88,7 +91,9 @@ public final class VclScalarCompiler {
             );
             case CALL -> {
                 var arguments = new ArrayList<VclScalarProgram.Node>();
-                for (var argument : expression.path("args")) arguments.add(node(argument, types));
+                for (var argument : expression.path("args")) {
+                    arguments.add(node(argument, types));
+                }
                 yield new VclScalarProgram.Node(
                     VclExpressionOperation.CALL,
                     VclScalarMethod.parse(expression.path("method"), ""),

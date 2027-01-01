@@ -200,16 +200,17 @@ public final class VclWindowSessionKernel {
                     .equals(identity(observation.fields().get(plan.occurrenceField()))),
             "SESSION_OCCURRENCE_CHANGED"
         );
-        if (terminal(state)) return state;
+        if (terminal(state)) {
+            return state;
+        }
         var at = observation.eventTime();
         require(
             state.lastAt() == null || !at.isBefore(state.lastAt()),
             "SESSION_CORRECTION_REQUIRED"
         );
-        if (state.deadline() != null && !at.isBefore(state.deadline())) return unknown(
-            state,
-            "SESSION_TIMEOUT"
-        );
+        if (state.deadline() != null && !at.isBefore(state.deadline())) {
+            return unknown(state, "SESSION_TIMEOUT");
+        }
         var starts = truth(
             evaluator.evaluate(
                 plan.start(),
@@ -226,7 +227,9 @@ public final class VclWindowSessionKernel {
                 authorizedScope
             )
         );
-        if (state.phase() == Phase.UNSEEN) return first(plan, state, observation, starts, closes);
+        if (state.phase() == Phase.UNSEEN) {
+            return first(plan, state, observation, starts, closes);
+        }
         return next(plan, state, observation, starts, closes);
     }
 
@@ -254,10 +257,9 @@ public final class VclWindowSessionKernel {
                 "SESSION_BOUNDARY_UNKNOWN"
             );
         }
-        if (state.phase() == Phase.LEFT_CENSORED && closes == Truth.TRUE) return unknown(
-            state,
-            "SESSION_LEFT_CENSORED"
-        );
+        if (state.phase() == Phase.LEFT_CENSORED && closes == Truth.TRUE) {
+            return unknown(state, "SESSION_LEFT_CENSORED");
+        }
         if (state.phase() == Phase.LEFT_CENSORED && starts == Truth.TRUE) {
             var deadline = at.plus(plan.maxDurationUs(), ChronoUnit.MICROS);
             VclWindowPlan.micros(deadline);
@@ -274,7 +276,9 @@ public final class VclWindowSessionKernel {
             );
         }
         if (state.phase() == Phase.OPEN && closes == Truth.TRUE) {
-            if (!at.isAfter(state.firstAt())) return unknown(state, "SESSION_AMBIGUOUS_BOUNDARY");
+            if (!at.isAfter(state.firstAt())) {
+                return unknown(state, "SESSION_AMBIGUOUS_BOUNDARY");
+            }
             return new State(
                 state.planDigest(),
                 state.key(),
@@ -347,7 +351,9 @@ public final class VclWindowSessionKernel {
 
     public static State timeout(Plan plan, State state, Instant dueAt, String authorizedScope) {
         fence(plan, state, authorizedScope);
-        if (terminal(state)) return state;
+        if (terminal(state)) {
+            return state;
+        }
         require(
             state.deadline() != null && !dueAt.isBefore(state.deadline()),
             "SESSION_TIMER_NOT_DUE"
@@ -371,7 +377,9 @@ public final class VclWindowSessionKernel {
     }
 
     private static Truth truth(ScalarValue value) {
-        if (value.status() == ScalarValue.Status.UNKNOWN || value.isNull()) return Truth.UNKNOWN;
+        if (value.status() == ScalarValue.Status.UNKNOWN || value.isNull()) {
+            return Truth.UNKNOWN;
+        }
         require(
             value.status() == ScalarValue.Status.OK &&
                 ScalarValue.hasType(value.literal(), VclType.Kind.BOOLEAN),
@@ -407,6 +415,8 @@ public final class VclWindowSessionKernel {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

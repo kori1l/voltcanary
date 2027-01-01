@@ -35,9 +35,9 @@ final class IntentPlanRows {
             (row, index) -> {
                 StoredPlanSchema schema = StoredPlanSchema.fromVersion(row.getInt(2));
                 var state = parse(row.getString(1), IntentPlans.State.class);
-                if (
-                    (schema == StoredPlanSchema.GRAPH_EXECUTION) != (state.execution() != null)
-                ) throw IntentPlans.reject("PERSISTED_GRAPH_SCHEMA_MISMATCH");
+                if ((schema == StoredPlanSchema.GRAPH_EXECUTION) != (state.execution() != null)) {
+                    throw IntentPlans.reject("PERSISTED_GRAPH_SCHEMA_MISMATCH");
+                }
                 return state;
             },
             id,
@@ -47,18 +47,16 @@ final class IntentPlanRows {
             owner.accountId(),
             now()
         );
-        if (states.isEmpty()) throw new IntentPlans.Rejected(
-            FailureKind.NOT_FOUND,
-            "PLAN_UNAVAILABLE"
-        );
+        if (states.isEmpty()) {
+            throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "PLAN_UNAVAILABLE");
+        }
         return states.getFirst();
     }
 
     void requireNotExpired(IntentPlans.State state) {
-        if (!state.expiresAt().isAfter(clock.instant())) throw new IntentPlans.Rejected(
-            FailureKind.EXPIRED,
-            "PLAN_EXPIRED"
-        );
+        if (!state.expiresAt().isAfter(clock.instant())) {
+            throw new IntentPlans.Rejected(FailureKind.EXPIRED, "PLAN_EXPIRED");
+        }
     }
 
     void write(Scope owner, IntentPlans.State state, UUID activeRequest) {
@@ -93,7 +91,9 @@ final class IntentPlanRows {
             request,
             kind.name()
         );
-        if (!existing.isEmpty()) return existing.getFirst();
+        if (!existing.isEmpty()) {
+            return existing.getFirst();
+        }
         UUID id = IntentPlans.stable(request, kind.name());
         Long sequence = jdbc.queryForObject(
             "select revision+? from ai_conversations where id=?",
@@ -138,10 +138,9 @@ final class IntentPlanRows {
             owner.accountId(),
             now()
         );
-        if (rows.isEmpty()) throw new IntentPlans.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONVERSATION_UNAVAILABLE"
-        );
+        if (rows.isEmpty()) {
+            throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "CONVERSATION_UNAVAILABLE");
+        }
     }
 
     void lockRead(Scope owner, UUID conversation) {
@@ -153,10 +152,9 @@ final class IntentPlanRows {
             owner.accountId(),
             now()
         );
-        if (count == null || count != ONE_CONVERSATION) throw new IntentPlans.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONVERSATION_UNAVAILABLE"
-        );
+        if (count == null || count != ONE_CONVERSATION) {
+            throw new IntentPlans.Rejected(FailureKind.NOT_FOUND, "CONVERSATION_UNAVAILABLE");
+        }
     }
 
     Instant instant() {

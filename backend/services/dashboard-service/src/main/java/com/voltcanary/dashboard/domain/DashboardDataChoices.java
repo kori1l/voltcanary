@@ -1,8 +1,11 @@
 package com.voltcanary.dashboard.domain;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
+import com.voltcanary.common.web.DashboardDataFamilyJsonDeserializer;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Exact metadata identities, independent of samples and opaque AI references. */
@@ -20,8 +23,8 @@ public final class DashboardDataChoices {
         List<String> requirements
     ) {
         public View {
-            java.util.Objects.requireNonNull(purpose, "Capability purpose is required");
-            java.util.Objects.requireNonNull(readiness, "Capability readiness is required");
+            Objects.requireNonNull(purpose, "Capability purpose is required");
+            Objects.requireNonNull(readiness, "Capability readiness is required");
         }
     }
 
@@ -30,9 +33,7 @@ public final class DashboardDataChoices {
         UUID deviceId,
         UUID sourceId,
         String externalSourceId,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardDataFamilyJsonDeserializer.class
-        )
+        @JsonDeserialize(using = DashboardDataFamilyJsonDeserializer.class)
         DashboardDataFamily family,
         String key,
         String label,
@@ -45,11 +46,11 @@ public final class DashboardDataChoices {
         List<View> views
     ) {
         public Choice {
-            java.util.Objects.requireNonNull(family, "Data family is required");
-            java.util.Objects.requireNonNull(valueType, "Capability value type is required");
-            java.util.Objects.requireNonNull(currentStatus, "Observation state is required");
-            java.util.Objects.requireNonNull(sourceFreshness, "Source freshness is required");
-            java.util.Objects.requireNonNull(historyStatus, "History evidence state is required");
+            Objects.requireNonNull(family, "Data family is required");
+            Objects.requireNonNull(valueType, "Capability value type is required");
+            Objects.requireNonNull(currentStatus, "Observation state is required");
+            Objects.requireNonNull(sourceFreshness, "Source freshness is required");
+            Objects.requireNonNull(historyStatus, "History evidence state is required");
         }
     }
 

@@ -29,9 +29,13 @@ public class AlertEscalationService {
         fixedDelayString = "${app.alert.escalation.scan-interval-ms:60000}"
     )
     public void scheduledEscalationScan() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         try {
-            if (!schedulerLockService.acquire(LOCK_NAME, LOCK_LEASE)) return;
+            if (!schedulerLockService.acquire(LOCK_NAME, LOCK_LEASE)) {
+                return;
+            }
             try {
                 escalateDueAlerts(clock.instant());
             } finally {
@@ -46,7 +50,9 @@ public class AlertEscalationService {
     }
 
     public int escalateDueAlerts(Instant now) {
-        if (!properties.isEnabled()) return 0;
+        if (!properties.isEnabled()) {
+            return 0;
+        }
         return (
             escalate(AlertSeverity.WARNING, properties.getWarningAfter(), now) +
             escalate(AlertSeverity.HIGH, properties.getHighAfter(), now) +

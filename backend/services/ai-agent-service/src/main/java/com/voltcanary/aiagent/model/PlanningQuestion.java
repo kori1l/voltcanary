@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 
@@ -9,10 +11,7 @@ public record PlanningQuestion(
     String suggestedReply,
     String suggestionLabel,
     Map<String, Object> suggestedValues,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT
-    )
-    boolean manualOnly
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean manualOnly
 ) {
     public PlanningQuestion(
         List<String> missingFields,
@@ -23,10 +22,7 @@ public record PlanningQuestion(
         this(missingFields, suggestedReply, suggestionLabel, suggestedValues, false);
     }
 
-    @com.fasterxml.jackson.annotation.JsonProperty(
-        value = "requiresExplicitChoice",
-        access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY
-    )
+    @JsonProperty(value = "requiresExplicitChoice", access = JsonProperty.Access.READ_ONLY)
     public boolean requiresExplicitChoice() {
         return (
             manualOnly ||

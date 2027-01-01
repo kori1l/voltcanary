@@ -35,7 +35,9 @@ public class AlertService {
     private final AlertReadQueries reads;
 
     public Alert handleAnomaly(AnomalyDetectedEvent event) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         UUID account = access.resolveDeviceAccountId(
             event.deviceId(),
             "anomaly:" + event.eventId()
@@ -44,7 +46,9 @@ public class AlertService {
     }
 
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         UUID account = access.resolveDeviceAccountId(
             event.deviceId(),
             "risk-score:" + event.eventId()
@@ -108,10 +112,12 @@ public class AlertService {
     ) {
         access.requirePrivileged(userId, role);
         UUID own = access.ownAccount(userId);
-        if (accountId != null && !own.equals(accountId)) throw new ApplicationFailure(
-            AlertFailure.FOREIGN_ACCOUNT_REQUESTED,
-            "Explicit resource scope required"
-        );
+        if (accountId != null && !own.equals(accountId)) {
+            throw new ApplicationFailure(
+                AlertFailure.FOREIGN_ACCOUNT_REQUESTED,
+                "Explicit resource scope required"
+            );
+        }
         return reads.page(own, normalized(filters), normalizedPage(page), normalizedSize(size));
     }
 

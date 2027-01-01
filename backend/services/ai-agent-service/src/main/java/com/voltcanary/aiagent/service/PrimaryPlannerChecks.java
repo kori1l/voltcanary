@@ -40,7 +40,9 @@ public final class PrimaryPlannerChecks {
                 }
             }
         }
-        if (decision != PlannerDecision.CONTINUE) return;
+        if (decision != PlannerDecision.CONTINUE) {
+            return;
+        }
         var target = input
             .state()
             .steps()
@@ -87,7 +89,9 @@ public final class PrimaryPlannerChecks {
         for (var step : proposal.path("steps")) {
             var unknown = new LinkedHashSet<String>();
             for (var goal : step.path("goalIds")) {
-                if (!available.contains(goal.asText())) unknown.add(goal.asText());
+                if (!available.contains(goal.asText())) {
+                    unknown.add(goal.asText());
+                }
             }
             if (step.path("goalIds").isEmpty() || !unknown.isEmpty()) {
                 reject(
@@ -148,14 +152,14 @@ public final class PrimaryPlannerChecks {
         var available = new LinkedHashSet<String>();
         var suggested = new LinkedHashSet<String>();
         for (var step : input.state().steps()) {
-            if (
-                step.status() == StepStatus.SUPERSEDED || replaced.contains(step.stepId())
-            ) continue;
+            if (step.status() == StepStatus.SUPERSEDED || replaced.contains(step.stepId())) {
+                continue;
+            }
             available.add(step.stepId());
             // The graph admits these producers, but a step that waits for them can never start.
-            if (
-                step.status() != StepStatus.FAILED && step.status() != StepStatus.CANCELLED
-            ) suggested.add(step.stepId());
+            if (step.status() != StepStatus.FAILED && step.status() != StepStatus.CANCELLED) {
+                suggested.add(step.stepId());
+            }
         }
         var proposed = new LinkedHashMap<String, List<String>>();
         for (var step : proposal.path("steps")) {
@@ -168,7 +172,9 @@ public final class PrimaryPlannerChecks {
         proposed.forEach((step, dependencies) -> {
             var unavailable = new LinkedHashSet<>(dependencies);
             unavailable.removeAll(available);
-            if (unavailable.isEmpty()) return;
+            if (unavailable.isEmpty()) {
+                return;
+            }
             var superseded = new LinkedHashSet<>(unavailable);
             superseded.retainAll(replaced);
             var offered = new LinkedHashSet<>(suggested);
@@ -219,10 +225,14 @@ public final class PrimaryPlannerChecks {
         var losing = new LinkedHashSet<String>();
         for (var step : input.state().steps()) {
             if (replaced.contains(step.stepId())) {
-                if (step.goalIds().stream().anyMatch(pending::contains)) losing.add(step.stepId());
+                if (step.goalIds().stream().anyMatch(pending::contains)) {
+                    losing.add(step.stepId());
+                }
             } else if (
                 step.status() != StepStatus.SUPERSEDED && step.status() != StepStatus.CANCELLED
-            ) pending.removeAll(step.goalIds());
+            ) {
+                pending.removeAll(step.goalIds());
+            }
         }
         for (var step : proposal.path("steps")) {
             step.path("goalIds").forEach(goal -> pending.remove(goal.asText()));
@@ -262,7 +272,9 @@ public final class PrimaryPlannerChecks {
         var finished = new LinkedHashSet<String>();
         for (String step : proposed.keySet()) {
             var found = cycle(step, proposed, new ArrayList<>(), finished);
-            if (!found.isEmpty()) return found;
+            if (!found.isEmpty()) {
+                return found;
+            }
         }
         return List.of();
     }
@@ -275,11 +287,15 @@ public final class PrimaryPlannerChecks {
     ) {
         int repeated = path.indexOf(step);
         path.add(step);
-        if (repeated >= 0) return List.copyOf(path.subList(repeated, path.size()));
+        if (repeated >= 0) {
+            return List.copyOf(path.subList(repeated, path.size()));
+        }
         if (!finished.contains(step)) {
             for (String dependency : proposed.getOrDefault(step, List.of())) {
                 var found = cycle(dependency, proposed, path, finished);
-                if (!found.isEmpty()) return found;
+                if (!found.isEmpty()) {
+                    return found;
+                }
             }
             finished.add(step);
         }

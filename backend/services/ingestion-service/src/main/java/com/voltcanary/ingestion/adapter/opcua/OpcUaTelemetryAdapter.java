@@ -78,11 +78,14 @@ public class OpcUaTelemetryAdapter implements SubscriptionTelemetryAdapter {
             case SERVER_TIME -> value.serverTimestamp();
             case RECEIVE_TIME -> null;
         };
-        ObservationClock actualClock = timestamp == null ? ObservationClock.RECEIPT : switch (config.timestampPolicy()) {
-            case SOURCE_TIME -> ObservationClock.SOURCE;
-            case SERVER_TIME -> ObservationClock.SERVER;
-            case RECEIVE_TIME -> ObservationClock.RECEIPT;
-        };
+        ObservationClock actualClock =
+            timestamp == null
+                ? ObservationClock.RECEIPT
+                : switch (config.timestampPolicy()) {
+                      case SOURCE_TIME -> ObservationClock.SOURCE;
+                      case SERVER_TIME -> ObservationClock.SERVER;
+                      case RECEIVE_TIME -> ObservationClock.RECEIPT;
+                  };
         Object metricValue = mapper.map(value.mapping(), value.value());
         return new IncomingTelemetryMessage(
             sourceRuntimeConfig.sourceId(),

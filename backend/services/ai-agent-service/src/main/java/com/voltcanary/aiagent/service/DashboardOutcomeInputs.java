@@ -72,9 +72,9 @@ final class DashboardOutcomeInputs {
 
         private Set<String> goals(DashboardOperation operation) {
             var served = goalsByOperation.get(operation.id());
-            if (served == null) throw new IllegalArgumentException(
-                "Every operation must serve a goal"
-            );
+            if (served == null) {
+                throw new IllegalArgumentException("Every operation must serve a goal");
+            }
             return served;
         }
 
@@ -94,13 +94,14 @@ final class DashboardOutcomeInputs {
         this.context = context;
         this.evidence = evidence;
         this.mapper = mapper;
-        if (context.context().get(PREVIOUS_INTENT) instanceof Map<?, ?> previous) order.addAll(
-            widgets(previous).keySet()
-        );
-        for (var outcome : compiled.expectedOutcomes())
-            if (outcome.get(OUTCOME_REFERENCES) instanceof Map<?, ?> targets) targets.forEach(
-                (id, key) -> references.put(String.valueOf(id), key)
-            );
+        if (context.context().get(PREVIOUS_INTENT) instanceof Map<?, ?> previous) {
+            order.addAll(widgets(previous).keySet());
+        }
+        for (var outcome : compiled.expectedOutcomes()) {
+            if (outcome.get(OUTCOME_REFERENCES) instanceof Map<?, ?> targets) {
+                targets.forEach((id, key) -> references.put(String.valueOf(id), key));
+            }
+        }
     }
 
     /** Fails closed on every token without a typed owner. */
@@ -109,11 +110,14 @@ final class DashboardOutcomeInputs {
         var widgets = new LinkedHashMap<String, WidgetChanges>();
         compiled.allowedChanges().forEach((target, tokens) -> {
             if (DASHBOARD_TARGET.equals(target)) {
-                for (String token : tokens)
+                for (String token : tokens) {
                     dashboard.add(
                         DashboardField.recognized(token).orElseThrow(() -> unknown(token))
                     );
-            } else widgets.put(target, changes(tokens));
+                }
+            } else {
+                widgets.put(target, changes(tokens));
+            }
         });
         return new DashboardChangeMask(dashboard, widgets);
     }
@@ -129,9 +133,11 @@ final class DashboardOutcomeInputs {
         Evidence evidence,
         ObjectMapper mapper
     ) {
-        if (compiled.restoreSteps() != null) throw new IllegalArgumentException(
-            "A restored review is compared with its saved definition"
-        );
+        if (compiled.restoreSteps() != null) {
+            throw new IllegalArgumentException(
+                "A restored review is compared with its saved definition"
+            );
+        }
         var projection = new DashboardOutcomeInputs(compiled, context, evidence, mapper);
         for (var operation : envelope.operations()) {
             projection.goals = evidence.goals(operation);
@@ -163,16 +169,12 @@ final class DashboardOutcomeInputs {
                     DashboardWidgetRole.HISTORY,
                     show.otherDeviceRefs() == null ? List.of() : show.otherDeviceRefs()
                 );
-                if (show.view() != null) value(
-                    key,
-                    WidgetField.VISUALIZATION,
-                    show.view().wireValue()
-                );
-                if (show.period() != null) value(
-                    key,
-                    WidgetField.PERIOD,
-                    show.period().wireValue()
-                );
+                if (show.view() != null) {
+                    value(key, WidgetField.VISUALIZATION, show.view().wireValue());
+                }
+                if (show.period() != null) {
+                    value(key, WidgetField.PERIOD, show.period().wireValue());
+                }
             }
             case DashboardOperation.AddNote note -> {
                 String key = created(note.id());
@@ -186,25 +188,27 @@ final class DashboardOutcomeInputs {
             case DashboardOperation.Place place -> place(place);
             case DashboardOperation.Resize resize -> {
                 for (String key : targets(resize.targets())) {
-                    if (resize.width() != null) expect(
-                        new ExpectedOutcome.WidgetWidth(key, resize.width())
-                    );
+                    if (resize.width() != null) {
+                        expect(new ExpectedOutcome.WidgetWidth(key, resize.width()));
+                    }
                     // The compiler owns percentage rounding; explicit rows come from the request.
-                    if (resize.height() != null || resize.heightPercent() != null) expect(
-                        new ExpectedOutcome.WidgetHeight(
-                            key,
-                            resize.height() != null
-                                ? resize.height()
-                                : (
-                                      (Number) panel(key).get(WidgetField.HEIGHT.wireValue())
-                                  ).intValue()
-                        )
-                    );
+                    if (resize.height() != null || resize.heightPercent() != null) {
+                        expect(
+                            new ExpectedOutcome.WidgetHeight(
+                                key,
+                                resize.height() != null
+                                    ? resize.height()
+                                    : (
+                                          (Number) panel(key).get(WidgetField.HEIGHT.wireValue())
+                                      ).intValue()
+                            )
+                        );
+                    }
                 }
             }
             case DashboardOperation.Presentation presentation -> {
-                for (String key : targets(presentation.targets()))
-                    for (var patch : presentation.settings())
+                for (String key : targets(presentation.targets())) {
+                    for (var patch : presentation.settings()) {
                         expect(
                             new ExpectedOutcome.WidgetSetting(
                                 key,
@@ -214,6 +218,8 @@ final class DashboardOutcomeInputs {
                                     : mapper.valueToTree(patch.value())
                             )
                         );
+                    }
+                }
             }
             case DashboardOperation.RenameWidget rename -> value(
                 target(rename.widgetKey()),
@@ -247,8 +253,11 @@ final class DashboardOutcomeInputs {
                             TextNode.valueOf(period.period().wireValue())
                         )
                     );
-                } else for (String key : targets(period.targets()))
-                    value(key, WidgetField.PERIOD, period.period().wireValue());
+                } else {
+                    for (String key : targets(period.targets())) {
+                        value(key, WidgetField.PERIOD, period.period().wireValue());
+                    }
+                }
             }
             case DashboardOperation.Restore ignored -> throw notAnEdit();
             case DashboardOperation.Keep ignored -> throw notAnEdit();
@@ -270,24 +279,21 @@ final class DashboardOutcomeInputs {
     private void data(String key, String dataRef, List<String> otherDevices) {
         var choice = resource(PlanningResourceKind.DASHBOARD_DATA, dataRef).summary();
         var devices = mapper.createArrayNode().add(String.valueOf(choice.get(CHOICE_DEVICE_ID)));
-        for (String device : otherDevices)
+        for (String device : otherDevices) {
             devices.add(resource(PlanningResourceKind.DEVICE, device).resourceId());
+        }
         expect(new ExpectedOutcome.WidgetValue(key, WidgetField.DEVICES, devices));
         var family = DashboardCapabilityContext.readFamily(choice);
         if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
             value(key, WidgetField.METRIC, (String) choice.get(CHOICE_KEY));
             value(key, WidgetField.UNIT, (String) choice.get(CHOICE_UNIT));
         } else if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD) {
-            if (choice.get(CHOICE_KEY) instanceof String field) value(
-                key,
-                WidgetField.VEHICLE_FIELD,
-                field
-            );
-            if (choice.get(CHOICE_SOURCE_ID) instanceof String source) value(
-                key,
-                WidgetField.SOURCE,
-                evidence.external(source)
-            );
+            if (choice.get(CHOICE_KEY) instanceof String field) {
+                value(key, WidgetField.VEHICLE_FIELD, field);
+            }
+            if (choice.get(CHOICE_SOURCE_ID) instanceof String source) {
+                value(key, WidgetField.SOURCE, evidence.external(source));
+            }
         }
     }
 
@@ -305,21 +311,23 @@ final class DashboardOutcomeInputs {
     }
 
     private void finalOrder() {
-        if (placementGoals.isEmpty()) return;
+        if (placementGoals.isEmpty()) {
+            return;
+        }
         goals = placementGoals;
         expect(new ExpectedOutcome.WidgetOrder(order));
     }
 
     private void inheritPeriod() {
-        if (periodGoals.isEmpty()) return;
+        if (periodGoals.isEmpty()) {
+            return;
+        }
         goals = periodGoals;
         String period = String.valueOf(compiled.intent().get(DashboardField.PERIOD.wireValue()));
         widgets(compiled.intent()).forEach((key, panel) -> {
-            if (panel.get(WidgetField.PERIOD.wireValue()) == null) value(
-                key,
-                WidgetField.PERIOD,
-                period
-            );
+            if (panel.get(WidgetField.PERIOD.wireValue()) == null) {
+                value(key, WidgetField.PERIOD, period);
+            }
         });
     }
 
@@ -330,7 +338,9 @@ final class DashboardOutcomeInputs {
     /** The key issued for an operation. New widgets are appended until they are placed. */
     private String created(String operationId) {
         String key = target(REFERENCE_PREFIX + operationId);
-        if (!order.contains(key)) order.add(key);
+        if (!order.contains(key)) {
+            order.add(key);
+        }
         return key;
     }
 
@@ -338,9 +348,9 @@ final class DashboardOutcomeInputs {
         Object key = token.startsWith(REFERENCE_PREFIX)
             ? references.get(token.substring(REFERENCE_PREFIX.length()))
             : token;
-        if (!(key instanceof String value)) throw new IllegalArgumentException(
-            "Operation reference was not compiled"
-        );
+        if (!(key instanceof String value)) {
+            throw new IllegalArgumentException("Operation reference was not compiled");
+        }
         return value;
     }
 
@@ -361,12 +371,15 @@ final class DashboardOutcomeInputs {
             )
             .findFirst()
             .orElseThrow();
-        for (Object item : (List<?>) descriptor.summary().get(DESCRIPTOR_SETTINGS))
+        for (Object item : (List<?>) descriptor.summary().get(DESCRIPTOR_SETTINGS)) {
             if (
                 item instanceof Map<?, ?> declared &&
                 setting.equals(declared.get(SETTING_KEY)) &&
                 declared.get(SETTING_DEFAULT) != null
-            ) return mapper.valueToTree(declared.get(SETTING_DEFAULT));
+            ) {
+                return mapper.valueToTree(declared.get(SETTING_DEFAULT));
+            }
+        }
         return MissingNode.getInstance();
     }
 
@@ -381,7 +394,9 @@ final class DashboardOutcomeInputs {
 
     private Map<?, ?> panel(String key) {
         var panel = widgets(compiled.intent()).get(key);
-        if (panel == null) throw new IllegalArgumentException("Compiled widget is unavailable");
+        if (panel == null) {
+            throw new IllegalArgumentException("Compiled widget is unavailable");
+        }
         return panel;
     }
 
@@ -411,7 +426,9 @@ final class DashboardOutcomeInputs {
 
     /** Two goals may ask for the same value; a different value replaces the earlier one. */
     private static GoalOutcome latest(GoalOutcome earlier, GoalOutcome later) {
-        if (!earlier.outcome().equals(later.outcome())) return later;
+        if (!earlier.outcome().equals(later.outcome())) {
+            return later;
+        }
         var shared = new HashSet<>(earlier.goalIds());
         shared.addAll(later.goalIds());
         return new GoalOutcome(shared, later.outcome());
@@ -419,25 +436,30 @@ final class DashboardOutcomeInputs {
 
     private static Map<String, Map<?, ?>> widgets(Map<?, ?> intent) {
         var result = new LinkedHashMap<String, Map<?, ?>>();
-        for (Object item : (List<?>) intent.get(WIDGETS))
-            if (item instanceof Map<?, ?> panel) result.put(
-                String.valueOf(panel.get(WIDGET_KEY)),
-                panel
-            );
+        for (Object item : (List<?>) intent.get(WIDGETS)) {
+            if (item instanceof Map<?, ?> panel) {
+                result.put(String.valueOf(panel.get(WIDGET_KEY)), panel);
+            }
+        }
         return result;
     }
 
     private static WidgetChanges changes(Set<String> tokens) {
         // Later edits of a widget created in the same batch are part of its creation.
-        if (tokens.contains(CREATED_TOKEN)) return WidgetChanges.created();
-        if (tokens.contains(REMOVED_TOKEN)) return WidgetChanges.removed();
+        if (tokens.contains(CREATED_TOKEN)) {
+            return WidgetChanges.created();
+        }
+        if (tokens.contains(REMOVED_TOKEN)) {
+            return WidgetChanges.removed();
+        }
         var fields = EnumSet.noneOf(WidgetField.class);
         var settings = new HashSet<String>();
         for (String token : tokens) {
-            if (token.startsWith(SETTING_PREFIX)) settings.add(
-                token.substring(SETTING_PREFIX.length())
-            );
-            else fields.add(WidgetField.recognized(token).orElseThrow(() -> unknown(token)));
+            if (token.startsWith(SETTING_PREFIX)) {
+                settings.add(token.substring(SETTING_PREFIX.length()));
+            } else {
+                fields.add(WidgetField.recognized(token).orElseThrow(() -> unknown(token)));
+            }
         }
         return WidgetChanges.edited(fields, settings);
     }

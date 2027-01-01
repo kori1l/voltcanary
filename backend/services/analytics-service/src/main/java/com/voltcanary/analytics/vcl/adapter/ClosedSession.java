@@ -88,6 +88,8 @@ record ClosedSession(
     }
 
     static void requireWait(boolean valid) {
-        if (!valid) throw new VclException(WAIT_CHANGED, "");
+        if (!valid) {
+            throw new VclException(WAIT_CHANGED, "");
+        }
     }
 }

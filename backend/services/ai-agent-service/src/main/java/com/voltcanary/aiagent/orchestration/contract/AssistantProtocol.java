@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Typed wire shapes of the canonical assistant-v2 schema. Use ProtocolValidator before binding. */
@@ -28,8 +29,8 @@ public final class AssistantProtocol {
         FactConfirmation confirmation
     ) {
         public Fact {
-            java.util.Objects.requireNonNull(origin, "Fact origin is required");
-            java.util.Objects.requireNonNull(confirmation, "Fact confirmation is required");
+            Objects.requireNonNull(origin, "Fact origin is required");
+            Objects.requireNonNull(confirmation, "Fact confirmation is required");
         }
     }
 
@@ -45,13 +46,13 @@ public final class AssistantProtocol {
 
     public record BindingLiteral(BindingKind kind, JsonNode value) implements Binding {
         public BindingLiteral {
-            java.util.Objects.requireNonNull(kind).require(BindingKind.LITERAL);
+            Objects.requireNonNull(kind).require(BindingKind.LITERAL);
         }
     }
 
     public record BindingFactRef(BindingKind kind, String factId) implements Binding {
         public BindingFactRef {
-            java.util.Objects.requireNonNull(kind).require(BindingKind.FACT_REF);
+            Objects.requireNonNull(kind).require(BindingKind.FACT_REF);
         }
     }
 
@@ -61,7 +62,7 @@ public final class AssistantProtocol {
         String outputKey
     ) implements Binding {
         public BindingStepOutput {
-            java.util.Objects.requireNonNull(kind).require(BindingKind.STEP_OUTPUT);
+            Objects.requireNonNull(kind).require(BindingKind.STEP_OUTPUT);
         }
     }
 
@@ -232,7 +233,7 @@ public final class AssistantProtocol {
         ParameterProposalPolicy proposalPolicy
     ) {
         public ManifestParameterRulesItem {
-            java.util.Objects.requireNonNull(proposalPolicy, "Proposal policy is required");
+            Objects.requireNonNull(proposalPolicy, "Proposal policy is required");
         }
     }
 
@@ -430,22 +431,67 @@ public final class AssistantProtocol {
         }
 
         public StepState(
-            String stepId, String intentId, String skillVersion, String schemaVersion,
-            Long revision, List<String> dependsOn, List<Input> inputs, List<String> goalIds,
-            StepStatus status, String reviewId, String receiptId, Diagnostic diagnostic,
+            String stepId,
+            String intentId,
+            String skillVersion,
+            String schemaVersion,
+            Long revision,
+            List<String> dependsOn,
+            List<Input> inputs,
+            List<String> goalIds,
+            StepStatus status,
+            String reviewId,
+            String receiptId,
+            Diagnostic diagnostic,
             List<ExistingDevice> existingDevices
         ) {
-            this(stepId, intentId, skillVersion, schemaVersion, revision, dependsOn, inputs, goalIds,
-                status, reviewId, receiptId, diagnostic, existingDevices, null);
+            this(
+                stepId,
+                intentId,
+                skillVersion,
+                schemaVersion,
+                revision,
+                dependsOn,
+                inputs,
+                goalIds,
+                status,
+                reviewId,
+                receiptId,
+                diagnostic,
+                existingDevices,
+                null
+            );
         }
 
         public StepState(
-            String stepId, String intentId, String skillVersion, String schemaVersion,
-            Long revision, List<String> dependsOn, List<Input> inputs, List<String> goalIds,
-            StepStatus status, String reviewId, String receiptId, Diagnostic diagnostic
+            String stepId,
+            String intentId,
+            String skillVersion,
+            String schemaVersion,
+            Long revision,
+            List<String> dependsOn,
+            List<Input> inputs,
+            List<String> goalIds,
+            StepStatus status,
+            String reviewId,
+            String receiptId,
+            Diagnostic diagnostic
         ) {
-            this(stepId, intentId, skillVersion, schemaVersion, revision, dependsOn, inputs, goalIds,
-                status, reviewId, receiptId, diagnostic, List.of());
+            this(
+                stepId,
+                intentId,
+                skillVersion,
+                schemaVersion,
+                revision,
+                dependsOn,
+                inputs,
+                goalIds,
+                status,
+                reviewId,
+                receiptId,
+                diagnostic,
+                List.of()
+            );
         }
     }
 

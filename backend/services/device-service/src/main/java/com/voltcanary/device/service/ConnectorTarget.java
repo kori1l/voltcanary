@@ -36,7 +36,9 @@ record ConnectorTarget(DataSourceProtocol protocol, Kind kind, List<String> part
     private static final Pattern VEHICLE_KEY = Pattern.compile("[0-9]{4}-[0-9]{5}");
 
     static Optional<ConnectorTarget> from(DataSourceProtocol protocol, Map<String, Object> config) {
-        if (config == null || config.isEmpty()) return Optional.empty();
+        if (config == null || config.isEmpty()) {
+            return Optional.empty();
+        }
         return switch (protocol) {
             case MODBUS_TCP -> modbus(config);
             case REST -> hsl(config);
@@ -53,52 +55,90 @@ record ConnectorTarget(DataSourceProtocol protocol, Kind kind, List<String> part
         if (host.isEmpty() || port < 1 || port > MAX_PORT || unit < 0 || unit > MAX_MODBUS_UNIT) {
             return Optional.empty();
         }
-        return Optional.of(new ConnectorTarget(
-            DataSourceProtocol.MODBUS_TCP, Kind.SAME_TARGET,
-            List.of(host, Integer.toString(port), Integer.toString(unit))
-        ));
+        return Optional.of(
+            new ConnectorTarget(
+                DataSourceProtocol.MODBUS_TCP,
+                Kind.SAME_TARGET,
+                List.of(host, Integer.toString(port), Integer.toString(unit))
+            )
+        );
     }
 
     private static Optional<ConnectorTarget> hsl(Map<String, Object> config) {
-        if (!HSL_PROVIDER.equals(text(config, PROVIDER_FIELD))) return Optional.empty();
+        if (!HSL_PROVIDER.equals(text(config, PROVIDER_FIELD))) {
+            return Optional.empty();
+        }
         var mode = HslMode.parse(text(config, TRANSPORT_MODE_FIELD));
         String key = text(config, EXTERNAL_VEHICLE_FIELD);
-        if (!VEHICLE_KEY.matcher(key).matches()) return Optional.empty();
-        return mode.map(value -> new ConnectorTarget(
-            DataSourceProtocol.REST, Kind.SAME_TARGET, List.of(HSL_PROVIDER, value.name(), key)
-        ));
+        if (!VEHICLE_KEY.matcher(key).matches()) {
+            return Optional.empty();
+        }
+        return mode.map(value ->
+            new ConnectorTarget(
+                DataSourceProtocol.REST,
+                Kind.SAME_TARGET,
+                List.of(HSL_PROVIDER, value.name(), key)
+            )
+        );
     }
 
     private static Optional<ConnectorTarget> endpoint(
-        DataSourceProtocol protocol, String raw, String method
+        DataSourceProtocol protocol,
+        String raw,
+        String method
     ) {
         try {
             URI uri = URI.create(raw);
-            if (uri.getHost() == null || uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
+            if (
+                uri.getHost() == null ||
+                uri.getRawUserInfo() != null ||
+                uri.getRawFragment() != null
+            ) {
                 return Optional.empty();
             }
             String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
             int defaultPort = switch (scheme) {
-                case "http" -> protocol == DataSourceProtocol.HTTP_POLLING ? HTTP_DEFAULT_PORT : INVALID_NUMBER;
-                case "https" -> protocol == DataSourceProtocol.HTTP_POLLING ? HTTPS_DEFAULT_PORT : INVALID_NUMBER;
-                case "opc.tcp" -> protocol == DataSourceProtocol.OPC_UA ? OPC_UA_DEFAULT_PORT : INVALID_NUMBER;
+                case "http" -> protocol == DataSourceProtocol.HTTP_POLLING
+                    ? HTTP_DEFAULT_PORT
+                    : INVALID_NUMBER;
+                case "https" -> protocol == DataSourceProtocol.HTTP_POLLING
+                    ? HTTPS_DEFAULT_PORT
+                    : INVALID_NUMBER;
+                case "opc.tcp" -> protocol == DataSourceProtocol.OPC_UA
+                    ? OPC_UA_DEFAULT_PORT
+                    : INVALID_NUMBER;
                 default -> INVALID_NUMBER;
             };
             int port = uri.getPort() == INVALID_NUMBER ? defaultPort : uri.getPort();
-            if (defaultPort < 0 || port < 1 || port > MAX_PORT) return Optional.empty();
+            if (defaultPort < 0 || port < 1 || port > MAX_PORT) {
+                return Optional.empty();
+            }
             String path = uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
             String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
-            return Optional.of(new ConnectorTarget(
-                protocol, Kind.SHARED_ENDPOINT,
-                List.of(scheme, host(uri.getHost()), Integer.toString(port), path, query, method)
-            ));
+            return Optional.of(
+                new ConnectorTarget(
+                    protocol,
+                    Kind.SHARED_ENDPOINT,
+                    List.of(
+                        scheme,
+                        host(uri.getHost()),
+                        Integer.toString(port),
+                        path,
+                        query,
+                        method
+                    )
+                )
+            );
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
     }
 
     private static String httpUrl(Map<String, Object> config) {
-        return text(config, config.get(HTTP_URL_FIELD) == null ? HTTP_ENDPOINT_FIELD : HTTP_URL_FIELD);
+        return text(
+            config,
+            config.get(HTTP_URL_FIELD) == null ? HTTP_ENDPOINT_FIELD : HTTP_URL_FIELD
+        );
     }
 
     private static String httpMethod(Map<String, Object> config) {
@@ -108,7 +148,9 @@ record ConnectorTarget(DataSourceProtocol protocol, Kind kind, List<String> part
 
     private static int integer(Map<String, Object> config, String key, int fallback) {
         Object value = config.get(key);
-        if (value == null) return fallback;
+        if (value == null) {
+            return fallback;
+        }
         if (value instanceof Number number && number.doubleValue() == number.intValue()) {
             return number.intValue();
         }
@@ -121,7 +163,9 @@ record ConnectorTarget(DataSourceProtocol protocol, Kind kind, List<String> part
 
     private static String host(String input) {
         String value = input.toLowerCase(Locale.ROOT);
-        if (value.startsWith("[") && value.endsWith("]")) value = value.substring(1, value.length() - 1);
+        if (value.startsWith("[") && value.endsWith("]")) {
+            value = value.substring(1, value.length() - 1);
+        }
         if (value.indexOf(':') >= 0 && IPV6_LITERAL.matcher(value).matches()) {
             try {
                 return InetAddress.getByName(value).getHostAddress();

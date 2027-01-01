@@ -1,19 +1,31 @@
 package com.voltcanary.device.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.SourceBindingDescriptions;
+import com.voltcanary.device.configurable.application.SourceCaptureDescriptions;
 import com.voltcanary.device.configurable.application.SourceMappingConfirmations;
 import com.voltcanary.device.configurable.application.SourceMappingPreviews;
+import com.voltcanary.device.configurable.application.SourceObservationReads;
+import com.voltcanary.device.configurable.domain.SourceMappingReceipt;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationPage;
+import com.voltcanary.vcl.VclObservationRead;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
+import com.voltcanary.vcl.VclSourceCoverage;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,14 +34,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SourceBindingsController {
 
-    private static final java.util.regex.Pattern SHA256_DIGEST = java.util.regex.Pattern.compile(
-        "[0-9a-f]{64}"
-    );
+    private static final Pattern SHA256_DIGEST = Pattern.compile("[0-9a-f]{64}");
 
     private final SourceBindingDescriptions descriptions;
     private final AuthenticatedUserResolver users;
-    private final com.voltcanary.device.configurable.application.SourceCaptureDescriptions captures;
-    private final com.voltcanary.device.configurable.application.SourceObservationReads observations;
+    private final SourceCaptureDescriptions captures;
+    private final SourceObservationReads observations;
     private final SourceMappingPreviews mappings;
     private final SourceMappingConfirmations confirmations;
 
@@ -43,7 +53,7 @@ public class SourceBindingsController {
     }
 
     @GetMapping("/data/source-bindings/{id}/capture")
-    public com.voltcanary.vcl.VclSourceCaptureDescription capture(
+    public VclSourceCaptureDescription capture(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
         @RequestParam long schemaRevision
@@ -51,40 +61,36 @@ public class SourceBindingsController {
         return captures.describe(users.resolve(headers), id, schemaRevision);
     }
 
-    @org.springframework.web.bind.annotation.PostMapping("/data/source-bindings/{id}/observations")
-    public com.voltcanary.vcl.VclObservationPage observations(
+    @PostMapping("/data/source-bindings/{id}/observations")
+    public VclObservationPage observations(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         var actor = users.resolve(headers);
-        return observations.read(actor, id, com.voltcanary.vcl.VclObservationRead.parse(body));
+        return observations.read(actor, id, VclObservationRead.parse(body));
     }
 
-    @org.springframework.web.bind.annotation.PostMapping(
-        "/data/source-bindings/{id}/coverage/{proof}"
-    )
-    public com.voltcanary.vcl.VclSourceCoverage coverage(
+    @PostMapping("/data/source-bindings/{id}/coverage/{proof}")
+    public VclSourceCoverage coverage(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
         @PathVariable UUID proof,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         return observations.coverage(
             users.resolve(headers),
             id,
-            com.voltcanary.vcl.VclObservationReadiness.parsePin(body),
+            VclObservationReadiness.parsePin(body),
             proof
         );
     }
 
-    @org.springframework.web.bind.annotation.PostMapping(
-        "/data/source-bindings/{id}/mapping-preview"
-    )
+    @PostMapping("/data/source-bindings/{id}/mapping-preview")
     public SourceMappingPreviews.Preview mappingPreview(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         var actor = users.resolve(headers);
         var request = NativeReviewRequests.closed(
@@ -101,13 +107,11 @@ public class SourceBindingsController {
         );
     }
 
-    @org.springframework.web.bind.annotation.PostMapping(
-        "/data/source-bindings/{id}/mapping-confirmation"
-    )
-    public com.voltcanary.device.configurable.domain.SourceMappingReceipt mappingConfirmation(
+    @PostMapping("/data/source-bindings/{id}/mapping-confirmation")
+    public SourceMappingReceipt mappingConfirmation(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         var actor = users.resolve(headers);
         var request = NativeReviewRequests.closed(
@@ -115,10 +119,9 @@ public class SourceBindingsController {
             Set.of("schemaRevision", "fieldId", "conversion", "mappingDigest")
         );
         var digest = request.path("mappingDigest").textValue();
-        if (digest == null || !SHA256_DIGEST.matcher(digest).matches()) throw new VclException(
-            "REVIEW_DIGEST_INVALID",
-            ""
-        );
+        if (digest == null || !SHA256_DIGEST.matcher(digest).matches()) {
+            throw new VclException("REVIEW_DIGEST_INVALID", "");
+        }
         return confirmations.confirm(
             actor,
             id,
@@ -130,7 +133,7 @@ public class SourceBindingsController {
     }
 
     @GetMapping("/data/source-bindings/{id}/mapping-receipts/{digest}")
-    public com.voltcanary.device.configurable.domain.SourceMappingReceipt mappingReceipt(
+    public SourceMappingReceipt mappingReceipt(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
         @PathVariable String digest,
@@ -146,13 +149,11 @@ public class SourceBindingsController {
         return confirmations.receipt(users.resolve(headers), id, schemaRevision, digest);
     }
 
-    @org.springframework.web.bind.annotation.PostMapping(
-        "/data/source-bindings/{id}/mapping-replay"
-    )
+    @PostMapping("/data/source-bindings/{id}/mapping-replay")
     public SourceMappingPreviews.Replay mappingReplay(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         var actor = users.resolve(headers);
         var request = NativeReviewRequests.closed(
@@ -168,13 +169,11 @@ public class SourceBindingsController {
         );
     }
 
-    @org.springframework.web.bind.annotation.PostMapping(
-        "/data/source-bindings/{id}/mapping-event-replay"
-    )
+    @PostMapping("/data/source-bindings/{id}/mapping-event-replay")
     public SourceMappingPreviews.EventReplay mappingEventReplay(
         @RequestHeader HttpHeaders headers,
         @PathVariable UUID id,
-        @org.springframework.web.bind.annotation.RequestBody byte[] body
+        @RequestBody byte[] body
     ) {
         var actor = users.resolve(headers);
         var request = NativeReviewRequests.closed(
@@ -185,7 +184,9 @@ public class SourceBindingsController {
         try {
             String raw = request.path("schemaSnapshotId").asText();
             snapshot = UUID.fromString(raw);
-            if (!snapshot.toString().equalsIgnoreCase(raw)) throw new IllegalArgumentException();
+            if (!snapshot.toString().equalsIgnoreCase(raw)) {
+                throw new IllegalArgumentException();
+            }
         } catch (IllegalArgumentException invalid) {
             throw new VclException("TARGET_INVALID", "/schemaSnapshotId");
         }
@@ -198,21 +199,22 @@ public class SourceBindingsController {
         );
     }
 
-    private static long mappingRevision(com.fasterxml.jackson.databind.JsonNode request) {
+    private static long mappingRevision(JsonNode request) {
         var revision = request.path("schemaRevision");
-        if (!revision.isIntegralNumber() || revision.longValue() < 1) throw new VclException(
-            "BINDING_REVISION_INVALID",
-            ""
-        );
+        if (!revision.isIntegralNumber() || revision.longValue() < 1) {
+            throw new VclException("BINDING_REVISION_INVALID", "");
+        }
         return revision.longValue();
     }
 
-    private static UUID mappingField(com.fasterxml.jackson.databind.JsonNode request) {
+    private static UUID mappingField(JsonNode request) {
         String field = request.path("fieldId").asText();
         UUID fieldId;
         try {
             fieldId = UUID.fromString(field);
-            if (!fieldId.toString().equalsIgnoreCase(field)) throw new IllegalArgumentException();
+            if (!fieldId.toString().equalsIgnoreCase(field)) {
+                throw new IllegalArgumentException();
+            }
         } catch (IllegalArgumentException invalid) {
             throw new VclException("FIELD_KEYS_INVALID", "");
         }

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.orchestration.plan;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.conflict;
 import static com.voltcanary.aiagent.orchestration.plan.IntentPlans.reject;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -14,10 +15,15 @@ import com.voltcanary.aiagent.orchestration.contract.ControlAction;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.web.UsageDenied;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -36,7 +42,7 @@ public final class IntentPlanActions {
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
     private final AssistantTraceRecorder traces;
-    private final com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger;
+    private final AttemptLedger ledger;
     private final AgentGraphRunner runner;
 
     public IntentPlanActions(
@@ -45,7 +51,7 @@ public final class IntentPlanActions {
         ObjectMapper mapper,
         ProtocolValidator validator,
         AssistantTraceRecorder traces,
-        com.voltcanary.aiagent.orchestration.routing.AttemptLedger ledger,
+        AttemptLedger ledger,
         AgentGraphRunner runner
     ) {
         this.store = store;
@@ -98,27 +104,31 @@ public final class IntentPlanActions {
             message,
             false
         );
-        if (!claim.claimed()) return claim.state();
+        if (!claim.claimed()) {
+            return claim.state();
+        }
         var work = new ConfirmationWork(claim.token(), claim.state());
         try (
             var trace = AssistantTrace.open(traces, correlation(work.token));
             var span = AssistantTrace.start(
                 "EXECUTION",
-                java.util.Map.of("reviewId", request.reviewId(), "stepId", request.stepId())
+                Map.of("reviewId", request.reviewId(), "stepId", request.stepId())
             )
         ) {
             requireEngine(work.state);
             confirmationGraph(work, session, request);
-            span.success(java.util.Map.of("status", work.state.status()));
+            span.success(Map.of("status", work.state.status()));
             return work.state;
         } catch (RuntimeException failure) {
-            if (work.dispatched) return commit(
-                work,
-                session,
-                current -> uncertain(current, request.stepId()),
-                ignored -> AssistantMessages.OUTCOME_UNKNOWN_EXECUTION_WAS_NOT_RETRIED.text(),
-                true
-            );
+            if (work.dispatched) {
+                return commit(
+                    work,
+                    session,
+                    current -> uncertain(current, request.stepId()),
+                    ignored -> AssistantMessages.OUTCOME_UNKNOWN_EXECUTION_WAS_NOT_RETRIED.text(),
+                    true
+                );
+            }
             commit(
                 work,
                 session,
@@ -165,9 +175,9 @@ public final class IntentPlanActions {
     ) {
         for (int attempt = 1; ; attempt++) {
             var current = store.read(session.owner(), work.state.planId());
-            if (current.status() == PlanStatus.CANCELLED) throw conflict(
-                "LATE_EXECUTION_RESULT_REQUIRES_RECONCILIATION"
-            );
+            if (current.status() == PlanStatus.CANCELLED) {
+                throw conflict("LATE_EXECUTION_RESULT_REQUIRES_RECONCILIATION");
+            }
             var token = token(work.token, current.revision());
             var next = change.apply(current);
             try {
@@ -178,7 +188,9 @@ public final class IntentPlanActions {
                 if (
                     !IntentPlanStore.STALE_REVISION.equals(changed.getMessage()) ||
                     attempt == MAX_COMMIT_ATTEMPTS
-                ) throw changed;
+                ) {
+                    throw changed;
+                }
             }
         }
     }
@@ -189,7 +201,9 @@ public final class IntentPlanActions {
             state.execution() != null &&
             (!runner.engine().equals(state.execution().engine()) ||
                 !runner.version().equals(state.execution().definition()))
-        ) throw conflict("GRAPH_ENGINE_VERSION_CHANGED");
+        ) {
+            throw conflict("GRAPH_ENGINE_VERSION_CHANGED");
+        }
     }
 
     private void confirmationGraph(
@@ -215,7 +229,9 @@ public final class IntentPlanActions {
                     new ConfirmedInputs(receipts).resolve(work.state, step.stepId(), session);
                     if (
                         receipts.inspect(work.review, session).status() != ReviewedPlanStatus.READY
-                    ) throw conflict("REVIEW_NOT_READY");
+                    ) {
+                        throw conflict("REVIEW_NOT_READY");
+                    }
                     return "dispatch";
                 },
                 Set.of("dispatch")
@@ -235,7 +251,7 @@ public final class IntentPlanActions {
                     work.dispatched = true;
                     try {
                         work.executed = receipts.execute(work.review, session);
-                    } catch (com.voltcanary.common.web.UsageDenied denial) {
+                    } catch (UsageDenied denial) {
                         // Batch admission happens before the owner claims or executes the review.
                         work.dispatched = false;
                         throw denial;
@@ -247,11 +263,7 @@ public final class IntentPlanActions {
             new AgentGraphRunner.Node(
                 "readback",
                 () -> {
-                    work.change = current -> lifecycle.collect(
-                        current,
-                        request.stepId(),
-                        session
-                    );
+                    work.change = current -> lifecycle.collect(current, request.stepId(), session);
                     return "confirmed";
                 },
                 Set.of("confirmed")
@@ -279,7 +291,9 @@ public final class IntentPlanActions {
         if (
             step.status() != StepStatus.WAITING_CONFIRMATION ||
             !review.equals(state.reviews().get(stepId))
-        ) throw conflict("REVIEW_CONFIRMATION_CHANGED");
+        ) {
+            throw conflict("REVIEW_CONFIRMATION_CHANGED");
+        }
         return IntentPlans.replace(
             state,
             IntentPlans.step(step, StepStatus.EXECUTING, step.reviewId(), null, null),
@@ -293,7 +307,9 @@ public final class IntentPlanActions {
         IntentPlans.Token token,
         AgentGraphRunner.Checkpoint position
     ) {
-        if (state.execution() == null) return state;
+        if (state.execution() == null) {
+            return state;
+        }
         return state.execution(
             new IntentPlans.GraphExecution(
                 runner.engine(),
@@ -316,8 +332,8 @@ public final class IntentPlanActions {
         private final String stepId;
 
         @Override
-        public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
-            return java.util.Optional.empty();
+        public Optional<AgentGraphRunner.Checkpoint> load() {
+            return Optional.empty();
         }
 
         @Override
@@ -370,11 +386,13 @@ public final class IntentPlanActions {
             AssistantMessages.PLAN_CONTROL.text() + request.action(),
             request.action() == ControlAction.CANCEL
         );
-        if (!claim.claimed()) return claim.state();
+        if (!claim.claimed()) {
+            return claim.state();
+        }
         var state = claim.state();
         try (
             var trace = AssistantTrace.open(traces, correlation(claim.token()));
-            var span = AssistantTrace.start("CONTROL", java.util.Map.of("action", request.action()))
+            var span = AssistantTrace.start("CONTROL", Map.of("action", request.action()))
         ) {
             state = switch (request.action()) {
                 case CANCEL -> cancel(state, session);
@@ -387,22 +405,20 @@ public final class IntentPlanActions {
                 AssistantMessages.PLAN_STATUS.text() + state.status(),
                 true
             );
-            if (request.action() == ControlAction.CANCEL) cancelAttempts(
-                claim.token(),
-                state,
-                session
-            );
-            span.success(java.util.Map.of("status", state.status()));
+            if (request.action() == ControlAction.CANCEL) {
+                cancelAttempts(claim.token(), state, session);
+            }
+            span.success(Map.of("status", state.status()));
             return state;
         } catch (RuntimeException failure) {
-            if (
-                store.read(session.owner(), planId).revision() == claim.token().revision()
-            ) store.commit(
-                claim.token(),
-                claim.state(),
-                AssistantMessages.CONTROL_REJECTED_SAVED_RESULTS_REMAIN_AVAILABLE.text(),
-                true
-            );
+            if (store.read(session.owner(), planId).revision() == claim.token().revision()) {
+                store.commit(
+                    claim.token(),
+                    claim.state(),
+                    AssistantMessages.CONTROL_REJECTED_SAVED_RESULTS_REMAIN_AVAILABLE.text(),
+                    true
+                );
+            }
             throw failure;
         }
     }
@@ -412,7 +428,9 @@ public final class IntentPlanActions {
             !Set.of(PlanStatus.PAUSED, PlanStatus.ACTIVE, PlanStatus.WAITING_DATA).contains(
                 state.status()
             )
-        ) throw conflict("PLAN_NOT_RESUMABLE");
+        ) {
+            throw conflict("PLAN_NOT_RESUMABLE");
+        }
         return state.revise(
             state.revision(),
             PlanStatus.ACTIVE,
@@ -434,15 +452,17 @@ public final class IntentPlanActions {
     ) {
         try {
             ledger.cancel(
-                new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                new AttemptLedger.Turn(
                     session.owner(),
                     state.conversationId(),
                     state.planId(),
                     token.requestId()
                 )
             );
-        } catch (com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop unavailable) {
-            if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) throw unavailable; // No provider attempt exists yet.
+        } catch (ModelRouting.Stop unavailable) {
+            if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) {
+                throw unavailable;
+            } // No provider attempt exists yet.
         }
     }
 
@@ -459,22 +479,28 @@ public final class IntentPlanActions {
                         StepStatus.UNKNOWN,
                         StepStatus.CANCELLED
                     ).contains(step.status())
-                ) return step;
-                if (step.status() == StepStatus.EXECUTING) return IntentPlans.step(
-                    step,
-                    StepStatus.UNKNOWN,
-                    step.reviewId(),
-                    step.receiptId(),
-                    new Diagnostic(
-                        "EXECUTION",
-                        "CANCELLED_IN_FLIGHT",
-                        AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
-                        List.of(),
-                        false
-                    )
-                );
+                ) {
+                    return step;
+                }
+                if (step.status() == StepStatus.EXECUTING) {
+                    return IntentPlans.step(
+                        step,
+                        StepStatus.UNKNOWN,
+                        step.reviewId(),
+                        step.receiptId(),
+                        new Diagnostic(
+                            "EXECUTION",
+                            "CANCELLED_IN_FLIGHT",
+                            AssistantMessages.CHECK_THE_SAVED_RECEIPT.text(),
+                            List.of(),
+                            false
+                        )
+                    );
+                }
                 var review = reviews.remove(step.stepId());
-                if (review != null) receipts.invalidate(review, session);
+                if (review != null) {
+                    receipts.invalidate(review, session);
+                }
                 return IntentPlans.step(step, StepStatus.CANCELLED, null, step.receiptId(), null);
             })
             .toList();
@@ -497,21 +523,23 @@ public final class IntentPlanActions {
         String stepId,
         OrchestrationPorts.Session session
     ) {
-        if (stepId == null) throw reject("RETRY_STEP_REQUIRED");
+        if (stepId == null) {
+            throw reject("RETRY_STEP_REQUIRED");
+        }
         var step = state.step(stepId);
-        if (
-            Set.of(StepStatus.UNKNOWN, StepStatus.EXECUTING).contains(step.status())
-        ) return lifecycle.reconcile(state, stepId, session);
+        if (Set.of(StepStatus.UNKNOWN, StepStatus.EXECUTING).contains(step.status())) {
+            return lifecycle.reconcile(state, stepId, session);
+        }
         if (
             state.status() == PlanStatus.CANCELLED ||
             !Set.of(StepStatus.FAILED, StepStatus.PREPARING).contains(step.status())
-        ) throw conflict("STEP_NOT_RETRYABLE");
+        ) {
+            throw conflict("STEP_NOT_RETRYABLE");
+        }
         var review = state.reviews().get(stepId);
-        if (review != null && receipts.resumesRows(review, session)) return lifecycle.resumeRows(
-            state,
-            stepId,
-            session
-        );
+        if (review != null && receipts.resumesRows(review, session)) {
+            return lifecycle.resumeRows(state, stepId, session);
+        }
         if (
             review != null &&
             receipts
@@ -520,9 +548,13 @@ public final class IntentPlanActions {
                 .values()
                 .stream()
                 .anyMatch(action -> action.status() == ActionExecutionStatus.SUCCESS)
-        ) throw conflict("PARTIAL_REVIEW_REQUIRES_AMEND");
+        ) {
+            throw conflict("PARTIAL_REVIEW_REQUIRES_AMEND");
+        }
         var reviews = new HashMap<>(state.reviews());
-        if (review != null) receipts.invalidate(review, session);
+        if (review != null) {
+            receipts.invalidate(review, session);
+        }
         reviews.remove(stepId);
         var next = IntentPlans.replace(
             state,
@@ -557,7 +589,7 @@ public final class IntentPlanActions {
     private String json(Object value) {
         try {
             return mapper.writeValueAsString(value);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+        } catch (JsonProcessingException failure) {
             throw reject("REQUEST_ENCODING");
         }
     }

@@ -5,12 +5,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.controller.DashboardTemplateController;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.templates.DashboardTaskTemplates;
+import com.voltcanary.dashboard.templates.DashboardTemplatePreparation;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -60,9 +62,9 @@ class DashboardTemplatesTest {
         new DashboardTemplateController(
             ownership,
             new DashboardTaskTemplates(new WidgetManifests()),
-            mock(com.voltcanary.dashboard.templates.DashboardTemplatePreparation.class),
+            mock(DashboardTemplatePreparation.class),
             mapper,
-            new com.voltcanary.dashboard.application.DefinitionValidation(mapper)
+            new DefinitionValidation(mapper)
         ).list("Bearer current");
         verify(ownership).resolveReadOnly("Bearer current");
         Instant first = Instant.parse("2026-10-09T00:00:00Z");

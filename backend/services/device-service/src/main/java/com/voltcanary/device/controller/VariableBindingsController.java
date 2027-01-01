@@ -4,6 +4,7 @@ import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.variable.application.VariableBindings;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -43,7 +44,7 @@ public class VariableBindingsController {
     }
 
     @GetMapping("/status")
-    public java.util.Map<String, Object> status(
+    public Map<String, Object> status(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID deviceId,
         @PathVariable("sourceId") UUID sourceId

@@ -1,7 +1,9 @@
 package com.voltcanary.telemetry.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TransportContext;
 import com.voltcanary.telemetry.domain.PositionPoint;
@@ -102,7 +104,9 @@ public class PositionRepository {
     ) {
         Map<PositionTarget, PositionPoint> points = new HashMap<>();
         List<PositionTarget> streams = targets.stream().distinct().toList();
-        if (streams.isEmpty()) return points;
+        if (streams.isEmpty()) {
+            return points;
+        }
         List<Object> arguments = new ArrayList<>();
         arguments.add(Timestamp.from(asOf));
         arguments.add(PositionReadPolicy.LATEST_ROWS);
@@ -140,7 +144,9 @@ public class PositionRepository {
     ) {
         Map<PositionTarget, List<PositionPoint>> points = new HashMap<>();
         List<PositionTarget> streams = targets.stream().distinct().toList();
-        if (streams.isEmpty()) return points;
+        if (streams.isEmpty()) {
+            return points;
+        }
         List<Object> arguments = new ArrayList<>();
         bind(arguments, streams);
         arguments.add(Timestamp.from(from));
@@ -227,35 +233,30 @@ public class PositionRepository {
         );
     }
 
-    private String encodeFields(java.util.Map<String, Object> metrics) {
+    private String encodeFields(Map<String, Object> metrics) {
         try {
-            return mapper.writeValueAsString(
-                com.voltcanary.common.events.telemetry.ConfiguredFields.values(metrics)
-            );
+            return mapper.writeValueAsString(ConfiguredFields.values(metrics));
         } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid configured fields", failure);
         }
     }
 
-    private java.util.Map<String, java.util.Map<String, Object>> decodeFields(
-        String json
-    ) throws SQLException {
-        if (json == null) return java.util.Map.of();
+    private Map<String, Map<String, Object>> decodeFields(String json) throws SQLException {
+        if (json == null) {
+            return Map.of();
+        }
         try {
-            return mapper.readValue(
-                json,
-                new com.fasterxml.jackson.core.type.TypeReference<
-                    java.util.Map<String, java.util.Map<String, Object>>
-                >() {}
-            );
+            return mapper.readValue(json, new TypeReference<Map<String, Map<String, Object>>>() {});
         } catch (JsonProcessingException failure) {
             throw new SQLException("Invalid stored fields", failure);
         }
     }
 
-    private String encodeContext(java.util.Map<String, Object> metrics) {
+    private String encodeContext(Map<String, Object> metrics) {
         var context = TransportContext.fromMetrics(metrics);
-        if (context == null) return null;
+        if (context == null) {
+            return null;
+        }
         try {
             return mapper.writeValueAsString(context);
         } catch (JsonProcessingException invalid) {
@@ -264,7 +265,9 @@ public class PositionRepository {
     }
 
     private TransportContext decodeContext(String json) throws SQLException {
-        if (json == null) return null;
+        if (json == null) {
+            return null;
+        }
         try {
             return mapper.readValue(json, TransportContext.class);
         } catch (JsonProcessingException invalid) {

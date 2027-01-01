@@ -20,12 +20,14 @@ public final class DashboardCadenceSourceJsonDeserializer
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            DashboardCadenceSource.class,
-            JsonToken.VALUE_STRING,
-            "Cadence source must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                DashboardCadenceSource.class,
+                JsonToken.VALUE_STRING,
+                "Cadence source must be a textual name"
+            );
+        }
         String value = parser.getText();
         try {
             return DashboardCadenceSource.fromWire(value);

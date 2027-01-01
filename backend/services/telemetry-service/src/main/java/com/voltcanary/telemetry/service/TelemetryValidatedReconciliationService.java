@@ -108,7 +108,9 @@ public class TelemetryValidatedReconciliationService {
     private Map<String, Object> supported(Map<String, Double> values) {
         Map<String, Object> metrics = new LinkedHashMap<>();
         values.forEach((name, value) -> {
-            if (metricCatalog.isSupported(name)) metrics.put(name, value);
+            if (metricCatalog.isSupported(name)) {
+                metrics.put(name, value);
+            }
         });
         return metrics;
     }

@@ -208,7 +208,11 @@ public class JwtAccessTokenService {
                     continue;
                 }
                 String[] parts = entry.split("=", PUBLIC_KEY_ENTRY_PARTS);
-                if (parts.length != PUBLIC_KEY_ENTRY_PARTS || parts[0].isBlank() || parts[1].isBlank()) {
+                if (
+                    parts.length != PUBLIC_KEY_ENTRY_PARTS ||
+                    parts[0].isBlank() ||
+                    parts[1].isBlank()
+                ) {
                     throw new IllegalArgumentException(
                         "Public keys must use kid=base64;previousKid=base64 format"
                     );

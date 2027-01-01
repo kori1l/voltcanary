@@ -42,7 +42,9 @@ public class MaintenanceOperationViews {
     public Map<UUID, List<MaintenanceOperationDeviceResponse>> devices(
         Collection<MaintenanceOperation> operations
     ) {
-        if (operations.isEmpty()) return Map.of();
+        if (operations.isEmpty()) {
+            return Map.of();
+        }
         var allWindows = windows.findByOperationIdInOrderByStartAtAsc(
             operations.stream().map(MaintenanceOperation::getId).toList()
         );
@@ -78,9 +80,9 @@ public class MaintenanceOperationViews {
         Instant now = clock.instant();
         for (var window : allWindows) {
             var device = deviceMap.get(window.getDeviceId());
-            if (device == null) throw new NotFoundException(
-                DeviceMessages.MAINTENANCE_DEVICE_NOT_FOUND
-            );
+            if (device == null) {
+                throw new NotFoundException(DeviceMessages.MAINTENANCE_DEVICE_NOT_FOUND);
+            }
             var type = typeMap.get(device.getDeviceTypeId());
             var location = locationMap.get(device.getLocationId());
             MaintenanceStatus status = MaintenanceValues.status(window, now);

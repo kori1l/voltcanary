@@ -1,6 +1,7 @@
 package com.voltcanary.ingestion.source;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import java.util.Map;
 import java.util.UUID;
 
 public record ResolvedSource(
@@ -11,14 +12,30 @@ public record ResolvedSource(
     String sourceType,
     String protocol,
     SourceStatus status,
-    java.util.Map<String, Object> mapping,
+    Map<String, Object> mapping,
     long configVersion
 ) {
     public ResolvedSource(
-        UUID accountId, UUID deviceId, UUID dataSourceId, String externalId, String sourceType,
-        String protocol, SourceStatus status, java.util.Map<String, Object> mapping
+        UUID accountId,
+        UUID deviceId,
+        UUID dataSourceId,
+        String externalId,
+        String sourceType,
+        String protocol,
+        SourceStatus status,
+        Map<String, Object> mapping
     ) {
-        this(accountId, deviceId, dataSourceId, externalId, sourceType, protocol, status, mapping, 0L);
+        this(
+            accountId,
+            deviceId,
+            dataSourceId,
+            externalId,
+            sourceType,
+            protocol,
+            status,
+            mapping,
+            0L
+        );
     }
 
     public ResolvedSource(
@@ -30,15 +47,6 @@ public record ResolvedSource(
         String protocol,
         SourceStatus status
     ) {
-        this(
-            accountId,
-            deviceId,
-            dataSourceId,
-            externalId,
-            sourceType,
-            protocol,
-            status,
-            java.util.Map.of()
-        );
+        this(accountId, deviceId, dataSourceId, externalId, sourceType, protocol, status, Map.of());
     }
 }

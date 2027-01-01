@@ -13,6 +13,7 @@ import com.voltcanary.common.web.UsageDenied;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
 
 @RequiredArgsConstructor
 public final class CommercialAttempts implements AttemptLedger {
@@ -55,7 +56,9 @@ public final class CommercialAttempts implements AttemptLedger {
     @Override
     public Receipt reserve(Turn turn, Attempt attempt) {
         var receipt = local.reserve(turn, attempt);
-        if (!receipt.newlyReserved()) return receipt;
+        if (!receipt.newlyReserved()) {
+            return receipt;
+        }
         var route = attempt.route();
         try {
             long estimated = Math.addExact(route.size().inputTokens(), route.size().outputTokens());
@@ -68,7 +71,9 @@ public final class CommercialAttempts implements AttemptLedger {
                 route.costMicros(),
                 attempt.requestDigest()
             );
-            if (usage.require(request).replay()) throw CommercialClient.conflict(Meter.PROVIDER);
+            if (usage.require(request).replay()) {
+                throw CommercialClient.conflict(Meter.PROVIDER);
+            }
             return receipt;
         } catch (RuntimeException denied) {
             local.finish(turn, attempt.callId(), ModelAttemptOutcome.FAILED, null, null);
@@ -111,7 +116,7 @@ public final class CommercialAttempts implements AttemptLedger {
             );
         } catch (UsageDenied unavailable) {
             // The durable local receipt is final. The remote hold remains charged at its ceiling.
-            org.slf4j.LoggerFactory.getLogger(CommercialAttempts.class).warn(
+            LoggerFactory.getLogger(CommercialAttempts.class).warn(
                 "Unsettled commercial attempt {}",
                 callId
             );

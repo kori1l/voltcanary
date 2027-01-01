@@ -19,7 +19,9 @@ public interface CollaborationStore {
                 requirements == null ||
                 consultations == null ||
                 !requirements.planId().equals(consultations.planId())
-            ) throw Requirements.invalid("INVALID_COLLABORATION_STATE");
+            ) {
+                throw Requirements.invalid("INVALID_COLLABORATION_STATE");
+            }
         }
     }
 

@@ -53,17 +53,25 @@ final class WorkerObservationOpening {
 
     void openPage(RuleDeployment candidate) {
         var active = ownerContext.current(candidate);
-        if (active.start() == null) return;
+        if (active.start() == null) {
+            return;
+        }
         var input = ownerContext.reviewedInput(active);
         boolean draining = active.state() == RuleDeploymentState.DRAINING;
-        if (draining && input.nodes().session() == null) return;
+        if (draining && input.nodes().session() == null) {
+            return;
+        }
         var latest = input.start().atCurrentHead();
         UUID generation = latest.inputGeneration();
         long initial = VclObservationReadiness.checkpoint(latest.generationStartCheckpoint());
         long after = store.openingCheckpoint(active, generation, initial);
         long head = VclObservationReadiness.checkpoint(latest.capturedHeadCheckpoint());
-        if (after > head) throw new VclException("CAPTURE_CHECKPOINT_REGRESSED", "");
-        if (after == head) return;
+        if (after > head) {
+            throw new VclException("CAPTURE_CHECKPOINT_REGRESSED", "");
+        }
+        if (after == head) {
+            return;
+        }
         Long referenceRevision = input.references()
             ? store.referenceCorrectionRevision(active)
             : null;
@@ -81,7 +89,9 @@ final class WorkerObservationOpening {
                     observation.position(),
                     referenceRevision
                 )
-            ) return;
+            ) {
+                return;
+            }
             after = observation.position();
         }
     }
@@ -130,7 +140,9 @@ final class WorkerObservationOpening {
         } else {
             stageAggregate(page, observation);
         }
-        if (page.plans().references() != null) stageCorrected(page, observation);
+        if (page.plans().references() != null) {
+            stageCorrected(page, observation);
+        }
     }
 
     private void stageIntervals(Page page, Observation observation) {

@@ -150,6 +150,8 @@ public class EvidencePolicySql {
     }
 
     static void require(boolean value, String code) {
-        if (!value) throw new VclException(code, "");
+        if (!value) {
+            throw new VclException(code, "");
+        }
     }
 }

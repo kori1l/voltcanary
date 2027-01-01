@@ -1,8 +1,8 @@
 package com.voltcanary.alert.config;
 
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
-import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
@@ -36,14 +36,20 @@ public class KafkaAlertConfig {
 
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, ThresholdWindowEvent> thresholdWindowFactory(
-        KafkaProperties kafkaProperties, DefaultErrorHandler alertKafkaErrorHandler
+        KafkaProperties kafkaProperties,
+        DefaultErrorHandler alertKafkaErrorHandler
     ) {
         var properties = kafkaProperties.buildConsumerProperties();
         var factory = new ConcurrentKafkaListenerContainerFactory<String, ThresholdWindowEvent>();
-        factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(
-            properties, new ErrorHandlingDeserializer<>(new StringDeserializer()),
-            new ErrorHandlingDeserializer<>(new JsonDeserializer<>(ThresholdWindowEvent.class, false))
-        ));
+        factory.setConsumerFactory(
+            new DefaultKafkaConsumerFactory<>(
+                properties,
+                new ErrorHandlingDeserializer<>(new StringDeserializer()),
+                new ErrorHandlingDeserializer<>(
+                    new JsonDeserializer<>(ThresholdWindowEvent.class, false)
+                )
+            )
+        );
         factory.setCommonErrorHandler(alertKafkaErrorHandler);
         return factory;
     }

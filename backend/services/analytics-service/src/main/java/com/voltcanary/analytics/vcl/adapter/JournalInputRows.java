@@ -5,19 +5,26 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
+import com.voltcanary.analytics.vcl.VclScalarEvaluator;
 import com.voltcanary.analytics.vcl.VclSustainedPlan;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclLookupTemporalMode;
+import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclScalarCompiler;
 import com.voltcanary.vcl.VclType;
+import com.voltcanary.vcl.VclUnits;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Turns observations into operator rows along the lookups and filters before the operator. */
 final class JournalInputRows {
@@ -31,7 +38,7 @@ final class JournalInputRows {
         VclCompilation.Node operator,
         RulePreparedLookups prepared
     ) {
-        var nodes = new java.util.HashMap<String, VclCompilation.Node>();
+        var nodes = new HashMap<String, VclCompilation.Node>();
         compilation.graph().forEach(node -> nodes.put(node.id(), node));
         var lookups = new ArrayList<VclCompilation.Node>();
         var source = nodes.get(operator.inputs().get("events"));
@@ -62,30 +69,22 @@ final class JournalInputRows {
         return new Input(source, List.copyOf(lookups));
     }
 
-    static Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> filters(
+    static Map<String, Function<VclIntervalUnionPlan.Row, ScalarValue>> filters(
         VclCompilation compilation,
         Input input,
         RuleOwnerMetadata owner,
         ScalarDecimalPolicy decimal
     ) {
-        var filters = new java.util.HashMap<
-            String,
-            java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>
-        >();
-        var units = com.voltcanary.vcl.VclUnits.standard();
-        var registry = new com.voltcanary.vcl.VclRegistry(RuleCompilationSnapshot.PARSER);
-        var compiler = new com.voltcanary.vcl.VclScalarCompiler(
-            RuleCompilationSnapshot.PARSER,
-            registry,
-            units
-        );
-        var evaluator = new com.voltcanary.analytics.vcl.VclScalarEvaluator(
-            units,
-            registry.digest()
-        );
+        var filters = new HashMap<String, Function<VclIntervalUnionPlan.Row, ScalarValue>>();
+        var units = VclUnits.standard();
+        var registry = new VclRegistry(RuleCompilationSnapshot.PARSER);
+        var compiler = new VclScalarCompiler(RuleCompilationSnapshot.PARSER, registry, units);
+        var evaluator = new VclScalarEvaluator(units, registry.digest());
         for (var step : input.steps()) {
-            if (!(step.method() == VclGraphMethod.FILTER)) continue;
-            var fields = new java.util.LinkedHashMap<UUID, com.voltcanary.vcl.VclType>();
+            if (!(step.method() == VclGraphMethod.FILTER)) {
+                continue;
+            }
+            var fields = new LinkedHashMap<UUID, VclType>();
             step.fields().forEach((id, type) -> fields.put(UUID.fromString(id), type));
             var predicate = compiler.compile(
                 step.config().path("predicate").toString(),
@@ -110,7 +109,7 @@ final class JournalInputRows {
         VclSustainedPlan.Sample sample,
         int limit,
         StringBuilder fingerprints,
-        Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> filters
+        Map<String, Function<VclIntervalUnionPlan.Row, ScalarValue>> filters
     ) {
         List<VclIntervalUnionPlan.Row> expanded = List.of(
             new VclIntervalUnionPlan.Row(sample.id(), sample.fields())
@@ -119,20 +118,25 @@ final class JournalInputRows {
             var projected = new ArrayList<VclIntervalUnionPlan.Row>();
             for (var row : expanded) {
                 var filter = filters.get(step.id());
-                if (filter == null) projectIntervalLookup(
-                    prepared,
-                    step,
-                    row,
-                    sample.at(),
-                    projected,
-                    fingerprints,
-                    limit
-                );
-                else {
+                if (filter == null) {
+                    projectIntervalLookup(
+                        prepared,
+                        step,
+                        row,
+                        sample.at(),
+                        projected,
+                        fingerprints,
+                        limit
+                    );
+                } else {
                     var value = filter.apply(row);
-                    if (value.isFailure()) throw new VclException(value.reason(), "");
+                    if (value.isFailure()) {
+                        throw new VclException(value.reason(), "");
+                    }
                     if (value.status() == ScalarValue.Status.OK && !value.isNull()) {
-                        if (value.literal().path("value").booleanValue()) projected.add(row);
+                        if (value.literal().path("value").booleanValue()) {
+                            projected.add(row);
+                        }
                     } else {
                         projected.add(
                             new VclIntervalUnionPlan.Row(
@@ -146,7 +150,9 @@ final class JournalInputRows {
                         );
                     }
                 }
-                if (projected.size() > limit) throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                if (projected.size() > limit) {
+                    throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                }
             }
             expanded = projected;
         }
@@ -162,9 +168,11 @@ final class JournalInputRows {
         StringBuilder fingerprints,
         int limit
     ) {
-        var wire = new java.util.LinkedHashMap<UUID, JsonNode>();
+        var wire = new LinkedHashMap<UUID, JsonNode>();
         row.fields().forEach((id, value) -> {
-            if (value.status() == ScalarValue.Status.OK) wire.put(id, value.literal());
+            if (value.status() == ScalarValue.Status.OK) {
+                wire.put(id, value.literal());
+            }
         });
         JsonNode result;
         try {
@@ -173,7 +181,9 @@ final class JournalInputRows {
             if (
                 !"ASOF_KEY_UNKNOWN".equals(unresolved.code()) &&
                 !"ASOF_TIME_INVALID".equals(unresolved.code())
-            ) throw unresolved;
+            ) {
+                throw unresolved;
+            }
             projected.add(mergeIntervalLookup(lookup, row, null, unresolved.code()));
             return;
         }
@@ -186,10 +196,9 @@ final class JournalInputRows {
         UUID start = UUID.fromString(temporal.path("startFieldId").textValue());
         UUID end = UUID.fromString(temporal.path("endFieldId").textValue());
         var segments = result.path("segments");
-        if (segments.size() > limit - projected.size()) throw new VclException(
-            "INTERVAL_INPUT_LIMIT",
-            ""
-        );
+        if (segments.size() > limit - projected.size()) {
+            throw new VclException("INTERVAL_INPUT_LIMIT", "");
+        }
         for (var segment : segments) {
             String identity = String.join(
                 "\n",
@@ -198,10 +207,8 @@ final class JournalInputRows {
                 segment.path("start").textValue(),
                 segment.path("end").textValue()
             );
-            UUID id = UUID.nameUUIDFromBytes(
-                identity.getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            );
-            var fields = new java.util.LinkedHashMap<>(row.fields());
+            UUID id = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+            var fields = new LinkedHashMap<>(row.fields());
             fields.put(start, intervalInstant(segment.path("start").textValue()));
             fields.put(end, intervalInstant(segment.path("end").textValue()));
             projected.add(
@@ -221,7 +228,7 @@ final class JournalInputRows {
         JsonNode outcome,
         String unresolved
     ) {
-        var fields = new java.util.LinkedHashMap<>(row.fields());
+        var fields = new LinkedHashMap<>(row.fields());
         for (var field : lookup.config().path("select")) {
             UUID id = UUID.fromString(field.textValue());
             var literal =
@@ -233,13 +240,15 @@ final class JournalInputRows {
                     List.of(row.observation())
                 );
             } else {
-                if (literal == null) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+                if (literal == null) {
+                    throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+                }
                 value = ScalarValue.known(RuleCompilationSnapshot.PARSER, literal.toString());
                 var expected = lookup.fields().get(field.textValue());
                 if (
                     !value.isNull() &&
                     (!expected.kind().name().equals(literal.path("type").textValue()) ||
-                        (expected.kind() == com.voltcanary.vcl.VclType.Kind.DECIMAL &&
+                        (expected.kind() == VclType.Kind.DECIMAL &&
                             !expected.unit().equals(literal.path("unit").textValue())))
                 ) {
                     throw new VclException("OWNER_SNAPSHOT_INVALID", "");

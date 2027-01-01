@@ -30,7 +30,9 @@ final class TelemetryClientStubs {
                     call.getArgument(1),
                     call.getArgument(2)
                 );
-                if (chart != null) found.put(series, chart);
+                if (chart != null) {
+                    found.put(series, chart);
+                }
             }
             return found;
         });

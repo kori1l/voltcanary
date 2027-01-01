@@ -11,13 +11,18 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMetadata;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -25,7 +30,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -72,7 +80,7 @@ abstract class AutomationGrantsContract extends SignedUserTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    javax.sql.DataSource database;
+    DataSource database;
 
     @MockitoSpyBean
     GrantReviewStore reviews;
@@ -106,13 +114,13 @@ abstract class AutomationGrantsContract extends SignedUserTest {
         assertEquals(1, grant.getBody().path("effects").size());
         assertEquals("ALERT", grant.getBody().at("/effects/0").asText());
         assertTrue(grant.getBody().path("deliveryChannels").isEmpty());
-        var decoded = com.voltcanary.vcl.VclAutomationGrantDescription.parse(
-            grant.getBody().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var decoded = VclAutomationGrantDescription.parse(
+            grant.getBody().toString().getBytes(StandardCharsets.UTF_8)
         );
         assertEquals(fixture.actor(), decoded.actorId());
         assertTrue(
             decoded.includes(
-                com.voltcanary.vcl.VclMetadata.Resource.BINDING,
+                VclMetadata.Resource.BINDING,
                 fixture.source().id,
                 1,
                 fixture.source().boolField
@@ -142,11 +150,9 @@ abstract class AutomationGrantsContract extends SignedUserTest {
     void changedPreviewInvalidatesOldConsentWithoutChangingReservedIdsOrLease() {
         Fixture fixture = fixture();
         var changed = (ObjectNode) json(fixture.definition());
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) changed.at(
-                "/definition/sourceBindings/0/fieldIds"
-            )
-        ).add(fixture.source().textField.toString());
+        ((ArrayNode) changed.at("/definition/sourceBindings/0/fieldIds")).add(
+            fixture.source().textField.toString()
+        );
         var prepared = call(
             fixture.actor(),
             HttpMethod.POST,
@@ -557,12 +563,9 @@ abstract class AutomationGrantsContract extends SignedUserTest {
             ).getStatusCode()
         );
         UUID account = GrantOwnerFixture.OWNERS.get(fixture.actor()).account();
-        for (int index = 0; index < 99; index++) reviews.reserve(
-            account,
-            fixture.actor(),
-            parent,
-            "grant-quota-" + index
-        );
+        for (int index = 0; index < 99; index++) {
+            reviews.reserve(account, fixture.actor(), parent, "grant-quota-" + index);
+        }
         var overflow = GrantOwnerFixture.MAPPER.valueToTree(
             Map.of(
                 "kind",
@@ -760,10 +763,10 @@ abstract class AutomationGrantsContract extends SignedUserTest {
                     assertTrue(rows.next());
                 }
             }
-            var entered = new java.util.concurrent.CountDownLatch(1);
+            var entered = new CountDownLatch(1);
             var late = CompletableFuture.supplyAsync(() -> {
                 entered.countDown();
-                return org.junit.jupiter.api.Assertions.assertThrows(VclException.class, () ->
+                return Assertions.assertThrows(VclException.class, () ->
                     reviews.begin(
                         account,
                         fixture.actor(),
@@ -812,7 +815,7 @@ abstract class AutomationGrantsContract extends SignedUserTest {
                     assertTrue(rows.next());
                 }
             }
-            var entered = new java.util.concurrent.CountDownLatch(1);
+            var entered = new CountDownLatch(1);
             var late = CompletableFuture.supplyAsync(() -> {
                 entered.countDown();
                 return reviews.grant(account, fixture.actor(), id);
@@ -870,7 +873,7 @@ abstract class AutomationGrantsContract extends SignedUserTest {
     private JsonNode json(String value) {
         try {
             return GrantOwnerFixture.MAPPER.readTree(value);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException(failure);
         }
     }

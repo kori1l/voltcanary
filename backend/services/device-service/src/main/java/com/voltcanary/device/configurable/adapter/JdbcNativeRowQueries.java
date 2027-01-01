@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
@@ -21,6 +22,7 @@ import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.util.ConcurrentLruCache;
 
@@ -62,7 +65,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
 
     @Override
     public NativeQueryPage query(UUID account, UUID actor, VclDocument document) {
-        if (document.kind() != VclDocument.Kind.QUERY) throw new VclException("QUERY_REQUIRED", "");
+        if (document.kind() != VclDocument.Kind.QUERY) {
+            throw new VclException("QUERY_REQUIRED", "");
+        }
         return transactions.run(account, actor, (connection, access) -> {
             String scope = access.digest();
             var query = prepare(connection, account, actor, access, document);
@@ -78,7 +83,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
             int limit = spec.path("limit").asInt();
             var rows = select(connection, query, position.recordId(), limit + OVERFLOW_PROBE_ROWS);
             boolean more = rows.size() > limit;
-            if (more) rows.removeLast();
+            if (more) {
+                rows.removeLast();
+            }
             boolean drifted =
                 position.drifted() || dataset.dataVersion() != position.initialDataVersion();
             String next = more
@@ -106,12 +113,16 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
     }
 
     private static VclQueryCompleteness completeness(boolean more, boolean drifted) {
-        if (more) return VclQueryCompleteness.PARTIAL;
+        if (more) {
+            return VclQueryCompleteness.PARTIAL;
+        }
         return drifted ? VclQueryCompleteness.UNKNOWN : VclQueryCompleteness.COMPLETE;
     }
 
     private static VclQueryPageReason reason(boolean more, boolean drifted) {
-        if (more) return VclQueryPageReason.PAGE_LIMIT;
+        if (more) {
+            return VclQueryPageReason.PAGE_LIMIT;
+        }
         return drifted ? VclQueryPageReason.LIVE_DATA_CHANGED : null;
     }
 
@@ -127,7 +138,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         VclDocument document,
         AsOfProjection projection
     ) {
-        if (document.kind() != VclDocument.Kind.QUERY) throw new VclException("QUERY_REQUIRED", "");
+        if (document.kind() != VclDocument.Kind.QUERY) {
+            throw new VclException("QUERY_REQUIRED", "");
+        }
         if (
             document.queryReadMode() != VclQueryReadMode.LIVE ||
             !document.spec().path("cursor").isNull()
@@ -161,12 +174,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                 cursors.now(),
                 projectionDigest
             );
-            if (projection != null) NativeSnapshotAsOf.index(
-                connection,
-                sealed.snapshotId(),
-                rows,
-                projection
-            );
+            if (projection != null) {
+                NativeSnapshotAsOf.index(connection, sealed.snapshotId(), rows, projection);
+            }
             return sealed;
         });
     }
@@ -242,7 +252,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
     }
 
     private static AsOfProjection projection(UUID interval, Map<UUID, JsonNode> keys) {
-        if (keys == null) throw new VclException("ASOF_FIELDS_INVALID", "");
+        if (keys == null) {
+            throw new VclException("ASOF_FIELDS_INVALID", "");
+        }
         return new AsOfProjection(interval, List.copyOf(keys.keySet()));
     }
 
@@ -296,10 +308,9 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                 query.spec().path("select"),
                 projection
             );
-            if (!projectionDigest.equals(stored.projectionDigest())) throw new VclException(
-                "ASOF_PROJECTION_CONFLICT",
-                ""
-            );
+            if (!projectionDigest.equals(stored.projectionDigest())) {
+                throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+            }
             return read.read(
                 connection,
                 pinned,
@@ -436,9 +447,12 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
                 scope,
                 cursorDigest
             );
-            while (start < rows.size() && !rows.get(start).recordId().equals(position.recordId()))
+            while (start < rows.size() && !rows.get(start).recordId().equals(position.recordId())) {
                 start++;
-            if (start == rows.size()) throw new VclException("CURSOR_CONFLICT", "");
+            }
+            if (start == rows.size()) {
+                throw new VclException("CURSOR_CONFLICT", "");
+            }
             start++;
         }
         int end = Math.min(rows.size(), start + spec.path("limit").intValue());
@@ -503,10 +517,7 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         fields.forEach(field -> columns.addAll(NativeRowCodec.columns(dataset, field)));
         String sql =
             "SELECT " +
-            columns
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            columns.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM " +
             NativeSqlLayout.identifier(new NativeSqlLayout(dataset).table()) +
             " WHERE (" +
@@ -522,17 +533,25 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         try (var query = connection.prepareStatement(sql)) {
             query.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             int parameter = 1;
-            for (Object value : builder.parameters()) query.setObject(parameter++, value);
-            if (after != null) query.setObject(parameter++, after);
+            for (Object value : builder.parameters()) {
+                query.setObject(parameter++, value);
+            }
+            if (after != null) {
+                query.setObject(parameter++, after);
+            }
             query.setInt(parameter, rowLimit);
             try (var result = query.executeQuery()) {
-                while (result.next()) rows.add(NativeRowCodec.read(result, dataset, fields));
+                while (result.next()) {
+                    rows.add(NativeRowCodec.read(result, dataset, fields));
+                }
             }
-        } catch (java.sql.SQLException failure) {
+        } catch (SQLException failure) {
             if (
-                failure instanceof java.sql.SQLTimeoutException ||
+                failure instanceof SQLTimeoutException ||
                 QUERY_CANCELLATION_SQL_STATE.equals(failure.getSQLState())
-            ) throw new VclException("QUERY_BUDGET_EXCEEDED", "");
+            ) {
+                throw new VclException("QUERY_BUDGET_EXCEEDED", "");
+            }
             throw failure;
         }
         return rows;
@@ -543,8 +562,8 @@ public final class JdbcNativeRowQueries implements NativeRowQueries {
         return capabilities();
     }
 
-    public static com.fasterxml.jackson.databind.JsonNode capabilities() {
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+    public static JsonNode capabilities() {
+        var result = JsonNodeFactory.instance
             .objectNode()
             .put("profile", NativeQueryProfile.PROFILE)
             .put("order", NativeQueryProfile.RECORD_ORDER)

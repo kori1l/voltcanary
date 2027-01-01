@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.dto.DashboardTaskSummary;
@@ -86,18 +87,12 @@ class DashboardTaskWireTest {
     @ValueSource(strings = { "0", "1", "true", "1.0", "\"UNSUPPORTED\"", "null" })
     void rejectsInvalidStateInThePersistedTaskAndTurn(String invalid) throws Exception {
         var task = fixture().path("task").deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) task).set(
-            "status",
-            mapper.readTree(invalid)
-        );
+        ((ObjectNode) task).set("status", mapper.readTree(invalid));
         assertThatThrownBy(() -> mapper.treeToValue(task, DashboardTaskState.class)).isInstanceOf(
             JsonMappingException.class
         );
         var turn = fixture().path("turn").deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) turn).set(
-            "status",
-            mapper.readTree(invalid)
-        );
+        ((ObjectNode) turn).set("status", mapper.readTree(invalid));
         assertThatThrownBy(() -> mapper.treeToValue(turn, DashboardTurn.class)).isInstanceOf(
             JsonMappingException.class
         );

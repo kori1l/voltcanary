@@ -36,16 +36,18 @@ final class DefinitionView {
     ) {
         var definition = prepared.definition();
         var widgets = new LinkedHashMap<String, JsonNode>();
-        if (!definition.path(WIDGETS).isArray()) failures.accept(
-            VerificationFailure.of(VerificationCheck.WIDGET_IDENTITY)
-        );
+        if (!definition.path(WIDGETS).isArray()) {
+            failures.accept(VerificationFailure.of(VerificationCheck.WIDGET_IDENTITY));
+        }
         for (var widget : definition.path(WIDGETS)) {
             var id = widget.path(WIDGET_ID);
             if (
                 !id.isTextual() ||
                 id.textValue().isBlank() ||
                 widgets.putIfAbsent(id.textValue(), widget) != null
-            ) failures.accept(VerificationFailure.of(VerificationCheck.WIDGET_IDENTITY));
+            ) {
+                failures.accept(VerificationFailure.of(VerificationCheck.WIDGET_IDENTITY));
+            }
         }
         return new DefinitionView(
             definition,

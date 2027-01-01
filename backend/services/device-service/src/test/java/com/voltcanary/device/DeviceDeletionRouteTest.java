@@ -11,6 +11,7 @@ import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DeviceDeletionService;
+import com.voltcanary.device.service.InternalDeviceQueries;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +28,7 @@ class DeviceDeletionRouteTest {
             Map.of("deviceId", device, "deleteHistory", false, "sourceIds", List.of())
         );
         var controller = new InternalController(
-            new com.voltcanary.device.service.InternalDeviceQueries(
+            new InternalDeviceQueries(
                 mock(DeviceRepository.class),
                 mock(DeviceTypeRepository.class),
                 mock(AccountService.class),

@@ -4,13 +4,18 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.util.*;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.*;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -19,7 +24,7 @@ class DashboardPlanningContextTest {
 
     @Test
     void fullStructuredOwnerCatalogueDoesNotConsumeUntrustedContextBudget() {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
         var catalogue = mapper.createArrayNode();
         for (int widget = 0; widget < 18; widget++) {
             var item = catalogue
@@ -67,8 +72,7 @@ class DashboardPlanningContextTest {
         server.verify();
     }
 
-    private final RestClient.Builder builder =
-        com.voltcanary.common.web.JacksonRestClients.builder();
+    private final RestClient.Builder builder = JacksonRestClients.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final AiAgentProperties properties = new AiAgentProperties();
     private final AuthorizedPlanningContext.Prepared base = new AuthorizedPlanningContext.Prepared(
@@ -92,7 +96,7 @@ class DashboardPlanningContextTest {
             properties,
             builder,
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
     }
 
@@ -124,8 +128,8 @@ class DashboardPlanningContextTest {
             );
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     void missingMetadataOfDataAndWidgetsIsLeftOut(boolean operations) {
         properties.setDashboardOperationsEnabled(operations);
         UUID device = UUID.randomUUID();
@@ -183,17 +187,19 @@ class DashboardPlanningContextTest {
             .hasSize(operations ? 3 : 0)
             .allSatisfy(ref -> assertThat(ref.summary()).isEmpty());
         // The operation protocol offers fields only as data choices.
-        if (!operations) assertThat(prepared.context().get("dashboardDevices"))
-            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(Map.class))
-            .singleElement()
-            .satisfies(choice ->
-                assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
-            );
+        if (!operations) {
+            assertThat(prepared.context().get("dashboardDevices"))
+                .asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+                .singleElement()
+                .satisfies(choice ->
+                    assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
+                );
+        }
         server.verify();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     void onlyCurrentDomainSummariesAndOpaqueRefsReachDashboardPlanning(boolean operations) {
         properties.setDashboardOperationsEnabled(operations);
         UUID device = UUID.randomUUID(),
@@ -266,7 +272,7 @@ class DashboardPlanningContextTest {
                 "credentialReferences",
                 "yamlConfig"
             );
-        var widget = new com.fasterxml.jackson.databind.ObjectMapper()
+        var widget = new ObjectMapper()
             .valueToTree(prepared.context())
             .at("/dashboardWidgetTypes/0");
         assertThat(widget.path("description").asText()).isEqualTo("Recorded GPS movement");
@@ -289,9 +295,7 @@ class DashboardPlanningContextTest {
                 .filter(ref -> ref.kind() == PlanningResourceKind.WIDGET_DESCRIPTOR)
                 .findFirst()
                 .orElseThrow();
-            var pinned = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
-                descriptor.summary()
-            );
+            var pinned = new ObjectMapper().valueToTree(descriptor.summary());
             assertThat(pinned.at("/settings/0/labelKey").asText()).isEqualTo(
                 "catalogue.notices.label"
             );
@@ -302,8 +306,11 @@ class DashboardPlanningContextTest {
         assertThat(
             widget.at("/capabilities/settingsSchema/properties/showMapNotices/default").asBoolean()
         ).isTrue();
-        if (operations) assertThat(prepared.context()).doesNotContainKey("dashboardTemplates");
-        else assertThat(prepared.context().toString()).contains("My devices");
+        if (operations) {
+            assertThat(prepared.context()).doesNotContainKey("dashboardTemplates");
+        } else {
+            assertThat(prepared.context().toString()).contains("My devices");
+        }
         assertThat(prepared.refs()).hasSize(operations ? 7 : 6);
         String selectedRef = (String) (
             (List<?>) prepared.context().get("selectedDashboardDeviceRefs")

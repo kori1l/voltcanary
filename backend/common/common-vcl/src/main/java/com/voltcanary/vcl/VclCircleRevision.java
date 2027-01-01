@@ -41,8 +41,12 @@ public record VclCircleRevision(
                 throw new VclException("SPATIAL_CIRCLE_INVALID", "");
             }
             radiusMetres = radius.stripTrailingZeros().toPlainString();
-            if (longitude == 0) longitude = 0;
-            if (latitude == 0) latitude = 0;
+            if (longitude == 0) {
+                longitude = 0;
+            }
+            if (latitude == 0) {
+                latitude = 0;
+            }
         }
     }
 

@@ -18,8 +18,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +31,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@lombok.extern.slf4j.Slf4j
+@Slf4j
 public class MlHorizonLabelGenerationService {
 
     private static final int COMPLETE_PROGRESS_PERCENT = 100;
@@ -155,16 +158,18 @@ public class MlHorizonLabelGenerationService {
         );
     }
 
-    @org.springframework.scheduling.annotation.Scheduled(
+    @Scheduled(
         initialDelayString = "${app.ml.horizon-labels.recovery-initial-delay:60s}",
         fixedDelayString = "${app.ml.horizon-labels.recovery-delay:10s}"
     )
     public void recoverQueuedJobs() {
         var due = jobRepository.findByStatusInOrderBySubmittedAtAsc(
             List.of(MlHorizonLabelGenerationStatus.QUEUED, MlHorizonLabelGenerationStatus.RUNNING),
-            org.springframework.data.domain.PageRequest.of(0, 10)
+            PageRequest.of(0, 10)
         );
-        for (var job : due) runJob(job.getId());
+        for (var job : due) {
+            runJob(job.getId());
+        }
     }
 
     public void runJob(UUID jobId) {
@@ -175,7 +180,9 @@ public class MlHorizonLabelGenerationService {
                     job == null ||
                     (job.getStatus() != MlHorizonLabelGenerationStatus.QUEUED &&
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING)
-                ) return;
+                ) {
+                    return;
+                }
                 job.setStatus(MlHorizonLabelGenerationStatus.RUNNING);
                 job.setStartedAt(clock.instant());
                 job.setProgressPercent(10);
@@ -203,7 +210,9 @@ public class MlHorizonLabelGenerationService {
                     if (
                         job.getStatus() != MlHorizonLabelGenerationStatus.QUEUED &&
                         job.getStatus() != MlHorizonLabelGenerationStatus.RUNNING
-                    ) return;
+                    ) {
+                        return;
+                    }
                     job.setStatus(MlHorizonLabelGenerationStatus.FAILED);
                     job.setCompletedAt(clock.instant());
                     job.setProgressPercent(COMPLETE_PROGRESS_PERCENT);

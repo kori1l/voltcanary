@@ -1,9 +1,12 @@
 package com.voltcanary.aiagent.llm.springai;
 
-import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
+import com.openai.client.OpenAIClientImpl;
+import com.openai.core.ClientOptions;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
+import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
 import io.micrometer.observation.ObservationRegistry;
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
@@ -35,7 +38,7 @@ public final class SpringAiCapabilityEmbeddings implements CapabilityEmbeddings 
                 "Widget embeddings require endpoint, model and timeout within 100..5000 ms"
             );
         }
-        var uri = java.net.URI.create(properties.baseUrl());
+        var uri = URI.create(properties.baseUrl());
         if (
             !List.of("http", "https").contains(uri.getScheme()) ||
             uri.getHost() == null ||
@@ -68,8 +71,8 @@ public final class SpringAiCapabilityEmbeddings implements CapabilityEmbeddings 
             properties.apiKey() == null || properties.apiKey().isBlank()
                 ? "local"
                 : properties.apiKey();
-        var client = new com.openai.client.OpenAIClientImpl(
-            com.openai.core.ClientOptions.builder()
+        var client = new OpenAIClientImpl(
+            ClientOptions.builder()
                 .httpClient(SpringAiOpenAiHttpClient.builder().timeout(timeout).build())
                 .apiKey(key)
                 .baseUrl(properties.baseUrl())

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Authoring projection of the existing /data form; symbolic keys never enter executable VCL. */
 public final class NativeCollectionDraft {
@@ -48,8 +49,11 @@ public final class NativeCollectionDraft {
                 field.path("type").asText()
             );
             String unit = field.path("unit").asText();
-            if (type.numeric()) VclUnits.standard().require(unit, "");
-            else require(unit.equals("1"), "NATIVE_FIELD_UNIT_INVALID");
+            if (type.numeric()) {
+                VclUnits.standard().require(unit, "");
+            } else {
+                require(unit.equals("1"), "NATIVE_FIELD_UNIT_INVALID");
+            }
             require(
                 field.has("choices") == (type == NativeCollectionFieldType.ENUM),
                 "NATIVE_FIELD_CHOICES_INVALID"
@@ -58,7 +62,9 @@ public final class NativeCollectionDraft {
                 field.has("reference") == (type == NativeCollectionFieldType.REF),
                 "NATIVE_FIELD_REFERENCE_INVALID"
             );
-            if (type == NativeCollectionFieldType.ENUM) choices(field);
+            if (type == NativeCollectionFieldType.ENUM) {
+                choices(field);
+            }
             if (field.path("indexed").asBoolean()) {
                 require(type.indexEligible(), "NATIVE_INDEX_TYPE_INVALID");
                 indexes++;
@@ -82,7 +88,7 @@ public final class NativeCollectionDraft {
     }
 
     public List<String> fieldKeys() {
-        return java.util.stream.StreamSupport.stream(value.path("fields").spliterator(), false)
+        return StreamSupport.stream(value.path("fields").spliterator(), false)
             .map(field -> field.path("key").asText())
             .toList();
     }
@@ -117,14 +123,18 @@ public final class NativeCollectionDraft {
                 .put("label", field.path("label").asText())
                 .put("type", type.name())
                 .put("nullable", field.path("nullable").asBoolean());
-            if (type == NativeCollectionFieldType.TEXT) target.put("maxLength", TEXT_MAX_LENGTH);
-            if (type == NativeCollectionFieldType.DECIMAL) target
-                .put("precision", DECIMAL_PRECISION)
-                .put("scale", DECIMAL_SCALE);
-            if (type.numeric()) target.put("unit", field.path("unit").asText());
-            if (type == NativeCollectionFieldType.ENUM) choices(field).forEach(
-                target.putArray("values")::add
-            );
+            if (type == NativeCollectionFieldType.TEXT) {
+                target.put("maxLength", TEXT_MAX_LENGTH);
+            }
+            if (type == NativeCollectionFieldType.DECIMAL) {
+                target.put("precision", DECIMAL_PRECISION).put("scale", DECIMAL_SCALE);
+            }
+            if (type.numeric()) {
+                target.put("unit", field.path("unit").asText());
+            }
+            if (type == NativeCollectionFieldType.ENUM) {
+                choices(field).forEach(target.putArray("values")::add);
+            }
             if (type == NativeCollectionFieldType.REF) {
                 var reference = field.path("reference");
                 if (
@@ -139,8 +149,12 @@ public final class NativeCollectionDraft {
                     target.set("target", reference.deepCopy());
                 }
             }
-            if (field.path("businessKey").asBoolean()) keyIds.add(id);
-            if (field.path("indexed").asBoolean()) indexes.add(id);
+            if (field.path("businessKey").asBoolean()) {
+                keyIds.add(id);
+            }
+            if (field.path("indexed").asBoolean()) {
+                indexes.add(id);
+            }
         }
         return new VclParser().parse(document.toString());
     }
@@ -223,8 +237,9 @@ public final class NativeCollectionDraft {
         Arrays.stream(VclReferenceResourceKind.values())
             .map(Enum::name)
             .forEach(resourceKinds::add);
-        for (String flag : List.of("nullable", "indexed", "businessKey"))
+        for (String flag : List.of("nullable", "indexed", "businessKey")) {
             fields.putObject(flag).put("type", "boolean");
+        }
         return schema;
     }
 
@@ -235,14 +250,16 @@ public final class NativeCollectionDraft {
     ) {
         variant.put("type", "object").put("additionalProperties", false);
         var required = variant.putArray("required").add("kind");
-        if (property != null) required.add(property);
+        if (property != null) {
+            required.add(property);
+        }
         var properties = variant.putObject("properties");
         properties.putObject("kind").put("const", kind.name());
         return properties;
     }
 
     private static List<String> choices(JsonNode field) {
-        var values = java.util.Arrays.stream(field.path("choices").textValue().split("\\r?\\n", -1))
+        var values = Arrays.stream(field.path("choices").textValue().split("\\r?\\n", -1))
             .filter(value -> !value.isBlank())
             .toList();
         require(
@@ -260,7 +277,9 @@ public final class NativeCollectionDraft {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new IllegalArgumentException(code);
+        if (!condition) {
+            throw new IllegalArgumentException(code);
+        }
     }
 
     @Override

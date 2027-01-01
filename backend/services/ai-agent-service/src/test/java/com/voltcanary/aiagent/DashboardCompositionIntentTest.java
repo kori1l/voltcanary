@@ -14,12 +14,15 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCreationCompiler;
 import com.voltcanary.aiagent.service.DashboardCreationExecutor;
+import com.voltcanary.aiagent.service.DashboardPreparationRejected;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -30,7 +33,7 @@ class DashboardCompositionIntentTest {
     void rejectedOperationPreparationReturnsTypedDiagnosticsRatherThanAnEmptyActionCrash() {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var mapper = new ObjectMapper();
         UUID owner = UUID.randomUUID();
@@ -120,7 +123,7 @@ class DashboardCompositionIntentTest {
                     MediaType.APPLICATION_JSON
                 )
             );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             new DashboardCreationCompiler(properties, builder, mapper).compile(
                 plan,
                 context,
@@ -128,7 +131,7 @@ class DashboardCompositionIntentTest {
                 "Bearer owner"
             )
         )
-            .isInstanceOf(com.voltcanary.aiagent.service.DashboardPreparationRejected.class)
+            .isInstanceOf(DashboardPreparationRejected.class)
             .hasMessageContaining("Unsupported example");
         server.verify();
     }
@@ -137,7 +140,7 @@ class DashboardCompositionIntentTest {
     void semanticReviewUsesOrdinaryPreparationAndExecutesTheExactFrozenDefinition() {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var mapper = new ObjectMapper();
         UUID owner = UUID.randomUUID();
@@ -293,7 +296,7 @@ class DashboardCompositionIntentTest {
     void fillsAnOmittedRequiredNameFromRememberedTaskValues() {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         UUID owner = UUID.randomUUID();
         String device = UUID.randomUUID().toString();
@@ -374,7 +377,7 @@ class DashboardCompositionIntentTest {
     void freezesMapAndChartCompositionAndExecutesExactlyTheReviewedDefinition() {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var mapper = new ObjectMapper();
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
@@ -518,7 +521,7 @@ class DashboardCompositionIntentTest {
         );
         var compiler = new DashboardCreationCompiler(
             properties,
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             new ObjectMapper()
         );
         var action = new AgentAction(
@@ -561,8 +564,8 @@ class DashboardCompositionIntentTest {
             List.of(action),
             Instant.now()
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             compiler.compile(plan, context, true, "Bearer owner")
-        ).isInstanceOf(com.voltcanary.aiagent.service.DashboardPreparationRejected.class);
+        ).isInstanceOf(DashboardPreparationRejected.class);
     }
 }

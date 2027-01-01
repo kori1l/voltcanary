@@ -8,9 +8,9 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.repository.AccountRowRepository;
+import com.voltcanary.device.repository.DeviceCreationReceiptRepository;
 import com.voltcanary.device.repository.DeviceCreationReceiptRepository.Key;
 import com.voltcanary.device.repository.DeviceCreationReceiptRepository.Receipt;
-import com.voltcanary.device.repository.DeviceCreationReceiptRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import java.security.MessageDigest;
@@ -53,7 +53,9 @@ public class DeviceCreationTransaction {
             throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because("Account scope changed");
         }
         var replay = lookup(actor, accountId, request, key);
-        if (replay.isPresent()) return replay.get();
+        if (replay.isPresent()) {
+            return replay.get();
+        }
         DeviceResponse created = devices.create(actor, request);
         registry.flush();
         Instant now = clock.instant();
@@ -69,7 +71,10 @@ public class DeviceCreationTransaction {
 
     @Transactional(readOnly = true)
     public Optional<DeviceResponse> lookup(
-        AuthenticatedUser actor, UUID accountId, DeviceRequest request, String key
+        AuthenticatedUser actor,
+        UUID accountId,
+        DeviceRequest request,
+        String key
     ) {
         return receipts
             .find(new Key(actor.id(), accountId, key))
@@ -77,7 +82,9 @@ public class DeviceCreationTransaction {
     }
 
     private DeviceResponse replayed(
-        AuthenticatedUser actor, DeviceRequest request, Receipt receipt
+        AuthenticatedUser actor,
+        DeviceRequest request,
+        Receipt receipt
     ) {
         if (!receipt.payloadDigest().equals(digest(request))) {
             throw DeviceFailure.IDEMPOTENCY_KEY_REUSED.because("Idempotency key payload conflict");

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.ingestion.adapter.api.AdapterFailure;
 import java.util.List;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,9 +40,9 @@ class ConnectorNetworkPolicyTest {
         assertThatThrownBy(() -> policy.require(host)).isInstanceOfSatisfying(
             AdapterFailure.class,
             failure ->
-                org.assertj.core.api.Assertions.assertThat(
-                    AdapterFailure.classify(failure)
-                ).isEqualTo(AdapterFailure.Code.ADDRESS_NOT_ALLOWED)
+                Assertions.assertThat(AdapterFailure.classify(failure)).isEqualTo(
+                    AdapterFailure.Code.ADDRESS_NOT_ALLOWED
+                )
         );
     }
 

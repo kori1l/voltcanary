@@ -11,7 +11,9 @@ public enum VclReducer {
     AVG;
 
     public static VclReducer parse(JsonNode value, String path) {
-        if (value == null || !value.isTextual()) throw new VclException("REDUCER_INVALID", path);
+        if (value == null || !value.isTextual()) {
+            throw new VclException("REDUCER_INVALID", path);
+        }
         try {
             return valueOf(value.textValue());
         } catch (IllegalArgumentException failure) {

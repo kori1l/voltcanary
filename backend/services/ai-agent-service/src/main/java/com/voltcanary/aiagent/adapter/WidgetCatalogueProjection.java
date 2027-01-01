@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +24,16 @@ public final class WidgetCatalogueProjection {
             if (
                 !loaded.path("loaderId").asText().equals(ContextLoaderIds.WORKFLOW_CONTEXT) ||
                 !(loaded.at("/data/context") instanceof ObjectNode context)
-            ) continue;
+            ) {
+                continue;
+            }
             compact(context, mapper);
             if (
                 !context.path("dashboardWidgetTypes").isArray() ||
                 !context.path("dashboardWidgetParameters").isObject()
-            ) continue;
+            ) {
+                continue;
+            }
             var bundle = mapper.createObjectNode();
             bundle.set("catalogue", context.path("dashboardWidgetTypes"));
             bundle.set("parameters", context.path("dashboardWidgetParameters"));
@@ -49,31 +54,39 @@ public final class WidgetCatalogueProjection {
         if (
             !context.path("dashboardWidgetTypes").isArray() ||
             context.has("dashboardWidgetParameters")
-        ) return;
+        ) {
+            return;
+        }
         var dictionary = mapper.createObjectNode();
         var ids = new LinkedHashMap<JsonNode, String>();
         var catalogue = context.path("dashboardWidgetTypes").deepCopy();
-        long before = catalogue.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        long before = catalogue.toString().getBytes(StandardCharsets.UTF_8).length;
         for (var widget : catalogue) {
             if (
                 !(widget.path("capabilities") instanceof ObjectNode capability) ||
                 !capability.path("settingContracts").isArray() ||
                 !capability.path("settingsSchema").isObject()
-            ) continue;
+            ) {
+                continue;
+            }
             var references = references(capability, dictionary, ids);
-            if (references == null) continue;
+            if (references == null) {
+                continue;
+            }
             var envelope = ((ObjectNode) capability.path("settingsSchema")).deepCopy();
             envelope.remove("properties");
             capability.remove(List.of("settings", "settingContracts", "settingsSchema"));
             capability.set("settingRefs", references);
             capability.set("settingsEnvelope", envelope);
         }
-        if (dictionary.isEmpty()) return;
-        long after = (catalogue.toString() + dictionary)
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-            .length;
+        if (dictionary.isEmpty()) {
+            return;
+        }
+        long after = (catalogue.toString() + dictionary).getBytes(StandardCharsets.UTF_8).length;
         // Include the dictionary field name and bounded projection metadata in the saving threshold.
-        if (after + 256 >= before) return;
+        if (after + 256 >= before) {
+            return;
+        }
         context.set("dashboardWidgetTypes", catalogue);
         context.set("dashboardWidgetParameters", dictionary);
         linkMatches(context, catalogue);
@@ -107,10 +120,9 @@ public final class WidgetCatalogueProjection {
                 "schema",
                 capability.at("/settingsSchema/properties").path(key).deepCopy()
             );
-            if (capability.path("settings").has(key)) parameter.set(
-                "hint",
-                capability.path("settings").path(key).deepCopy()
-            );
+            if (capability.path("settings").has(key)) {
+                parameter.set("hint", capability.path("settings").path(key).deepCopy());
+            }
             String id = ids.get(parameter);
             if (id == null) {
                 id = "parameter" + ids.size();
@@ -123,19 +135,25 @@ public final class WidgetCatalogueProjection {
             references.size() != capability.at("/settingsSchema/properties").size() ||
             (capability.path("settings").isObject() &&
                 capability.path("settings").size() != references.size())
-        ) return null;
+        ) {
+            return null;
+        }
         return references;
     }
 
     private static void linkMatches(ObjectNode context, JsonNode catalogue) {
         for (var match : context.at("/widgetCapabilityMatches/matches")) {
-            if (!(match instanceof ObjectNode object) || !match.has("settingKey")) continue;
+            if (!(match instanceof ObjectNode object) || !match.has("settingKey")) {
+                continue;
+            }
             for (var widget : catalogue) {
                 if (widget.path("type").equals(match.path("widgetType"))) {
                     var reference = widget
                         .at("/capabilities/settingRefs")
                         .path(match.path("settingKey").asText());
-                    if (reference.isTextual()) object.set("parameterRef", reference.deepCopy());
+                    if (reference.isTextual()) {
+                        object.set("parameterRef", reference.deepCopy());
+                    }
                 }
             }
         }

@@ -13,6 +13,7 @@ import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import com.voltcanary.common.web.InternalServiceToken;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -158,7 +159,7 @@ public class AlertRuleEvaluationClient {
         AlertSeverity severity,
         Instant from,
         Instant to,
-        java.util.Map<String, Object> config
+        Map<String, Object> config
     ) {}
 
     private record AnalyticsRuleTestResponse(

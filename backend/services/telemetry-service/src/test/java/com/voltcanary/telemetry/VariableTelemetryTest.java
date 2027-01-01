@@ -16,6 +16,7 @@ import com.voltcanary.common.test.SqlStatementCounter;
 import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.service.ConfiguredTelemetryHandler;
 import com.voltcanary.telemetry.service.PendingVariableEvents;
+import com.voltcanary.telemetry.service.TelemetryValidatedReconciliationService;
 import com.voltcanary.telemetry.variable.ProcessingBundles;
 import com.voltcanary.telemetry.variable.ProcessingReconciliation;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
@@ -24,6 +25,7 @@ import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesData;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,7 +65,7 @@ class VariableTelemetryTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    com.voltcanary.telemetry.service.TelemetryValidatedReconciliationService validatedReconciliation;
+    TelemetryValidatedReconciliationService validatedReconciliation;
 
     @MockitoBean
     ProcessingReconciliation reconciliation;
@@ -287,7 +289,7 @@ class VariableTelemetryTest {
         var live = event(snapshot, Instant.now().minusSeconds(3), false);
         handler.process(live);
         var template = event(snapshot, Instant.now().minusSeconds(2), true);
-        var metrics = new java.util.LinkedHashMap<String, Object>(template.metrics());
+        var metrics = new LinkedHashMap<String, Object>(template.metrics());
         metrics.put("temperatureC", 23.0);
         var imported = new TelemetryReceivedEvent(
             template.eventId(),

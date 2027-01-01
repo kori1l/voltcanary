@@ -8,6 +8,7 @@ import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.device.configurable.port.NativeWorkspaceIdentity;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,16 +45,17 @@ record NativeReadScope(
     }
 
     void target(UUID dataset) {
-        if (datasetId != null && !datasetId.equals(dataset)) throw new VclException(
-            "DATA_ACCESS_DENIED",
-            ""
-        );
+        if (datasetId != null && !datasetId.equals(dataset)) {
+            throw new VclException("DATA_ACCESS_DENIED", "");
+        }
     }
 
     JsonNode metadata(NativeDataset dataset) {
         target(dataset.schema().id());
         var definition = (ObjectNode) dataset.metadata().deepCopy();
-        if (policy == null) return definition;
+        if (policy == null) {
+            return definition;
+        }
         var fields = definition.putArray("fields");
         dataset
             .schema()
@@ -81,12 +83,16 @@ record NativeReadScope(
     }
 
     String rowPredicate(List<Object> parameters) {
-        if (policy == null || policy.allRows()) return "TRUE";
-        if (policy.recordIds().isEmpty()) return "FALSE";
+        if (policy == null || policy.allRows()) {
+            return "TRUE";
+        }
+        if (policy.recordIds().isEmpty()) {
+            return "FALSE";
+        }
         policy.recordIds().stream().sorted().forEach(parameters::add);
         return (
             "record_id IN (" +
-            String.join(",", java.util.Collections.nCopies(policy.recordIds().size(), "?")) +
+            String.join(",", Collections.nCopies(policy.recordIds().size(), "?")) +
             ")"
         );
     }

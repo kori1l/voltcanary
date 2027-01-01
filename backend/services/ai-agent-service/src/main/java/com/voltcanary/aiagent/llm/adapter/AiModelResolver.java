@@ -39,11 +39,11 @@ public class AiModelResolver {
             providerOptional.isEmpty() ||
             providerOptional.get().getStatus() != AiModelProviderStatus.ACTIVE
         ) {
-            if (
-                providerId != null || modelConfigId != null
-            ) throw AiAgentFailure.SELECTED_PROVIDER_UNAVAILABLE.because(
-                "Selected provider unavailable"
-            );
+            if (providerId != null || modelConfigId != null) {
+                throw AiAgentFailure.SELECTED_PROVIDER_UNAVAILABLE.because(
+                    "Selected provider unavailable"
+                );
+            }
             return Optional.empty();
         }
         AiModelProvider provider = providerOptional.get();
@@ -52,9 +52,11 @@ public class AiModelResolver {
                 ? modelRepository.findByProviderIdAndDefaultModelTrue(provider.getId())
                 : modelRepository.findByIdAndProviderId(modelConfigId, provider.getId());
         if (modelOptional.isEmpty() || !modelOptional.get().isEnabled()) {
-            if (modelConfigId != null) throw AiAgentFailure.SELECTED_MODEL_UNAVAILABLE.because(
-                "Selected model unavailable"
-            );
+            if (modelConfigId != null) {
+                throw AiAgentFailure.SELECTED_MODEL_UNAVAILABLE.because(
+                    "Selected model unavailable"
+                );
+            }
             return Optional.empty();
         }
         String apiKey = secretRepository

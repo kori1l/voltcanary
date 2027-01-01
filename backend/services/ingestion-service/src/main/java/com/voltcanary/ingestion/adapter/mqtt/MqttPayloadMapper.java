@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -29,10 +30,11 @@ public class MqttPayloadMapper {
         return map(sourceId, topic, payload, null);
     }
 
-    IncomingTelemetryMessage map(String sourceId, String topic, byte[] payload, java.util.UUID accountId) {
+    IncomingTelemetryMessage map(String sourceId, String topic, byte[] payload, UUID accountId) {
         try {
             var rawPayload = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(payload));
-            JsonNode root = objectMapper.readerFor(JsonNode.class)
+            JsonNode root = objectMapper
+                .readerFor(JsonNode.class)
                 .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
                 .readValue(rawPayload.toString());

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
@@ -35,9 +36,6 @@ class TelemetryAccessServiceTest {
         properties.setEnabled(true);
         properties.setDeviceServiceBaseUrl("http://device-service");
         properties.setInternalServiceToken(internalServiceToken);
-        return new TelemetryAccessService(
-            properties,
-            com.voltcanary.common.web.JacksonRestClients.builder()
-        );
+        return new TelemetryAccessService(properties, JacksonRestClients.builder());
     }
 }

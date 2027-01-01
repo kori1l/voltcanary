@@ -5,6 +5,7 @@ import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.NativeReviewRouting;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +35,7 @@ public class NativeCollectionReviewsController {
     @PostMapping("/review-reservations")
     public Object reserve(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
         var actor = users.resolve(headers);
-        var envelope = new com.voltcanary.vcl.VclParser().readJson(body);
+        var envelope = new VclParser().readJson(body);
         return envelope.path("kind").asText().equals("MUTATION")
             ? rows.reserve(actor, body)
             : reviews.reserve(actor, NativeReviewRequests.reservation(body));

@@ -5,6 +5,7 @@ import com.voltcanary.alert.domain.AlertRuleReference;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -76,11 +77,7 @@ public class AlertDeduplicationService {
         );
     }
 
-    public String anomalyKey(
-        com.voltcanary.common.events.analytics.AnomalyDetectedEvent event,
-        AlertSeverity severity,
-        String alertType
-    ) {
+    public String anomalyKey(AnomalyDetectedEvent event, AlertSeverity severity, String alertType) {
         if (event.variableEvidence() == null) {
             String base = key(event.deviceId(), alertType, severity, event.detectedAt());
             return AlertRuleReference.storedId(event.ruleId())
@@ -91,15 +88,19 @@ public class AlertDeduplicationService {
     }
 
     public Optional<Alert> activeAnomaly(
-        com.voltcanary.common.events.analytics.AnomalyDetectedEvent event,
+        AnomalyDetectedEvent event,
         AlertSeverity severity,
         String deduplicationKey
     ) {
         if (event.variableEvidence() == null) {
-            Instant start = (event.detectedAt() == null ? clock.instant() : event.detectedAt())
-                .truncatedTo(ChronoUnit.HOURS);
+            Instant start = (
+                event.detectedAt() == null ? clock.instant() : event.detectedAt()
+            ).truncatedTo(ChronoUnit.HOURS);
             return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
-                deduplicationKey, AlertStatus.RESOLVED, start, start.plus(1, ChronoUnit.HOURS).minusNanos(1)
+                deduplicationKey,
+                AlertStatus.RESOLVED,
+                start,
+                start.plus(1, ChronoUnit.HOURS).minusNanos(1)
             );
         }
         return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
@@ -110,10 +111,7 @@ public class AlertDeduplicationService {
         );
     }
 
-    private String variablePrefix(
-        com.voltcanary.common.events.analytics.AnomalyDetectedEvent event,
-        AlertSeverity severity
-    ) {
+    private String variablePrefix(AnomalyDetectedEvent event, AlertSeverity severity) {
         return (
             "variable:" +
             event.deviceId() +

@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.domain;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -110,9 +111,9 @@ public record DashboardTaskState(
 
         public Selection {
             deviceIds = List.copyOf(deviceIds);
-            if (
-                deviceIds.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES
-            ) throw new IllegalArgumentException("Selection exceeds the resource budget");
+            if (deviceIds.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES) {
+                throw new IllegalArgumentException("Selection exceeds the resource budget");
+            }
             sourcesByDevice = sourcesByDevice == null ? Map.of() : Map.copyOf(sourcesByDevice);
             if (
                 !deviceIds.containsAll(sourcesByDevice.keySet()) ||
@@ -132,7 +133,9 @@ public record DashboardTaskState(
                 sourcesByDevice.isEmpty() &&
                 sourceId != null &&
                 deviceIds.size() == DashboardTaskLimits.SINGLE_SELECTED_DEVICE
-            ) sourcesByDevice = Map.of(deviceIds.getFirst(), sourceId);
+            ) {
+                sourcesByDevice = Map.of(deviceIds.getFirst(), sourceId);
+            }
         }
     }
 
@@ -161,15 +164,15 @@ public record DashboardTaskState(
             throw new IllegalArgumentException("Invalid dashboard task state");
         }
         pending = List.copyOf(pending);
-        if (
-            pending.size() > DashboardTaskLimits.MAX_PENDING_CHANGES
-        ) throw new IllegalArgumentException("Start a new task after thirty continuations");
+        if (pending.size() > DashboardTaskLimits.MAX_PENDING_CHANGES) {
+            throw new IllegalArgumentException("Start a new task after thirty continuations");
+        }
     }
 
     public DashboardTaskState begin(UUID turnId, String message) {
-        if (activeTurnId != null) throw new IllegalStateException(
-            "A dashboard turn is already in progress"
-        );
+        if (activeTurnId != null) {
+            throw new IllegalStateException("A dashboard turn is already in progress");
+        }
         var changes = new ArrayList<>(pending);
         changes.add(new PendingChange(UUID.randomUUID(), turnId, message, Disposition.PENDING));
         return copy(
@@ -184,7 +187,9 @@ public record DashboardTaskState(
     }
 
     public DashboardTaskState confirmName(String value, Provenance provenance) {
-        if (activeTurnId == null) throw new IllegalStateException("No accepted user turn");
+        if (activeTurnId == null) {
+            throw new IllegalStateException("No accepted user turn");
+        }
         return copy(
             revision,
             new Fact(value, provenance, activeTurnId, revision),
@@ -211,9 +216,13 @@ public record DashboardTaskState(
             sourceId == null ||
             sourceId.isBlank() ||
             sourceId.length() > DashboardTaskLimits.MAX_SOURCE_ID_CHARACTERS
-        ) throw new IllegalStateException("No accepted source selection");
-        var sources = new java.util.LinkedHashMap<>(selection.sourcesByDevice());
-        if (deviceId != null) sources.put(deviceId, sourceId);
+        ) {
+            throw new IllegalStateException("No accepted source selection");
+        }
+        var sources = new LinkedHashMap<>(selection.sourcesByDevice());
+        if (deviceId != null) {
+            sources.put(deviceId, sourceId);
+        }
         return new DashboardTaskState(
             schemaVersion,
             taskId,
@@ -244,7 +253,9 @@ public record DashboardTaskState(
     }
 
     public DashboardTaskState finish(UUID reviewId, boolean ready, String failure) {
-        if (activeTurnId == null) throw new IllegalStateException("No accepted user turn");
+        if (activeTurnId == null) {
+            throw new IllegalStateException("No accepted user turn");
+        }
         // A prepared candidate is not proof that every pending goal was fulfilled.
         var changes = pending
             .stream()
@@ -259,11 +270,13 @@ public record DashboardTaskState(
                     : change
             )
             .toList();
-        if (ready && reviewId == null) throw new IllegalArgumentException(
-            "A ready candidate needs an immutable review"
-        );
+        if (ready && reviewId == null) {
+            throw new IllegalArgumentException("A ready candidate needs an immutable review");
+        }
         Status outcome = ready ? Status.READY : Status.NEEDS_INPUT;
-        if (failure != null) outcome = Status.FAILED;
+        if (failure != null) {
+            outcome = Status.FAILED;
+        }
         return copy(
             revision,
             name,
@@ -281,7 +294,9 @@ public record DashboardTaskState(
         String restoredName,
         Selection restoredSelection
     ) {
-        if (activeTurnId == null) throw new IllegalStateException("No accepted restore turn");
+        if (activeTurnId == null) {
+            throw new IllegalStateException("No accepted restore turn");
+        }
         if (
             snapshot != null &&
             (!taskId.equals(snapshot.taskId()) ||
@@ -294,7 +309,9 @@ public record DashboardTaskState(
         var changes = pending
             .stream()
             .map(change -> {
-                if (change.turnId().equals(activeTurnId)) return change;
+                if (change.turnId().equals(activeTurnId)) {
+                    return change;
+                }
                 return retained
                     .stream()
                     .filter(old -> old.changeId().equals(change.changeId()))

@@ -1,6 +1,8 @@
 package com.voltcanary.device.template;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DataSourceRequest;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +27,7 @@ public class TelemetryTemplates {
     private static final int MAX_DEVICE_TYPE_CODE_LENGTH = 64;
     private static final int INITIAL_TEMPLATE_VERSION = 1;
     private static final String TEMPLATE_REFERENCE_KEY = "telemetryTemplateId";
-    private static final java.util.regex.Pattern DEVICE_TYPE_CODE = java.util.regex.Pattern.compile(
+    private static final Pattern DEVICE_TYPE_CODE = Pattern.compile(
         "[A-Z_]{1," + MAX_DEVICE_TYPE_CODE_LENGTH + "}"
     );
     private static final int MAX_ASSIGNMENT_TARGETS = 500;
@@ -83,25 +86,27 @@ public class TelemetryTemplates {
         id = id == null ? insert(user, edit) : update(user, id, edit);
         Template saved = owned(user, id);
         List<Target> assigned = templates.findTargets(user.id(), null, id, TARGET_SCAN_ROWS);
-        if (
-            assigned.size() > MAX_ASSIGNMENT_TARGETS
-        ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
-            "A shared template supports at most five hundred sources"
-        );
+        if (assigned.size() > MAX_ASSIGNMENT_TARGETS) {
+            throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
+                "A shared template supports at most five hundred sources"
+            );
+        }
         for (Target target : assigned) {
             var source = sources.get(user, target.deviceId(), target.sourceId());
             if (
                 source.mapping() != null &&
                 id.toString().equals(source.mapping().get(TEMPLATE_REFERENCE_KEY))
-            ) apply(user, target, saved);
+            ) {
+                apply(user, target, saved);
+            }
         }
         return saved;
     }
 
     private UUID insert(AuthenticatedUser user, Edit edit) {
-        if (
-            list(user).size() >= MAX_TEMPLATES
-        ) throw DeviceFailure.TELEMETRY_TEMPLATE_LIMIT_REACHED.because("At most fifty templates");
+        if (list(user).size() >= MAX_TEMPLATES) {
+            throw DeviceFailure.TELEMETRY_TEMPLATE_LIMIT_REACHED.because("At most fifty templates");
+        }
         UUID id = UUID.randomUUID();
         templates.insert(user.id(), edited(id, edit, INITIAL_TEMPLATE_VERSION), clock.instant());
         return id;
@@ -113,7 +118,9 @@ public class TelemetryTemplates {
             edit.version() == null ||
             edit.version() != old.version() ||
             !templates.update(user.id(), edited(id, edit, old.version()), clock.instant())
-        ) throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
+        ) {
+            throw DeviceFailure.TELEMETRY_TEMPLATE_CHANGED.because("Template changed; reload");
+        }
         return id;
     }
 
@@ -127,18 +134,24 @@ public class TelemetryTemplates {
         if (
             request.deviceType() != null &&
             !DEVICE_TYPE_CODE.matcher(request.deviceType()).matches()
-        ) throw DeviceFailure.TELEMETRY_TEMPLATE_INVALID.because("Invalid device type");
+        ) {
+            throw DeviceFailure.TELEMETRY_TEMPLATE_INVALID.because("Invalid device type");
+        }
         List<Target> targets =
             request.deviceType() == null
                 ? request.targets()
                 : templates.findTargets(user.id(), request.deviceType(), null, TARGET_SCAN_ROWS);
-        if (
-            targets == null || targets.isEmpty() || targets.size() > MAX_ASSIGNMENT_TARGETS
-        ) throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
-            "Select one to five hundred sources"
-        );
-        for (Target target : targets) sources.get(user, target.deviceId(), target.sourceId());
-        for (Target target : targets) apply(user, target, template);
+        if (targets == null || targets.isEmpty() || targets.size() > MAX_ASSIGNMENT_TARGETS) {
+            throw DeviceFailure.TELEMETRY_TEMPLATE_TARGETS_INVALID.because(
+                "Select one to five hundred sources"
+            );
+        }
+        for (Target target : targets) {
+            sources.get(user, target.deviceId(), target.sourceId());
+        }
+        for (Target target : targets) {
+            apply(user, target, template);
+        }
         return targets.size();
     }
 
@@ -161,8 +174,8 @@ public class TelemetryTemplates {
             target.deviceId(),
             target.sourceId(),
             new DataSourceRequest(
-                com.voltcanary.common.events.device.DataSourceType.valueOf(source.sourceType()),
-                com.voltcanary.common.events.device.DataSourceProtocol.valueOf(source.protocol()),
+                DataSourceType.valueOf(source.sourceType()),
+                DataSourceProtocol.valueOf(source.protocol()),
                 source.externalId(),
                 mapping,
                 source.adapterConfig(),

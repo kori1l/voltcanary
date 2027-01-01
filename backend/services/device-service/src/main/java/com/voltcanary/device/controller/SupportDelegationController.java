@@ -26,25 +26,42 @@ public class SupportDelegationController {
     private final AuthenticatedUserResolver users;
 
     @PostMapping
-    public Grant approve(@RequestHeader HttpHeaders headers, @PathVariable("workspace") UUID workspace,
-        @RequestBody SupportDelegation.Request request) {
+    public Grant approve(
+        @RequestHeader HttpHeaders headers,
+        @PathVariable("workspace") UUID workspace,
+        @RequestBody SupportDelegation.Request request
+    ) {
         return delegation.approve(users.resolve(headers).id(), workspace, request);
     }
 
     @GetMapping
-    public List<Grant> list(@RequestHeader HttpHeaders headers, @PathVariable("workspace") UUID workspace) {
+    public List<Grant> list(
+        @RequestHeader HttpHeaders headers,
+        @PathVariable("workspace") UUID workspace
+    ) {
         return delegation.list(users.resolve(headers).id(), workspace);
     }
 
     @DeleteMapping("/{id}")
-    public void revoke(@RequestHeader HttpHeaders headers, @PathVariable("workspace") UUID workspace,
-        @PathVariable("id") UUID id) {
+    public void revoke(
+        @RequestHeader HttpHeaders headers,
+        @PathVariable("workspace") UUID workspace,
+        @PathVariable("id") UUID id
+    ) {
         delegation.revoke(users.resolve(headers).id(), workspace, id);
     }
 
     @GetMapping("/devices/{device}")
-    public SupportDelegation.Diagnostic read(@RequestHeader HttpHeaders headers,
-        @PathVariable("workspace") UUID workspace, @PathVariable("device") UUID device) {
-        return delegation.read(users.resolve(headers), workspace, device, ResourceAction.DEVICE_READ);
+    public SupportDelegation.Diagnostic read(
+        @RequestHeader HttpHeaders headers,
+        @PathVariable("workspace") UUID workspace,
+        @PathVariable("device") UUID device
+    ) {
+        return delegation.read(
+            users.resolve(headers),
+            workspace,
+            device,
+            ResourceAction.DEVICE_READ
+        );
     }
 }

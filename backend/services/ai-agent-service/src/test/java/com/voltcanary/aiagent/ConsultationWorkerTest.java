@@ -21,12 +21,16 @@ import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -133,8 +137,8 @@ class ConsultationWorkerTest {
             Clock.systemUTC()
         );
         var count = new AtomicInteger();
-        var entered = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode input, JsonNode schema, ModelOutputMode outputMode) {
                 var document = f.mapper.createObjectNode();
@@ -167,13 +171,13 @@ class ConsultationWorkerTest {
                 assertThat(timeout).isBetween(1L, 240_000L);
                 if (concurrent) {
                     entered.countDown();
-                    if (
-                        !release.await(20, java.util.concurrent.TimeUnit.SECONDS)
-                    ) throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    if (!release.await(20, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    }
                 }
-                if (uncertain) throw new java.io.IOException(
-                    "controlled unknown transport outcome"
-                );
+                if (uncertain) {
+                    throw new IOException("controlled unknown transport outcome");
+                }
                 var input = f.mapper.readTree(body).path("input");
                 var answer = f.mapper
                     .createObjectNode()
@@ -284,12 +288,12 @@ class ConsultationWorkerTest {
             new ConsultationWorker.Evidence(Map.of(), Map.of(), Set.of(), "authority-1");
         CollaborationStore.State result;
         if (concurrent) {
-            try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            try (var pool = Executors.newSingleThreadExecutor()) {
                 var first = pool.submit(() ->
                     worker.run(fixture.turn(), taskId, 0, authority, route)
                 );
                 try {
-                    assertThat(entered.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    assertThat(entered.await(20, TimeUnit.SECONDS)).isTrue();
                     var duplicate = worker.run(fixture.turn(), taskId, 0, authority, route);
                     assertThat(duplicate.consultations().tasks().get(taskId).status()).isEqualTo(
                         Consultations.Status.RUNNING
@@ -339,11 +343,13 @@ class ConsultationWorkerTest {
                 } finally {
                     release.countDown();
                 }
-                result = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                result = first.get(20, TimeUnit.SECONDS);
             } catch (Exception failure) {
                 throw new AssertionError(failure);
             }
-        } else result = worker.run(fixture.turn(), taskId, 0, authority, route);
+        } else {
+            result = worker.run(fixture.turn(), taskId, 0, authority, route);
+        }
         assertThat(result.consultations().tasks().get(taskId).status()).isEqualTo(
             uncertain ? Consultations.Status.FAILED : Consultations.Status.SUCCEEDED
         );
@@ -364,8 +370,10 @@ class ConsultationWorkerTest {
         );
         assertThat(restarted.run(fixture.turn(), taskId, 0, authority, route)).isEqualTo(result);
         assertThat(count).hasValue(1);
-        if (uncertain) assertThat(
-            result.consultations().tasks().get(taskId).result().path("retryClass").asText()
-        ).isEqualTo("UNKNOWN_OUTCOME");
+        if (uncertain) {
+            assertThat(
+                result.consultations().tasks().get(taskId).result().path("retryClass").asText()
+            ).isEqualTo("UNKNOWN_OUTCOME");
+        }
     }
 }

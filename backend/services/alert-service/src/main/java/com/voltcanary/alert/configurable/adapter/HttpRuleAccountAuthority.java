@@ -9,6 +9,7 @@ import com.voltcanary.common.web.OwnerReadFailureCode;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,7 @@ public class HttpRuleAccountAuthority implements RuleAccountAuthority {
                     System.nanoTime() + OWNER_READ_DEADLINE.toNanos()
                 )
             );
-            var fields = new java.util.HashSet<String>();
+            var fields = new HashSet<String>();
             value.fieldNames().forEachRemaining(fields::add);
             if (
                 !fields.equals(Set.of("userId", "accountId", "status")) ||

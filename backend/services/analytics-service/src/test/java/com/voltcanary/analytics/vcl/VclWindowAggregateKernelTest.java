@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
@@ -17,6 +18,7 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -48,8 +51,9 @@ class VclWindowAggregateKernelTest {
         var plan = plan(reducer, reducer.equals("COUNT") ? null : INT, EXACT);
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
         int i = 0;
-        for (int value : new int[] { -2, 5, 9 })
+        for (int value : new int[] { -2, 5, 9 }) {
             inputs.add(input(++i, i, reducer.equals("COUNT") ? null : number(INT, "" + value)));
+        }
         var actual = evaluate(plan, inputs);
         assertEquals(ScalarValue.Status.OK, actual.status());
         assertEquals(expected, actual.literal().path("value").asText());
@@ -290,7 +294,9 @@ class VclWindowAggregateKernelTest {
             evaluate(plan, Collections.nCopies(4097, input)).reason()
         );
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
-        for (int i = 1; i <= 4096; i++) inputs.add(input(i, 1, input.value()));
+        for (int i = 1; i <= 4096; i++) {
+            inputs.add(input(i, 1, input.value()));
+        }
         assertEquals(ScalarValue.Status.OK, evaluate(plan, inputs).status());
     }
 
@@ -353,9 +359,9 @@ class VclWindowAggregateKernelTest {
     @Test
     void evidenceOverflowDoesNotPublishPartialResult() {
         var inputs = new ArrayList<VclWindowAggregateKernel.Input>();
-        for (int i = 1; i <= 129; i++) inputs.add(
-            input(i, 1, ScalarValue.unknown("MISSING", List.of()))
-        );
+        for (int i = 1; i <= 129; i++) {
+            inputs.add(input(i, 1, ScalarValue.unknown("MISSING", List.of())));
+        }
         assertEquals("EVIDENCE_LIMIT", evaluate(plan("SUM", INT, EXACT), inputs).reason());
     }
 
@@ -582,21 +588,18 @@ class VclWindowAggregateKernelTest {
         var document = BundleFixtures.document("aggregate-test");
         ObjectNode wire;
         try {
-            wire = (ObjectNode) JSON.readTree(com.voltcanary.vcl.VclCanonical.json(document));
-        } catch (java.io.IOException error) {
+            wire = (ObjectNode) JSON.readTree(VclCanonical.json(document));
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
         var spec = (ObjectNode) wire.path("spec");
         ((ObjectNode) spec.path("decimalPolicy")).put("scale", EXACT.scale());
-        var source = java.util.stream.StreamSupport.stream(spec.path("nodes").spliterator(), false)
+        var source = StreamSupport.stream(spec.path("nodes").spliterator(), false)
             .filter(node -> VclGraphMethod.READ_STREAM.matches(node.path("method")))
             .findFirst()
             .orElseThrow()
             .deepCopy();
-        var alert = (ObjectNode) java.util.stream.StreamSupport.stream(
-            spec.path("nodes").spliterator(),
-            false
-        )
+        var alert = (ObjectNode) StreamSupport.stream(spec.path("nodes").spliterator(), false)
             .filter(node -> VclGraphMethod.EMIT_ALERT.matches(node.path("method")))
             .findFirst()
             .orElseThrow()
@@ -612,8 +615,11 @@ class VclWindowAggregateKernelTest {
             .put("reducer", reducer)
             .put("measureFieldId", "00000000-0000-4000-8000-000000000099")
             .put("emit", "ON_CLOSE");
-        if (reducer.equals("COUNT")) config.putNull("valueFieldId");
-        else config.put("valueFieldId", "00000000-0000-4000-8000-000000000035");
+        if (reducer.equals("COUNT")) {
+            config.putNull("valueFieldId");
+        } else {
+            config.put("valueFieldId", "00000000-0000-4000-8000-000000000035");
+        }
         config.set("window", window);
         var compare = nodes.addObject().put("id", "compare").put("method", "compare");
         compare.putObject("inputs").put("measures", "aggregate");
@@ -630,7 +636,9 @@ class VclWindowAggregateKernelTest {
             .putObject("literal")
             .put("type", reducer.equals("COUNT") ? "INT64" : "DECIMAL")
             .put("value", "0");
-        if (!reducer.equals("COUNT")) literal.put("unit", "m/s");
+        if (!reducer.equals("COUNT")) {
+            literal.put("unit", "m/s");
+        }
         nodes.add(alert);
         return BundleFixtures.COMPILER.compile(
             PARSER.parse(wire.toString()),
@@ -646,8 +654,11 @@ class VclWindowAggregateKernelTest {
         ObjectNode config = JSON.createObjectNode()
             .put("reducer", reducer)
             .put("measureFieldId", "result");
-        if (reducer.equals("COUNT")) config.putNull("valueFieldId");
-        else config.put("valueFieldId", "value");
+        if (reducer.equals("COUNT")) {
+            config.putNull("valueFieldId");
+        } else {
+            config.put("valueFieldId", "value");
+        }
         config
             .putObject("window")
             .put("kind", "FIXED")
@@ -738,7 +749,9 @@ class VclWindowAggregateKernelTest {
 
     private static ScalarValue number(VclType type, String value) {
         var literal = JSON.createObjectNode().put("type", type.kind().name()).put("value", value);
-        if (type.numeric() && !type.unit().equals("1")) literal.put("unit", type.unit());
+        if (type.numeric() && !type.unit().equals("1")) {
+            literal.put("unit", type.unit());
+        }
         return known(literal.toString());
     }
 

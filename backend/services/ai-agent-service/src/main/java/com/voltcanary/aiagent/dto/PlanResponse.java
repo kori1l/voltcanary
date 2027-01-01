@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.dto;
 
+import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,7 @@ public record PlanResponse(
     List<String> questions,
     PlanResponseExecutionStatus executionStatus,
     ExecutePlanResponse execution,
-    com.voltcanary.aiagent.model.PlanningQuestion clarification,
+    PlanningQuestion clarification,
     List<UUID> previousReviewIds,
     DashboardTaskSummary task,
     UUID restoredFromReviewId

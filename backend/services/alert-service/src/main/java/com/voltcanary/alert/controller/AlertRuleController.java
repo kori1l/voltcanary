@@ -13,12 +13,16 @@ import com.voltcanary.alert.service.AlertRuleQueries;
 import com.voltcanary.alert.service.AlertRuleService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import java.beans.PropertyEditorSupport;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -50,8 +54,8 @@ public class AlertRuleController {
     private final AlertRuleQueries queries;
     private final AlertRulePreview preview;
 
-    @org.springframework.web.bind.annotation.InitBinder
-    void bindFilters(org.springframework.web.bind.WebDataBinder binder) {
+    @InitBinder
+    void bindFilters(WebDataBinder binder) {
         binder.registerCustomEditor(
             AlertRuleTypeFilter.class,
             filterEditor(AlertRuleTypeFilter::parse)
@@ -62,10 +66,10 @@ public class AlertRuleController {
         );
     }
 
-    private static <E extends Enum<E>> java.beans.PropertyEditorSupport filterEditor(
-        java.util.function.Function<String, E> parser
+    private static <E extends Enum<E>> PropertyEditorSupport filterEditor(
+        Function<String, E> parser
     ) {
-        return new java.beans.PropertyEditorSupport() {
+        return new PropertyEditorSupport() {
             @Override
             public void setAsText(String value) {
                 setValue(parser.apply(value));

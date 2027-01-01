@@ -8,7 +8,10 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -37,7 +40,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             properties.timeout() == null ||
             properties.timeout().isNegative() ||
             properties.timeout().isZero() ||
-            properties.timeout().compareTo(java.time.Duration.ofSeconds(10)) > 0
+            properties.timeout().compareTo(Duration.ofSeconds(10)) > 0
         ) {
             throw new IllegalArgumentException("Native dependency owner configuration is invalid");
         }
@@ -46,7 +49,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
         clients.put("analytics", client(properties.analytics(), properties));
         clients.put("alerts", client(properties.alerts(), properties));
         clients.put("dashboards", client(properties.dashboards(), properties));
-        owners = java.util.Collections.unmodifiableMap(clients);
+        owners = Collections.unmodifiableMap(clients);
     }
 
     private static RestClient client(URI base, NativeDependencyProperties properties) {
@@ -54,7 +57,7 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             base == null ||
             base.getHost() == null ||
             base.getUserInfo() != null ||
-            !java.util.List.of("http", "https").contains(base.getScheme())
+            !List.of("http", "https").contains(base.getScheme())
         ) {
             throw new IllegalArgumentException("Native dependency owner URI is invalid");
         }
@@ -89,15 +92,13 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
                     )
                     .header("X-Internal-Service-Token", token)
                     .exchange((request, response) -> {
-                        if (!response.getStatusCode().is2xxSuccessful()) throw new VclException(
-                            "DEPENDENCY_OWNER_UNAVAILABLE",
-                            ""
-                        );
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw new VclException("DEPENDENCY_OWNER_UNAVAILABLE", "");
+                        }
                         byte[] bytes = response.getBody().readNBytes(MAX_BYTES + 1);
-                        if (bytes.length > MAX_BYTES) throw new VclException(
-                            "DEPENDENCY_OWNER_UNAVAILABLE",
-                            ""
-                        );
+                        if (bytes.length > MAX_BYTES) {
+                            throw new VclException("DEPENDENCY_OWNER_UNAVAILABLE", "");
+                        }
                         return PARSER.readJson(bytes);
                     });
             } catch (RestClientException | VclException unavailable) {
@@ -109,7 +110,9 @@ public final class HttpNativeMigrationDependencies implements NativeMigrationDep
             result.add(value);
         }
         NativeRowUnitOfWork.run(source, account, actor, (connection, authority) -> {
-            if (!scope.equals(authority)) throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            if (!scope.equals(authority)) {
+                throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            }
             var current = NativeRowTransactions.head(connection, account, dataset, revision);
             NativeMigrationImpact.verifyOwners(result, current);
             return null;

@@ -2,8 +2,13 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -25,7 +30,9 @@ public final class ConsultationPrompt {
             task.status() != Consultations.Status.RUNNING ||
             assignment == null ||
             !inputs.keySet().containsAll(assignment.reads().artifacts().keySet())
-        ) throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+        ) {
+            throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+        }
         var request = mapper
             .createObjectNode()
             .put("version", Requirements.VERSION)
@@ -50,23 +57,17 @@ public final class ConsultationPrompt {
             .sorted(Map.Entry.comparingByKey())
             .forEach(entry -> {
                 var slot = requirements.slots().get(entry.getKey());
-                if (slot == null || slot.revision() != entry.getValue()) throw Requirements.invalid(
-                    "CONSULTATION_PROMPT_SCOPE_CHANGED"
-                );
+                if (slot == null || slot.revision() != entry.getValue()) {
+                    throw Requirements.invalid("CONSULTATION_PROMPT_SCOPE_CHANGED");
+                }
                 var projected = mapper.valueToTree(slot);
-                var object = (com.fasterxml.jackson.databind.node.ObjectNode) projected;
-                for (String field : java.util.List.of("sourceMessages", "evidence", "dependsOn")) {
-                    var ordered = new java.util.ArrayList<String>();
+                var object = (ObjectNode) projected;
+                for (String field : List.of("sourceMessages", "evidence", "dependsOn")) {
+                    var ordered = new ArrayList<String>();
                     object.path(field).forEach(id -> ordered.add(id.asText()));
                     object
                         .putArray(field)
-                        .addAll(
-                            ordered
-                                .stream()
-                                .sorted()
-                                .map(com.fasterxml.jackson.databind.node.TextNode::valueOf)
-                                .toList()
-                        );
+                        .addAll(ordered.stream().sorted().map(TextNode::valueOf).toList());
                 }
                 slots.add(projected);
             });
@@ -90,10 +91,7 @@ public final class ConsultationPrompt {
         var schema = validator.projection("collab.WorkerResponse");
         var result = role.resultSchema();
         namespaceResult(result);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) schema.path("$defs")).set(
-            "collab.roleResult",
-            result
-        );
+        ((ObjectNode) schema.path("$defs")).set("collab.roleResult", result);
         for (var branch : schema.at("/$defs/collab.WorkerResponse/oneOf")) {
             if (
                 branch
@@ -101,7 +99,7 @@ public final class ConsultationPrompt {
                     .asText()
                     .equals(ConsultationOutcome.ANSWER.name())
             ) {
-                ((com.fasterxml.jackson.databind.node.ObjectNode) branch.path("properties"))
+                ((ObjectNode) branch.path("properties"))
                     .putObject("payload")
                     .put("$ref", "#/$defs/collab.roleResult");
             }
@@ -130,41 +128,36 @@ public final class ConsultationPrompt {
             evidence
         );
         boolean parent = NameConsultation.ROLE.equals(role.id());
-        if (!parent && !NameConsultation.CHILD_ROLE.equals(role.id())) return schema;
+        if (!parent && !NameConsultation.CHILD_ROLE.equals(role.id())) {
+            return schema;
+        }
         boolean unresolved = nameUnresolved(task, requirements);
         var expected = unresolved ? ConsultationOutcome.NEED_USER : ConsultationOutcome.ANSWER;
-        var branches = (com.fasterxml.jackson.databind.node.ArrayNode) schema.at(
-            "/$defs/collab.WorkerResponse/oneOf"
-        );
+        var branches = (ArrayNode) schema.at("/$defs/collab.WorkerResponse/oneOf");
         for (int index = branches.size() - 1; index >= 0; index--) {
             var outcome = ConsultationOutcome.valueOf(
                 branches.get(index).at("/properties/outcome/const").asText()
             );
             boolean mayExtend =
                 parent && !unresolved && task.exchanges() == 1 && outcome.extendsTask();
-            if (expected != outcome && !mayExtend) branches.remove(index);
+            if (expected != outcome && !mayExtend) {
+                branches.remove(index);
+            }
         }
-        if (!unresolved) return schema;
-        var properties = (com.fasterxml.jackson.databind.node.ObjectNode) schema.at(
-            "/$defs/collab.QuestionCandidate/properties"
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) properties.path("choices")).put(
-            "maxItems",
-            0
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) properties.path("evidenceRefs")).put(
-            "maxItems",
-            0
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) properties.path("slotIds")).put(
-            "maxItems",
-            1
-        );
+        if (!unresolved) {
+            return schema;
+        }
+        var properties = (ObjectNode) schema.at("/$defs/collab.QuestionCandidate/properties");
+        ((ObjectNode) properties.path("choices")).put("maxItems", 0);
+        ((ObjectNode) properties.path("evidenceRefs")).put("maxItems", 0);
+        ((ObjectNode) properties.path("slotIds")).put("maxItems", 1);
         return schema;
     }
 
     private static void restrictEvidence(JsonNode schema, Set<UUID> evidence) {
-        if (!(schema instanceof com.fasterxml.jackson.databind.node.ObjectNode array)) return;
+        if (!(schema instanceof ObjectNode array)) {
+            return;
+        }
         if (evidence.isEmpty()) {
             array.put("maxItems", 0);
             return;
@@ -185,16 +178,18 @@ public final class ConsultationPrompt {
     }
 
     private static void namespaceResult(JsonNode value) {
-        if (value instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
+        if (value instanceof ObjectNode object) {
             object.remove("$id");
             if (object.has("$ref")) {
                 String reference = object.path("$ref").asText();
-                if (
-                    !reference.equals("#") && !reference.startsWith("#/")
-                ) throw Requirements.invalid("EXTERNAL_CONSULTATION_SCHEMA_REFERENCE");
+                if (!reference.equals("#") && !reference.startsWith("#/")) {
+                    throw Requirements.invalid("EXTERNAL_CONSULTATION_SCHEMA_REFERENCE");
+                }
                 object.put("$ref", "#/$defs/collab.roleResult" + reference.substring(1));
             }
         }
-        if (value.isContainerNode()) value.forEach(ConsultationPrompt::namespaceResult);
+        if (value.isContainerNode()) {
+            value.forEach(ConsultationPrompt::namespaceResult);
+        }
     }
 }

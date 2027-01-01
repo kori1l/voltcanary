@@ -8,6 +8,7 @@ import com.voltcanary.device.exception.AccountInactiveException;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.workspace.OrganizationPermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
-    private final com.voltcanary.device.workspace.OrganizationPermissions organizationPermissions;
+    private final OrganizationPermissions organizationPermissions;
     private final AccountProvisioning provisioning;
     private final AccountDeletionCleanupService accountDeletionCleanupService;
     private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
@@ -31,12 +32,17 @@ public class AccountService {
     @Transactional
     public Account currentAccount(AuthenticatedUser user) {
         if (user.workspaceId() != null) {
-            var binding = organizationPermissions.require(user.id(), user.workspaceId(), user.capability());
-            return accountRepository.findById(binding.accountId())
+            var binding = organizationPermissions.require(
+                user.id(),
+                user.workspaceId(),
+                user.capability()
+            );
+            return accountRepository
+                .findById(binding.accountId())
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
-                .orElseThrow(() -> DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because(
-                    "Active account required"
-                ));
+                .orElseThrow(() ->
+                    DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account required")
+                );
         }
         Account account = accountRepository
             .findByUserId(user.id())
@@ -47,7 +53,8 @@ public class AccountService {
 
     private static void requireActive(Account account) {
         switch (account.getStatus()) {
-            case ACTIVE -> {}
+            case ACTIVE -> {
+            }
             case DISABLED -> throw new AccountInactiveException(
                 DeviceMessages.DEVICE_ACCOUNT_DISABLED
             );
@@ -95,8 +102,11 @@ public class AccountService {
             account.setDeletedAt(null);
         }
         Account saved = accountRepository.saveAndFlush(account);
-        if (previousStatus != status) sourceRuntimeLifecycle.accountChanged(saved.getId());
-        else sourceRuntimeLifecycle.repairInactive(saved.getId(), status);
+        if (previousStatus != status) {
+            sourceRuntimeLifecycle.accountChanged(saved.getId());
+        } else {
+            sourceRuntimeLifecycle.repairInactive(saved.getId(), status);
+        }
         return saved;
     }
 

@@ -122,10 +122,10 @@ class AlertRuleReviewTest {
         blocked(values, FACTS, Reason.RULE_RECOVERY_UNAVAILABLE);
         var unlimited = rule(Map.of(AlertRuleReview.ALL_CHANNELS, true));
         unlimited.remove("threshold");
-        assertThatThrownBy(() -> AlertRuleReview.prepare(unlimited, FACTS))
-            .isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
-                assertThat(blocked.reason()).isEqualTo(Reason.RULE_THRESHOLD_REQUIRED)
-            );
+        assertThatThrownBy(() -> AlertRuleReview.prepare(unlimited, FACTS)).isInstanceOfSatisfying(
+            DeviceReviewBlocked.class,
+            blocked -> assertThat(blocked.reason()).isEqualTo(Reason.RULE_THRESHOLD_REQUIRED)
+        );
     }
 
     private static void blocked(
@@ -133,10 +133,11 @@ class AlertRuleReviewTest {
         AlertRuleReview.Facts facts,
         Reason reason
     ) {
-        assertThatThrownBy(() -> AlertRuleReview.prepare(rule(values), facts))
-            .isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
-                assertThat(blocked.reason()).isEqualTo(reason)
-            );
+        assertThatThrownBy(() ->
+            AlertRuleReview.prepare(rule(values), facts)
+        ).isInstanceOfSatisfying(DeviceReviewBlocked.class, blocked ->
+            assertThat(blocked.reason()).isEqualTo(reason)
+        );
     }
 
     private static AlertRuleReview.Facts facts(List<Map<String, String>> metrics) {

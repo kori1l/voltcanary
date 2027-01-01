@@ -7,6 +7,9 @@ import com.voltcanary.aiagent.dto.TestModelProviderResponse;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
+import com.voltcanary.aiagent.service.DashboardOperationProtocol;
+import com.voltcanary.aiagent.service.DashboardOperationSchema;
+import com.voltcanary.aiagent.service.DeviceCreationSchema;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -46,18 +49,15 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
         JsonNode schema = null;
         if (selected.modelConfig().isSupportsJson()) {
             if (
-                com.voltcanary.aiagent.service.DashboardOperationProtocol.VERSION.equals(
-                    context.get("dashboardPlanningProtocol")
-                )
-            ) schema = mapper.valueToTree(
-                com.voltcanary.aiagent.service.DashboardOperationSchema.response(context)
-            );
-            else if (
+                DashboardOperationProtocol.VERSION.equals(context.get("dashboardPlanningProtocol"))
+            ) {
+                schema = mapper.valueToTree(DashboardOperationSchema.response(context));
+            } else if (
                 context.containsKey("originalDeviceRequest") &&
                 !context.containsKey("dashboardWidgetTypes")
-            ) schema = mapper.valueToTree(
-                com.voltcanary.aiagent.service.DeviceCreationSchema.response(context)
-            );
+            ) {
+                schema = mapper.valueToTree(DeviceCreationSchema.response(context));
+            }
         }
         long timeout =
             selected.modelConfig().getTimeoutMs() == null
@@ -71,10 +71,12 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
             false,
             timeout
         );
-        if (
-            "PROVIDER_RESPONSE_INCOMPLETE".equals(result.failure())
-        ) throw new IncompleteModelResponseException();
-        if (result.failure() != null) throw new IllegalArgumentException(result.failure());
+        if ("PROVIDER_RESPONSE_INCOMPLETE".equals(result.failure())) {
+            throw new IncompleteModelResponseException();
+        }
+        if (result.failure() != null) {
+            throw new IllegalArgumentException(result.failure());
+        }
         return parser.parse(
             selected.provider().getProviderType().name(),
             selected.modelConfig().getModelId(),

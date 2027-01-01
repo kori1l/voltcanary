@@ -15,11 +15,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -44,14 +46,18 @@ public class ObservationReads {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public VclObservationPage read(VclObservationRead request) {
         var current = readiness.read(request.pin());
-        if (!current.journalReady()) fail(ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE);
+        if (!current.journalReady()) {
+            fail(ObservationFailureCode.SOURCE_CAPTURE_UNAVAILABLE);
+        }
         long after = VclObservationReadiness.checkpoint(request.afterCheckpoint());
         long through = VclObservationReadiness.checkpoint(request.throughCheckpoint());
         if (
             !request.inputGeneration().equals(current.inputGeneration()) ||
             after < VclObservationReadiness.checkpoint(current.generationStartCheckpoint()) ||
             through > VclObservationReadiness.checkpoint(current.headCheckpoint())
-        ) fail(ObservationFailureCode.OBSERVATION_READ_CONFLICT);
+        ) {
+            fail(ObservationFailureCode.OBSERVATION_READ_CONFLICT);
+        }
         var pin = request.pin();
         var definition = definition(pin);
         var types = new HashMap<String, VclSourceFieldType>();
@@ -60,7 +66,7 @@ public class ObservationReads {
             .forEach(field -> types.put(field.path("id").asText(), fieldType(field.path("type"))));
         boolean ranged = request.eventFrom() != null;
         var page = jdbc.execute(
-            (org.springframework.jdbc.core.ConnectionCallback<VclObservationPage>) connection -> {
+            (ConnectionCallback<VclObservationPage>) connection -> {
                 var values = new ArrayList<JsonNode>();
                 int bytes = 0;
                 boolean byteLimit = false;
@@ -93,7 +99,9 @@ public class ObservationReads {
                                 next <= checkpoint ||
                                 next > through ||
                                 (!ranged && next != checkpoint + CHECKPOINT_INCREMENT)
-                            ) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+                            ) {
+                                fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+                            }
                             String payload = rows.getString("payload");
                             var value = verified(rows, payload, types);
                             int length = payload.getBytes(StandardCharsets.UTF_8).length;
@@ -107,17 +115,19 @@ public class ObservationReads {
                         }
                     }
                 }
-                if (ranged) return VclObservationPage.ranged(
-                    request,
-                    values,
-                    byteLimit || rowLimit,
-                    byteLimit
-                        ? VclObservationTruncationReason.PAGE_BYTES
-                        : VclObservationTruncationReason.PAGE_ROWS
-                );
-                if (checkpoint < through && !byteLimit && values.size() < request.limit()) fail(
-                    ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT
-                );
+                if (ranged) {
+                    return VclObservationPage.ranged(
+                        request,
+                        values,
+                        byteLimit || rowLimit,
+                        byteLimit
+                            ? VclObservationTruncationReason.PAGE_BYTES
+                            : VclObservationTruncationReason.PAGE_ROWS
+                    );
+                }
+                if (checkpoint < through && !byteLimit && values.size() < request.limit()) {
+                    fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+                }
                 return VclObservationPage.of(
                     request,
                     values,
@@ -127,7 +137,9 @@ public class ObservationReads {
                 );
             }
         );
-        if (page == null) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        if (page == null) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
         page.requireSchema(definition);
         page.bytes();
         return page;
@@ -168,11 +180,11 @@ public class ObservationReads {
         if (ranged) {
             query.setObject(
                 parameter++,
-                Instant.parse(request.eventFrom()).atOffset(java.time.ZoneOffset.UTC)
+                Instant.parse(request.eventFrom()).atOffset(ZoneOffset.UTC)
             );
             query.setObject(
                 parameter++,
-                Instant.parse(request.eventUntil()).atOffset(java.time.ZoneOffset.UTC)
+                Instant.parse(request.eventUntil()).atOffset(ZoneOffset.UTC)
             );
         }
         query.setInt(parameter, request.limit() + (ranged ? RANGE_TRUNCATION_PROBE_ROWS : 0));
@@ -186,13 +198,17 @@ public class ObservationReads {
         if (
             rows.getLong("schema_revision") != pin.schemaRevision() ||
             !pin.snapshotId().equals(rows.getObject("snapshot_id", UUID.class))
-        ) fail(ObservationFailureCode.OBSERVATION_READ_CONFLICT);
+        ) {
+            fail(ObservationFailureCode.OBSERVATION_READ_CONFLICT);
+        }
         if (
             ObservationInputStatus.ACCEPTED != inputStatus(rows.getString("status")) ||
             !pin.bindingId().equals(rows.getObject("binding_id", UUID.class)) ||
             !pin.accountId().equals(rows.getObject("account_id", UUID.class)) ||
             !pin.deviceId().equals(rows.getObject("device_id", UUID.class))
-        ) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        ) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
         String inputDigest = rows.getString("input_digest");
         if (
             !rows.getBoolean("receipt_payload_cleared") ||
@@ -209,13 +225,15 @@ public class ObservationReads {
         String payload,
         Map<String, VclSourceFieldType> types
     ) throws SQLException {
-        if (rows.getString("canonical_digest") == null) fail(
-            ObservationFailureCode.OBSERVATION_INTEGRITY_UNAVAILABLE
-        );
-        if (payload == null) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
-        if (!VclCanonical.sha256(payload).equals(rows.getString("canonical_digest"))) fail(
-            ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT
-        );
+        if (rows.getString("canonical_digest") == null) {
+            fail(ObservationFailureCode.OBSERVATION_INTEGRITY_UNAVAILABLE);
+        }
+        if (payload == null) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
+        if (!VclCanonical.sha256(payload).equals(rows.getString("canonical_digest"))) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
         var value = parser.readJson(payload.getBytes(StandardCharsets.UTF_8));
         if (
             !payload.equals(VclCanonical.encode(value)) ||
@@ -232,15 +250,21 @@ public class ObservationReads {
                 .getObject("recorded_at", OffsetDateTime.class)
                 .toInstant()
                 .equals(Instant.parse(value.path("recordedAt").asText()))
-        ) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        ) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
         var found = new HashMap<String, VclSourceFieldType>();
         value.path("fields").forEach(field -> {
             if (
                 found.putIfAbsent(field.path("fieldId").asText(), fieldType(field.path("type"))) !=
                 null
-            ) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+            ) {
+                fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+            }
         });
-        if (!found.equals(types)) fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        if (!found.equals(types)) {
+            fail(ObservationFailureCode.OBSERVATION_JOURNAL_CORRUPT);
+        }
         return value;
     }
 

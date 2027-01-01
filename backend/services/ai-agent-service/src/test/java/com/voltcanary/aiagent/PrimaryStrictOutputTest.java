@@ -4,19 +4,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities;
 import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
+import com.voltcanary.aiagent.orchestration.contract.ModelAttemptOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
+import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class PrimaryStrictOutputTest {
 
@@ -25,11 +38,8 @@ class PrimaryStrictOutputTest {
 
     @Test
     void unsupportedProviderSchemaMakesExactlyOneExchangeWithoutModeOrModelFallback() throws Exception {
-        var exchanges = new java.util.concurrent.atomic.AtomicInteger();
-        var server = com.sun.net.httpserver.HttpServer.create(
-            new java.net.InetSocketAddress("127.0.0.1", 0),
-            0
-        );
+        var exchanges = new AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/chat/completions", exchange -> {
             exchanges.incrementAndGet();
             var request = mapper.readTree(exchange.getRequestBody());
@@ -42,23 +52,17 @@ class PrimaryStrictOutputTest {
         try {
             var config = new AiModelConfig();
             config.setModelId("pinned-fixture");
-            var provider = new com.voltcanary.aiagent.domain.AiModelProvider();
-            provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+            var provider = new AiModelProvider();
+            provider.setProviderType(AiModelProviderType.OPENAI);
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             var transport = new PrimaryModelTransport(
                 mapper,
                 new AiResolvedModel(provider, config, "fixture"),
-                new com.voltcanary.aiagent.security.AuthenticatedUser(
-                    java.util.UUID.randomUUID(),
-                    "fixture@example.invalid",
-                    UserRole.USER
-                ),
-                org.mockito.Mockito.mock(
-                    com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder.class
-                )
+                new AuthenticatedUser(UUID.randomUUID(), "fixture@example.invalid", UserRole.USER),
+                Mockito.mock(AiAgentModelRunRecorder.class)
             );
-            var route = org.mockito.Mockito.mock(ModelRouting.Route.class);
-            org.mockito.Mockito.when(route.candidate()).thenReturn(
+            var route = Mockito.mock(ModelRouting.Route.class);
+            Mockito.when(route.candidate()).thenReturn(
                 new ModelRouting.ReservedCandidate(
                     "provider",
                     "pinned",
@@ -66,7 +70,7 @@ class PrimaryStrictOutputTest {
                     128000L,
                     112000L,
                     1000L,
-                    com.voltcanary.aiagent.orchestration.contract.ModelAttemptOutputMode.STRICT_JSON,
+                    ModelAttemptOutputMode.STRICT_JSON,
                     null
                 )
             );
@@ -114,7 +118,7 @@ class PrimaryStrictOutputTest {
             normalized.at("/command/payload/name").asText()
         );
         validator.validate("stepResponse", normalized);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) normalized).put("unexpected", true);
+        ((ObjectNode) normalized).put("unexpected", true);
         assertThrows(IllegalArgumentException.class, () ->
             validator.validate("stepResponse", normalized)
         );
@@ -154,7 +158,7 @@ class PrimaryStrictOutputTest {
                 """
             )
         );
-        var expected = java.util.Map.of(
+        var expected = Map.of(
             "VEHICLE",
             "\"VEHICLE\"",
             "\"VEHICLE\"",
@@ -168,15 +172,19 @@ class PrimaryStrictOutputTest {
             "{\"a\":1}",
             "{\"a\":1}"
         );
-        for (var entry : expected.entrySet()) assertEquals(
-            mapper.readTree(entry.getValue()),
-            projection.normalize(wire("value", entry.getKey())).path("value")
-        );
-        for (String broken : List.of("", " ", "{\"a\":", "[1", "\"open", "{\"a\":1,\"a\":2}")) assertThrows(
-            ModelRouting.Stop.class,
-            () -> projection.normalize(wire("value", broken)),
-            broken
-        );
+        for (var entry : expected.entrySet()) {
+            assertEquals(
+                mapper.readTree(entry.getValue()),
+                projection.normalize(wire("value", entry.getKey())).path("value")
+            );
+        }
+        for (String broken : List.of("", " ", "{\"a\":", "[1", "\"open", "{\"a\":1,\"a\":2}")) {
+            assertThrows(
+                ModelRouting.Stop.class,
+                () -> projection.normalize(wire("value", broken)),
+                broken
+            );
+        }
         assertThrows(ModelRouting.Stop.class, () ->
             projection.normalize(wire("arguments", "VEHICLE"))
         );
@@ -213,21 +221,13 @@ class PrimaryStrictOutputTest {
             ModelOutputMode.NATIVE_TOOLS
         )) {
             for (String code : List.of("PROVIDER_REFUSAL", "PROVIDER_RESPONSE_INCOMPLETE")) {
-                var rejected = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
-                    "private partial output",
-                    null,
-                    code
-                );
+                var rejected = new SpringAiExchange.Result("private partial output", null, code);
                 assertEquals(code, transport.complete(rejected, mode, body).completionCode());
                 assertEquals(mode, transport.complete(rejected, mode, body).outputMode());
                 assertEquals("", transport.complete(rejected, mode, body).proposalJson());
             }
         }
-        var malformed = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
-            "broken",
-            null,
-            null
-        );
+        var malformed = new SpringAiExchange.Result("broken", null, null);
         assertEquals(
             "STRICT_OUTPUT_INVALID",
             transport.complete(malformed, ModelOutputMode.STRICT_JSON, body).completionCode()
@@ -251,7 +251,9 @@ class PrimaryStrictOutputTest {
             schema.forEach(this::checkSubset);
             return;
         }
-        if (!schema.isObject()) return;
+        if (!schema.isObject()) {
+            return;
+        }
         assertFalse(schema.has("oneOf"));
         assertFalse(schema.has("allOf"));
         assertFalse(schema.has("if"));

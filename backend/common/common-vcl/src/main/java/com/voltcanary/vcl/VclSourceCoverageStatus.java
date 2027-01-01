@@ -8,7 +8,9 @@ public enum VclSourceCoverageStatus {
 
     @JsonCreator
     public static VclSourceCoverageStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Coverage status is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Coverage status is required");
+        }
         return valueOf(value);
     }
 }

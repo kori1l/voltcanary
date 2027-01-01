@@ -36,13 +36,16 @@ public final class DashboardOperationGoals {
             .put("type", "string")
             .put("minLength", 1)
             .put("maxLength", MAX_GOAL_ID_CHARACTERS);
-        for (var variant : schema.at(OPERATION_VARIANTS)) field(mapper, variant, item);
+        for (var variant : schema.at(OPERATION_VARIANTS)) {
+            field(mapper, variant, item);
+        }
     }
 
     /** Before the step context is loaded nothing says whether references are needed. */
     public static void withdraw(JsonNode schema) {
-        for (var variant : schema.at(OPERATION_VARIANTS))
+        for (var variant : schema.at(OPERATION_VARIANTS)) {
             ((ObjectNode) variant.path("properties")).remove(FIELD);
+        }
     }
 
     static void require(ObjectMapper mapper, JsonNode schema, List<AssistantProtocol.Goal> open) {
@@ -82,8 +85,11 @@ public final class DashboardOperationGoals {
 
     static JsonNode strip(JsonNode payload) {
         var result = payload.deepCopy();
-        for (var operation : result.path(OPERATIONS))
-            if (operation instanceof ObjectNode fields) fields.remove(FIELD);
+        for (var operation : result.path(OPERATIONS)) {
+            if (operation instanceof ObjectNode fields) {
+                fields.remove(FIELD);
+            }
+        }
         return result;
     }
 }

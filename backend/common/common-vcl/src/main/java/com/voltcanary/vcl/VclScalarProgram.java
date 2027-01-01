@@ -3,6 +3,7 @@ package com.voltcanary.vcl;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Immutable, bounded, statically checked scalar IR. Not an execution grant. */
@@ -25,7 +26,7 @@ public final class VclScalarProgram {
             JsonNode literal,
             List<Node> arguments
         ) {
-            this.operation = java.util.Objects.requireNonNull(operation);
+            this.operation = Objects.requireNonNull(operation);
             this.method = method;
             boolean valid = switch (operation) {
                 case CONST -> method == null &&
@@ -41,9 +42,9 @@ public final class VclScalarProgram {
                     literal == null &&
                     !arguments.isEmpty();
             };
-            if (!valid) throw new IllegalArgumentException(
-                "Scalar node payload does not match operation"
-            );
+            if (!valid) {
+                throw new IllegalArgumentException("Scalar node payload does not match operation");
+            }
             this.type = type;
             this.fieldId = fieldId;
             this.literal = literal == null ? null : literal.deepCopy();
@@ -55,9 +56,9 @@ public final class VclScalarProgram {
         }
 
         public VclScalarMethod method() {
-            if (operation != VclExpressionOperation.CALL) throw new IllegalStateException(
-                "Only calls have a scalar method"
-            );
+            if (operation != VclExpressionOperation.CALL) {
+                throw new IllegalStateException("Only calls have a scalar method");
+            }
             return method;
         }
 

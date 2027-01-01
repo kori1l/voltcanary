@@ -1,17 +1,20 @@
 package com.voltcanary.device.configurable.application;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceFieldType;
 import com.voltcanary.vcl.VclSourceMappingMethod;
 import com.voltcanary.vcl.VclSourceMappingReview;
 import com.voltcanary.vcl.VclSourceNormalization;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -43,11 +46,12 @@ public class SourceMappingPreviews {
         JsonNode sample
     ) {
         var source = catalog.describe(actor.id(), id, revision);
-        if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
-        if (source.currentSchemaRevision() != revision) throw new VclException(
-            "BINDING_REVISION_CHANGED",
-            ""
-        );
+        if (!source.sourceActive()) {
+            throw new VclException("SOURCE_NOT_ACTIVE", "");
+        }
+        if (source.currentSchemaRevision() != revision) {
+            throw new VclException("BINDING_REVISION_CHANGED", "");
+        }
         VclSourceFieldType type = inputType(
             source,
             fieldId,
@@ -55,10 +59,9 @@ public class SourceMappingPreviews {
         );
         JsonNode result = VclSourceMappingReview.convert(type, conversion, sample);
         String digest = digest(source, fieldId, conversion);
-        if (!source.equals(catalog.describe(actor.id(), id, revision))) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
+        if (!source.equals(catalog.describe(actor.id(), id, revision))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         return new Preview(id, revision, source.snapshotId(), digest, result);
     }
 
@@ -89,26 +92,24 @@ public class SourceMappingPreviews {
         if (
             !metrics.isObject() ||
             metrics.size() > MAX_EVENT_METRICS ||
-            java.util.stream.StreamSupport.stream(metrics.spliterator(), false).anyMatch(
-                JsonNode::isNull
-            )
+            StreamSupport.stream(metrics.spliterator(), false).anyMatch(JsonNode::isNull)
         ) {
             throw new VclException("SOURCE_NORMALIZATION_INVALID", "/metrics");
         }
         var source = catalog.describe(actor.id(), id, revision);
-        if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
-        if (!snapshotId.equals(source.snapshotId())) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
+        if (!source.sourceActive()) {
+            throw new VclException("SOURCE_NOT_ACTIVE", "");
+        }
+        if (!snapshotId.equals(source.snapshotId())) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         var normalized = VclSourceNormalization.normalize(
             objectMap(metrics),
             objectMap(catalog.normalization(source))
         );
-        if (!source.equals(catalog.describe(actor.id(), id, revision))) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
+        if (!source.equals(catalog.describe(actor.id(), id, revision))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         return new EventReplay(
             id,
             source.deviceId(),
@@ -120,10 +121,7 @@ public class SourceMappingPreviews {
     }
 
     private Map<String, Object> objectMap(JsonNode value) {
-        return mapper.convertValue(
-            value,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(value, new TypeReference<Map<String, Object>>() {});
     }
 
     public Replay replay(
@@ -134,7 +132,9 @@ public class SourceMappingPreviews {
         JsonNode sample
     ) {
         var source = catalog.describe(actor.id(), id, revision);
-        if (!source.sourceActive()) throw new VclException("SOURCE_NOT_ACTIVE", "");
+        if (!source.sourceActive()) {
+            throw new VclException("SOURCE_NOT_ACTIVE", "");
+        }
         var reviewed = history.conversion(source, fieldId);
         var identity = JsonNodeFactory.instance
             .objectNode()
@@ -144,15 +144,14 @@ public class SourceMappingPreviews {
             reviewed.orElse(identity),
             sample
         );
-        if (!source.equals(catalog.describe(actor.id(), id, revision))) throw new VclException(
-            "METADATA_SNAPSHOT_CHANGED",
-            ""
-        );
+        if (!source.equals(catalog.describe(actor.id(), id, revision))) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
         return new Replay(id, revision, source.snapshotId(), source.definitionDigest(), result);
     }
 
     private static VclSourceFieldType inputType(
-        com.voltcanary.vcl.VclSourceBindingDescription source,
+        VclSourceBindingDescription source,
         UUID field,
         boolean reviewed
     ) {
@@ -166,20 +165,11 @@ public class SourceMappingPreviews {
         throw new VclException("MAPPING_FIELD_UNAVAILABLE", "");
     }
 
-    static String digest(
-        com.voltcanary.vcl.VclSourceBindingDescription source,
-        UUID fieldId,
-        JsonNode conversion
-    ) {
+    static String digest(VclSourceBindingDescription source, UUID fieldId, JsonNode conversion) {
         return digest(source.definitionDigest(), source.accessScopeDigest(), fieldId, conversion);
     }
 
     static String digest(String definitionDigest, String scope, UUID fieldId, JsonNode conversion) {
-        return com.voltcanary.vcl.VclSourceMappingReview.digest(
-            definitionDigest,
-            scope,
-            fieldId,
-            conversion
-        );
+        return VclSourceMappingReview.digest(definitionDigest, scope, fieldId, conversion);
     }
 }

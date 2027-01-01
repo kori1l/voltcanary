@@ -4,12 +4,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.exception.NotFoundException;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableBinding;
+import com.voltcanary.device.variable.port.VariableBindingAccess;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +22,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class VariableBindingRows
-    implements com.voltcanary.device.variable.port.VariableBindingAccess
-{
+public class VariableBindingRows implements VariableBindingAccess {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -103,7 +103,7 @@ public class VariableBindingRows
         } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid binding", failure);
         }
-        var now = java.sql.Timestamp.from(clock.instant());
+        var now = Timestamp.from(clock.instant());
         if (insert) {
             jdbc.update(
                 """

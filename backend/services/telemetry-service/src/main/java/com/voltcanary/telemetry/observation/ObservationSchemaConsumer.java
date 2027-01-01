@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -32,7 +34,7 @@ public class ObservationSchemaConsumer {
     )
     public void consume(String wire) {
         try {
-            var root = parser.readJson(wire.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var root = parser.readJson(wire.getBytes(StandardCharsets.UTF_8));
             fields(
                 root,
                 Set.of(
@@ -53,7 +55,9 @@ public class ObservationSchemaConsumer {
                 !SourceBindingSchemaEvent.PRODUCER.equals(root.path("producer").textValue()) ||
                 !root.path("correlationId").isTextual() ||
                 root.path("correlationId").textValue().length() > MAX_CORRELATION_ID_LENGTH
-            ) invalid();
+            ) {
+                invalid();
+            }
             var payload = root.path("payload");
             fields(payload, Set.of("pin", "canonicalDefinition", "sourceActive"));
             fields(
@@ -72,9 +76,13 @@ public class ObservationSchemaConsumer {
                 !payload.path("pin").path("schemaRevision").isIntegralNumber() ||
                 !payload.path("sourceActive").isBoolean() ||
                 !payload.path("canonicalDefinition").isTextual()
-            ) invalid();
+            ) {
+                invalid();
+            }
             var pin = mapper.treeToValue(payload.path("pin"), SourceBindingSchemaPin.class);
-            if (!pin.accountId().toString().equals(root.path("accountId").textValue())) invalid();
+            if (!pin.accountId().toString().equals(root.path("accountId").textValue())) {
+                invalid();
+            }
             var event = new SourceBindingSchemaEvent(
                 UUID.fromString(root.path("eventId").textValue()),
                 SourceBindingSchemaEvent.RECORD_VERSION,
@@ -84,10 +92,12 @@ public class ObservationSchemaConsumer {
                 Instant.parse(root.path("occurredAt").textValue()),
                 SourceBindingSchemaEvent.PRODUCER
             );
-            if (properties.captures(pin.bindingId())) schemas.apply(event);
+            if (properties.captures(pin.bindingId())) {
+                schemas.apply(event);
+            }
         } catch (ObservationCaptureUnavailable failure) {
             throw failure;
-        } catch (RuntimeException | java.io.IOException failure) {
+        } catch (RuntimeException | IOException failure) {
             throw new ObservationCaptureUnavailable(
                 ObservationFailureCode.OBSERVATION_SCHEMA_INVALID,
                 failure
@@ -98,7 +108,9 @@ public class ObservationSchemaConsumer {
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !expected.equals(actual)) invalid();
+        if (!node.isObject() || !expected.equals(actual)) {
+            invalid();
+        }
     }
 
     private static void invalid() {

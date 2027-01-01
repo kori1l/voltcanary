@@ -10,8 +10,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclMetadata;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -67,12 +69,12 @@ class VclTimingPlanTest {
         assertTrue(
             PLAN.requiredInputs()
                 .stream()
-                .anyMatch(input -> input.kind() == com.voltcanary.vcl.VclMetadata.Resource.DATASET)
+                .anyMatch(input -> input.kind() == VclMetadata.Resource.DATASET)
         );
         assertTrue(
             PLAN.requiredInputs()
                 .stream()
-                .anyMatch(input -> input.kind() == com.voltcanary.vcl.VclMetadata.Resource.BINDING)
+                .anyMatch(input -> input.kind() == VclMetadata.Resource.BINDING)
         );
     }
 
@@ -134,7 +136,7 @@ class VclTimingPlanTest {
         assertEquals("TIMING_PROGRESS_REQUIRED", watermark(null).reason());
         assertEquals(
             "TIMING_PROGRESS_REQUIRED",
-            watermark(java.util.Arrays.asList((VclTimingPlan.Progress) null)).reason()
+            watermark(Arrays.asList((VclTimingPlan.Progress) null)).reason()
         );
     }
 
@@ -224,10 +226,11 @@ class VclTimingPlanTest {
     void changedRootPolicyChangesReplayDigestAndSupportsZeroLateness() {
         var wire = (ObjectNode) BundleFixtures.document("timing").json();
         ((ObjectNode) wire.at("/spec/timing")).put("allowedLatenessUs", "0");
-        for (var node : wire.at("/spec/nodes"))
+        for (var node : wire.at("/spec/nodes")) {
             if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put("allowedLatenessUs", "0");
             }
+        }
         var changed = BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(wire.toString()),
             BundleFixtures.METADATA
@@ -253,13 +256,14 @@ class VclTimingPlanTest {
             .put("allowedLatenessUs", Long.toString(Long.MAX_VALUE))
             .put("maxFutureSkewUs", Long.toString(Long.MAX_VALUE))
             .put("idleTimeoutUs", Long.toString(Long.MAX_VALUE));
-        for (var node : wire.at("/spec/nodes"))
+        for (var node : wire.at("/spec/nodes")) {
             if (VclGraphMethod.ABSENT_WITHIN.matches(node.path("method"))) {
                 ((ObjectNode) node.path("config")).put(
                     "allowedLatenessUs",
                     Long.toString(Long.MAX_VALUE)
                 );
             }
+        }
         var compiled = BundleFixtures.COMPILER.compile(
             BundleFixtures.PARSER.parse(wire.toString()),
             BundleFixtures.METADATA
@@ -334,8 +338,9 @@ class VclTimingPlanTest {
 
     private static ArrayList<VclTimingPlan.Progress> inputs(Instant time) {
         var result = new ArrayList<VclTimingPlan.Progress>();
-        for (var input : PLAN.requiredInputs())
+        for (var input : PLAN.requiredInputs()) {
             result.add(new VclTimingPlan.Progress(input, time, time));
+        }
         return result;
     }
 

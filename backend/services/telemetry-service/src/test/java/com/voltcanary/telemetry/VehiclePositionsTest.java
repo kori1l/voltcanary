@@ -7,12 +7,18 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.position.PositionFreshness;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
+import com.voltcanary.telemetry.dto.TelemetryChartPointResponse;
+import com.voltcanary.telemetry.dto.TelemetryMetricResponse;
 import com.voltcanary.telemetry.producer.TelemetryDeadLetterPublisher;
 import com.voltcanary.telemetry.producer.TelemetryValidatedPublisher;
 import com.voltcanary.telemetry.service.PositionReads;
 import com.voltcanary.telemetry.service.TelemetryEventProcessor;
+import com.voltcanary.telemetry.service.TelemetryFieldReads;
+import com.voltcanary.telemetry.service.TelemetryQueryService;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -50,17 +56,15 @@ class VehiclePositionsTest {
     TelemetryDeadLetterPublisher deadLetters;
 
     @Autowired
-    com.voltcanary.telemetry.service.TelemetryFieldReads fieldReads;
+    TelemetryFieldReads fieldReads;
 
     @Autowired
-    com.voltcanary.telemetry.service.TelemetryQueryService queries;
+    TelemetryQueryService queries;
 
     @Test
     void configuredFieldsAreStoredWithPositionsAndCustomNumericCharts() {
         UUID device = UUID.randomUUID();
-        Instant at = Instant.now()
-            .minusSeconds(5)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant at = Instant.now().minusSeconds(5).truncatedTo(ChronoUnit.MILLIS);
         var configured = Map.of(
             "acceleration",
             Map.of(
@@ -97,10 +101,10 @@ class VehiclePositionsTest {
                 .get("value")
         ).isEqualTo(false);
         assertThat(fieldReads.latest(device, "configured"))
-            .extracting(com.voltcanary.telemetry.service.TelemetryFieldReads.Field::key)
+            .extracting(TelemetryFieldReads.Field::key)
             .containsExactlyInAnyOrder("acceleration", "doors");
         assertThat(queries.getMetrics(device))
-            .extracting(com.voltcanary.telemetry.dto.TelemetryMetricResponse::name)
+            .extracting(TelemetryMetricResponse::name)
             .contains("acceleration");
         assertThat(
             queries
@@ -133,16 +137,14 @@ class VehiclePositionsTest {
         assertThat(
             queries.chart(device, "doors", at.minusSeconds(1), at.plusSeconds(2), null).points()
         )
-            .extracting(com.voltcanary.telemetry.dto.TelemetryChartPointResponse::value)
+            .extracting(TelemetryChartPointResponse::value)
             .containsExactly(0.0, 1.0);
     }
 
     @Test
     void storesOnlyAtomicAcceptedPositionsAndHonorsSourceTimeAndDuplicates() {
         UUID device = UUID.randomUUID();
-        Instant at = Instant.now()
-            .minusSeconds(60)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
         var event = event(
             device,
             "gps",
@@ -179,9 +181,7 @@ class VehiclePositionsTest {
     @Test
     void boundedHistoryIsNewestAscendingAndRangeDoesNotExpand() {
         UUID device = UUID.randomUUID();
-        Instant end = Instant.now()
-            .minusSeconds(1)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant end = Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MILLIS);
         for (int i = 0; i < 1005; i++) {
             Instant at = end.minusSeconds(i);
             jdbc.update(
@@ -190,8 +190,8 @@ class VehiclePositionsTest {
                 UUID.randomUUID(),
                 device,
                 "gps",
-                java.sql.Timestamp.from(at),
-                java.sql.Timestamp.from(at),
+                Timestamp.from(at),
+                Timestamp.from(at),
                 44.8,
                 20.4,
                 null,
@@ -214,28 +214,28 @@ class VehiclePositionsTest {
     @Test
     void recordingsCursorKeepsAtomicVehicleValuesAndDoesNotSkipBoundarySamples() {
         UUID device = UUID.randomUUID();
-        Instant at = Instant.now()
-            .minusSeconds(30)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-        for (int i = 0; i < 5; i++) processor.process(
-            event(
-                device,
-                "gps",
-                at.plusSeconds(i * 5),
-                Map.of(
-                    "latitude",
-                    44.8,
-                    "longitude",
-                    20.4,
-                    "ignition",
-                    0,
-                    "fuelPercent",
-                    0,
-                    "odometerKm",
-                    123.0
+        Instant at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MILLIS);
+        for (int i = 0; i < 5; i++) {
+            processor.process(
+                event(
+                    device,
+                    "gps",
+                    at.plusSeconds(i * 5),
+                    Map.of(
+                        "latitude",
+                        44.8,
+                        "longitude",
+                        20.4,
+                        "ignition",
+                        0,
+                        "fuelPercent",
+                        0,
+                        "odometerKm",
+                        123.0
+                    )
                 )
-            )
-        );
+            );
+        }
         var first = reads.recordings(
             device,
             "gps",
@@ -300,9 +300,7 @@ class VehiclePositionsTest {
     @Test
     void preservesJourneyContextInHistoryAndRawReadingsWithoutCarryingForwardMissingFields() {
         UUID device = UUID.randomUUID();
-        Instant at = Instant.now()
-            .minusSeconds(60)
-            .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
         processor.process(event(device, "hsl", at, Map.of("latitude", 60.18, "longitude", 24.92)));
         var context = Map.<String, Object>of(
             "routeId",
@@ -335,7 +333,7 @@ class VehiclePositionsTest {
                 "select metrics_json from telemetry_readings where device_id=? and recorded_at=?",
                 String.class,
                 device,
-                java.sql.Timestamp.from(at.plusSeconds(5))
+                Timestamp.from(at.plusSeconds(5))
             )
         ).contains("transport", "Käpylä");
         processor.process(

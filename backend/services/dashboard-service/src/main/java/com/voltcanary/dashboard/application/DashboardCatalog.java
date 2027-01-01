@@ -43,7 +43,9 @@ public class DashboardCatalog {
         DashboardDefinition definition
     ) {
         validation.validate(definition);
-        if (actor.organizationWorkspaceId() == null) bindings.requireAuthorized(authorization, actor, definition);
+        if (actor.organizationWorkspaceId() == null) {
+            bindings.requireAuthorized(authorization, actor, definition);
+        }
         return idempotency.execute(
             actor,
             "/dashboards",
@@ -54,7 +56,11 @@ public class DashboardCatalog {
             () -> {
                 Dashboard saved = insert(actor, definition, DashboardLifecycleAction.CREATED);
                 if (actor.organizationWorkspaceId() != null) {
-                    bindings.requireAuthorized(authorization, actor, access.context(saved.id(), definition));
+                    bindings.requireAuthorized(
+                        authorization,
+                        actor,
+                        access.context(saved.id(), definition)
+                    );
                 }
                 return saved;
             }
@@ -99,24 +105,27 @@ public class DashboardCatalog {
                 access.owned(actor, saved.id())
             )
             .orElseThrow(() ->
-                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Creation receipt is unavailable")
+                new DashboardFailure(
+                    DashboardFailureCode.NOT_FOUND,
+                    "Creation receipt is unavailable"
+                )
             );
     }
 
-    public java.util.List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
+    public List<DashboardCapability> permissions(DashboardActor actor, UUID id) {
         return access.permissions(actor, id);
     }
 
     public DashboardDefinition definition(DashboardActor actor, UUID id, int revision) {
         var dashboard = access.owned(actor, id);
-        if (revision != dashboard.publishedRevision()) access.capability(
-            actor,
-            id,
-            DashboardCapability.HISTORY
-        );
+        if (revision != dashboard.publishedRevision()) {
+            access.capability(actor, id, DashboardCapability.HISTORY);
+        }
         return storage
             .revision(id, revision)
-            .orElseThrow(() -> new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Revision unavailable"))
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Revision unavailable")
+            )
             .definition();
     }
 
@@ -144,10 +153,12 @@ public class DashboardCatalog {
                 Dashboard source = access.capability(actor, id, DashboardCapability.COPY);
                 if (
                     source.publishedRevision() == 0 && !source.ownerUserId().equals(actor.userId())
-                ) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Publish an initial revision before sharing a copy"
-                );
+                ) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Publish an initial revision before sharing a copy"
+                    );
+                }
                 DashboardDefinition original =
                     source.publishedRevision() > 0
                         ? storage
@@ -174,7 +185,11 @@ public class DashboardCatalog {
         );
     }
 
-    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, DashboardLifecycleAction action) {
+    private Dashboard insert(
+        DashboardActor actor,
+        DashboardDefinition definition,
+        DashboardLifecycleAction action
+    ) {
         access.quota(actor);
         Instant now = clock.instant();
         Dashboard dashboard = new Dashboard(

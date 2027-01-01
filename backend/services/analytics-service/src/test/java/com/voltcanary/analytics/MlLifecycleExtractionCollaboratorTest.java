@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlDatasetSourceType;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class MlLifecycleExtractionCollaboratorTest {
 
@@ -139,16 +141,16 @@ class MlLifecycleExtractionCollaboratorTest {
         );
         when(
             internalBuilder.generate(
-                org.mockito.ArgumentMatchers.eq(internalVersion),
-                org.mockito.ArgumentMatchers.eq(config),
+                ArgumentMatchers.eq(internalVersion),
+                ArgumentMatchers.eq(config),
                 any(FeatureVectorContract.class),
                 any(MlFeatureInputs.class)
             )
         ).thenReturn(new MlFeatureGeneration(1, 0, Map.of(), List.of()));
         when(
             importedBuilder.generate(
-                org.mockito.ArgumentMatchers.eq(importedVersion),
-                org.mockito.ArgumentMatchers.eq(config),
+                ArgumentMatchers.eq(importedVersion),
+                ArgumentMatchers.eq(config),
                 any(FeatureVectorContract.class),
                 any(MlFeatureInputs.class)
             )
@@ -171,14 +173,14 @@ class MlLifecycleExtractionCollaboratorTest {
                 .rowCount()
         ).isEqualTo(2);
         verify(internalBuilder).generate(
-            org.mockito.ArgumentMatchers.eq(internalVersion),
-            org.mockito.ArgumentMatchers.eq(config),
+            ArgumentMatchers.eq(internalVersion),
+            ArgumentMatchers.eq(config),
             any(FeatureVectorContract.class),
             any(MlFeatureInputs.class)
         );
         verify(importedBuilder).generate(
-            org.mockito.ArgumentMatchers.eq(importedVersion),
-            org.mockito.ArgumentMatchers.eq(config),
+            ArgumentMatchers.eq(importedVersion),
+            ArgumentMatchers.eq(config),
             any(FeatureVectorContract.class),
             any(MlFeatureInputs.class)
         );
@@ -268,12 +270,9 @@ class MlLifecycleExtractionCollaboratorTest {
         return version;
     }
 
-    private java.util.List<String> jsonStrings(String json) {
+    private List<String> jsonStrings(String json) {
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(
-                json,
-                new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>() {}
-            );
+            return new ObjectMapper().readValue(json, new TypeReference<List<String>>() {});
         } catch (Exception failure) {
             throw new IllegalArgumentException(failure);
         }
@@ -297,7 +296,7 @@ class MlLifecycleExtractionCollaboratorTest {
             10L,
             jsonStrings(deviceTypesJson),
             jsonStrings(metricsJson),
-            java.util.Map.of(),
+            Map.of(),
             MlModelOrigin.TRAINED,
             false,
             false,

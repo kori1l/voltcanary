@@ -9,6 +9,8 @@ import com.voltcanary.analytics.repository.AnalyticsEventOutboxRepository;
 import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
+import com.voltcanary.common.events.analytics.VariableRuleEvidence;
 import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -105,10 +107,7 @@ public class AnalyticsOutboxService {
         );
     }
 
-    public void enqueueVariableAnomaly(
-        Anomaly anomaly,
-        com.voltcanary.common.events.analytics.VariableRuleEvidence evidence
-    ) {
+    public void enqueueVariableAnomaly(Anomaly anomaly, VariableRuleEvidence evidence) {
         var event = new AnomalyDetectedEvent(
             anomaly.getId(),
             anomaly.getDeviceId(),
@@ -137,10 +136,13 @@ public class AnalyticsOutboxService {
         );
     }
 
-    public void enqueueThresholdWindow(com.voltcanary.common.events.analytics.ThresholdWindowEvent window) {
-        enqueue("threshold:" + window.eventId(),
-            com.voltcanary.common.events.analytics.ThresholdWindowEvent.TOPIC,
-            window.deviceId().toString(), window);
+    public void enqueueThresholdWindow(ThresholdWindowEvent window) {
+        enqueue(
+            "threshold:" + window.eventId(),
+            ThresholdWindowEvent.TOPIC,
+            window.deviceId().toString(),
+            window
+        );
     }
 
     private void enqueue(String eventKey, String topic, String messageKey, Object payload) {

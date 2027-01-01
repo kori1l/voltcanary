@@ -2,19 +2,44 @@ package com.voltcanary.device.configurable;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
+import com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows;
 import com.voltcanary.device.configurable.adapter.JdbcNativeImports;
+import com.voltcanary.device.configurable.adapter.JdbcNativeRowMutations;
+import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
+import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.device.configurable.domain.NativeImportStatus;
+import com.voltcanary.device.configurable.domain.NativeSchema;
+import com.voltcanary.device.configurable.port.NativeHistoryRows;
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.SQLRecoverableException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 abstract class NativeImportsContract extends NativeRowsContract {
 
@@ -28,17 +53,11 @@ abstract class NativeImportsContract extends NativeRowsContract {
             .putObject("target")
             .put("kind", "DATASET")
             .put("datasetId", destination.dataset().schema().id().toString());
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) doc.at("/spec/storage/indexedFieldIds")
-        ).add(new UUID(0, 9).toString());
-        var catalog = new com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog(
-            source()
-        );
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        ((ArrayNode) doc.at("/spec/storage/indexedFieldIds")).add(new UUID(0, 9).toString());
+        var catalog = new JdbcNativeDatasetCatalog(source());
+        var schema = NativeSchema.compile(
             doc.toString(),
-            com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog.emptyMetadata(
-                owner.account()
-            )
+            JdbcNativeDatasetCatalog.emptyMetadata(owner.account())
         );
         catalog.register(
             owner.account(),
@@ -201,7 +220,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var f = fixture(true);
         String key = UUID.randomUUID().toString();
         StringBuilder csv = new StringBuilder("name,amount\n");
-        for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
+        for (int row = 0; row < 101; row++) {
+            csv.append("key-").append(row).append(",1.5\n");
+        }
         var prepared = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
         assertEquals(NativeImportStatus.PREPARED, prepared.status(), prepared.errors().toString());
         var running = applyImport(f, prepared, key);
@@ -232,7 +253,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var f = fixture(true);
         String key = UUID.randomUUID().toString();
         var csv = new StringBuilder("name,amount\n");
-        for (int row = 0; row < 101; row++) csv.append("key-").append(row).append(",1.5\n");
+        for (int row = 0; row < 101; row++) {
+            csv.append("key-").append(row).append(",1.5\n");
+        }
         var review = validate(f, document(f, csv.toString(), "CSV", "CHUNKED_UPSERT"), key);
         var running = applyImport(f, review, key);
         long firstRevision = running.progress().revision();
@@ -240,22 +263,17 @@ abstract class NativeImportsContract extends NativeRowsContract {
         assertEquals(100, first.progress().committedRows());
         long secondRevision = first.progress().revision();
 
-        var lostAcknowledgement = new org.springframework.jdbc.datasource.DelegatingDataSource(
-            source()
-        ) {
+        var lostAcknowledgement = new DelegatingDataSource(source()) {
             @Override
-            public java.sql.Connection getConnection() throws java.sql.SQLException {
+            public Connection getConnection() throws SQLException {
                 var actual = super.getConnection();
-                var connection = org.mockito.Mockito.mock(
-                    java.sql.Connection.class,
-                    org.mockito.AdditionalAnswers.delegatesTo(actual)
+                var connection = Mockito.mock(
+                    Connection.class,
+                    AdditionalAnswers.delegatesTo(actual)
                 );
-                org.mockito.Mockito.doAnswer(call -> {
+                Mockito.doAnswer(call -> {
                     actual.commit();
-                    throw new java.sql.SQLRecoverableException(
-                        "test lost commit acknowledgement",
-                        "08006"
-                    );
+                    throw new SQLRecoverableException("test lost commit acknowledgement", "08006");
                 })
                     .when(connection)
                     .commit();
@@ -333,7 +351,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             applied.result().path("datasetId").asText()
         );
         assertEquals(2, applied.result().path("dataVersion").asInt());
-        for (var receipt : applied.result().path("rows"))
+        for (var receipt : applied.result().path("rows")) {
             assertTrue(
                 queried
                     .rows()
@@ -342,6 +360,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
                         row.recordId().toString().equals(receipt.path("recordId").asText())
                     )
             );
+        }
     }
 
     @Test
@@ -616,7 +635,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             document(f, "name,amount\none,1\ntwo,2\n", "CSV", "ATOMIC_INSERT"),
             key
         );
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> applyImport(f, prepared, key));
             var second = pool.submit(() -> applyImport(f, prepared, key));
             assertEquals(first.get(), second.get());
@@ -647,7 +666,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             document(f, "name,amount\ntwo,2\n", "CSV", "ATOMIC_INSERT"),
             secondKey
         );
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
             var one = pool.submit(() -> {
                 try {
                     return applyImport(f, first, firstKey).status().name();
@@ -662,10 +681,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
                     return failure.code();
                 }
             });
-            assertEquals(
-                java.util.Set.of("SUCCEEDED", "VALIDATION_STALE"),
-                java.util.Set.of(one.get(), two.get())
-            );
+            assertEquals(Set.of("SUCCEEDED", "VALIDATION_STALE"), Set.of(one.get(), two.get()));
         }
         assertEquals(2, head(f).dataVersion());
     }
@@ -674,7 +690,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
     void maximumAtomicBatchCommitsAllFiveHundredRowsWithOneHeadVersion() {
         var f = fixture(false);
         var content = new StringBuilder("name,amount\n");
-        for (int i = 0; i < 500; i++) content.append("key-").append(i).append(",1\n");
+        for (int i = 0; i < 500; i++) {
+            content.append("key-").append(i).append(",1\n");
+        }
         String key = UUID.randomUUID().toString();
         var prepared = validate(f, document(f, content.toString(), "CSV", "ATOMIC_INSERT"), key);
         assertEquals(500, prepared.validRows(), prepared.errors().toString());
@@ -702,9 +720,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var applied = applyImport(f, review, key);
         assertEquals(NativeImportStatus.SUCCEEDED, applied.status());
         var after = head(f);
-        var history = new com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows(
+        var history = new JdbcNativeHistoryRows(
             source(),
-            new com.voltcanary.device.configurable.adapter.NativeQueryCursor(new byte[32], clock),
+            new NativeQueryCursor(new byte[32], clock),
             null
         );
         final int generationPageRows = 1;
@@ -724,17 +742,14 @@ abstract class NativeImportsContract extends NativeRowsContract {
             generationPageRows
         );
         assertNull(secondPage.nextAfterGeneration());
-        var states = java.util.stream.Stream.concat(
-            firstPage.items().stream(),
-            secondPage.items().stream()
-        ).collect(
-            java.util.stream.Collectors.toMap(
-                com.voltcanary.device.configurable.port.NativeHistoryRows.Generation::generation,
-                com.voltcanary.device.configurable.port.NativeHistoryRows.Generation::status
+        var states = Stream.concat(firstPage.items().stream(), secondPage.items().stream()).collect(
+            Collectors.toMap(
+                NativeHistoryRows.Generation::generation,
+                NativeHistoryRows.Generation::status
             )
         );
         assertEquals(
-            java.util.Map.of(
+            Map.of(
                 before.generation(),
                 NativeGenerationStatus.RETIRED,
                 after.generation(),
@@ -925,7 +940,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             UUID.class,
             review.id()
         );
-        var stage = new com.voltcanary.device.configurable.domain.NativeDataset(
+        var stage = new NativeDataset(
             f.account(),
             UUID.randomUUID(),
             2,
@@ -957,7 +972,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var snapshot = queries(clock).seal(f.account(), f.actor(), original);
         String key = UUID.randomUUID().toString();
         var review = validate(f, document(f, "name,amount\nnew,1\n", "CSV", "STAGED_REPLACE"), key);
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
             var one = pool.submit(() -> applyImport(f, review, key));
             var two = pool.submit(() -> applyImport(f, review, key));
             assertEquals(one.get(), two.get());
@@ -1034,19 +1049,13 @@ abstract class NativeImportsContract extends NativeRowsContract {
             .putObject("target")
             .put("kind", "DATASET")
             .put("datasetId", target.dataset().schema().id().toString());
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) schemaDocument.at(
-                "/spec/storage/indexedFieldIds"
-            )
-        ).add(new UUID(0, 9).toString());
-        var catalog = new com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog(
-            source()
+        ((ArrayNode) schemaDocument.at("/spec/storage/indexedFieldIds")).add(
+            new UUID(0, 9).toString()
         );
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        var catalog = new JdbcNativeDatasetCatalog(source());
+        var schema = NativeSchema.compile(
             schemaDocument.toString(),
-            com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog.emptyMetadata(
-                target.account()
-            )
+            JdbcNativeDatasetCatalog.emptyMetadata(target.account())
         );
         catalog.register(
             target.account(),
@@ -1143,39 +1152,40 @@ abstract class NativeImportsContract extends NativeRowsContract {
             prepared.reviewDigest(),
             prepared.reservationKey()
         );
-        var beforeCommit = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var delayed = new org.springframework.jdbc.datasource.DelegatingDataSource(source()) {
+        var beforeCommit = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var delayed = new DelegatingDataSource(source()) {
             @Override
-            public java.sql.Connection getConnection() throws java.sql.SQLException {
+            public Connection getConnection() throws SQLException {
                 var actual = super.getConnection();
-                return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                return (Connection) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
-                    new Class<?>[] { java.sql.Connection.class },
+                    new Class<?>[] { Connection.class },
                     (proxy, method, args) -> {
                         if (method.getName().equals("commit")) {
                             beforeCommit.countDown();
-                            if (
-                                !release.await(10, java.util.concurrent.TimeUnit.SECONDS)
-                            ) throw new java.sql.SQLException("test fence timeout");
+                            if (!release.await(10, TimeUnit.SECONDS)) {
+                                throw new SQLException("test fence timeout");
+                            }
                         }
                         try {
                             return method.invoke(actual, args);
-                        } catch (java.lang.reflect.InvocationTargetException failure) {
+                        } catch (InvocationTargetException failure) {
                             throw failure.getCause();
                         }
                     }
                 );
             }
         };
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
             var write = pool.submit(() ->
-                new com.voltcanary.device.configurable.adapter.JdbcNativeRowMutations(
-                    delayed,
-                    clock
-                ).apply(f.account(), f.actor(), prepared.id())
+                new JdbcNativeRowMutations(delayed, clock).apply(
+                    f.account(),
+                    f.actor(),
+                    prepared.id()
+                )
             );
-            assertTrue(beforeCommit.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(beforeCommit.await(5, TimeUnit.SECONDS));
             var replace = pool.submit(() -> {
                 try {
                     return applyImport(f, stage, key).status();
@@ -1203,18 +1213,12 @@ abstract class NativeImportsContract extends NativeRowsContract {
         var owner = fixture(false);
         var schemaDoc = NativeFixtures.document(UUID.randomUUID(), false);
         ((ObjectNode) schemaDoc.at("/spec/fields/3")).put("nullable", false);
-        ((com.fasterxml.jackson.databind.node.ArrayNode) schemaDoc.at("/spec/keyFieldIds")).add(
-            new UUID(0, 4).toString()
-        );
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        ((ArrayNode) schemaDoc.at("/spec/keyFieldIds")).add(new UUID(0, 4).toString());
+        var schema = NativeSchema.compile(
             schemaDoc.toString(),
-            com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog.emptyMetadata(
-                owner.account()
-            )
+            JdbcNativeDatasetCatalog.emptyMetadata(owner.account())
         );
-        var catalog = new com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog(
-            source()
-        );
+        var catalog = new JdbcNativeDatasetCatalog(source());
         catalog.register(
             owner.account(),
             owner.actor(),
@@ -1231,14 +1235,16 @@ abstract class NativeImportsContract extends NativeRowsContract {
         for (int code = 1; code <= 2; code++) {
             var reserved = reserve(f);
             var mutation = mutation(f, reserved, "INSERT", "same-name", null);
-            ((com.fasterxml.jackson.databind.node.ArrayNode) mutation.at("/spec/key"))
+            ((ArrayNode) mutation.at("/spec/key"))
                 .addObject()
                 .put("fieldId", new UUID(0, 4).toString())
                 .putObject("literal")
                 .put("type", "INT64")
                 .put("value", Integer.toString(code));
             var result = apply(f, prepare(f, reserved, mutation));
-            if (code == 2) retained = result.createdRecordId();
+            if (code == 2) {
+                retained = result.createdRecordId();
+            }
         }
         var missing = reserve(f);
         assertEquals(
@@ -1252,11 +1258,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
         assertEquals(
             "INVALID_KEY_FIELD",
             assertThrows(VclException.class, () ->
-                com.voltcanary.device.configurable.domain.NativeSchema.compile(
+                NativeSchema.compile(
                     invalid.toString(),
-                    com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog.emptyMetadata(
-                        f.account()
-                    )
+                    JdbcNativeDatasetCatalog.emptyMetadata(f.account())
                 )
             ).code()
         );
@@ -1266,11 +1270,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
             "CSV",
             "STAGED_REPLACE"
         );
-        ((com.fasterxml.jackson.databind.node.ArrayNode) doc.at("/spec/keyFields")).add(
-            new UUID(0, 4).toString()
-        );
-        ((com.fasterxml.jackson.databind.node.ArrayNode) doc.at("/spec/format/header")).add("code");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) doc.at("/spec/columns"))
+        ((ArrayNode) doc.at("/spec/keyFields")).add(new UUID(0, 4).toString());
+        ((ArrayNode) doc.at("/spec/format/header")).add("code");
+        ((ArrayNode) doc.at("/spec/columns"))
             .addObject()
             .put("sourceColumn", "code")
             .put("sourceType", "TEXT")
@@ -1472,27 +1474,31 @@ abstract class NativeImportsContract extends NativeRowsContract {
         insert(lookup, "destination");
         var target = referencing(lookup, lookup);
         String table = new NativeSqlLayout(head(lookup)).table();
-        var batches = new java.util.concurrent.atomic.AtomicInteger();
-        var points = new java.util.concurrent.atomic.AtomicInteger();
-        var observed = new org.springframework.jdbc.datasource.DelegatingDataSource(source()) {
+        var batches = new AtomicInteger();
+        var points = new AtomicInteger();
+        var observed = new DelegatingDataSource(source()) {
             @Override
-            public java.sql.Connection getConnection() throws java.sql.SQLException {
+            public Connection getConnection() throws SQLException {
                 var actual = super.getConnection();
-                return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                return (Connection) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
-                    new Class<?>[] { java.sql.Connection.class },
+                    new Class<?>[] { Connection.class },
                     (proxy, method, args) -> {
                         if (
                             method.getName().equals("prepareStatement") &&
                             args[0] instanceof String sql &&
                             sql.contains(table)
                         ) {
-                            if (sql.contains("external_key IN (")) batches.incrementAndGet();
-                            if (sql.startsWith("SELECT 1 FROM")) points.incrementAndGet();
+                            if (sql.contains("external_key IN (")) {
+                                batches.incrementAndGet();
+                            }
+                            if (sql.startsWith("SELECT 1 FROM")) {
+                                points.incrementAndGet();
+                            }
                         }
                         try {
                             return method.invoke(actual, args);
-                        } catch (java.lang.reflect.InvocationTargetException failure) {
+                        } catch (InvocationTargetException failure) {
                             throw failure.getCause();
                         }
                     }
@@ -1500,7 +1506,9 @@ abstract class NativeImportsContract extends NativeRowsContract {
             }
         };
         var content = new StringBuilder("name,link\n");
-        for (int i = 0; i < 25; i++) content.append("row-").append(i).append(",destination\n");
+        for (int i = 0; i < 25; i++) {
+            content.append("row-").append(i).append(",destination\n");
+        }
         var imports = new JdbcNativeImports(observed, clock);
         String key = UUID.randomUUID().toString();
         var doc = referenceDocument(target, lookup, content.toString(), "ATOMIC_INSERT");
@@ -1544,14 +1552,10 @@ abstract class NativeImportsContract extends NativeRowsContract {
         ((ObjectNode) schemaDoc.path("spec"))
             .putArray("keyFieldIds")
             .add(new UUID(0, 9).toString());
-        var catalog = new com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog(
-            source()
-        );
-        var schema = com.voltcanary.device.configurable.domain.NativeSchema.compile(
+        var catalog = new JdbcNativeDatasetCatalog(source());
+        var schema = NativeSchema.compile(
             schemaDoc.toString(),
-            com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog.emptyMetadata(
-                first.account()
-            )
+            JdbcNativeDatasetCatalog.emptyMetadata(first.account())
         );
         catalog.register(
             first.account(),
@@ -1583,9 +1587,7 @@ abstract class NativeImportsContract extends NativeRowsContract {
             "name,link\nchained,external-key\n",
             "ATOMIC_INSERT"
         );
-        var conversion = (
-            (com.fasterxml.jackson.databind.node.ArrayNode) doc.at("/spec/columns/1/conversions")
-        )
+        var conversion = ((ArrayNode) doc.at("/spec/columns/1/conversions"))
             .addObject()
             .put("method", "resolve_ref")
             .put("keyFieldId", new UUID(0, 9).toString())
@@ -1685,11 +1687,11 @@ abstract class NativeImportsContract extends NativeRowsContract {
         );
         var plan = NativeFixtures.MAPPER.readTree(original);
         ((ObjectNode) plan.at("/0/references/0")).put("schemaDigest", "0".repeat(64));
-        String changed = com.voltcanary.vcl.VclCanonical.encode(plan);
+        String changed = VclCanonical.encode(plan);
         sql().update(
             "UPDATE cfg_import_job SET canonical_plan=?,plan_digest=? WHERE id=?",
             changed,
-            com.voltcanary.vcl.VclCanonical.sha256(changed),
+            VclCanonical.sha256(changed),
             review.id()
         );
         assertEquals(

@@ -2,11 +2,13 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceCoverage;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -97,7 +99,9 @@ public final class WorkerRuleCompilationSnapshots {
         RuleDeployment active,
         VclCompiler compiler
     ) {
-        if (checkpoints == null) throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        if (checkpoints == null) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         return checkpoints.restoreWindowReferences(active, compiler);
     }
 
@@ -130,7 +134,7 @@ public final class WorkerRuleCompilationSnapshots {
     static boolean sourceIdle(
         JdbcKeyedStateStore store,
         SourceCaptureSnapshot journal,
-        com.voltcanary.analytics.vcl.VclTimingPlan timing
+        VclTimingPlan timing
     ) {
         return WorkerSessionFinalization.sourceIdle(store, journal, timing);
     }
@@ -171,7 +175,7 @@ public final class WorkerRuleCompilationSnapshots {
         );
     }
 
-    java.util.Optional<SustainedFinalization> finalizeSustained(
+    Optional<SustainedFinalization> finalizeSustained(
         RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.Key key,
@@ -187,10 +191,10 @@ public final class WorkerRuleCompilationSnapshots {
         );
     }
 
-    static java.util.Optional<SustainedFinalization> idleSustained(
+    static Optional<SustainedFinalization> idleSustained(
         JdbcKeyedStateStore store,
         SourceCaptureSnapshot journal,
-        com.voltcanary.analytics.vcl.VclTimingPlan timing,
+        VclTimingPlan timing,
         VclWindowPlan.Window window,
         UUID binding,
         long revision,
@@ -208,7 +212,9 @@ public final class WorkerRuleCompilationSnapshots {
     }
 
     WorkerCircleReads circles() {
-        if (circles == null) throw new VclException("WORKER_SPATIAL_OWNER_UNAVAILABLE", "");
+        if (circles == null) {
+            throw new VclException("WORKER_SPATIAL_OWNER_UNAVAILABLE", "");
+        }
         return circles;
     }
 

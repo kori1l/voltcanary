@@ -10,9 +10,12 @@ import com.voltcanary.device.variable.domain.VariableDefinition;
 import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
+import com.voltcanary.device.variable.port.VariableBundleStore;
+import com.voltcanary.device.variable.port.VariableDefaultStore;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,8 +38,8 @@ public class VariableBindings {
     private final VariableBindingAccess rows;
     private final BindingInputChecks inputs;
     private final VariableBundles bundles;
-    private final com.voltcanary.device.variable.port.VariableDefaultStore defaults;
-    private final com.voltcanary.device.variable.port.VariableBundleStore bundleStore;
+    private final VariableDefaultStore defaults;
+    private final VariableBundleStore bundleStore;
 
     public List<VariableBinding> list(AuthenticatedUser user, UUID device, UUID source) {
         rows.source(accounts.currentAccount(user).getId(), device, source, false);
@@ -47,12 +50,7 @@ public class VariableBindings {
     public List<VariableBinding> save(AuthenticatedUser user, UUID device, UUID source, Edit edit) {
         UUID account = accounts.currentAccount(user).getId();
         variables.lockAccount(account);
-        com.voltcanary.device.variable.port.VariableBindingAccess.Source context = rows.source(
-            account,
-            device,
-            source,
-            true
-        );
+        VariableBindingAccess.Source context = rows.source(account, device, source, true);
         apply(user.id(), context, edit, false);
         return rows.bindings(source);
     }
@@ -71,7 +69,7 @@ public class VariableBindings {
         var definition = variables.get(account, context.deviceType(), edit.variableId());
         var inheritedDefault = defaults.find(edit.variableId());
         if (
-            !java.util.Objects.equals(definition.defaultRevision(), edit.revision()) ||
+            !Objects.equals(definition.defaultRevision(), edit.revision()) ||
             inheritedDefault.isEmpty() ||
             context.sourceType() != inheritedDefault.orElseThrow().sourceType() ||
             !edit.inputPaths().equals(inheritedDefault.orElseThrow().inputPaths())
@@ -85,14 +83,16 @@ public class VariableBindings {
 
     public void apply(
         UUID actor,
-        com.voltcanary.device.variable.port.VariableBindingAccess.Source source,
+        VariableBindingAccess.Source source,
         Edit edit,
         boolean inherited
     ) {
         if (edit == null || edit.variableId() == null || edit.inputPaths() == null) {
             throw new InvalidRequestException(DeviceMessages.VARIABLE_BINDING_REQUIRED);
         }
-        if (edit.enabled()) inputs.requireProcessing();
+        if (edit.enabled()) {
+            inputs.requireProcessing();
+        }
         VariableDefinition definition = variables.get(
             source.accountId(),
             source.deviceType(),
@@ -121,7 +121,9 @@ public class VariableBindings {
             throw DeviceFailure.VARIABLE_BINDING_CHANGED.because("Binding changed; reload");
         }
         inputs.requireRetained(source.mappingJson(), revision.contract(), edit);
-        if (edit.enabled() && (previous == null || !previous.enabled())) requireCapacity(bound);
+        if (edit.enabled() && (previous == null || !previous.enabled())) {
+            requireCapacity(bound);
+        }
         rows.save(
             actor,
             new VariableBinding(
@@ -142,9 +144,11 @@ public class VariableBindings {
         if (
             bound.stream().filter(VariableBinding::enabled).count() >=
             VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        ) throw new InvalidRequestException(
-            DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
-            VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        );
+        ) {
+            throw new InvalidRequestException(
+                DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
+                VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
+            );
+        }
     }
 }

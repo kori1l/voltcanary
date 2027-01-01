@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -58,11 +59,7 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
         fields.putObject("schemaRevision").put("type", "integer").put("minimum", 1);
         fields.putObject("snapshotId").put("type", "string").put("format", "uuid");
         fields.putObject("state").put("type", "string");
-        for (var key : java.util.List.of(
-            "journalReady",
-            "negativeEvidenceReady",
-            "ruleExecutionReady"
-        )) {
+        for (var key : List.of("journalReady", "negativeEvidenceReady", "ruleExecutionReady")) {
             fields.putObject(key).put("type", "boolean");
         }
         fields.fieldNames().forEachRemaining(schema.putArray("required")::add);
@@ -77,13 +74,21 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
     ) {
         String selected = null;
         for (var item : submitted.get().path("selection")) {
-            if (!"sourceBinding".equals(item.path("field").asText())) continue;
-            if (selected != null) throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+            if (!"sourceBinding".equals(item.path("field").asText())) {
+                continue;
+            }
+            if (selected != null) {
+                throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+            }
             selected = item.path("ref").asText();
         }
-        if (selected == null) return null;
+        if (selected == null) {
+            return null;
+        }
         var parts = selected.split(":", -1);
-        if (parts.length != 2) throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+        if (parts.length != 2) {
+            throw IntentPlans.reject("SOURCE_CAPTURE_SELECTION_INVALID");
+        }
         var data = read(input, session, UUID.fromString(parts[0]), Long.parseLong(parts[1]));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
@@ -105,7 +110,9 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
             UUID.fromString(data.path("bindingId").asText()),
             data.path("schemaRevision").longValue()
         );
-        if (!current.equals(data)) throw IntentPlans.reject("SOURCE_CAPTURE_CHANGED");
+        if (!current.equals(data)) {
+            throw IntentPlans.reject("SOURCE_CAPTURE_CHANGED");
+        }
     }
 
     @Override
@@ -124,9 +131,9 @@ public final class NativeSourceCaptureLoader implements ContextSources.Loader {
         UUID binding,
         long revision
     ) {
-        if (!session.owner().equals(input.token().owner())) throw IntentPlans.reject(
-            "CONTEXT_SCOPE_CHANGED"
-        );
+        if (!session.owner().equals(input.token().owner())) {
+            throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+        }
         var description = owner.sourceCapture(
             session.authorization(),
             session.owner(),

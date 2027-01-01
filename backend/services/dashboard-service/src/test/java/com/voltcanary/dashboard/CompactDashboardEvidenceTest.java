@@ -7,13 +7,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.query.CompactDashboardEvidence;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class CompactDashboardEvidenceTest {
 
@@ -42,7 +46,7 @@ class CompactDashboardEvidenceTest {
         );
         var compact = new CompactDashboardEvidence(mapper, Clock.systemUTC());
         var request = new DashboardWidgetQueries.Request(1, null, null, false);
-        var queries = org.mockito.Mockito.mock(DashboardWidgetQueries.class);
+        var queries = Mockito.mock(DashboardWidgetQueries.class);
         compact.compact(
             actor,
             request,
@@ -57,17 +61,17 @@ class CompactDashboardEvidenceTest {
                 List.of(panel)
             )
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             compact.details("Bearer test", actor, id, "expired", "note", queries)
         )
-            .isInstanceOf(com.voltcanary.dashboard.domain.DashboardFailure.class)
+            .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("Refresh");
         compact.compact(
             actor,
             request,
             new QueryTypes.Batch(id, 1, null, "current", now, now, false, List.of(panel))
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             compact.details(
                 "Bearer foreign",
                 new DashboardActor(UUID.randomUUID(), UUID.randomUUID()),
@@ -76,8 +80,8 @@ class CompactDashboardEvidenceTest {
                 "note",
                 queries
             )
-        ).isInstanceOf(com.voltcanary.dashboard.domain.DashboardFailure.class);
-        org.mockito.Mockito.verifyNoInteractions(queries);
+        ).isInstanceOf(DashboardFailure.class);
+        Mockito.verifyNoInteractions(queries);
     }
 
     @Test
@@ -85,13 +89,15 @@ class CompactDashboardEvidenceTest {
         var mapper = new ObjectMapper().findAndRegisterModules();
         var data = mapper.createObjectNode().put("widgetType", "time-series");
         var series = data.putArray("series");
-        for (int i = 0; i < 200; i++) series
-            .addObject()
-            .put("index", i)
-            .put("minimum", i)
-            .put("maximum", i + 2)
-            .put("mean", i + 1)
-            .put("gapCount", 0);
+        for (int i = 0; i < 200; i++) {
+            series
+                .addObject()
+                .put("index", i)
+                .put("minimum", i)
+                .put("maximum", i + 2)
+                .put("mean", i + 1)
+                .put("gapCount", 0);
+        }
         data.putArray("devices").addObject().put("id", "device").put("name", "Equipment");
         data.putArray("locations");
         ObjectNode source = data.putObject("sources").putObject("telemetry");
@@ -99,7 +105,7 @@ class CompactDashboardEvidenceTest {
         source.put("asOf", Instant.now().toString());
         source.putObject("measurementQualityCounts").put("OK", 200);
         var now = Instant.now();
-        var panels = java.util.stream.IntStream.range(0, 24)
+        var panels = IntStream.range(0, 24)
             .mapToObj(i ->
                 new QueryTypes.Panel(
                     "w" + i,

@@ -7,9 +7,18 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.ExistingModelAvailability;
 import com.voltcanary.aiagent.adapter.JdbcContextCursors;
 import com.voltcanary.aiagent.adapter.JdbcContextHistory;
+import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
+import com.voltcanary.aiagent.adapter.ScopedReviewContext;
+import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
+import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
+import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.nativeops.NativeTableSkill;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
 import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
@@ -26,29 +35,38 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -59,9 +77,9 @@ class SkillContextScenarioTest {
     void restoredDialogueRegisteredPagingAndDependencyReadsShareTheBudget() throws Exception {
         var f = new IntentScenarioSupport();
         assertNull(
-            new com.voltcanary.aiagent.adapter.ExistingModelAvailability(
+            new ExistingModelAvailability(
                 f.validator,
-                mock(com.voltcanary.aiagent.llm.adapter.AiModelResolver.class),
+                mock(AiModelResolver.class),
                 f.session.user(),
                 Map.of(),
                 Set.of(),
@@ -92,7 +110,7 @@ class SkillContextScenarioTest {
         var history = new JdbcContextHistory(f.jdbc, f.clock);
         var cursors = new JdbcContextCursors(f.jdbc, Clock.systemUTC());
         var historyLoader = new ConversationHistoryLoader(history, f.mapper, f.validator, f.clock);
-        var http = com.voltcanary.common.web.JacksonRestClients.builder();
+        var http = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(http).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDeviceBaseUrl("http://devices.test");
@@ -111,11 +129,11 @@ class SkillContextScenarioTest {
         ).definitions();
         var primaryRegistry = new SkillRegistry(
             f.validator,
-            com.voltcanary.aiagent.service.PrimarySkillPackages.build(f.mapper, f.validator, domain)
+            PrimarySkillPackages.build(f.mapper, f.validator, domain)
         );
-        var allTools = java.util.Arrays.stream(com.voltcanary.aiagent.model.AgentTool.values())
+        var allTools = Arrays.stream(AgentTool.values())
             .map(Enum::name)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         allTools.add("REFINE_DASHBOARD_REVIEW");
         assertEquals(allTools.size() - 2, primaryRegistry.catalogue(allTools, Set.of()).size());
         assertTrue(
@@ -130,12 +148,7 @@ class SkillContextScenarioTest {
         );
         assertEquals(
             allTools.size(),
-            primaryRegistry
-                .catalogue(
-                    allTools,
-                    Set.of(com.voltcanary.aiagent.nativeops.NativeTableSkill.CAPABILITY)
-                )
-                .size()
+            primaryRegistry.catalogue(allTools, Set.of(NativeTableSkill.CAPABILITY)).size()
         );
         assertEquals(
             Set.of("device.catalogue", "workflow.context", "conversation.history"),
@@ -157,15 +170,13 @@ class SkillContextScenarioTest {
             "extra",
             "private fixture content"
         );
-        var operationFailure = assertThrows(
-            com.voltcanary.aiagent.orchestration.contract.ProtocolValidator.RegisteredViolation.class,
-            () ->
-                primaryRegistry.validateCommand(
-                    "CREATE_DASHBOARD",
-                    invalidOperation,
-                    allTools,
-                    Set.of()
-                )
+        var operationFailure = assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
+            primaryRegistry.validateCommand(
+                "CREATE_DASHBOARD",
+                invalidOperation,
+                allTools,
+                Set.of()
+            )
         );
         assertTrue(
             operationFailure
@@ -181,15 +192,11 @@ class SkillContextScenarioTest {
         assertThrows(IllegalArgumentException.class, () ->
             primaryRegistry.validateCommand("CREATE_DASHBOARD", legacyWrapper, allTools, Set.of())
         );
-        var modelConfig = new com.voltcanary.aiagent.domain.AiModelConfig();
+        var modelConfig = new AiModelConfig();
         modelConfig.setModelId("fixture-model");
-        var transport = new com.voltcanary.aiagent.adapter.PrimaryModelTransport(
+        var transport = new PrimaryModelTransport(
             f.mapper,
-            new com.voltcanary.aiagent.llm.AiResolvedModel(
-                null,
-                modelConfig,
-                "never-serialize-credentials"
-            ),
+            new AiResolvedModel(null, modelConfig, "never-serialize-credentials"),
             f.session.user(),
             null
         );
@@ -198,7 +205,7 @@ class SkillContextScenarioTest {
             .put("kind", "step.request")
             .put("intentId", "CREATE_DASHBOARD");
         var concrete = f.mapper.valueToTree(
-            com.voltcanary.aiagent.service.DashboardSkillContract.schema(
+            DashboardSkillContract.schema(
                 f.mapper,
                 "CREATE_DASHBOARD",
                 Map.of("dashboardDataChoices", List.of())
@@ -227,17 +234,14 @@ class SkillContextScenarioTest {
             wireRequest,
             primaryRegistry.responseProjection("CREATE_DASHBOARD", allTools, Set.of()),
             ModelOutputMode.JSON_TEXT,
-            new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
-                invalidRename,
-                "registered operation schema"
-            )
+            new ModelProposalRejected(invalidRename, "registered operation schema")
         );
         var selectedOperationFields = f.mapper
             .readTree(f.mapper.readTree(correctedWire).path("input").asText())
             .at("/formatCorrection/operationContracts/0/allowedFields");
         assertEquals(
             Set.of("id", "op", "name"),
-            new java.util.HashSet<>(f.mapper.convertValue(selectedOperationFields, List.class))
+            new HashSet<>(f.mapper.convertValue(selectedOperationFields, List.class))
         );
         var base = f.registry.manifest("CREATE_DEVICE", f.skills.authorized(), Set.of());
         var manifest = f.mapper.<ObjectNode>valueToTree(base);
@@ -294,13 +298,7 @@ class SkillContextScenarioTest {
             (input, session) -> f.skills,
             new ConfirmedContext(
                 f.receipts,
-                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                    f.reviews,
-                    f.store,
-                    f.contexts,
-                    f.validator,
-                    f.mapper
-                ),
+                new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
                 (ignored, current) -> null
             ),
             f.clock
@@ -322,33 +320,35 @@ class SkillContextScenarioTest {
                 sent.add(request);
                 int call = network.incrementAndGet();
                 AssistantProtocol.StepResponse response;
-                if (call == 1) response = question(
-                    f,
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample1"
-                    ),
-                    "period",
-                    "LAST_24_HOURS"
-                );
-                else if (call == 3) response = question(
-                    f,
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample2"
-                    ),
-                    "name",
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "SkillContextScenarioTest.sample3"
-                    )
-                );
-                else {
+                if (call == 1) {
+                    response = question(
+                        f,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample1"
+                        ),
+                        "period",
+                        "LAST_24_HOURS"
+                    );
+                } else if (call == 3) {
+                    response = question(
+                        f,
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample2"
+                        ),
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "SkillContextScenarioTest.sample3"
+                        )
+                    );
+                } else {
                     String cursor = request.at("/context/dialogue/historyCursor").asText(null);
                     response = new AssistantProtocol.StepResponseNeedContext(
                         "assistant-v2",
                         "step.response",
-                        com.voltcanary.aiagent.orchestration.contract.StepOutcome.NEED_CONTEXT,
+                        StepOutcome.NEED_CONTEXT,
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
                             "SkillContextScenarioTest.sample4"
@@ -642,13 +642,7 @@ class SkillContextScenarioTest {
                 (value, session) -> f.skills,
                 new ConfirmedContext(
                     f.receipts,
-                    new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                        f.reviews,
-                        f.store,
-                        f.contexts,
-                        f.validator,
-                        f.mapper
-                    ),
+                    new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
                     (ignored, current) -> null
                 ),
                 f.clock
@@ -777,8 +771,8 @@ class SkillContextScenarioTest {
         );
         assertTrue(f.mutations.isEmpty());
         var correctedCalls = new AtomicInteger();
-        var invalidJson = new java.util.concurrent.atomic.AtomicBoolean();
-        var rejectCorrection = new java.util.concurrent.atomic.AtomicBoolean();
+        var invalidJson = new AtomicBoolean();
+        var rejectCorrection = new AtomicBoolean();
         var correctionAdapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return request.toString();
@@ -788,7 +782,7 @@ class SkillContextScenarioTest {
                 JsonNode request,
                 JsonNode schema,
                 ModelOutputMode mode,
-                com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected rejected
+                ModelProposalRejected rejected
             ) {
                 assertTrue(rejected.diagnostic().contains("stepResponse"));
                 assertFalse(rejected.diagnostic().contains("untrusted-content"));
@@ -803,23 +797,29 @@ class SkillContextScenarioTest {
                 long timeout
             ) throws Exception {
                 int call = correctedCalls.incrementAndGet();
-                if (call == 1) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    f.mapper.writeValueAsString(
-                        f.prepared("CREATE_DEVICE", f.mapper.createObjectNode().put("name", 7))
-                    ),
-                    null
-                );
-                if (invalidJson.get() && call % 2 == 1) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    "not a JSON proposal",
-                    null
-                );
-                if (call % 2 == 1 || rejectCorrection.get()) return new BudgetedModelCalls.Reply(
-                    ModelOutputMode.JSON_TEXT,
-                    "{\"unexpected\":\"untrusted-content\"}",
-                    null
-                );
+                if (call == 1) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        f.mapper.writeValueAsString(
+                            f.prepared("CREATE_DEVICE", f.mapper.createObjectNode().put("name", 7))
+                        ),
+                        null
+                    );
+                }
+                if (invalidJson.get() && call % 2 == 1) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        "not a JSON proposal",
+                        null
+                    );
+                }
+                if (call % 2 == 1 || rejectCorrection.get()) {
+                    return new BudgetedModelCalls.Reply(
+                        ModelOutputMode.JSON_TEXT,
+                        "{\"unexpected\":\"untrusted-content\"}",
+                        null
+                    );
+                }
                 assertTrue(body.contains("untrustedCorrection"));
                 return new BudgetedModelCalls.Reply(
                     ModelOutputMode.JSON_TEXT,
@@ -1058,7 +1058,9 @@ class SkillContextScenarioTest {
                             List.of()
                         );
                     }
-                    if (!value.state().steps().isEmpty()) return f.continued("b");
+                    if (!value.state().steps().isEmpty()) {
+                        return f.continued("b");
+                    }
                     return f.plan(
                         value,
                         List.of(
@@ -1141,20 +1143,19 @@ class SkillContextScenarioTest {
             selectedRequest.toString(),
             oldToken.requestId()
         );
-        var primaryContext =
-            com.voltcanary.aiagent.config.PrimaryAssistantConfiguration.primaryDomain(
-                f.mapper,
-                f.validator,
-                f.store,
-                f.reviews,
-                authority,
-                null,
-                properties,
-                http,
-                null,
-                f.jdbc,
-                f.clock
-            );
+        var primaryContext = PrimaryAssistantConfiguration.primaryDomain(
+            f.mapper,
+            f.validator,
+            f.store,
+            f.reviews,
+            authority,
+            null,
+            properties,
+            http,
+            null,
+            f.jdbc,
+            f.clock
+        );
         server.reset();
         server
             .expect(requestTo("http://devices.test/devices/" + device))
@@ -1194,7 +1195,7 @@ class SkillContextScenarioTest {
         return new AssistantProtocol.StepResponseQuestion(
             "assistant-v2",
             "step.response",
-            com.voltcanary.aiagent.orchestration.contract.StepOutcome.QUESTION,
+            StepOutcome.QUESTION,
             text,
             new AssistantProtocol.Question(
                 text,
@@ -1223,16 +1224,18 @@ class SkillContextScenarioTest {
             Long.class,
             f.conversation
         );
-        for (int index = 0; index < count; index++) f.jdbc.update(
-            "insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,created_at) values(?,?,?,?,?,'REPLY',?,false,?)",
-            UUID.randomUUID(),
-            f.conversation,
-            ++sequence,
-            UUID.randomUUID(),
-            "assistant",
-            "actual earlier message " + index,
-            Timestamp.from(f.now)
-        );
+        for (int index = 0; index < count; index++) {
+            f.jdbc.update(
+                "insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,created_at) values(?,?,?,?,?,'REPLY',?,false,?)",
+                UUID.randomUUID(),
+                f.conversation,
+                ++sequence,
+                UUID.randomUUID(),
+                "assistant",
+                "actual earlier message " + index,
+                Timestamp.from(f.now)
+            );
+        }
         f.jdbc.update(
             "update ai_conversations set revision=? where id=?",
             sequence,

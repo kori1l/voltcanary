@@ -27,14 +27,16 @@ public class ReviewedPlanExecution {
         ExecutePlanRequest request,
         String authorization
     ) {
-        if (primary.mapped(user, planId, authorization)) return primary.execute(
-            user,
-            planId,
-            request.confirmed(),
-            request.expectedVersion(),
-            request.payloadDigest(),
-            authorization
-        );
+        if (primary.mapped(user, planId, authorization)) {
+            return primary.execute(
+                user,
+                planId,
+                request.confirmed(),
+                request.expectedVersion(),
+                request.payloadDigest(),
+                authorization
+            );
+        }
         var correlation = traces.plan(contexts.scope(user, authorization), planId);
         try (
             var session = correlation.map(value -> AssistantTrace.open(traces, value)).orElse(null);
@@ -49,8 +51,11 @@ public class ReviewedPlanExecution {
                 request.payloadDigest()
             );
             var details = Map.<String, Object>of("executionStatus", result.status());
-            if (result.status() == ReviewedPlanStatus.SUCCESS) execution.success(details);
-            else execution.failure("EXECUTION_" + result.status(), details);
+            if (result.status() == ReviewedPlanStatus.SUCCESS) {
+                execution.success(details);
+            } else {
+                execution.failure("EXECUTION_" + result.status(), details);
+            }
             return result;
         }
     }

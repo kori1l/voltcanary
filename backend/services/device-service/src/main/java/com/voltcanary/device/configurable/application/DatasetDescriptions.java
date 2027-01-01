@@ -11,8 +11,13 @@ import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclStorageMode;
 import com.voltcanary.vcl.VclType;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -33,7 +38,7 @@ public class DatasetDescriptions {
         UUID generation,
         VclStorageMode sourceMode,
         Set<NativeDatasetAction> actions,
-        java.util.Map<NativeDatasetAction, String> unavailableReasons
+        Map<NativeDatasetAction, String> unavailableReasons
     ) {}
 
     private final AccountService accounts;
@@ -46,7 +51,7 @@ public class DatasetDescriptions {
 
     public Capabilities capabilities(AuthenticatedUser user, UUID id) {
         var dataset = describe(user, id, CURRENT_SCHEMA_REVISION);
-        var actions = java.util.EnumSet.of(
+        var actions = EnumSet.of(
             NativeDatasetAction.QUERY,
             NativeDatasetAction.INSERT,
             NativeDatasetAction.UPDATE,
@@ -55,29 +60,35 @@ public class DatasetDescriptions {
             NativeDatasetAction.SHARE,
             NativeDatasetAction.DASHBOARD
         );
-        var reasons = new java.util.EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
-        if (!dataset.definition().path("keyFieldIds").isEmpty()) actions.add(
-            NativeDatasetAction.IMPORT
-        );
-        else reasons.put(
-            NativeDatasetAction.IMPORT,
-            DeviceMessages.NATIVE_IMPORT_REQUIRES_BUSINESS_KEYS.text()
-        );
-        if (dataset.historyReady()) actions.add(NativeDatasetAction.HISTORY);
-        else reasons.put(
-            NativeDatasetAction.HISTORY,
-            DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
-        );
+        var reasons = new EnumMap<NativeDatasetAction, String>(NativeDatasetAction.class);
+        if (!dataset.definition().path("keyFieldIds").isEmpty()) {
+            actions.add(NativeDatasetAction.IMPORT);
+        } else {
+            reasons.put(
+                NativeDatasetAction.IMPORT,
+                DeviceMessages.NATIVE_IMPORT_REQUIRES_BUSINESS_KEYS.text()
+            );
+        }
+        if (dataset.historyReady()) {
+            actions.add(NativeDatasetAction.HISTORY);
+        } else {
+            reasons.put(
+                NativeDatasetAction.HISTORY,
+                DeviceMessages.NATIVE_HISTORY_UNAVAILABLE.text()
+            );
+        }
         if (
-            java.util.stream.StreamSupport.stream(
-                dataset.definition().path("fields").spliterator(),
-                false
-            ).anyMatch(field -> VclType.from(field).kind() == VclType.Kind.INTERVAL)
-        ) actions.add(NativeDatasetAction.TEMPORAL_QUERY);
-        else reasons.put(
-            NativeDatasetAction.TEMPORAL_QUERY,
-            DeviceMessages.NATIVE_TEMPORAL_QUERY_REQUIRES_INTERVAL.text()
-        );
+            StreamSupport.stream(dataset.definition().path("fields").spliterator(), false).anyMatch(
+                field -> VclType.from(field).kind() == VclType.Kind.INTERVAL
+            )
+        ) {
+            actions.add(NativeDatasetAction.TEMPORAL_QUERY);
+        } else {
+            reasons.put(
+                NativeDatasetAction.TEMPORAL_QUERY,
+                DeviceMessages.NATIVE_TEMPORAL_QUERY_REQUIRES_INTERVAL.text()
+            );
+        }
         return new Capabilities(
             DATASET_ACTIONS_PROFILE,
             id,
@@ -85,7 +96,7 @@ public class DatasetDescriptions {
             dataset.generation(),
             VclStorageMode.NATIVE,
             Set.copyOf(actions),
-            java.util.Map.copyOf(reasons)
+            Map.copyOf(reasons)
         );
     }
 
@@ -112,7 +123,7 @@ public class DatasetDescriptions {
         }
     }
 
-    public java.util.List<Summary> list(AuthenticatedUser actor) {
+    public List<Summary> list(AuthenticatedUser actor) {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
@@ -129,14 +140,13 @@ public class DatasetDescriptions {
                 )
             )
             .toList();
-        if (!scope.equals(metadata.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
+        if (!scope.equals(metadata.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         return result;
     }
 
-    public java.util.List<NativeDatasetCatalog.ArchivedTable> archived(AuthenticatedUser actor) {
+    public List<NativeDatasetCatalog.ArchivedTable> archived(AuthenticatedUser actor) {
         var account = accounts
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
@@ -147,10 +157,9 @@ public class DatasetDescriptions {
         var account = accounts
             .findByUserId(actor)
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
-        if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            "ACCOUNT_ACCESS_REVOKED",
-            ""
-        );
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+        }
         var metadata = ownerMetadata.forActor(account.getId(), actor);
         String before = metadata.accessScopeDigest();
         var dataset = (
@@ -159,10 +168,9 @@ public class DatasetDescriptions {
                 : catalog.ready(account.getId(), id, revision)
         ).orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
         boolean historyReady = ownerMetadata.historyReady(dataset);
-        if (!before.equals(metadata.accessScopeDigest())) throw new VclException(
-            "ACCESS_SCOPE_CHANGED",
-            ""
-        );
+        if (!before.equals(metadata.accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         return new VclDatasetDescription(
             id,
             dataset.schema().revision(),

@@ -19,10 +19,14 @@ public class RecoveryMailHealthConfiguration {
         return () -> {
             boolean configured = false;
             for (var sender : senders.orderedStream().toList()) {
-                if (sender.getHost() == null || sender.getHost().isBlank()) continue;
+                if (sender.getHost() == null || sender.getHost().isBlank()) {
+                    continue;
+                }
                 configured = true;
                 Health health = new MailHealthIndicator(sender).health();
-                if (!Status.UP.equals(health.getStatus())) return health;
+                if (!Status.UP.equals(health.getStatus())) {
+                    return health;
+                }
             }
             return Health.up().withDetail("configured", configured).build();
         };

@@ -1,13 +1,17 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.ScopedDomainLoaderId;
 import com.voltcanary.aiagent.domain.DashboardEditScope;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,19 +64,23 @@ public final class DashboardSkillContract {
         DashboardGoalScope goals
     ) {
         var schema = schema(mapper, intent, context);
-        if (goals.needsBinding()) DashboardOperationGoals.require(mapper, schema, goals.open());
+        if (goals.needsBinding()) {
+            DashboardOperationGoals.require(mapper, schema, goals.open());
+        }
         return schema;
     }
 
     public static JsonNode schema(ObjectMapper mapper, String intent, Map<String, Object> context) {
-        var scoped = new java.util.LinkedHashMap<>(context);
+        var scoped = new LinkedHashMap<>(context);
         scoped.putIfAbsent("dashboardDataChoices", List.of());
         var schema = project(
             mapper,
             intent,
             mapper.valueToTree(DashboardOperationSchema.envelope(scoped))
         );
-        if (DashboardEditScope.of(context) == DashboardEditScope.NAME_ONLY) nameOnly(schema);
+        if (DashboardEditScope.of(context) == DashboardEditScope.NAME_ONLY) {
+            nameOnly(schema);
+        }
         if (context.get("requestedDashboardName") instanceof String name) {
             for (var variant : schema.at("/properties/operations/items/anyOf")) {
                 if ("rename_dashboard".equals(variant.at("/properties/op/enum/0").asText())) {
@@ -88,23 +96,30 @@ public final class DashboardSkillContract {
         var operations = (ObjectNode) schema.at("/properties/operations");
         operations.put("maxItems", SINGLE_OPERATION);
         var variants = (ArrayNode) operations.at("/items/anyOf");
-        for (int index = variants.size() - 1; index >= 0; index--) if (
-            !RENAME_DASHBOARD.equals(variants.get(index).at("/properties/op/enum/0").asText())
-        ) variants.remove(index);
+        for (int index = variants.size() - 1; index >= 0; index--) {
+            if (
+                !RENAME_DASHBOARD.equals(variants.get(index).at("/properties/op/enum/0").asText())
+            ) {
+                variants.remove(index);
+            }
+        }
     }
 
     private static JsonNode project(ObjectMapper mapper, String intent, JsonNode original) {
-        if (!supports(intent)) throw new IllegalArgumentException("UNKNOWN_DASHBOARD_SKILL");
+        if (!supports(intent)) {
+            throw new IllegalArgumentException("UNKNOWN_DASHBOARD_SKILL");
+        }
         var schema = original.<ObjectNode>deepCopy();
         if (!CREATE.equals(intent)) {
             var unavailable = UPDATE.equals(intent)
                 ? Set.of(DashboardOperation.KEEP_REVIEW, DashboardOperation.LEAVE_EMPTY)
                 : Set.of(DashboardOperation.LEAVE_EMPTY);
             var variants = mapper.createArrayNode();
-            for (var variant : schema.at("/properties/operations/items/anyOf"))
-                if (
-                    !unavailable.contains(variant.at("/properties/op/enum/0").asText())
-                ) variants.add(variant);
+            for (var variant : schema.at("/properties/operations/items/anyOf")) {
+                if (!unavailable.contains(variant.at("/properties/op/enum/0").asText())) {
+                    variants.add(variant);
+                }
+            }
             ((ObjectNode) schema.at("/properties/operations/items")).set("anyOf", variants);
             return schema;
         }
@@ -112,7 +127,9 @@ public final class DashboardSkillContract {
         for (var originalVariant : schema.at("/properties/operations/items/anyOf")) {
             var variant = originalVariant.<ObjectNode>deepCopy();
             String op = variant.at("/properties/op/enum/0").asText();
-            if (!CREATION_OPERATIONS.contains(op)) continue;
+            if (!CREATION_OPERATIONS.contains(op)) {
+                continue;
+            }
             restrictToCreation(mapper, op, variant);
             variants.add(variant);
         }
@@ -134,28 +151,34 @@ public final class DashboardSkillContract {
             properties.set("target", localReference(mapper));
             variant.withArray("required").add("target");
         }
-        if (properties.has("targets")) properties
-            .putObject("targets")
-            .put("type", "array")
-            .put("minItems", 1)
-            .put("maxItems", 12)
-            .set("items", localReference(mapper));
+        if (properties.has("targets")) {
+            properties
+                .putObject("targets")
+                .put("type", "array")
+                .put("minItems", 1)
+                .put("maxItems", 12)
+                .set("items", localReference(mapper));
+        }
         // set_period uses an empty target list for the whole new dashboard.
-        if (op.equals("set_period")) properties
-            .putObject("targets")
-            .putArray("anyOf")
-            .add(mapper.createObjectNode().put("type", "null"))
-            .add(
-                mapper
-                    .createObjectNode()
-                    .put("type", "array")
-                    .put("maxItems", 12)
-                    .set("items", localReference(mapper))
-            );
+        if (op.equals("set_period")) {
+            properties
+                .putObject("targets")
+                .putArray("anyOf")
+                .add(mapper.createObjectNode().put("type", "null"))
+                .add(
+                    mapper
+                        .createObjectNode()
+                        .put("type", "array")
+                        .put("maxItems", 12)
+                        .set("items", localReference(mapper))
+                );
+        }
         if (
             properties.has("anchor") &&
             !properties.path("anchor").path("type").asText().equals("null")
-        ) properties.set("anchor", localReference(mapper));
+        ) {
+            properties.set("anchor", localReference(mapper));
+        }
     }
 
     private static void requireNamedDashboard(ObjectNode operations) {
@@ -201,9 +224,11 @@ public final class DashboardSkillContract {
 
     private static void removeRequired(ObjectNode schema, String field) {
         var required = schema.withArray("required");
-        for (int index = required.size() - 1; index >= 0; index--) if (
-            required.get(index).asText().equals(field)
-        ) required.remove(index);
+        for (int index = required.size() - 1; index >= 0; index--) {
+            if (required.get(index).asText().equals(field)) {
+                required.remove(index);
+            }
+        }
     }
 
     /** Validates references before the owning composition HTTP call. Unknown keys never become creations. */
@@ -240,7 +265,7 @@ public final class DashboardSkillContract {
                 "DASHBOARD_DISCOVERY_REQUIRED: return NEED_CONTEXT with workflow.context:args:1 and arguments.deviceIds containing the requested device UUIDs (or [] when none is known). Omit command until discovery completes; a note is not a substitute for missing data context."
             );
         }
-        var dataRefs = new java.util.HashSet<String>();
+        var dataRefs = new HashSet<String>();
         if (context.get("dashboardDataChoices") instanceof List<?> choices) {
             for (var choice : choices) {
                 if (
@@ -267,55 +292,58 @@ public final class DashboardSkillContract {
             scopedSchema,
             payload.path("operations")
         );
-        var existing = new java.util.HashSet<String>();
+        var existing = new HashSet<String>();
         if (
             context.get("previousDashboardIntent") instanceof Map<?, ?> base &&
             base.get("widgets") instanceof List<?> widgets
-        ) for (var widget : widgets)
-            if (
-                widget instanceof Map<?, ?> value && value.get("key") instanceof String key
-            ) existing.add(key);
-        var created = new java.util.HashSet<String>();
-        var operationIds = new java.util.HashSet<String>();
+        ) {
+            for (var widget : widgets) {
+                if (widget instanceof Map<?, ?> value && value.get("key") instanceof String key) {
+                    existing.add(key);
+                }
+            }
+        }
+        var created = new HashSet<String>();
+        var operationIds = new HashSet<String>();
         for (var operation : payload.path("operations")) {
             String id = operation.path("id").asText();
-            if (!operationIds.add(id)) throw new IllegalArgumentException("DUPLICATE_OPERATION_ID");
+            if (!operationIds.add(id)) {
+                throw new IllegalArgumentException("DUPLICATE_OPERATION_ID");
+            }
             String op = operation.path("op").asText();
-            if (operation.hasNonNull("widgetKey")) requireTarget(
-                operation.path("widgetKey").asText(),
-                existing,
-                created
-            );
-            if (operation.hasNonNull("target")) requireTarget(
-                operation.path("target").asText(),
-                existing,
-                created
-            );
-            if (operation.hasNonNull("anchor")) requireTarget(
-                operation.path("anchor").asText(),
-                existing,
-                created
-            );
+            if (operation.hasNonNull("widgetKey")) {
+                requireTarget(operation.path("widgetKey").asText(), existing, created);
+            }
+            if (operation.hasNonNull("target")) {
+                requireTarget(operation.path("target").asText(), existing, created);
+            }
+            if (operation.hasNonNull("anchor")) {
+                requireTarget(operation.path("anchor").asText(), existing, created);
+            }
             for (var target : operation.path("targets")) {
                 if (
                     target.asText().equals("ALL") &&
                     op.equals("set_presentation") &&
                     operation.path("targets").size() == 1
-                ) continue;
+                ) {
+                    continue;
+                }
                 requireTarget(target.asText(), existing, created);
             }
-            if (op.startsWith("show_") || op.equals("add_note")) created.add(id);
+            if (op.startsWith("show_") || op.equals("add_note")) {
+                created.add(id);
+            }
         }
     }
 
     private static void requireTarget(String key, Set<String> existing, Set<String> created) {
         if (key.startsWith("@")) {
-            if (!created.contains(key.substring(1))) throw new IllegalArgumentException(
-                "UNKNOWN_OR_FORWARD_LOCAL_WIDGET_REF"
-            );
-        } else if (!existing.contains(key)) throw new IllegalArgumentException(
-            "UNKNOWN_WIDGET_KEY"
-        );
+            if (!created.contains(key.substring(1))) {
+                throw new IllegalArgumentException("UNKNOWN_OR_FORWARD_LOCAL_WIDGET_REF");
+            }
+        } else if (!existing.contains(key)) {
+            throw new IllegalArgumentException("UNKNOWN_WIDGET_KEY");
+        }
     }
 
     /** Unique technical projection after validation; never infer intent from an unknown identifier. */
@@ -325,23 +353,23 @@ public final class DashboardSkillContract {
         JsonNode payload
     ) {
         var normalized = (ObjectNode) DashboardOperationGoals.strip(payload);
-        if (CREATE.equals(intent)) for (var item : normalized.path("operations")) {
-            var operation = (ObjectNode) item;
-            if (operation.path("op").asText().startsWith("show_")) operation.putNull("widgetKey");
-            if (operation.path("op").asText().equals("rename_widget")) operation.set(
-                "widgetKey",
-                operation.remove("target")
-            );
+        if (CREATE.equals(intent)) {
+            for (var item : normalized.path("operations")) {
+                var operation = (ObjectNode) item;
+                if (operation.path("op").asText().startsWith("show_")) {
+                    operation.putNull("widgetKey");
+                }
+                if (operation.path("op").asText().equals("rename_widget")) {
+                    operation.set("widgetKey", operation.remove("target"));
+                }
+            }
         }
-        return mapper.convertValue(
-            normalized,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(normalized, new TypeReference<Map<String, Object>>() {});
     }
 
     public static Set<String> loaderIds() {
         return Set.of(
-            com.voltcanary.aiagent.adapter.ScopedDomainLoaderId.DEVICE_CATALOGUE.wireValue(),
+            ScopedDomainLoaderId.DEVICE_CATALOGUE.wireValue(),
             ContextLoaderIds.WORKFLOW_CONTEXT,
             ContextLoaderIds.CONVERSATION_HISTORY
         );

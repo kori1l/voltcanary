@@ -9,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -40,15 +41,15 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
     ) {
         this.resolver = resolver;
         this.user = user;
-        var copy = new java.util.HashMap<String, Set<ModelOutputMode>>();
+        var copy = new HashMap<String, Set<ModelOutputMode>>();
         modes.forEach((key, value) -> copy.put(key, Set.copyOf(value)));
         this.modes = Map.copyOf(copy);
         this.qualifications = Set.copyOf(qualifications);
         prices.forEach((id, price) -> {
             validator.validate("priceSnapshot", validator.tree(price));
-            if (!id.equals(price.priceSnapshotId())) throw new ModelRouting.Stop(
-                "PRICE_ID_MISMATCH"
-            );
+            if (!id.equals(price.priceSnapshotId())) {
+                throw new ModelRouting.Stop("PRICE_ID_MISMATCH");
+            }
         });
         this.prices = Map.copyOf(prices);
     }
@@ -60,7 +61,9 @@ public final class ExistingModelAvailability implements ModelRouting.Availabilit
                 .resolve(user, UUID.fromString(providerId), UUID.fromString(modelConfigId))
                 .isPresent();
         } catch (ApplicationFailure unavailable) {
-            if (unavailable.kind() == FailureKind.NOT_FOUND) return false;
+            if (unavailable.kind() == FailureKind.NOT_FOUND) {
+                return false;
+            }
             throw unavailable;
         } catch (IllegalArgumentException invalidId) {
             return false;

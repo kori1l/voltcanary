@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
@@ -63,10 +64,7 @@ class ConsultationTransportTest {
             answer.putArray("unresolvedSlotIds");
             var wire = mapper.createObjectNode();
             wire.set("proposal", answer.deepCopy());
-            ((com.fasterxml.jackson.databind.node.ObjectNode) wire.path("proposal")).put(
-                "payload",
-                "{}"
-            );
+            ((ObjectNode) wire.path("proposal")).put("payload", "{}");
             var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/v1/chat/completions", exchange -> {
                 counter.incrementAndGet();
@@ -99,10 +97,12 @@ class ConsultationTransportTest {
                             )
                         )
                     );
-                } else message.put(
-                    "content",
-                    mode == ModelOutputMode.JSON_TEXT ? answer.toString() : wire.toString()
-                );
+                } else {
+                    message.put(
+                        "content",
+                        mode == ModelOutputMode.JSON_TEXT ? answer.toString() : wire.toString()
+                    );
+                }
                 byte[] bytes = mapper.writeValueAsBytes(
                     Map.of(
                         "id",

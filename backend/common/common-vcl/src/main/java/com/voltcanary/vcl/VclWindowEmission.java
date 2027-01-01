@@ -14,7 +14,9 @@ public enum VclWindowEmission {
     }
 
     public static Optional<VclWindowEmission> recognized(JsonNode value) {
-        if (value == null || !value.isTextual()) return Optional.empty();
+        if (value == null || !value.isTextual()) {
+            return Optional.empty();
+        }
         return Arrays.stream(values())
             .filter(mode -> mode.matches(value))
             .findFirst();

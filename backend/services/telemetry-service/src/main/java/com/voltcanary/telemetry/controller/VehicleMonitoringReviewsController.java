@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring;
+import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -49,19 +50,24 @@ public class VehicleMonitoringReviewsController {
             !settings.path("speedLimitKmh").isNumber() ||
             !settings.path("idleMinutes").isIntegralNumber() ||
             !settings.path("zones").isArray()
-        ) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Expected typed monitoring numbers and zones"
-        );
-        for (var zone : settings.path("zones"))
+        ) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Expected typed monitoring numbers and zones"
+            );
+        }
+        for (var zone : settings.path("zones")) {
             if (
                 !zone.path("latitude").isNumber() ||
                 !zone.path("longitude").isNumber() ||
                 !zone.path("radiusMetres").isNumber()
-            ) throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Expected numeric zone geometry"
-            );
+            ) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Expected numeric zone geometry"
+                );
+            }
+        }
         return monitoring.prepare(
             user,
             device,
@@ -110,7 +116,7 @@ public class VehicleMonitoringReviewsController {
                 )
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(body);
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Expected exact typed monitoring review fields",

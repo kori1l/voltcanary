@@ -18,12 +18,12 @@ final class AccountLifecycleOwnerClient extends OwnerRevisionClient {
     }
 
     public byte[] accountLifecycle(String internalToken, UUID actor, long deadline) {
-        if (internalToken == null || internalToken.isBlank() || actor == null) throw new Failure(
-            OwnerReadFailureCode.ACCOUNT_OWNER_UNAVAILABLE
-        );
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (internalToken == null || internalToken.isBlank() || actor == null) {
+            throw new Failure(OwnerReadFailureCode.ACCOUNT_OWNER_UNAVAILABLE);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,

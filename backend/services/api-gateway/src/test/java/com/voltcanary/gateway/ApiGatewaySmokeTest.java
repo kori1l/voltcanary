@@ -3,6 +3,7 @@ package com.voltcanary.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.gateway.config.GatewayCorsProperties;
@@ -14,11 +15,14 @@ import com.voltcanary.gateway.filter.DownstreamFailureGlobalFilter;
 import com.voltcanary.gateway.filter.GatewayAuthorizationGlobalFilter;
 import com.voltcanary.gateway.filter.GatewayRateLimitGlobalFilter;
 import com.voltcanary.gateway.filter.JwtAuthenticationGlobalFilter;
+import java.net.InetSocketAddress;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -356,11 +360,11 @@ class ApiGatewaySmokeTest {
         assertThat(headers.getFirst(JwtAuthenticationGlobalFilter.USER_ROLE_HEADER)).isEqualTo(
             "ADMIN"
         );
-        com.voltcanary.common.security.JwtAccessTokenClaims verified = forwardedExchange
+        JwtAccessTokenClaims verified = forwardedExchange
             .get()
             .getAttribute(JwtAuthenticationGlobalFilter.VERIFIED_USER_ATTRIBUTE);
         assertThat(verified.role()).isEqualTo(UserRole.ADMIN);
-        var authorized = new java.util.concurrent.atomic.AtomicBoolean();
+        var authorized = new AtomicBoolean();
         var adminRoute = forwardedExchange
             .get()
             .mutate()
@@ -432,12 +436,12 @@ class ApiGatewaySmokeTest {
         var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty(), CLOCK);
         var first = MockServerWebExchange.from(
             MockServerHttpRequest.post("/auth/login")
-                .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 12345))
+                .remoteAddress(new InetSocketAddress("127.0.0.1", 12345))
                 .header("X-Forwarded-For", "192.0.2.1")
         );
         var second = MockServerWebExchange.from(
             MockServerHttpRequest.post("/auth/login")
-                .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 12345))
+                .remoteAddress(new InetSocketAddress("127.0.0.1", 12345))
                 .header("X-Forwarded-For", "192.0.2.2")
         );
         filter.filter(first, exchange -> Mono.empty()).block();
@@ -449,18 +453,20 @@ class ApiGatewaySmokeTest {
     void trustedProxyChainStopsAtFirstUntrustedAddressFromTheRight() {
         var properties = new GatewayRateLimitProperties();
         properties.setAuthRequestsPerWindow(1);
-        properties.setTrustedProxyAddresses(java.util.List.of("127.0.0.1"));
+        properties.setTrustedProxyAddresses(List.of("127.0.0.1"));
         var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty(), CLOCK);
         for (int i = 0; i < 2; i++) {
             var request = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/auth/login")
-                    .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 12345))
+                    .remoteAddress(new InetSocketAddress("127.0.0.1", 12345))
                     .header("X-Forwarded-For", "192.0.2." + (i + 1) + ", 198.51.100.1")
             );
             filter.filter(request, exchange -> Mono.empty()).block();
-            if (i == 1) assertThat(request.getResponse().getStatusCode()).isEqualTo(
-                HttpStatus.TOO_MANY_REQUESTS
-            );
+            if (i == 1) {
+                assertThat(request.getResponse().getStatusCode()).isEqualTo(
+                    HttpStatus.TOO_MANY_REQUESTS
+                );
+            }
         }
     }
 
@@ -477,12 +483,12 @@ class ApiGatewaySmokeTest {
 
         MockServerWebExchange first = MockServerWebExchange.from(
             MockServerHttpRequest.post("/auth/login").remoteAddress(
-                new java.net.InetSocketAddress("127.0.0.1", 12345)
+                new InetSocketAddress("127.0.0.1", 12345)
             )
         );
         MockServerWebExchange second = MockServerWebExchange.from(
             MockServerHttpRequest.post("/auth/login").remoteAddress(
-                new java.net.InetSocketAddress("127.0.0.1", 12345)
+                new InetSocketAddress("127.0.0.1", 12345)
             )
         );
 
@@ -520,7 +526,7 @@ class ApiGatewaySmokeTest {
                 "ADMIN"
             )
         );
-        var forwarded = new java.util.concurrent.atomic.AtomicBoolean();
+        var forwarded = new AtomicBoolean();
         new GatewayAuthorizationGlobalFilter()
             .filter(request, exchange -> {
                 forwarded.set(true);

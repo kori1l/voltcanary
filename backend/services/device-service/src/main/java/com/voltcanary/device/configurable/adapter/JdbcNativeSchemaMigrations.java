@@ -111,11 +111,13 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
                 key != null &&
                 digest.equals(saved.reviewDigest()) &&
                 key.equals(saved.reservationKey());
-            if (!exact) return null;
+            if (!exact) {
+                return null;
+            }
             NativeSchemaMigrationReviews.verify(saved);
-            if (
-                saved.status() == NativeReviewStatus.SUCCEEDED
-            ) return NativeSchemaMigrationReviews.view(saved);
+            if (saved.status() == NativeReviewStatus.SUCCEEDED) {
+                return NativeSchemaMigrationReviews.view(saved);
+            }
             if (Set.of("VALIDATION_STALE", "REVIEW_EXPIRED").contains(failure.code())) {
                 JdbcNativeDatasetCatalog.execute(
                     connection,
@@ -146,7 +148,9 @@ public final class JdbcNativeSchemaMigrations implements NativeSchemaMigrations 
             }
             return null;
         });
-        if (completed != null) return completed;
+        if (completed != null) {
+            return completed;
+        }
         throw failure;
     }
 

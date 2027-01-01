@@ -2,6 +2,7 @@ package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
@@ -25,11 +26,11 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.timeout());
         factory.setReadTimeout(properties.timeout());
-        devices = com.voltcanary.common.web.JacksonRestClients.builder()
+        devices = JacksonRestClients.builder()
             .baseUrl(properties.deviceBaseUrl().toString())
             .requestFactory(factory)
             .build();
-        telemetry = com.voltcanary.common.web.JacksonRestClients.builder()
+        telemetry = JacksonRestClients.builder()
             .baseUrl(properties.telemetryBaseUrl().toString())
             .requestFactory(factory)
             .build();
@@ -53,15 +54,18 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
             );
         }
         List<Metric> supported = new ArrayList<>();
-        for (JsonNode metric : metrics)
+        for (JsonNode metric : metrics) {
             supported.add(new Metric(metric.path("name").asText(), metric.path("unit").asText()));
+        }
         List<Source> active = new ArrayList<>();
         for (JsonNode source : sources) {
             if (
                 !source.path("enabled").asBoolean(true) ||
                 (source.hasNonNull("status") &&
                     !SourceStatus.ACTIVE.name().equals(source.path("status").asText()))
-            ) continue;
+            ) {
+                continue;
+            }
             active.add(
                 new Source(
                     UUID.fromString(source.path("id").asText()),
@@ -87,10 +91,12 @@ public class HttpTemplateDeviceCatalogue implements TemplateDeviceCatalogue {
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientResponseException failure) {
-            if (failure.getStatusCode().is4xxClientError()) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Template binding is unavailable"
-            );
+            if (failure.getStatusCode().is4xxClientError()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Template binding is unavailable"
+                );
+            }
             throw new DashboardFailure(
                 DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
                 "Template catalogue unavailable"

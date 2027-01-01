@@ -34,7 +34,9 @@ public final class TelemetryWindowMetrics {
     }
 
     public static void require(Object metric, Object choices) {
-        if (metric == null) return;
+        if (metric == null) {
+            return;
+        }
         if (!(choices instanceof List<?> available)) {
             throw new IllegalArgumentException(
                 "TELEMETRY_CONTEXT_REQUIRED: load workflow.context with the exact deviceIds before preparing a metric window"
@@ -55,7 +57,9 @@ public final class TelemetryWindowMetrics {
     }
 
     public static void requirePrepared(JsonNode payload, Map<String, Object> context) {
-        if (!payload.has("metric")) return;
+        if (!payload.has("metric")) {
+            return;
+        }
         if (!payload.path("deviceId").asText().equals(context.get("telemetryDeviceId"))) {
             throw new IllegalArgumentException(
                 "TELEMETRY_CONTEXT_REQUIRED: load workflow.context with the command deviceId in deviceIds"
@@ -79,14 +83,18 @@ public final class TelemetryWindowMetrics {
             );
         }
         if (choices.isEmpty()) {
-            if (payload.hasNonNull("metric")) throw new IllegalArgumentException(
-                "TELEMETRY_NO_DATA: omit metric to report NO_DATA; never invent a metric"
-            );
+            if (payload.hasNonNull("metric")) {
+                throw new IllegalArgumentException(
+                    "TELEMETRY_NO_DATA: omit metric to report NO_DATA; never invent a metric"
+                );
+            }
             return;
         }
-        if (!payload.hasNonNull("metric")) throw new IllegalArgumentException(
-            "TELEMETRY_METRIC_REQUIRED: select the requested exact telemetryMetricChoices name or ask which metric"
-        );
+        if (!payload.hasNonNull("metric")) {
+            throw new IllegalArgumentException(
+                "TELEMETRY_METRIC_REQUIRED: select the requested exact telemetryMetricChoices name or ask which metric"
+            );
+        }
         requirePrepared(payload, context);
     }
 }

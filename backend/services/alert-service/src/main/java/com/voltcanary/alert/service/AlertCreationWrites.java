@@ -3,6 +3,7 @@ package com.voltcanary.alert.service;
 import com.voltcanary.alert.deduplication.AlertDeduplicationService;
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEventType;
+import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AnalyticsLevel;
 import com.voltcanary.alert.domain.SuppressedEventType;
@@ -15,6 +16,7 @@ import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -51,7 +53,9 @@ public class AlertCreationWrites {
 
     @Transactional
     public Alert handleAnomaly(AnomalyDetectedEvent event, UUID accountId) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         AlertSeverity severity = AnalyticsLevel.parse(
             event.severity(),
             AnalyticsLevel.MEDIUM
@@ -96,7 +100,9 @@ public class AlertCreationWrites {
 
     @Transactional
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event, UUID accountId) {
-        if (!deletions.writable(event.deviceId())) return null;
+        if (!deletions.writable(event.deviceId())) {
+            return null;
+        }
         AlertSeverity severity = AnalyticsLevel.parse(
             event.riskLevel(),
             AnalyticsLevel.LOW
@@ -152,14 +158,22 @@ public class AlertCreationWrites {
         );
     }
 
-    Alert thresholdExceeded(com.voltcanary.alert.domain.AlertRule rule, Instant observedAt) {
+    Alert thresholdExceeded(AlertRule rule, Instant observedAt) {
         String key = rule.getId() + ":" + rule.getVersion() + ":" + observedAt;
-        UUID source = UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID source = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
         var type = rule.getRuleType().name();
-        if (maintenanceSuppressionService.suppressesEvent(
-            rule.getScopeId(), source, SuppressedEventType.THRESHOLD, observedAt, observedAt,
-            observedAt
-        )) return null;
+        if (
+            maintenanceSuppressionService.suppressesEvent(
+                rule.getScopeId(),
+                source,
+                SuppressedEventType.THRESHOLD,
+                observedAt,
+                observedAt,
+                observedAt
+            )
+        ) {
+            return null;
+        }
         var alert = new Alert();
         alert.setAccountId(rule.getAccountId());
         alert.setDeviceId(rule.getScopeId());
@@ -233,7 +247,9 @@ public class AlertCreationWrites {
     private Alert open(Alert alert, AlertEventType eventType, Object payload) {
         alert.setId(UUID.randomUUID());
         alert.setStatus(AlertStatus.OPEN);
-        if (alert.getCreatedAt() == null) alert.setCreatedAt(clock.instant());
+        if (alert.getCreatedAt() == null) {
+            alert.setCreatedAt(clock.instant());
+        }
         Alert saved = alertRepository.saveAndFlush(alert);
         UUID alertEventId = events.saveEvent(saved, eventType, null, null, payload);
         recordCreated(saved, eventType);

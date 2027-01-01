@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeImportInput;
 import com.voltcanary.vcl.VclException;
@@ -20,9 +21,7 @@ class NativeImportInputTest {
         }
         spec.putObject("limits").put("maxBytes", 4096).put("maxRows", 10).put("maxRowBytes", 100);
         spec.putArray("columns").addObject().put("sourceColumn", "name");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) spec.path("columns"))
-            .addObject()
-            .put("sourceColumn", "value");
+        ((ArrayNode) spec.path("columns")).addObject().put("sourceColumn", "value");
         return spec;
     }
 
@@ -31,8 +30,11 @@ class NativeImportInputTest {
             .put("sourceColumn", "value")
             .put("sourceType", sourceType)
             .put("emptyValue", "PRESERVE_EMPTY");
-        if (unit == null) column.putNull("sourceUnit");
-        else column.put("sourceUnit", unit);
+        if (unit == null) {
+            column.putNull("sourceUnit");
+        } else {
+            column.put("sourceUnit", unit);
+        }
         column.putArray("conversions").add(NativeFixtures.MAPPER.readTree(conversion));
         return column;
     }
@@ -141,7 +143,7 @@ class NativeImportInputTest {
         var literal = convert("220,125", column);
         assertEquals("V", literal.path("unit").asText());
         assertEquals("220.125", literal.path("value").asText());
-        ((com.fasterxml.jackson.databind.node.ArrayNode) column.path("conversions"))
+        ((ArrayNode) column.path("conversions"))
             .addObject()
             .put("method", "convert_unit")
             .put("sourceUnit", "V")
@@ -164,8 +166,9 @@ class NativeImportInputTest {
             "9223372036854775807",
             convert("9223372036854775807", column).path("value").asText()
         );
-        for (String value : new String[] { " 1", "1.5", "9223372036854775808" })
+        for (String value : new String[] { " 1", "1.5", "9223372036854775808" }) {
             assertThrows(VclException.class, () -> convert(value, column));
+        }
         ((ObjectNode) column.path("conversions").get(0)).put("trim", true);
         assertEquals("1", convert(" 1 ", column).path("value").asText());
     }

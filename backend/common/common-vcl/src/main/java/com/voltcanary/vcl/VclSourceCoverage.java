@@ -1,9 +1,14 @@
 package com.voltcanary.vcl;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.voltcanary.common.events.telemetry.SourcePosition;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,12 +21,8 @@ public record VclSourceCoverage(
     VclCaptureCoverageReason reason,
     String requiredCheckpoint,
     Evidence evidence,
-    @com.fasterxml.jackson.annotation.JsonInclude(
-        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-    )
-    @com.fasterxml.jackson.annotation.JsonFormat(
-        shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-    )
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     Instant acceptedAt
 ) {
     public VclSourceCoverage(
@@ -56,7 +57,7 @@ public record VclSourceCoverage(
     private static final int POSITION_FIELD_COUNT = 2;
 
     public VclSourceCoverage {
-        java.util.Objects.requireNonNull(coverage, "Coverage status is required");
+        Objects.requireNonNull(coverage, "Coverage status is required");
         if ((coverage == VclSourceCoverageStatus.UNKNOWN) != (reason != null)) {
             throw new IllegalArgumentException("Coverage reason does not match status");
         }
@@ -68,25 +69,13 @@ public record VclSourceCoverage(
         UUID proofId,
         UUID inputGeneration,
         Position position,
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant from,
-        @com.fasterxml.jackson.annotation.JsonFormat(
-            shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING
-        )
-        Instant until,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL
-        )
-        VclSourceEventTimeBasis eventTimeBasis,
-        @com.fasterxml.jackson.annotation.JsonInclude(
-            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY
-        )
-        java.util.List<UUID> parts
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant from,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) Instant until,
+        @JsonInclude(JsonInclude.Include.NON_NULL) VclSourceEventTimeBasis eventTimeBasis,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> parts
     ) {
         public Evidence {
-            parts = parts == null ? java.util.List.of() : java.util.List.copyOf(parts);
+            parts = parts == null ? List.of() : List.copyOf(parts);
         }
 
         public Evidence(
@@ -96,7 +85,7 @@ public record VclSourceCoverage(
             Instant from,
             Instant until
         ) {
-            this(proofId, inputGeneration, position, from, until, null, java.util.List.of());
+            this(proofId, inputGeneration, position, from, until, null, List.of());
         }
     }
 
@@ -110,7 +99,9 @@ public record VclSourceCoverage(
     }
 
     public String eventTimeDigest() {
-        if (!qualifiesEventTime()) throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        if (!qualifiesEventTime()) {
+            throw new VclException("SOURCE_COVERAGE_PROOF_INVALID", "");
+        }
         return VclCanonical.sha256(
             String.join(
                 "\n",
@@ -187,7 +178,7 @@ public record VclSourceCoverage(
             );
             Instant from = Instant.parse(evidence.path("from").textValue());
             Instant until = Instant.parse(evidence.path("until").textValue());
-            var parts = new java.util.ArrayList<UUID>();
+            var parts = new ArrayList<UUID>();
             if (evidence.has("parts")) {
                 var array = evidence.path("parts");
                 require(
@@ -195,14 +186,16 @@ public record VclSourceCoverage(
                         array.size() >= MIN_COMPOSITE_PARTS &&
                         array.size() <= MAX_COMPOSITE_PARTS
                 );
-                for (var item : array) parts.add(uuid(item.textValue()));
+                for (var item : array) {
+                    parts.add(uuid(item.textValue()));
+                }
                 require(!parts.contains(proofId) && Set.copyOf(parts).size() == parts.size());
             }
             require(
                 from.isBefore(until) &&
                     from.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND == 0 &&
                     until.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND == 0 &&
-                    java.time.Duration.between(from, until).compareTo(
+                    Duration.between(from, until).compareTo(
                         parts.isEmpty() ? MAX_ATTESTATION_INTERVAL : VclCoverageSearch.MAX_INTERVAL
                     ) <= 0
             );
@@ -255,6 +248,8 @@ public record VclSourceCoverage(
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new IllegalArgumentException();
+        if (!condition) {
+            throw new IllegalArgumentException();
+        }
     }
 }

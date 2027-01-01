@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.*;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.*;
@@ -111,8 +113,7 @@ class DashboardExecutorBoundaryTest {
         server.verify();
     }
 
-    private final RestClient.Builder builder =
-        com.voltcanary.common.web.JacksonRestClients.builder();
+    private final RestClient.Builder builder = JacksonRestClients.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     private final AiAgentProperties properties = new AiAgentProperties();
     private final ActionExecutionBoundary boundary = new ActionExecutionBoundary();
@@ -188,9 +189,7 @@ class DashboardExecutorBoundaryTest {
             .expect(requestTo("http://dashboards/dashboards"))
             .andExpect(
                 content().json(
-                    new com.fasterxml.jackson.databind.ObjectMapper()
-                        .valueToTree(Map.of("definition", definition))
-                        .toString(),
+                    new ObjectMapper().valueToTree(Map.of("definition", definition)).toString(),
                     true
                 )
             )

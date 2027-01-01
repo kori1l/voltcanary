@@ -13,7 +13,9 @@ final class ScreenGridValidation {
     private static final Set<String> FIELDS = Set.of("columns", "rowHeight", "gap");
 
     void validate(JsonNode grid) {
-        if (grid == null || grid.isNull()) return;
+        if (grid == null || grid.isNull()) {
+            return;
+        }
         require(grid.isObject(), "Grid must contain responsive profiles");
         grid.fields().forEachRemaining(entry -> {
             require(BREAKPOINTS.contains(entry.getKey()), "Unknown grid breakpoint");
@@ -35,7 +37,9 @@ final class ScreenGridValidation {
         for (DashboardDefinition.Screen screen : definition.screens()) {
             if (screen.widgetIds().contains(widgetId) && screen.grid() != null) {
                 JsonNode profile = screen.grid().path(breakpoint);
-                if (profile.has("columns")) return profile.path("columns").asInt();
+                if (profile.has("columns")) {
+                    return profile.path("columns").asInt();
+                }
             }
         }
         return switch (breakpoint) {
@@ -61,10 +65,12 @@ final class ScreenGridValidation {
     }
 
     private void require(boolean valid, String message) {
-        if (!valid) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            message,
-            "screens.grid"
-        );
+        if (!valid) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                message,
+                "screens.grid"
+            );
+        }
     }
 }

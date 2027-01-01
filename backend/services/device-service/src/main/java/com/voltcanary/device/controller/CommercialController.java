@@ -10,6 +10,8 @@ import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.commercial.CommercialPolicy;
+import com.voltcanary.device.commercial.TemporaryDemos;
+import com.voltcanary.device.commercial.TrialCleanup;
 import com.voltcanary.device.commercial.UsageLedger;
 import com.voltcanary.device.config.InternalServiceAuth;
 import java.util.List;
@@ -68,7 +70,7 @@ public class CommercialController {
         ledger.finish(result);
     }
 
-    private final com.voltcanary.device.commercial.TrialCleanup cleanup;
+    private final TrialCleanup cleanup;
 
     @GetMapping("/retention")
     public List<Retention> retention(@RequestHeader(InternalServiceAuth.HEADER) String token) {
@@ -76,7 +78,7 @@ public class CommercialController {
         return cleanup.retention();
     }
 
-    private final com.voltcanary.device.commercial.TemporaryDemos demos;
+    private final TemporaryDemos demos;
 
     @GetMapping("/accounts/{account}/devices/{device}/demo")
     public DemoState demo(
@@ -128,8 +130,8 @@ public class CommercialController {
     }
 
     private void operator(String token) {
-        if (
-            !InternalServiceToken.matches(policy.getOperatorToken(), token)
-        ) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!InternalServiceToken.matches(policy.getOperatorToken(), token)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
     }
 }

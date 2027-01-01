@@ -17,9 +17,11 @@ public record WidgetChanges(Kind kind, Set<WidgetField> fields, Set<String> sett
         fields = Set.copyOf(fields);
         settings = Set.copyOf(settings);
         boolean detailed = !fields.isEmpty() || !settings.isEmpty();
-        if (detailed != (kind == Kind.EDIT)) throw new IllegalArgumentException(
-            "Only an edit names changed fields, and it needs at least one"
-        );
+        if (detailed != (kind == Kind.EDIT)) {
+            throw new IllegalArgumentException(
+                "Only an edit names changed fields, and it needs at least one"
+            );
+        }
     }
 
     public static WidgetChanges created() {

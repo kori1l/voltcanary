@@ -15,6 +15,7 @@ import com.voltcanary.vcl.VclStorageMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -121,16 +122,20 @@ final class NativeSchemaMigrationPlans {
             VclCanonical.encode(header).getBytes(StandardCharsets.UTF_8).length +
             JSON_ARRAY_DELIMITER_BYTES;
         for (int ordinal = 0; ordinal < source.size(); ordinal++) {
-            if (reset) continue;
+            if (reset) {
+                continue;
+            }
             var item = source.get(ordinal);
             try {
                 long version = Long.parseLong(item.row().recordVersion());
                 require(version < Long.MAX_VALUE, "ROW_VERSION_LIMIT");
                 var values = mapping.convert(item.row().values(), references);
-                if (!next.schema().keys().isEmpty()) require(
-                    keys.add(NativeRowCodec.keyTuple(next.schema(), values)),
-                    "DUPLICATE_KEY"
-                );
+                if (!next.schema().keys().isEmpty()) {
+                    require(
+                        keys.add(NativeRowCodec.keyTuple(next.schema(), values)),
+                        "DUPLICATE_KEY"
+                    );
+                }
                 var row = JSON.objectNode()
                     .put("recordId", item.row().recordId().toString())
                     .put("sourceVersion", item.row().recordVersion())
@@ -148,11 +153,15 @@ final class NativeSchemaMigrationPlans {
                 plan.add(row);
                 valid++;
             } catch (VclException invalid) {
-                if (invalid.code().equals(NativeFailureCodes.MIGRATION_PLAN_LIMIT)) throw invalid;
-                if (errors.size() < NativeSchemaMigrationLimits.MAX_REPORTED_ERRORS) errors
-                    .addObject()
-                    .put("recordOrdinal", ordinal + 1)
-                    .put("code", invalid.code());
+                if (invalid.code().equals(NativeFailureCodes.MIGRATION_PLAN_LIMIT)) {
+                    throw invalid;
+                }
+                if (errors.size() < NativeSchemaMigrationLimits.MAX_REPORTED_ERRORS) {
+                    errors
+                        .addObject()
+                        .put("recordOrdinal", ordinal + 1)
+                        .put("code", invalid.code());
+                }
             }
         }
         if (reset) {
@@ -243,8 +252,9 @@ final class NativeSchemaMigrationPlans {
                         "MIGRATION_ROW_LIMIT"
                     );
                     var row = NativeRowCodec.read(rows, dataset, fields);
-                    for (var value : row.values().values())
+                    for (var value : row.values().values()) {
                         bytes += VclCanonical.encode(value).getBytes(StandardCharsets.UTF_8).length;
+                    }
                     require(
                         bytes <= NativeImportPlans.MAX_PLAN_BYTES,
                         NativeFailureCodes.MIGRATION_PLAN_LIMIT
@@ -253,7 +263,7 @@ final class NativeSchemaMigrationPlans {
                         new Source(
                             row,
                             rows
-                                .getObject("created_at", java.time.OffsetDateTime.class)
+                                .getObject("created_at", OffsetDateTime.class)
                                 .toInstant()
                                 .toString()
                         )
@@ -265,6 +275,8 @@ final class NativeSchemaMigrationPlans {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

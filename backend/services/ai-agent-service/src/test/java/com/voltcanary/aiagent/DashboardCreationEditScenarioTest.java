@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.common.business.failure.FailureKind;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -300,7 +301,7 @@ class DashboardCreationEditScenarioTest {
     /** The model sees what the user decided early, not only the last few replies. */
     @Test
     void earlierUserMessagesStayVisibleInALongConversation() throws Exception {
-        var decisions = new java.util.ArrayList<String>();
+        var decisions = new ArrayList<String>();
         for (int turn = 0; turn < EARLIER_TURNS; turn++) {
             decisions.add("User decision " + turn);
             f.message(ConversationMessageKind.INPUT, decisions.getLast());
@@ -309,7 +310,9 @@ class DashboardCreationEditScenarioTest {
         f.script(planner -> {
             // Dialogue texts travel as separate provider messages next to the structured request.
             var request = f.lastRequest();
-            for (var decision : decisions) assertTrue(request.contains(decision), decision);
+            for (var decision : decisions) {
+                assertTrue(request.contains(decision), decision);
+            }
             assertTrue(request.contains("Assistant question " + (EARLIER_TURNS - 1)));
             return f.plan(
                 PlannerDecision.PLAN,

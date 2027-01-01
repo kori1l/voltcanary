@@ -2,6 +2,7 @@ package com.voltcanary.common.web;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** All monetary amounts are integer USD millionths. Windows are half open UTC intervals. */
@@ -100,7 +101,7 @@ public final class Commercial {
         Instant startsAt,
         Instant endsAt,
         State state,
-        java.util.Set<AccountRef> accounts
+        Set<AccountRef> accounts
     ) {}
 
     public record Decision(

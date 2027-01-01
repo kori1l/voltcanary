@@ -2,9 +2,13 @@ package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 
 final class VclExpressionTypes {
 
@@ -13,15 +17,11 @@ final class VclExpressionTypes {
     private static final int ROOT_DEPTH = 1;
     private final VclRegistry registry;
     private final VclUnits units;
-    private final java.util.function.Function<java.util.UUID, VclType> references;
+    private final Function<UUID, VclType> references;
     private int count;
-    private final Map<JsonNode, VclType> inferred = new java.util.IdentityHashMap<>();
+    private final Map<JsonNode, VclType> inferred = new IdentityHashMap<>();
 
-    VclExpressionTypes(
-        VclRegistry registry,
-        VclUnits units,
-        java.util.function.Function<java.util.UUID, VclType> references
-    ) {
+    VclExpressionTypes(VclRegistry registry, VclUnits units, Function<UUID, VclType> references) {
         this.registry = registry;
         this.units = units;
         this.references = references;
@@ -54,10 +54,7 @@ final class VclExpressionTypes {
     }
 
     VclType inferredType(JsonNode expression) {
-        return java.util.Objects.requireNonNull(
-            inferred.get(expression),
-            "Expression was not checked"
-        );
+        return Objects.requireNonNull(inferred.get(expression), "Expression was not checked");
     }
 
     private VclType inferType(
@@ -69,19 +66,19 @@ final class VclExpressionTypes {
         VclExpressionOperation operation = VclExpressionOperation.fromWire(
             expression.path("op").textValue()
         );
-        if (operation == VclExpressionOperation.FIELD) return field(
-            fields,
-            expression.path("fieldId").asText(),
-            path
-        );
+        if (operation == VclExpressionOperation.FIELD) {
+            return field(fields, expression.path("fieldId").asText(), path);
+        }
         if (operation == VclExpressionOperation.CONST) {
             var literal = expression.path("literal");
             VclValues.normalized(literal);
             var result = VclType.from(literal);
-            if (result.kind() == VclType.Kind.REF) result = references.apply(
-                java.util.UUID.fromString(literal.path("value").asText())
-            );
-            if (result.numeric()) units.require(result.unit(), path);
+            if (result.kind() == VclType.Kind.REF) {
+                result = references.apply(UUID.fromString(literal.path("value").asText()));
+            }
+            if (result.numeric()) {
+                units.require(result.unit(), path);
+            }
             return result;
         }
         VclScalarMethod method = VclScalarMethod.parse(expression.path("method"), path);
@@ -90,9 +87,9 @@ final class VclExpressionTypes {
         var args = expression.path("args");
         VclException.require(args.size() == contract.arity(), "METHOD_ARITY", path);
         var types = new ArrayList<VclType>();
-        for (int i = 0; i < args.size(); i++) types.add(
-            infer(args.get(i), fields, path + "/args/" + i, depth + 1)
-        );
+        for (int i = 0; i < args.size(); i++) {
+            types.add(infer(args.get(i), fields, path + "/args/" + i, depth + 1));
+        }
         VclType a = types.getFirst();
         VclType b = types.size() > 1 ? types.get(1) : null;
         switch (method) {
@@ -100,7 +97,9 @@ final class VclExpressionTypes {
                 return VclType.BOOLEAN;
             }
             case AND, OR, NOT -> {
-                for (var type : types) require(type, VclType.Kind.BOOLEAN, path);
+                for (var type : types) {
+                    require(type, VclType.Kind.BOOLEAN, path);
+                }
                 return VclType.BOOLEAN;
             }
             case EQ, NE, LT, LE, GT, GE -> {
@@ -177,11 +176,15 @@ final class VclExpressionTypes {
                 require(a, VclType.Kind.DECIMAL, path);
                 require(b, VclType.Kind.DECIMAL, path);
                 String unit;
-                if (b.unit().equals("1")) unit = a.unit();
-                else if (method == VclScalarMethod.MULTIPLY && a.unit().equals("1")) unit =
-                    b.unit();
-                else if (method == VclScalarMethod.DIVIDE && a.unit().equals(b.unit())) unit = "1";
-                else throw new VclException("UNIT_RESULT_UNREGISTERED", path);
+                if (b.unit().equals("1")) {
+                    unit = a.unit();
+                } else if (method == VclScalarMethod.MULTIPLY && a.unit().equals("1")) {
+                    unit = b.unit();
+                } else if (method == VclScalarMethod.DIVIDE && a.unit().equals(b.unit())) {
+                    unit = "1";
+                } else {
+                    throw new VclException("UNIT_RESULT_UNREGISTERED", path);
+                }
                 return new VclType(VclType.Kind.DECIMAL, a.nullable() || b.nullable(), unit, null);
             }
             default -> throw new VclException("METHOD_UNKNOWN", path);

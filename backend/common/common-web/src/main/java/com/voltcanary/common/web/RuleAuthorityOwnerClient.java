@@ -81,9 +81,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,
@@ -111,9 +111,9 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,
@@ -164,10 +164,12 @@ final class RuleAuthorityOwnerClient extends OwnerRevisionClient {
             body == null ||
             body.length == 0 ||
             body.length > MAX_CONTROL_REQUEST_BYTES
-        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,

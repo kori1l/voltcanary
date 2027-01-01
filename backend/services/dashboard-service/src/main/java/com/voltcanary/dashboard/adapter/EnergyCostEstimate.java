@@ -40,7 +40,9 @@ final class EnergyCostEstimate {
         private boolean mixedCurrencies;
 
         private void add(BigDecimal value, String nextCurrency, boolean complete) {
-            if (currency != null && !currency.equals(nextCurrency)) mixedCurrencies = true;
+            if (currency != null && !currency.equals(nextCurrency)) {
+                mixedCurrencies = true;
+            }
             currency = nextCurrency;
             amount = amount.add(value);
             known = true;
@@ -48,8 +50,12 @@ final class EnergyCostEstimate {
         }
 
         private DashboardCoverage coverage() {
-            if (mixedCurrencies) return DashboardCoverage.MIXED_CURRENCY;
-            if (!known) return DashboardCoverage.UNKNOWN;
+            if (mixedCurrencies) {
+                return DashboardCoverage.MIXED_CURRENCY;
+            }
+            if (!known) {
+                return DashboardCoverage.UNKNOWN;
+            }
             return partial ? DashboardCoverage.PARTIAL : DashboardCoverage.COMPLETE;
         }
     }
@@ -72,40 +78,49 @@ final class EnergyCostEstimate {
         ArrayNode segments = estimate.putArray("segments");
         var total = new Total();
         List<Instant> edges = boundaries(tariffs, request.time().from(), request.time().to());
-        for (int i = 1; i < edges.size(); i++) segment(
-            segments
-                .addObject()
-                .put("from", edges.get(i - 1).toString())
-                .put("to", edges.get(i).toString()),
-            tariff(tariffs, edges.get(i - 1), edges.get(i)),
-            EnergyIntervals.of(request, edges.get(i - 1), edges.get(i)),
-            energy,
-            total
-        );
+        for (int i = 1; i < edges.size(); i++) {
+            segment(
+                segments
+                    .addObject()
+                    .put("from", edges.get(i - 1).toString())
+                    .put("to", edges.get(i).toString()),
+                tariff(tariffs, edges.get(i - 1), edges.get(i)),
+                EnergyIntervals.of(request, edges.get(i - 1), edges.get(i)),
+                energy,
+                total
+            );
+        }
         estimate.put("coverage", total.coverage().name());
-        if (total.mixedCurrencies || !total.known) estimate.putNull("amount").putNull("currency");
-        else estimate
-            .put("currency", total.currency)
-            .put("amount", rounded(total.amount, total.currency));
+        if (total.mixedCurrencies || !total.known) {
+            estimate.putNull("amount").putNull("currency");
+        } else {
+            estimate
+                .put("currency", total.currency)
+                .put("amount", rounded(total.amount, total.currency));
+        }
         return estimate.put("roundingPolicy", ROUNDING_POLICY);
     }
 
     /** Moments inside the period at which the valid tariff can change. */
     private static List<Instant> boundaries(List<EnergyTariff> tariffs, Instant from, Instant to) {
         TreeSet<Instant> boundaries = new TreeSet<>(List.of(from, to));
-        for (var tariff : tariffs)
+        for (var tariff : tariffs) {
             for (Instant change : Arrays.asList(
                 tariff.archivedAt(),
                 tariff.effectiveFrom(),
                 tariff.effectiveTo()
-            ))
-                if (change != null && change.isAfter(from) && change.isBefore(to)) boundaries.add(
-                    change
-                );
-        if (boundaries.size() > MAX_TARIFF_INTERVALS + 1) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "At most " + MAX_TARIFF_INTERVALS + " tariff intervals are supported per read"
-        );
+            )) {
+                if (change != null && change.isAfter(from) && change.isBefore(to)) {
+                    boundaries.add(change);
+                }
+            }
+        }
+        if (boundaries.size() > MAX_TARIFF_INTERVALS + 1) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "At most " + MAX_TARIFF_INTERVALS + " tariff intervals are supported per read"
+            );
+        }
         return List.copyOf(boundaries);
     }
 
@@ -121,14 +136,16 @@ final class EnergyCostEstimate {
             )
             .sorted(Comparator.comparingInt(EnergyTariff::version).reversed())
             .toList();
-        if (active.isEmpty()) return null;
+        if (active.isEmpty()) {
+            return null;
+        }
         EnergyTariff latest = active.getFirst();
-        if (
-            active.stream().anyMatch(t -> !t.tariffId().equals(latest.tariffId()))
-        ) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Tariff intervals overlap"
-        );
+        if (active.stream().anyMatch(t -> !t.tariffId().equals(latest.tariffId()))) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Tariff intervals overlap"
+            );
+        }
         return latest;
     }
 
@@ -158,10 +175,12 @@ final class EnergyCostEstimate {
             return;
         }
         BigDecimal kwh = period.path("energyKWh").decimalValue();
-        if (kwh.signum() < 0) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Negative qualified energy"
-        );
+        if (kwh.signum() < 0) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Negative qualified energy"
+            );
+        }
         BigDecimal amount = kwh.multiply(tariff.ratePerKWh());
         total.add(
             amount,

@@ -26,12 +26,13 @@ class DashboardEditAvailabilityTest {
 
     @Test
     void theRequiredIntentIsNeverListedAsUnavailable() {
-        for (var availability : DashboardEditAvailability.values())
+        for (var availability : DashboardEditAvailability.values()) {
             availability
                 .requiredIntent()
                 .ifPresent(intent ->
                     assertFalse(availability.unavailableIntents().contains(intent))
                 );
+        }
         assertEquals(Optional.empty(), DashboardEditAvailability.UNAVAILABLE.requiredIntent());
         assertEquals(
             List.of(DashboardSkillContract.REFINE, DashboardSkillContract.UPDATE),

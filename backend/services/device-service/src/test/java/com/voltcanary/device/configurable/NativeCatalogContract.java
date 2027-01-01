@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.adapter.JdbcCollectionReviews;
 import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
 import com.voltcanary.device.configurable.adapter.NativeDatasetMetadata;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
@@ -15,9 +17,15 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 abstract class NativeCatalogContract {
@@ -77,7 +85,9 @@ abstract class NativeCatalogContract {
                         "%"
                     )
             ) {
-                while (rows.next()) columns++;
+                while (rows.next()) {
+                    columns++;
+                }
             }
             assertEquals(layout.columns().size() + 5, columns);
         }
@@ -208,10 +218,7 @@ abstract class NativeCatalogContract {
         );
 
         var changed = NativeFixtures.document(schema.id(), false);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) changed.path("spec")).put(
-            "label",
-            "Different stored label"
-        );
+        ((ObjectNode) changed.path("spec")).put("label", "Different stored label");
         new JdbcTemplate(source()).update(
             "UPDATE cfg_schema_revision SET canonical_document=? WHERE dataset_id=? AND revision=1",
             changed.toString(),
@@ -252,9 +259,7 @@ abstract class NativeCatalogContract {
         var account = account(actor);
         var catalog = new JdbcNativeDatasetCatalog(source());
         var document = NativeFixtures.document(UUID.randomUUID(), false);
-        var reference = (com.fasterxml.jackson.databind.node.ObjectNode) document.at(
-            "/spec/fields/8/target"
-        );
+        var reference = (ObjectNode) document.at("/spec/fields/8/target");
         reference.remove("resourceKind");
         reference.put("kind", "DATASET").put("datasetId", UUID.randomUUID().toString());
         var foreign = NativeSchema.compile(
@@ -349,16 +354,8 @@ abstract class NativeCatalogContract {
     void collectionOwnerKeepsItsOperationSpecificStateConstraint() {
         UUID actor = UUID.randomUUID();
         UUID account = account(actor);
-        var store = new com.voltcanary.device.configurable.adapter.JdbcCollectionReviews(
-            source(),
-            java.time.Clock.systemUTC()
-        );
-        var review = store.reserve(
-            account,
-            actor,
-            java.util.List.of("name"),
-            UUID.randomUUID().toString()
-        );
+        var store = new JdbcCollectionReviews(source(), Clock.systemUTC());
+        var review = store.reserve(account, actor, List.of("name"), UUID.randomUUID().toString());
         assertEquals(NativeReviewStatus.RESERVED, review.status());
         var sql = new JdbcTemplate(source());
         assertEquals(
@@ -369,7 +366,7 @@ abstract class NativeCatalogContract {
                 review.id()
             )
         );
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+        assertThrows(DataIntegrityViolationException.class, () ->
             sql.update("UPDATE cfg_collection_review SET status='FAILED' WHERE id=?", review.id())
         );
         assertEquals(
@@ -382,16 +379,10 @@ abstract class NativeCatalogContract {
     void expiredReviewCannotRenewReservationOrStartDispatch() {
         var actor = UUID.randomUUID();
         var account = account(actor);
-        var start = java.time.Clock.fixed(
-            java.time.Instant.parse("2026-11-03T00:00:00Z"),
-            java.time.ZoneOffset.UTC
-        );
-        var store = new com.voltcanary.device.configurable.adapter.JdbcCollectionReviews(
-            source(),
-            start
-        );
+        var start = Clock.fixed(Instant.parse("2026-11-03T00:00:00Z"), ZoneOffset.UTC);
+        var store = new JdbcCollectionReviews(source(), start);
         String key = UUID.randomUUID().toString();
-        var reserved = store.reserve(account, actor, java.util.List.of("name"), key);
+        var reserved = store.reserve(account, actor, List.of("name"), key);
         var root = NativeFixtures.MAPPER.createObjectNode()
             .put("language", "VCL/1")
             .put("kind", "COLLECTION");
@@ -418,9 +409,9 @@ abstract class NativeCatalogContract {
             reserved.id(),
             NativeSchema.compile(root.toString(), JdbcNativeDatasetCatalog.emptyMetadata(account))
         );
-        var later = new com.voltcanary.device.configurable.adapter.JdbcCollectionReviews(
+        var later = new JdbcCollectionReviews(
             source(),
-            java.time.Clock.offset(start, java.time.Duration.ofMinutes(16))
+            Clock.offset(start, Duration.ofMinutes(16))
         );
         assertEquals(
             NativeReviewStatus.EXPIRED,
@@ -441,7 +432,7 @@ abstract class NativeCatalogContract {
         );
         assertEquals(
             reserved.expiresAt(),
-            later.reserve(account, actor, java.util.List.of("name"), key).expiresAt()
+            later.reserve(account, actor, List.of("name"), key).expiresAt()
         );
         assertEquals(
             0,

@@ -8,13 +8,16 @@ import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreviewRequest;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Compares reviewed window evaluations against exact compilation pins. */
@@ -55,7 +58,9 @@ final class ReviewedWindowComparisons {
         }
         var window = new VclWindowPlan.Window(request.from(), request.until());
         var subject = ScalarValue.known(parser, request.subjectLiteral());
-        if (subject.isNull()) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        if (subject.isNull()) {
+            throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        }
         var bundle = compilationReads.bundle(request.account(), request.bundle());
         var snapshot = snapshots.verifiedStartSnapshot(
             authorization,
@@ -111,10 +116,7 @@ final class ReviewedWindowComparisons {
             var evidence =
                 result.firstObservationId() == null
                     ? value.evidence()
-                    : java.util.stream.Stream.of(
-                          result.firstObservationId(),
-                          result.lastObservationId()
-                      )
+                    : Stream.of(result.firstObservationId(), result.lastObservationId())
                           .distinct()
                           .toList();
             return new ComparedWindow(
@@ -166,10 +168,14 @@ final class ReviewedWindowComparisons {
             request.corrected() == null ||
             !request.original().keySet().equals(request.corrected().keySet()) ||
             request.original().size() > 2
-        ) throw new VclException("WINDOW_COMPARISON_INVALID", "");
+        ) {
+            throw new VclException("WINDOW_COMPARISON_INVALID", "");
+        }
         var window = new VclWindowPlan.Window(request.from(), request.until());
         var subject = ScalarValue.known(parser, request.subjectLiteral());
-        if (subject.isNull()) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        if (subject.isNull()) {
+            throw new VclException("WINDOW_SUBJECT_INVALID", "");
+        }
         var document = compilationReads.document(
             compilationReads.bundle(request.account(), request.bundle())
         );
@@ -219,8 +225,8 @@ final class ReviewedWindowComparisons {
         return comparedWindow(lookup, preview);
     }
 
-    static com.voltcanary.vcl.VclCompilation.Node windowOperator(
-        com.voltcanary.vcl.VclCompilation compilation,
+    static VclCompilation.Node windowOperator(
+        VclCompilation compilation,
         String node,
         ScalarValue subject
     ) {
@@ -243,7 +249,7 @@ final class ReviewedWindowComparisons {
         RulePreparedLookups lookup,
         RuleCompilationSnapshot.WindowPreview preview
     ) {
-        var manifests = new java.util.TreeMap<String, String>();
+        var manifests = new TreeMap<String, String>();
         lookup.referenceStartPins().forEach((id, pin) -> manifests.put(id, pin.manifestDigest()));
         return comparedWindow(preview, manifests);
     }

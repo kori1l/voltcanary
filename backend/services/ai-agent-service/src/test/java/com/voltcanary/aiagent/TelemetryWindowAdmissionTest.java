@@ -7,12 +7,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.aiagent.config.ToolExecutorFixture;
+import com.voltcanary.aiagent.domain.LatestTelemetryEvidence;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.service.ToolExecutor;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.web.JacksonRestClients;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -20,12 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 class TelemetryWindowAdmissionTest {
 
     private final UUID device = UUID.randomUUID();
-    private final org.springframework.web.client.RestClient.Builder builder =
-        JacksonRestClients.builder();
+    private final RestClient.Builder builder = JacksonRestClients.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
     private ToolExecutor executor() {
@@ -47,7 +49,7 @@ class TelemetryWindowAdmissionTest {
 
     @Test
     void registeredLatestReadUsesTheExactOwnerQueryAndReturnsMeasuredEvidence() {
-        var observed = java.time.Instant.now().minusSeconds(3600);
+        var observed = Instant.now().minusSeconds(3600);
         server
             .expect(requestTo("http://telemetry/telemetry/devices/" + device + "/metrics"))
             .andRespond(
@@ -90,13 +92,11 @@ class TelemetryWindowAdmissionTest {
         );
         assertThat(result.status()).isEqualTo(ActionExecutionStatus.SUCCESS);
         assertThat(result.result().get("latestTelemetry")).isInstanceOfSatisfying(
-            com.voltcanary.aiagent.domain.LatestTelemetryEvidence.class,
+            LatestTelemetryEvidence.class,
             evidence -> {
                 assertThat(evidence.value()).isEqualTo(0.0);
                 assertThat(evidence.observedAt()).isEqualTo(observed);
-                assertThat(evidence.freshness()).isEqualTo(
-                    com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Freshness.STALE
-                );
+                assertThat(evidence.freshness()).isEqualTo(LatestTelemetryEvidence.Freshness.STALE);
             }
         );
         server.verify();

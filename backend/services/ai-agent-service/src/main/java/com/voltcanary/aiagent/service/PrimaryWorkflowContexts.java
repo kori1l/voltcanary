@@ -52,9 +52,9 @@ public final class PrimaryWorkflowContexts {
         Session session,
         JsonNode arguments
     ) {
-        if (
-            !authority.scope(session.user(), session.authorization()).equals(session.owner())
-        ) throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+        if (!authority.scope(session.user(), session.authorization()).equals(session.owner())) {
+            throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+        }
         var values = new LinkedHashMap<String, Object>();
         var submitted = validator.read(
             "turnSubmit",
@@ -63,12 +63,13 @@ public final class PrimaryWorkflowContexts {
         );
         var selected = new ArrayList<String>();
         for (var item : submitted.selection()) {
-            if (item.field().equals("deviceId")) selected.add(
-                UUID.fromString(item.ref()).toString()
-            );
-            else if (
+            if (item.field().equals("deviceId")) {
+                selected.add(UUID.fromString(item.ref()).toString());
+            } else if (
                 List.of("locationId", "alertId", "sourceId", "name").contains(item.field())
-            ) values.put(item.field(), item.ref());
+            ) {
+                values.put(item.field(), item.ref());
+            }
         }
         input
             .resolvedInputs()
@@ -76,15 +77,17 @@ public final class PrimaryWorkflowContexts {
         String intent = turn.intent(input);
         PlanStore.Stored base = turn.base(input, session);
         if (intent.equals(DashboardSkillContract.CREATE) && dashboardBase(base)) {
-            if (submitted.selectedReviewId() != null) throw IntentPlans.reject(
-                "DASHBOARD_BASE_REQUIRES_EDIT_SKILL"
-            );
+            if (submitted.selectedReviewId() != null) {
+                throw IntentPlans.reject("DASHBOARD_BASE_REQUIRES_EDIT_SKILL");
+            }
             base = null; // A new creation never inherits the ambient dashboard review.
         }
         retainPreviousIntent(base, values, selected);
         var issued = issuedDevices(input);
         chooseDevices(input, session, arguments, intent, issued, values, selected);
-        if (!selected.isEmpty()) values.put("deviceIds", selected.stream().distinct().toList());
+        if (!selected.isEmpty()) {
+            values.put("deviceIds", selected.stream().distinct().toList());
+        }
         if (!issued.isEmpty()) {
             var offered = new LinkedHashMap<String, String>();
             issued.forEach((ref, device) -> offered.putIfAbsent(device, ref));
@@ -108,10 +111,12 @@ public final class PrimaryWorkflowContexts {
                 Map<?, ?> previous
         ) {
             values.put("previousDashboardIntent", previous);
-            if (previous.get("name") instanceof String name) values.putIfAbsent("name", name);
-            if (selected.isEmpty() && previous.get("deviceIds") instanceof List<?> ids) ids.forEach(
-                id -> selected.add(id.toString())
-            );
+            if (previous.get("name") instanceof String name) {
+                values.putIfAbsent("name", name);
+            }
+            if (selected.isEmpty() && previous.get("deviceIds") instanceof List<?> ids) {
+                ids.forEach(id -> selected.add(id.toString()));
+            }
         }
     }
 
@@ -141,9 +146,9 @@ public final class PrimaryWorkflowContexts {
                 requested.add(issued.getOrDefault(device, device));
             });
             var loaded = new LinkedHashSet<String>();
-            if (DashboardSkillContract.supports(intent) && devicesLoaded(input)) loaded.addAll(
-                issued.values()
-            );
+            if (DashboardSkillContract.supports(intent) && devicesLoaded(input)) {
+                loaded.addAll(issued.values());
+            }
             loaded.addAll(requested);
             selected.addAll(
                 loaded.size() > DashboardCompositionLimits.MAX_DEVICES ? requested : loaded
@@ -162,9 +167,9 @@ public final class PrimaryWorkflowContexts {
         Map<String, Object> values
     ) {
         boolean dashboardBase = dashboardBase(base);
-        if (intent.equals(DashboardSkillContract.CREATE) && dashboardBase) throw IntentPlans.reject(
-            "DASHBOARD_BASE_REQUIRES_EDIT_SKILL"
-        );
+        if (intent.equals(DashboardSkillContract.CREATE) && dashboardBase) {
+            throw IntentPlans.reject("DASHBOARD_BASE_REQUIRES_EDIT_SKILL");
+        }
         if (
             intent.equals(DashboardSkillContract.REFINE) &&
             (!dashboardBase ||
@@ -172,30 +177,42 @@ public final class PrimaryWorkflowContexts {
                     base.plan().actions().getFirst().tool(),
                     base.status()
                 ) != DashboardEditAvailability.PREVIEW_REFINEMENT)
-        ) throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
+        ) {
+            throw IntentPlans.reject("UNEXECUTED_DASHBOARD_REVIEW_REQUIRED");
+        }
         if (
             intent.equals(DashboardSkillContract.UPDATE) &&
             !dashboardBase &&
             (base == null || DashboardReviewPolicy.dashboardReview(base))
-        ) return nameOnly(input, session, base);
+        ) {
+            return nameOnly(input, session, base);
+        }
         Map<String, Object> target = intent.equals(DashboardSkillContract.UPDATE)
             ? draftTarget.load(base, session.authorization())
             : null;
         var initial = new LinkedHashMap<String, Object>();
-        if (values.get("name") instanceof String name) initial.put("name", name);
+        if (values.get("name") instanceof String name) {
+            initial.put("name", name);
+        }
         var context = dashboards.enrich(
             new AuthorizedPlanningContext.Prepared(session.owner(), Map.copyOf(initial), List.of()),
             values,
             session.authorization()
         );
         var compact = new LinkedHashMap<>(context.context());
-        if (arguments.has("deviceIds")) compact.putIfAbsent("dashboardDataChoices", List.of());
+        if (arguments.has("deviceIds")) {
+            compact.putIfAbsent("dashboardDataChoices", List.of());
+        }
         DashboardOperationContext.compact(compact);
         String requestedName = DashboardTaskName.standaloneCommand(input.currentMessage().text());
-        if (requestedName != null) compact.put("requestedDashboardName", requestedName);
+        if (requestedName != null) {
+            compact.put("requestedDashboardName", requestedName);
+        }
         compact.put("dashboardPlanningProtocol", DashboardOperationProtocol.VERSION);
         compact.put("dashboardTurnId", input.token().requestId().toString());
-        if (target != null) compact.put("dashboardDraftTarget", target);
+        if (target != null) {
+            compact.put("dashboardDraftTarget", target);
+        }
         return new AuthorizedPlanningContext.Prepared(
             session.owner(),
             Map.copyOf(compact),
@@ -234,7 +251,9 @@ public final class PrimaryWorkflowContexts {
             deviceNames(draft.definition(), session.authorization())
         );
         String requestedName = DashboardTaskName.standaloneCommand(input.currentMessage().text());
-        if (requestedName != null) context.put("requestedDashboardName", requestedName);
+        if (requestedName != null) {
+            context.put("requestedDashboardName", requestedName);
+        }
         return new AuthorizedPlanningContext.Prepared(
             session.owner(),
             Map.copyOf(context),
@@ -253,7 +272,9 @@ public final class PrimaryWorkflowContexts {
     private List<String> deviceNames(JsonNode definition, String authorization) {
         var names = new ArrayList<String>();
         for (var id : definition.at("/defaultContext/scope/deviceIds")) {
-            if (names.size() == DashboardCompositionLimits.MAX_DEVICES) break;
+            if (names.size() == DashboardCompositionLimits.MAX_DEVICES) {
+                break;
+            }
             try {
                 names.add(
                     devices
@@ -280,7 +301,9 @@ public final class PrimaryWorkflowContexts {
         Map<String, Object> values,
         List<String> selected
     ) {
-        if (selected.size() == 1) values.putIfAbsent("deviceId", selected.getFirst());
+        if (selected.size() == 1) {
+            values.putIfAbsent("deviceId", selected.getFirst());
+        }
         var prepared = authority.prepare(
             session.user(),
             session.authorization(),
@@ -298,11 +321,12 @@ public final class PrimaryWorkflowContexts {
                     AlertRecipients.read(destinations.channels(session.authorization()))
                 )
             );
-            if (selected.size() == 1) context.put(
-                METRIC_CHOICES,
-                metricChoices(selected.getFirst(), session)
-            );
-        } else return prepared;
+            if (selected.size() == 1) {
+                context.put(METRIC_CHOICES, metricChoices(selected.getFirst(), session));
+            }
+        } else {
+            return prepared;
+        }
         return new AuthorizedPlanningContext.Prepared(
             prepared.scope(),
             Map.copyOf(context),
@@ -320,8 +344,13 @@ public final class PrimaryWorkflowContexts {
     private Map<String, String> issuedDevices(IntentPlans.ModelInput input) {
         var context = turn.cached(input);
         var devices = new LinkedHashMap<String, String>();
-        if (context != null) for (var ref : context.refs())
-            if (ref.kind() == PlanningResourceKind.DEVICE) devices.put(ref.ref(), ref.resourceId());
+        if (context != null) {
+            for (var ref : context.refs()) {
+                if (ref.kind() == PlanningResourceKind.DEVICE) {
+                    devices.put(ref.ref(), ref.resourceId());
+                }
+            }
+        }
         return devices;
     }
 

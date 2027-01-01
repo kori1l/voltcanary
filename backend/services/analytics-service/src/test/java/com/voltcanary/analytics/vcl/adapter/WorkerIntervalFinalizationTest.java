@@ -352,7 +352,9 @@ class WorkerIntervalFinalizationTest {
             .finalizeIntervalUnion(any(), any(), any(), any(), anyLong(), any());
         doAnswer(call -> {
             Instant through = call.getArgument(2);
-            if (!proven(call, scenario, through, 4)) return Optional.empty();
+            if (!proven(call, scenario, through, 4)) {
+                return Optional.empty();
+            }
             return Optional.of(
                 new RuleJournalWindowBatch.CoveredAggregate(
                     through,
@@ -388,7 +390,9 @@ class WorkerIntervalFinalizationTest {
     ) {
         Instant through =
             throughArgument < 0 ? WINDOW.endExclusive() : call.getArgument(throughArgument);
-        if (!proven(call, scenario, through, proofArgument)) return Optional.empty();
+        if (!proven(call, scenario, through, proofArgument)) {
+            return Optional.empty();
+        }
         return Optional.of(
             new RuleIntervalPreparation.IntervalFinalization(
                 new RuleCompilationSnapshot.WindowPreview("3".repeat(64), value(scenario)),

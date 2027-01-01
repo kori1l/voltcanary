@@ -45,9 +45,9 @@ public final class SpringAiConversationContext {
             : request.at("/context/dialogue");
         for (var item : dialogue.path("messages")) {
             String role = item.path("role").asText();
-            if (
-                !ROLES.contains(role) || !item.path("text").isTextual()
-            ) throw new IllegalArgumentException("INVALID_DURABLE_DIALOGUE_ROLE");
+            if (!ROLES.contains(role) || !item.path("text").isTextual()) {
+                throw new IllegalArgumentException("INVALID_DURABLE_DIALOGUE_ROLE");
+            }
             var content = mapper
                 .createObjectNode()
                 .put("messageId", item.path("messageId").asText())

@@ -5,6 +5,7 @@ import com.voltcanary.alert.domain.AlertAnalyticsEventInboxEntry;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.web.ProcessedEventService;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -42,9 +43,11 @@ public class AnalyticsAlertEventHandler {
         return entry != null && replayRiskScoreChanged(entry.getId(), event);
     }
 
-    public boolean replayAnomaly(java.util.UUID inboxEntryId, AnomalyDetectedEvent event) {
+    public boolean replayAnomaly(UUID inboxEntryId, AnomalyDetectedEvent event) {
         var claim = inboxService.markProcessing(inboxEntryId);
-        if (claim == null) return false;
+        if (claim == null) {
+            return false;
+        }
         try {
             Alert alert = variableAdmission.accepts(event)
                 ? alertService.handleAnomaly(event)
@@ -60,12 +63,11 @@ public class AnalyticsAlertEventHandler {
         }
     }
 
-    public boolean replayRiskScoreChanged(
-        java.util.UUID inboxEntryId,
-        RiskScoreChangedEvent event
-    ) {
+    public boolean replayRiskScoreChanged(UUID inboxEntryId, RiskScoreChangedEvent event) {
         var claim = inboxService.markProcessing(inboxEntryId);
-        if (claim == null) return false;
+        if (claim == null) {
+            return false;
+        }
         try {
             Alert alert = alertService.handleRiskScoreChanged(event);
             boolean firstProcessing = processedEventService.markIfNew(RISK_TOPIC, event.eventId());

@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -49,9 +50,11 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
         requireRequest(through, durationSeconds, key);
         var request = new Request(actor, dataset, generation, through, durationSeconds);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
-            Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
             var existing = existing(connection, account, key, request, now);
-            if (existing != null) return existing;
+            if (existing != null) {
+                return existing;
+            }
             var retained = NativeHistoricalDatasets.load(connection, account, dataset, generation);
             var coverage = NativeHistoryEvidence.verify(connection, retained, through);
             NativeHistoryState.verify(
@@ -63,7 +66,7 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
             UUID id = UUID.randomUUID();
             Instant expiry = clock
                 .instant()
-                .truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+                .truncatedTo(ChronoUnit.MICROS)
                 .plusSeconds(durationSeconds);
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -165,7 +168,9 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             Instant now = clock.instant();
             var lease = load(connection, account, actor, dataset, leaseId, now);
-            if (lease.status() != NativeHistoryLeaseStatus.ACTIVE) return lease;
+            if (lease.status() != NativeHistoryLeaseStatus.ACTIVE) {
+                return lease;
+            }
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "UPDATE cfg_native_history_lease SET released_at=? WHERE id=?",
@@ -213,13 +218,17 @@ public final class JdbcNativeHistoryLeases implements NativeHistoryLeases {
     }
 
     private static NativeHistoryLeaseStatus status(boolean released, Instant expiry, Instant now) {
-        if (released) return NativeHistoryLeaseStatus.RELEASED;
+        if (released) {
+            return NativeHistoryLeaseStatus.RELEASED;
+        }
         return now.isBefore(expiry)
             ? NativeHistoryLeaseStatus.ACTIVE
             : NativeHistoryLeaseStatus.EXPIRED;
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -58,7 +58,9 @@ class SourceAdmission {
         IncomingTelemetryMessage message
     ) {
         ProcessingContext live = processing.pin(source);
-        if (live == null || !message.historicalImport()) return live;
+        if (live == null || !message.historicalImport()) {
+            return live;
+        }
         return new ProcessingContext(
             live.dataSourceId(),
             live.generation(),

@@ -1,12 +1,12 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.adapter.DeviceSetupClient;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.domain.SourceSetupStatus;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
-import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.business.source.SourceStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,9 +88,9 @@ public class DeviceSetupExecutor {
                 authorization,
                 key
             );
-            if (
-                setup == null || !device.get("id").equals(setup.get("deviceId"))
-            ) throw new IllegalStateException("Invalid setup receipt");
+            if (setup == null || !device.get("id").equals(setup.get("deviceId"))) {
+                throw new IllegalStateException("Invalid setup receipt");
+            }
             result.putAll(StableOrder.of(setup));
             result.put("route", "/devices/" + device.get("id") + "?tab=movement");
         }
@@ -118,7 +118,9 @@ public class DeviceSetupExecutor {
         String authorization,
         String key
     ) {
-        if (!(action.parameters().get(SOURCE_FIELD) instanceof Map<?, ?> source)) return;
+        if (!(action.parameters().get(SOURCE_FIELD) instanceof Map<?, ?> source)) {
+            return;
+        }
         var added = devices.addSource(
             result.get("deviceId"),
             source,
@@ -143,10 +145,9 @@ public class DeviceSetupExecutor {
     private static Map<String, Object> deviceBody(AgentAction action) {
         var body = new LinkedHashMap<String, Object>();
         for (String field : List.of("name", "type", "locationId", "manufacturer", "model")) {
-            if (action.parameters().get(field) != null) body.put(
-                field,
-                action.parameters().get(field)
-            );
+            if (action.parameters().get(field) != null) {
+                body.put(field, action.parameters().get(field));
+            }
         }
         return body;
     }
@@ -173,9 +174,9 @@ public class DeviceSetupExecutor {
     ) {
         requireEnabled();
         var values = action.parameters();
-        if (
-            !HslReviewTarget.PROVIDER.equals(values.get("provider"))
-        ) throw new IllegalArgumentException("Integration is not installed");
+        if (!HslReviewTarget.PROVIDER.equals(values.get("provider"))) {
+            throw new IllegalArgumentException("Integration is not installed");
+        }
         String deviceId = UUID.fromString(String.valueOf(values.get("deviceId"))).toString();
         var intent = Map.<String, Object>of(
             "provider",
@@ -192,7 +193,9 @@ public class DeviceSetupExecutor {
             receipt == null ||
             !deviceId.equals(String.valueOf(receipt.get("deviceId"))) ||
             receipt.get("dataSourceId") == null
-        ) throw new IllegalStateException("Invalid source receipt");
+        ) {
+            throw new IllegalStateException("Invalid source receipt");
+        }
         var result = StableOrder.copy(receipt);
         result.put("route", "/devices/" + deviceId + "?tab=movement");
         return result;
@@ -207,8 +210,8 @@ public class DeviceSetupExecutor {
     }
 
     private void requireEnabled() {
-        if (!properties.isDeviceSetupEnabled()) throw new IllegalArgumentException(
-            "Device integration setup is disabled"
-        );
+        if (!properties.isDeviceSetupEnabled()) {
+            throw new IllegalArgumentException("Device integration setup is disabled");
+        }
     }
 }

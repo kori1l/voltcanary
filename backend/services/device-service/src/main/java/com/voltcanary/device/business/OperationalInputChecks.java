@@ -9,6 +9,7 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Objects;
 
 /** Checks of operational input that need neither the account nor stored data. */
 final class OperationalInputChecks {
@@ -44,7 +45,9 @@ final class OperationalInputChecks {
             request.reason().length() > MAX_REASON_CHARACTERS ||
             (request.evidence() != null &&
                 !request.evidence().equals("/devices/" + request.deviceId()))
-        ) throw invalid();
+        ) {
+            throw invalid();
+        }
     }
 
     static void schedule(OperatingSchedule request, boolean reviewed) {
@@ -60,12 +63,14 @@ final class OperationalInputChecks {
             request.weekSlots().size() > MAX_WEEK_SLOTS ||
             request.holidays() == null ||
             request.holidays().size() > MAX_HOLIDAYS ||
-            request.holidays().stream().anyMatch(java.util.Objects::isNull) ||
-            request.weekSlots().stream().anyMatch(java.util.Objects::isNull) ||
+            request.holidays().stream().anyMatch(Objects::isNull) ||
+            request.weekSlots().stream().anyMatch(Objects::isNull) ||
             request.reason() == null ||
             request.reason().isBlank() ||
             request.reason().length() > MAX_REASON_CHARACTERS
-        ) throw invalid();
+        ) {
+            throw invalid();
+        }
         timezone(request.timezone());
         weekSlots(request);
     }
@@ -87,7 +92,9 @@ final class OperationalInputChecks {
                 slot.from() == null ||
                 slot.to() == null ||
                 !slot.from().isBefore(slot.to())
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
             if (
                 request
                     .weekSlots()
@@ -99,7 +106,9 @@ final class OperationalInputChecks {
                             other.from().isBefore(slot.to())
                     )
                     .count() != 1
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
         }
     }
 

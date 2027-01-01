@@ -15,8 +15,8 @@ import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
-import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.service.DashboardSkillContract;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -346,7 +346,9 @@ class DashboardRefinementScenarioTest {
     private ObjectNode operation(String op, String id, String goal) {
         var operation = f.support.mapper.createObjectNode().put("op", op).put("id", id);
         // Only a step with several open goals has the field in its contract.
-        if (!op.equals("restore_review")) operation.putArray("goalIds").add(goal);
+        if (!op.equals("restore_review")) {
+            operation.putArray("goalIds").add(goal);
+        }
         return operation;
     }
 

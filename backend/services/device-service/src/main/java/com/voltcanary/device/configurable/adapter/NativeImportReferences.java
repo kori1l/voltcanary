@@ -14,11 +14,15 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /** Owner-bound, batch-resolved identities. Caller JSON never supplies authorization evidence. */
 final class NativeImportReferences implements NativeImportInput.ReferenceResolver {
@@ -44,12 +48,12 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         NativeDataset target,
         JsonNode spec
     ) throws SQLException {
-        var requested = new java.util.TreeMap<UUID, Long>();
-        for (var column : spec.path("columns"))
+        var requested = new TreeMap<UUID, Long>();
+        for (var column : spec.path("columns")) {
             for (var conversion : column.path("conversions")) {
-                if (
-                    !VclImportConversionMethod.RESOLVE_REF.matches(conversion.path("method"))
-                ) continue;
+                if (!VclImportConversionMethod.RESOLVE_REF.matches(conversion.path("method"))) {
+                    continue;
+                }
                 UUID id = UUID.fromString(conversion.at("/target/datasetId").asText());
                 long revision = conversion.at("/target/schemaRevision").longValue();
                 Long previous = requested.putIfAbsent(id, revision);
@@ -59,6 +63,7 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                     "REFERENCE_CHECK_LIMIT"
                 );
             }
+        }
         var result = new LinkedHashMap<UUID, NativeDataset>();
         for (var request : requested.entrySet()) {
             var owner = request.getKey().equals(target.schema().id())
@@ -82,20 +87,24 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         JsonNode columns
     ) throws SQLException {
         var references = new NativeImportReferences(owners);
-        if (owners.isEmpty()) return references;
+        if (owners.isEmpty()) {
+            return references;
+        }
         // Each pass advances at least one unresolved conversion per column. Grammar caps chains at four.
         for (int pass = 0; pass <= 4; pass++) {
             references.pending.clear();
-            for (var row : input)
+            for (var row : input) {
                 for (var column : columns) {
                     if (
-                        java.util.stream.StreamSupport.stream(
+                        StreamSupport.stream(
                             column.path("conversions").spliterator(),
                             false
                         ).noneMatch(conversion ->
                             VclImportConversionMethod.RESOLVE_REF.matches(conversion.path("method"))
                         )
-                    ) continue;
+                    ) {
+                        continue;
+                    }
                     try {
                         NativeImportInput.convert(row, column, references);
                     } catch (Pending notResolvedYet) {
@@ -104,7 +113,10 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                         // The ordinary row pass records safe complete error counts.
                     }
                 }
-            if (references.pending.isEmpty()) return references;
+            }
+            if (references.pending.isEmpty()) {
+                return references;
+            }
             require(
                 pass < NativeImportLimits.MAX_REFERENCE_LOOKUP_ROUNDS &&
                     references.resolved.size() + references.pending.size() <=
@@ -149,15 +161,18 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
     }
 
     boolean permits(VclReferenceTarget target, UUID id) {
-        if (!(target instanceof VclReferenceTarget.Dataset reference)) return false;
+        if (!(target instanceof VclReferenceTarget.Dataset reference)) {
+            return false;
+        }
         var rows = permitted.get(reference.datasetId());
         return rows != null && rows.containsKey(id);
     }
 
     private void load(Connection connection, List<Key> keys) throws SQLException {
         var groups = new LinkedHashMap<UUID, List<Key>>();
-        for (var key : keys)
+        for (var key : keys) {
             groups.computeIfAbsent(key.dataset(), ignored -> new ArrayList<>()).add(key);
+        }
         for (var group : groups.entrySet()) {
             var owner = owners.get(group.getKey());
             for (
@@ -192,7 +207,9 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         }
         String sql = lookupSql(owner, batch.size());
         try (var query = connection.prepareStatement(sql)) {
-            for (int i = 0; i < batch.size(); i++) query.setString(i + 1, batch.get(i).hash());
+            for (int i = 0; i < batch.size(); i++) {
+                query.setString(i + 1, batch.get(i).hash());
+            }
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     resolve(rows, owner, byHash);
@@ -205,18 +222,16 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         var selected = new ArrayList<String>(
             List.of("record_id", "record_version", "external_key")
         );
-        for (UUID field : owner.schema().keys())
+        for (UUID field : owner.schema().keys()) {
             selected.addAll(NativeRowCodec.columns(owner, field));
+        }
         return (
             "SELECT " +
-            selected
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            selected.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM " +
             NativeSqlLayout.identifier(new NativeSqlLayout(owner).table()) +
             " WHERE external_key IN (" +
-            String.join(",", java.util.Collections.nCopies(keys, "?")) +
+            String.join(",", Collections.nCopies(keys, "?")) +
             ")"
         );
     }
@@ -237,7 +252,9 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
             key,
             new Resolution(row.recordId(), Long.parseLong(row.recordVersion()), null)
         );
-        if (previous != null) resolved.put(key, new Resolution(null, 0, "REF_AMBIGUOUS"));
+        if (previous != null) {
+            resolved.put(key, new Resolution(null, 0, "REF_AMBIGUOUS"));
+        }
     }
 
     private void permit(List<Key> batch) {
@@ -245,9 +262,11 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
             var result = resolved.computeIfAbsent(key, ignored ->
                 new Resolution(null, 0, "REF_NOT_FOUND")
             );
-            if (result.failure() == null) permitted
-                .computeIfAbsent(key.dataset(), ignored -> new HashMap<>())
-                .put(result.id(), result.version());
+            if (result.failure() == null) {
+                permitted
+                    .computeIfAbsent(key.dataset(), ignored -> new HashMap<>())
+                    .put(result.id(), result.version());
+            }
         }
     }
 
@@ -272,12 +291,13 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                 .put("generation", owner.generation().toString())
                 .put("dataVersion", owner.dataVersion());
             var records = pin.putArray("records");
-            for (var selectedRow : selected)
+            for (var selectedRow : selected) {
                 records
                     .addObject()
                     .put("tuple", selectedRow.getKey().tuple())
                     .put("recordId", selectedRow.getValue().id().toString())
                     .put("recordVersion", Long.toString(selectedRow.getValue().version()));
+            }
         }
         return result;
     }
@@ -317,7 +337,9 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
                     List.of("DATASET_UNAVAILABLE", "SCHEMA_UNAVAILABLE").contains(
                         unavailable.code()
                     )
-                ) throw new VclException("VALIDATION_STALE", "");
+                ) {
+                    throw new VclException("VALIDATION_STALE", "");
+                }
                 throw unavailable;
             }
             long expectedHead =
@@ -355,15 +377,18 @@ final class NativeImportReferences implements NativeImportInput.ReferenceResolve
         }
         var references = new NativeImportReferences(owners);
         references.load(connection, new ArrayList<>(requested.keySet()));
-        for (var row : requested.entrySet())
+        for (var row : requested.entrySet()) {
             require(
                 row.getValue().equals(references.resolved.get(row.getKey())),
                 "VALIDATION_STALE"
             );
+        }
         return references;
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

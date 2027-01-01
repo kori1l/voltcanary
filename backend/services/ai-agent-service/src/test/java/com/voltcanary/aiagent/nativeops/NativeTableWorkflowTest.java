@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -22,6 +24,11 @@ import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclJournalState;
+import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,7 +55,7 @@ class NativeTableWorkflowTest {
         authority,
         reviews,
         journal,
-        java.time.Clock.systemUTC()
+        Clock.systemUTC()
     );
     final AuthorizedPlanningContext.Scope scope = new AuthorizedPlanningContext.Scope(
         UUID.randomUUID(),
@@ -93,7 +100,7 @@ class NativeTableWorkflowTest {
         var definition = JSON.createObjectNode()
             .put("id", binding.toString())
             .put("schemaRevision", 1)
-            .put("profile", com.voltcanary.vcl.VclSourceBindingProfile.VERSION)
+            .put("profile", VclSourceBindingProfile.VERSION)
             .put("configurationDigest", DIGEST);
         definition
             .putArray("fields")
@@ -103,7 +110,7 @@ class NativeTableWorkflowTest {
             .put("label", "Switch")
             .put("nullable", true);
         var digest = VclCanonical.sha256(VclCanonical.encode(definition));
-        var source = new com.voltcanary.vcl.VclSourceBindingDescription(
+        var source = new VclSourceBindingDescription(
             binding,
             scope.accountId(),
             scope.userId(),
@@ -117,9 +124,9 @@ class NativeTableWorkflowTest {
             DIGEST,
             true,
             false,
-            com.voltcanary.vcl.VclSourceBindingProfile.capabilities()
+            VclSourceBindingProfile.capabilities()
         );
-        var pin = new com.voltcanary.vcl.VclObservationReadiness.Pin(
+        var pin = new VclObservationReadiness.Pin(
             binding,
             scope.accountId(),
             device,
@@ -129,12 +136,9 @@ class NativeTableWorkflowTest {
             digest
         );
         when(owner.sourceCapture(AUTH, scope, binding, 1)).thenReturn(
-            new com.voltcanary.vcl.VclSourceCaptureDescription(
+            new VclSourceCaptureDescription(
                 source,
-                com.voltcanary.vcl.VclObservationReadiness.absent(
-                    pin,
-                    VclJournalState.AWAITING_INPUT
-                )
+                VclObservationReadiness.absent(pin, VclJournalState.AWAITING_INPUT)
             )
         );
         var payload = JSON.createObjectNode().put("fieldId", field.toString()).put("sample", "off");
@@ -200,9 +204,7 @@ class NativeTableWorkflowTest {
             .singleElement()
             .satisfies(output -> {
                 assertThat(output.type()).isEqualTo("dataset-id");
-                assertThat(output.resourceKind()).isEqualTo(
-                    com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind.DATASET
-                );
+                assertThat(output.resourceKind()).isEqualTo(PlanningResourceKind.DATASET);
             });
         var plans = ArgumentCaptor.forClass(AgentPlan.class);
         verify(reviews).saveBounded(
@@ -215,9 +217,7 @@ class NativeTableWorkflowTest {
             .satisfies(action -> {
                 assertThat(action.requiresConfirmation()).isTrue();
                 assertThat(
-                    JSON.<com.fasterxml.jackson.databind.JsonNode>valueToTree(
-                        action.parameters().get("document")
-                    )
+                    JSON.<JsonNode>valueToTree(action.parameters().get("document"))
                 ).isEqualTo(DOCUMENT.json());
                 assertThat(action.parameters()).containsEntry(
                     "ownerReviewId",

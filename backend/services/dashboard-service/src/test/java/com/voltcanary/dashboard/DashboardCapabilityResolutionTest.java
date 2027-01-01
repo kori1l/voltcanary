@@ -8,6 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution.DataSelection;
@@ -20,6 +22,7 @@ import com.voltcanary.dashboard.domain.CapabilityPurpose;
 import com.voltcanary.dashboard.domain.CapabilityReadiness;
 import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardDataChoices;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Choice;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
@@ -34,16 +37,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.assertj.core.api.Assertions;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class DashboardCapabilityResolutionTest {
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(
-        value = CapabilityPeriod.class,
-        names = { "LAST_7_DAYS", "LAST_30_DAYS" }
-    )
+    @ParameterizedTest
+    @EnumSource(value = CapabilityPeriod.class, names = { "LAST_7_DAYS", "LAST_30_DAYS" })
     void longerPeriodsKeepMetricHistoryButDoNotAdvertiseRecordedVehicleViews(
         CapabilityPeriod period
     ) {
@@ -146,9 +151,7 @@ class DashboardCapabilityResolutionTest {
         );
     }
 
-    private com.voltcanary.dashboard.domain.DashboardDataChoices.Resolution resolve(
-        CapabilityPurpose purpose
-    ) {
+    private DashboardDataChoices.Resolution resolve(CapabilityPurpose purpose) {
         return resolver.resolve(
             actor,
             "auth",
@@ -410,7 +413,7 @@ class DashboardCapabilityResolutionTest {
                     choice.deviceId().equals(second) &&
                     choice.family() == DashboardDataFamily.DOMAIN_EVIDENCE
             );
-            org.assertj.core.api.ThrowableAssert.ThrowingCallable check = () ->
+            ThrowableAssert.ThrowingCallable check = () ->
                 resolver.requireCompatible(
                     result,
                     List.of(device, second),
@@ -421,10 +424,11 @@ class DashboardCapabilityResolutionTest {
                         .visualization("line")
                         .build()
                 );
-            if (secondMetrics.isEmpty()) org.assertj.core.api.Assertions.assertThatCode(
-                check
-            ).doesNotThrowAnyException();
-            else assertThatThrownBy(check).isInstanceOf(DashboardFailure.class);
+            if (secondMetrics.isEmpty()) {
+                Assertions.assertThatCode(check).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(check).isInstanceOf(DashboardFailure.class);
+            }
         }
     }
 
@@ -449,7 +453,7 @@ class DashboardCapabilityResolutionTest {
         given(
             List.of(),
             List.of(),
-            java.util.stream.IntStream.range(0, 201)
+            IntStream.range(0, 201)
                 .mapToObj(i -> new Metric("m" + i, "W"))
                 .toList()
         );
@@ -457,10 +461,10 @@ class DashboardCapabilityResolutionTest {
             .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("Narrow");
         assertThatThrownBy(() ->
-            new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+            new ObjectMapper().readValue(
                 "{\"deviceIds\":[\"" + device + "\"],\"period\":\"ANY\"}",
                 DashboardCapabilityResolution.Request.class
             )
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
     }
 }

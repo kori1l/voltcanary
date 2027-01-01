@@ -11,8 +11,11 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import com.voltcanary.dashboard.query.WidgetQueryDecoder;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -52,29 +55,37 @@ public class DefinitionBindings {
         DashboardDefinition definition
     ) {
         if (definition.defaultContext().path("scope").hasNonNull("workspaceId")) {
-            var decoder = new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper);
-            if (reads == null) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Workspace resource authority unavailable"
-            );
+            var decoder = new WidgetQueryDecoder(mapper);
+            if (reads == null) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Workspace resource authority unavailable"
+                );
+            }
             Map<Scope, Set<UUID>> readable = new HashMap<>();
             for (var widget : definition.widgets()) {
                 var binding = decoder.scope(widget.binding());
-                if (binding.workspaceId() == null ||
+                if (
+                    binding.workspaceId() == null ||
                     (actor.organizationWorkspaceId() != null &&
                         (!actor.organizationWorkspaceId().equals(binding.workspaceId()) ||
-                            !actor.accountId().equals(binding.accountId())))) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Explicit collaboration binding required"
-                );
+                            !actor.accountId().equals(binding.accountId())))
+                ) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Explicit collaboration binding required"
+                    );
+                }
                 // Widgets of one dashboard usually share a scope; it is asked for once.
                 var ids = readable.computeIfAbsent(binding, scope ->
                     readableDevices(authorization, actor, scope)
                 );
-                if (!ids.containsAll(binding.deviceIds())) throw new DashboardFailure(
-                    DashboardFailureCode.NO_ACCESS,
-                    "Rebind inaccessible equipment before publication"
-                );
+                if (!ids.containsAll(binding.deviceIds())) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.NO_ACCESS,
+                        "Rebind inaccessible equipment before publication"
+                    );
+                }
             }
             return;
         }
@@ -126,7 +137,7 @@ public class DefinitionBindings {
     private void stripCollaboration(JsonNode tree) {
         if (tree.isObject()) {
             ((ObjectNode) tree).remove(
-                java.util.List.of("workspaceId", "accountId", "authorizationFingerprint")
+                List.of("workspaceId", "accountId", "authorizationFingerprint")
             );
         }
         tree.forEach(this::stripCollaboration);
@@ -136,7 +147,9 @@ public class DefinitionBindings {
         Set<String> deviceIds = new HashSet<>();
         Set<String> locationIds = new HashSet<>();
         collect(tree, deviceIds, locationIds);
-        if (deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND) {
+        if (
+            deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND
+        ) {
             throw new DashboardFailure(
                 DashboardFailureCode.VALIDATION_ERROR,
                 "Definition exceeds " + MAX_RESOURCES_PER_KIND + " resource bindings",
@@ -162,7 +175,10 @@ public class DefinitionBindings {
         }
         if (node.isObject()) {
             node.fields().forEachRemaining(entry -> {
-                String normalized = entry.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                String normalized = entry
+                    .getKey()
+                    .toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z0-9]", "");
                 Set<String> target = switch (normalized) {
                     case "deviceid", "deviceids" -> devices;
                     case "locationid", "locationids" -> locations;
@@ -222,7 +238,7 @@ public class DefinitionBindings {
         }
         if (node.isObject()) {
             ObjectNode object = (ObjectNode) node;
-            var fields = new java.util.ArrayList<String>();
+            var fields = new ArrayList<String>();
             object.fieldNames().forEachRemaining(fields::add);
             for (String field : fields) {
                 JsonNode value = object.get(field);

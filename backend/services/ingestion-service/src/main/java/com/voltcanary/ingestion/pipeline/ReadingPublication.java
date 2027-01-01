@@ -53,7 +53,9 @@ class ReadingPublication {
             deliveries.complete(reservation);
         } catch (RuntimeException failure) {
             release(reservation, failure);
-            if (!(failure instanceof UsageDenied)) backpressure.markPublishFailure();
+            if (!(failure instanceof UsageDenied)) {
+                backpressure.markPublishFailure();
+            }
             outcomes.failedPublish(reading, source, eventId, failure);
             throw failure;
         }

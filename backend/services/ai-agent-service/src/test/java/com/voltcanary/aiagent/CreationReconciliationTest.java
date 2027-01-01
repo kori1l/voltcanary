@@ -19,6 +19,7 @@ import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.CommercialClient;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
@@ -80,7 +81,7 @@ class CreationReconciliationTest {
                 mock(AuditLogger.class),
                 contexts,
                 new CreationReconciliation(executor),
-                mock(com.voltcanary.common.web.CommercialClient.class),
+                mock(CommercialClient.class),
                 Clock.systemUTC()
             )
         );
@@ -238,7 +239,7 @@ class CreationReconciliationTest {
                 mock(AuditLogger.class),
                 contexts,
                 reconciliation,
-                mock(com.voltcanary.common.web.CommercialClient.class),
+                mock(CommercialClient.class),
                 Clock.systemUTC()
             )
         );

@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -57,13 +58,17 @@ public class WidgetScopeResolver {
             widget.mode() == DashboardScopeMode.FIXED && !enforceRuntime ? Scope.all() : runtime,
             widget
         )) {
-            if (restriction.equals(start) || restriction.mode() == DashboardScopeMode.ALL) continue;
+            if (restriction.equals(start) || restriction.mode() == DashboardScopeMode.ALL) {
+                continue;
+            }
             if (restriction.mode() == DashboardScopeMode.UNBOUND) {
                 ids.clear();
                 continue;
             }
-            var candidates = new java.util.TreeSet<>(ids);
-            if (!restriction.deviceIds().isEmpty()) candidates.retainAll(restriction.deviceIds());
+            var candidates = new TreeSet<>(ids);
+            if (!restriction.deviceIds().isEmpty()) {
+                candidates.retainAll(restriction.deviceIds());
+            }
             if (candidates.isEmpty()) {
                 ids.clear();
                 continue;
@@ -83,12 +88,14 @@ public class WidgetScopeResolver {
                 .devices()
                 .stream()
                 .map(DashboardEvidenceReads.Device::id)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
             ids.retainAll(allowedIds);
-            if (allowed.deniedBindingCount() > 0) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Resource binding is no longer accessible"
-            );
+            if (allowed.deniedBindingCount() > 0) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Resource binding is no longer accessible"
+                );
+            }
         }
         var devices = snapshot
             .devices()
@@ -114,11 +121,21 @@ public class WidgetScopeResolver {
     private static Scope narrowest(Scope dashboard, Scope runtime, Scope widget) {
         if (
             widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
-        ) return widget;
-        if (!runtime.deviceIds().isEmpty()) return runtime;
-        if (!widget.deviceIds().isEmpty()) return widget;
-        if (runtime.mode() != DashboardScopeMode.ALL) return runtime;
-        if (widget.mode() != DashboardScopeMode.ALL) return widget;
+        ) {
+            return widget;
+        }
+        if (!runtime.deviceIds().isEmpty()) {
+            return runtime;
+        }
+        if (!widget.deviceIds().isEmpty()) {
+            return widget;
+        }
+        if (runtime.mode() != DashboardScopeMode.ALL) {
+            return runtime;
+        }
+        if (widget.mode() != DashboardScopeMode.ALL) {
+            return widget;
+        }
         return dashboard;
     }
 
@@ -142,7 +159,9 @@ public class WidgetScopeResolver {
         ScopeSnapshot snapshot,
         WidgetType type
     ) {
-        if (snapshot.workspaceId() == null) return snapshot;
+        if (snapshot.workspaceId() == null) {
+            return snapshot;
+        }
         Set<UUID> ids = snapshot
             .devices()
             .stream()
@@ -167,10 +186,12 @@ public class WidgetScopeResolver {
             );
             fingerprint.append(':').append(allowed.authorizationFingerprint());
         }
-        if (ids.isEmpty() && type != WidgetType.CONTEXT_NOTE) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Current resource capabilities are unavailable"
-        );
+        if (ids.isEmpty() && type != WidgetType.CONTEXT_NOTE) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Current resource capabilities are unavailable"
+            );
+        }
         return narrowed(actor, snapshot, ids, fingerprint.toString());
     }
 
@@ -278,10 +299,12 @@ public class WidgetScopeResolver {
                     "Owner scope response is inconsistent"
                 );
             }
-            if (result.evaluatedCount() > 500) throw new DashboardFailure(
-                DashboardFailureCode.LIMIT_EXCEEDED,
-                "Scope exceeds 500 devices"
-            );
+            if (result.evaluatedCount() > 500) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.LIMIT_EXCEEDED,
+                    "Scope exceeds 500 devices"
+                );
+            }
             return result;
         });
     }

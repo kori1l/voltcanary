@@ -32,7 +32,9 @@ public final class NativeDatasetMetadata implements VclMetadata {
             query.setObject(1, account);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+                if (!rows.next()) {
+                    throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
+                }
                 return VclCanonical.sha256(
                     "NATIVE_OWNER/1:" + account + ":" + actor + ":" + rows.getString(1)
                 );
@@ -48,7 +50,9 @@ public final class NativeDatasetMetadata implements VclMetadata {
         var result = catalog
             .ready(account, id, revision)
             .map(dataset -> new Snapshot(id, revision, dataset.metadata()));
-        if (!before.equals(accessScopeDigest())) throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        if (!before.equals(accessScopeDigest())) {
+            throw new VclException("ACCESS_SCOPE_CHANGED", "");
+        }
         return result;
     }
 

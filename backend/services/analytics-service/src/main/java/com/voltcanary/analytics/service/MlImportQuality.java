@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlImportedMetricRow;
 import com.voltcanary.analytics.service.MlExternalImportParser.ImportResult;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -70,7 +71,7 @@ final class MlImportQuality {
                 .sorted(Comparator.comparing(MlImportedMetricRow::getTimestamp))
                 .toList();
             for (int index = 1; index < sorted.size(); index++) {
-                long gap = java.time.Duration.between(
+                long gap = Duration.between(
                     sorted.get(index - 1).getTimestamp(),
                     sorted.get(index).getTimestamp()
                 )

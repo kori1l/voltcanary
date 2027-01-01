@@ -29,17 +29,16 @@ public final class VclBooleanTokens {
         }
         var yes = read(config.path("trueTokens"), path);
         var no = read(config.path("falseTokens"), path);
-        if (yes.stream().anyMatch(no::contains)) throw new VclException(
-            "BOOLEAN_TOKEN_OVERLAP",
-            path
-        );
+        if (yes.stream().anyMatch(no::contains)) {
+            throw new VclException("BOOLEAN_TOKEN_OVERLAP", path);
+        }
         return new VclBooleanTokens(yes, no);
     }
 
     private static Set<String> read(JsonNode array, String path) {
-        if (
-            !array.isArray() || array.isEmpty() || array.size() > MAX_TOKENS_PER_VALUE
-        ) throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);
+        if (!array.isArray() || array.isEmpty() || array.size() > MAX_TOKENS_PER_VALUE) {
+            throw new VclException("BOOLEAN_TOKEN_CONFIG_INVALID", path);
+        }
         var values = new HashSet<String>();
         for (var value : array) {
             String token = value.textValue();
@@ -56,8 +55,12 @@ public final class VclBooleanTokens {
     }
 
     public boolean evaluate(String token, String path) {
-        if (trueTokens.contains(token)) return true;
-        if (falseTokens.contains(token)) return false;
+        if (trueTokens.contains(token)) {
+            return true;
+        }
+        if (falseTokens.contains(token)) {
+            return false;
+        }
         throw new VclException("BOOLEAN_TOKEN_UNKNOWN", path);
     }
 }

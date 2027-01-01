@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate;
@@ -14,6 +16,7 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ModelRouteReason;
 import com.voltcanary.aiagent.orchestration.contract.RequestSizePrecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -22,6 +25,7 @@ import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -39,10 +43,10 @@ public final class BudgetedEmbedding {
     public static PrivateKnowledge.Selection searchPrivateKnowledge(
         ObjectMapper mapper,
         PrivateKnowledge knowledge,
-        com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore collaboration,
-        com.voltcanary.aiagent.orchestration.plan.IntentPlans.Token token,
+        CollaborationStore collaboration,
+        IntentPlans.Token token,
         long requirementsRevision,
-        java.util.Set<UUID> corpusRefs,
+        Set<UUID> corpusRefs,
         UUID generation,
         String modelIdentity,
         Function<List<String>, List<float[]>> embed,
@@ -110,7 +114,9 @@ public final class BudgetedEmbedding {
         ) {
             throw new ModelRouting.Stop("INVALID_KNOWLEDGE_SEARCH");
         }
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         String version = "private-knowledge-v1:" + generation;
         String context =
             "private-knowledge:" +
@@ -132,9 +138,9 @@ public final class BudgetedEmbedding {
             ModelAttemptPurpose.KNOWLEDGE_QUERY_EMBEDDING,
             List.of(query)
         );
-        if (
-            vectors.size() != QUERY_VECTOR_COUNT || vectors.getFirst() == null
-        ) throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
+        if (vectors.size() != QUERY_VECTOR_COUNT || vectors.getFirst() == null) {
+            throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
+        }
         return knowledge.searchHybrid(scope, query, generation, vectors.getFirst(), limit);
     }
 
@@ -209,13 +215,9 @@ public final class BudgetedEmbedding {
             );
             span.success(Map.of("usage", UsageKnowledge.UNKNOWN.name()));
         } catch (ModelRouting.Stop stopped) {
-            if ("LATE_RESULT".equals(stopped.getMessage())) ledger.finish(
-                turn,
-                call,
-                ModelAttemptOutcome.UNCERTAIN,
-                unknownUsage,
-                null
-            );
+            if ("LATE_RESULT".equals(stopped.getMessage())) {
+                ledger.finish(turn, call, ModelAttemptOutcome.UNCERTAIN, unknownUsage, null);
+            }
             throw stopped;
         }
         return vectors;
@@ -239,9 +241,9 @@ public final class BudgetedEmbedding {
             ModelAttemptOutputMode.EMBEDDING,
             null
         );
-        if (policy.unknownCostUpperBoundMicros() == null) throw new ModelRouting.Stop(
-            "EMBEDDING_COST_BOUND_REQUIRED"
-        );
+        if (policy.unknownCostUpperBoundMicros() == null) {
+            throw new ModelRouting.Stop("EMBEDDING_COST_BOUND_REQUIRED");
+        }
         return new ModelRouting.Route(
             candidate,
             size,
@@ -252,15 +254,15 @@ public final class BudgetedEmbedding {
     }
 
     private static List<float[]> replayed(ObjectMapper mapper, AttemptLedger.Receipt reservation) {
-        if (reservation.status() != ModelAttemptStatus.SUCCEEDED) throw new ModelRouting.Stop(
-            "EMBEDDING_REPLAY_UNAVAILABLE"
-        );
+        if (reservation.status() != ModelAttemptStatus.SUCCEEDED) {
+            throw new ModelRouting.Stop("EMBEDDING_REPLAY_UNAVAILABLE");
+        }
         try {
             return mapper.readValue(
                 reservation.responseJson(),
                 new TypeReference<List<float[]>>() {}
             );
-        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+        } catch (JsonProcessingException invalid) {
             throw new ModelRouting.Stop("EMBEDDING_RECEIPT_INVALID");
         }
     }

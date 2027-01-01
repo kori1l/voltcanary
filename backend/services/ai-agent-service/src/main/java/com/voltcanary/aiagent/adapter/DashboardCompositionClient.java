@@ -42,11 +42,11 @@ public final class DashboardCompositionClient {
                     "Selected dashboard data is unavailable"
                 );
             }
-            if (
-                failure.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)
-            ) throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
-                "Narrow the dashboard data selection"
-            );
+            if (failure.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) {
+                throw AiAgentFailure.DASHBOARD_DATA_SELECTION_TOO_LARGE.because(
+                    "Narrow the dashboard data selection"
+                );
+            }
             throw AiAgentFailure.DASHBOARD_CAPABILITIES_UNAVAILABLE.because(
                 "Dashboard data capabilities unavailable"
             );
@@ -92,8 +92,12 @@ public final class DashboardCompositionClient {
         if (
             status.isSameCodeAs(HttpStatus.UNAUTHORIZED) ||
             status.isSameCodeAs(HttpStatus.FORBIDDEN)
-        ) return DiagnosticCategory.ACCESS;
-        if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) return DiagnosticCategory.RESOURCE;
+        ) {
+            return DiagnosticCategory.ACCESS;
+        }
+        if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
+            return DiagnosticCategory.RESOURCE;
+        }
         return status.is5xxServerError()
             ? DiagnosticCategory.DEPENDENCY
             : DiagnosticCategory.INVALID_PLAN;

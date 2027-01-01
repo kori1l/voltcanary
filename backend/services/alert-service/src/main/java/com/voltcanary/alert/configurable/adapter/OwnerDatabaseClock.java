@@ -25,9 +25,9 @@ final class OwnerDatabaseClock {
             var statement = connection.prepareStatement(query);
             var rows = statement.executeQuery()
         ) {
-            if (!rows.next() || rows.getObject(1) == null) throw new SQLException(
-                "Owner database clock unavailable"
-            );
+            if (!rows.next() || rows.getObject(1) == null) {
+                throw new SQLException("Owner database clock unavailable");
+            }
             return rows.getObject(1, OffsetDateTime.class).toInstant();
         }
     }

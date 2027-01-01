@@ -18,12 +18,14 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclReferenceTarget;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +55,9 @@ final class NativeSchemaMigrationReviews {
         requireReservation(key, fieldKeys);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             UUID existing = reserved(connection, account, actor, dataset, key, fieldKeys);
-            if (existing != null) return view(load(connection, account, actor, dataset, existing));
+            if (existing != null) {
+                return view(load(connection, account, actor, dataset, existing));
+            }
             var current = NativeRowTransactions.head(
                 connection,
                 account,
@@ -144,9 +148,9 @@ final class NativeSchemaMigrationReviews {
                         "IDEMPOTENCY_KEY_REUSED"
                     );
                     var previous = NativeMutationValidation.PARSER.readJson(
-                        row.getString(4).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                        row.getString(4).getBytes(StandardCharsets.UTF_8)
                     );
-                    var keys = new java.util.ArrayList<String>();
+                    var keys = new ArrayList<String>();
                     previous.forEach(field -> keys.add(field.path("key").asText()));
                     require(keys.equals(fieldKeys), "IDEMPOTENCY_KEY_REUSED");
                     return row.getObject(1, UUID.class);
@@ -183,7 +187,7 @@ final class NativeSchemaMigrationReviews {
         NativeSchemaDataMode dataMode = mode(request);
         String canonicalRequest = VclCanonical.encode(request);
         require(
-            canonicalRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
+            canonicalRequest.getBytes(StandardCharsets.UTF_8).length <=
                 NativeSchemaMigrationLimits.MAX_REQUEST_BYTES,
             NativeFailureCodes.MIGRATION_PLAN_LIMIT
         );
@@ -316,7 +320,7 @@ final class NativeSchemaMigrationReviews {
     ) throws SQLException {
         var ids = new HashSet<UUID>();
         NativeMutationValidation.PARSER.readJson(
-            saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            saved.reservedFieldsJson().getBytes(StandardCharsets.UTF_8)
         ).forEach(field -> ids.add(UUID.fromString(field.path("id").asText())));
         var mapping = NativeSchemaMapping.compile(
             previous.schema(),
@@ -361,8 +365,7 @@ final class NativeSchemaMigrationReviews {
         impact.set("errors", validation.errors());
         String plan = VclCanonical.encode(validation.plan());
         require(
-            plan.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
-                NativeImportPlans.MAX_PLAN_BYTES,
+            plan.getBytes(StandardCharsets.UTF_8).length <= NativeImportPlans.MAX_PLAN_BYTES,
             NativeFailureCodes.MIGRATION_PLAN_LIMIT
         );
         String impactJson = VclCanonical.encode(impact);
@@ -446,7 +449,9 @@ final class NativeSchemaMigrationReviews {
     }
 
     static JsonNode view(NativeSchemaMigrationReview saved) {
-        if (saved.canonicalRequest() != null) verify(saved);
+        if (saved.canonicalRequest() != null) {
+            verify(saved);
+        }
         var result = JSON.objectNode();
         result.put("id", saved.id().toString());
         result.put("datasetId", saved.datasetId().toString());
@@ -461,13 +466,12 @@ final class NativeSchemaMigrationReviews {
         result.set(
             "fields",
             NativeMutationValidation.PARSER.readJson(
-                saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                saved.reservedFieldsJson().getBytes(StandardCharsets.UTF_8)
             )
         );
-        if (saved.impactJson() != null) result.set(
-            "impact",
-            NativeImportPlans.payload(saved.impactJson(), false)
-        );
+        if (saved.impactJson() != null) {
+            result.set("impact", NativeImportPlans.payload(saved.impactJson(), false));
+        }
         if (saved.resultJson() != null) {
             var receipt = receipt(saved);
             require(VclCanonical.encode(receipt).equals(saved.resultJson()), "MIGRATION_INTEGRITY");
@@ -621,6 +625,8 @@ final class NativeSchemaMigrationReviews {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

@@ -30,7 +30,9 @@ public final class WorkspaceNativeIdentity implements NativeWorkspaceIdentity {
             result.teamIds() == null ||
             result.teamIds().contains(null) ||
             result.teamIds().size() > ResourceAuthorizationPolicy.MAX_TEAM_IDS_PER_SNAPSHOT
-        ) throw new VclException("WORKSPACE_AUTHORITY_UNAVAILABLE", "");
+        ) {
+            throw new VclException("WORKSPACE_AUTHORITY_UNAVAILABLE", "");
+        }
         return new Membership(
             workspace,
             actor,

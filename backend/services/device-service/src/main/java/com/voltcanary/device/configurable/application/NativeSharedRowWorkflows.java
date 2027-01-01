@@ -21,7 +21,9 @@ public class NativeSharedRowWorkflows {
         var revision = request.path("schemaRevision");
         if (
             !revision.isIntegralNumber() || !revision.canConvertToLong() || revision.longValue() < 1
-        ) throw new VclException("TARGET_INVALID", "");
+        ) {
+            throw new VclException("TARGET_INVALID", "");
+        }
         return NativeRowWorkflows.view(
             changes.reserve(
                 access,
@@ -34,9 +36,9 @@ public class NativeSharedRowWorkflows {
     public NativeRowWorkflows.View prepare(NativeSharedAccess access, byte[] body) {
         var request = NativeReviewRequests.preparation(body);
         var document = PARSER.parse(request.document());
-        if (
-            !document.spec().at("/target/datasetId").asText().equals(access.dataset().toString())
-        ) throw new VclException("TARGET_CONFLICT", "");
+        if (!document.spec().at("/target/datasetId").asText().equals(access.dataset().toString())) {
+            throw new VclException("TARGET_CONFLICT", "");
+        }
         return NativeRowWorkflows.view(changes.prepare(access, request.reservationId(), document));
     }
 

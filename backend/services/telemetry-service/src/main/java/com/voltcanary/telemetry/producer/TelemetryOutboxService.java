@@ -4,9 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import com.voltcanary.common.web.EventOutboxPolicy;
+import com.voltcanary.common.web.JdbcInsertIfAbsent;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,10 +34,10 @@ public class TelemetryOutboxService {
         UUID readingId
     ) {
         Instant now = clock.instant();
-        com.voltcanary.common.web.JdbcInsertIfAbsent.insert(
+        JdbcInsertIfAbsent.insert(
             jdbcTemplate,
             "telemetry_event_outbox",
-            java.util.List.of(
+            List.of(
                 "id",
                 "event_key",
                 "topic",
@@ -47,7 +49,7 @@ public class TelemetryOutboxService {
                 "created_at",
                 "reading_id"
             ),
-            java.util.List.of("event_key"),
+            List.of("event_key"),
             UUID.randomUUID(),
             eventKey,
             topic,

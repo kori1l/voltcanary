@@ -20,7 +20,9 @@ class AssistantLanguageTest {
     @Test
     void theTwoFilesHoldExactlyTheKeysAndValuesOfTheFormerOne() {
         var values = new TreeMap<String, String>();
-        for (var text : AssistantLanguage.values()) values.put(text.name(), text.value());
+        for (var text : AssistantLanguage.values()) {
+            values.put(text.name(), text.value());
+        }
         String lines = values
             .entrySet()
             .stream()
@@ -33,7 +35,7 @@ class AssistantLanguageTest {
     @Test
     void everyStoredKeyIsDeclaredAndStaysInItsOwnFile() {
         var stored = new HashSet<String>();
-        for (var text : AssistantLanguage.values())
+        for (var text : AssistantLanguage.values()) {
             stored.addAll(
                 ResourceBundle.getBundle(text.bundle(), Locale.ROOT)
                     .keySet()
@@ -41,6 +43,7 @@ class AssistantLanguageTest {
                     .map(key -> text.bundle() + ":" + key)
                     .toList()
             );
+        }
 
         assertThat(stored).containsExactlyInAnyOrderElementsOf(
             Arrays.stream(AssistantLanguage.values())

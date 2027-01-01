@@ -230,14 +230,20 @@ class WorkerStartCheckpointsTest {
                 context.arguments().stream().map(WorkerStartCheckpointsTest::comparable).toArray()
             );
             for (var argument : context.arguments()) {
-                if (argument instanceof Supplier<?> refresh) refresh.get();
+                if (argument instanceof Supplier<?> refresh) {
+                    refresh.get();
+                }
             }
         });
     }
 
     private static Object comparable(Object argument) {
-        if (argument instanceof VclDocument document) return document.spec().path("ruleId");
-        if (argument instanceof Map<?, ?> inputs) return List.copyOf(inputs.keySet());
+        if (argument instanceof VclDocument document) {
+            return document.spec().path("ruleId");
+        }
+        if (argument instanceof Map<?, ?> inputs) {
+            return List.copyOf(inputs.keySet());
+        }
         return argument;
     }
 

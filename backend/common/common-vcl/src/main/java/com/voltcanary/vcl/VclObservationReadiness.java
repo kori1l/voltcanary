@@ -5,9 +5,12 @@ import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Local journal state only. This closed profile cannot attest upstream completeness or evaluator readiness. */
 public record VclObservationReadiness(
@@ -36,10 +39,10 @@ public record VclObservationReadiness(
         String definitionDigest
     ) {
         public Pin {
-            java.util.Objects.requireNonNull(bindingId);
-            java.util.Objects.requireNonNull(accountId);
-            java.util.Objects.requireNonNull(deviceId);
-            java.util.Objects.requireNonNull(snapshotId);
+            Objects.requireNonNull(bindingId);
+            Objects.requireNonNull(accountId);
+            Objects.requireNonNull(deviceId);
+            Objects.requireNonNull(snapshotId);
             if (
                 externalSourceId == null ||
                 externalSourceId.isBlank() ||
@@ -48,18 +51,20 @@ public record VclObservationReadiness(
                 schemaRevision > JsonIntegerRange.MAX_SAFE_INTEGER ||
                 definitionDigest == null ||
                 !VclCanonical.isSha256Digest(definitionDigest)
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
         }
     }
 
     private static final int MAX_CHECKPOINT_DIGITS = Long.toString(Long.MAX_VALUE).length();
-    private static final java.util.regex.Pattern CHECKPOINT_TEXT = java.util.regex.Pattern.compile(
+    private static final Pattern CHECKPOINT_TEXT = Pattern.compile(
         "0|[1-9][0-9]{0," + (MAX_CHECKPOINT_DIGITS - 1) + "}"
     );
     private static final VclParser PARSER = new VclParser();
 
     public VclObservationReadiness {
-        java.util.Objects.requireNonNull(pin);
+        Objects.requireNonNull(pin);
         if (
             !VclObservationProfile.VERSION.equals(profile) ||
             state == null ||
@@ -70,14 +75,18 @@ public record VclObservationReadiness(
             transitionCoverage != VclJournalCoverage.UNKNOWN ||
             deletionCoverage != VclJournalCoverage.UNKNOWN ||
             eventTimeProvenance != VclJournalTimeProvenance.UNQUALIFIED
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         boolean absent =
             inputGeneration == null &&
             generationStartCheckpoint == null &&
             headCheckpoint == null &&
             generationStartedAt == null;
         if (absent) {
-            if (journalReady) throw new IllegalArgumentException();
+            if (journalReady) {
+                throw new IllegalArgumentException();
+            }
         } else {
             if (
                 inputGeneration == null ||
@@ -88,14 +97,16 @@ public record VclObservationReadiness(
                 generationStartedAt.getNano() %
                     TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND !=
                     0 ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() <
+                generationStartedAt.atOffset(ZoneOffset.UTC).getYear() <
                     TelemetryFieldConstraints.MIN_INSTANT_YEAR ||
-                generationStartedAt.atOffset(java.time.ZoneOffset.UTC).getYear() >
+                generationStartedAt.atOffset(ZoneOffset.UTC).getYear() >
                     TelemetryFieldConstraints.MAX_INSTANT_YEAR ||
                 Set.of(VclJournalState.DISABLED, VclJournalState.SCHEMA_PENDING).contains(state) ||
                 (journalReady &&
                     checkpoint(generationStartCheckpoint) == checkpoint(headCheckpoint))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
         }
     }
 
@@ -153,10 +164,14 @@ public record VclObservationReadiness(
                 !value.path("negativeEvidenceReady").isBoolean() ||
                 !value.path("ruleExecutionReady").isBoolean() ||
                 !value.path("maximumGapUs").isNull()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             String started = nullable(value.path("generationStartedAt"));
             Instant at = started == null ? null : Instant.parse(started);
-            if (at != null && !at.toString().equals(started)) throw new IllegalArgumentException();
+            if (at != null && !at.toString().equals(started)) {
+                throw new IllegalArgumentException();
+            }
             return new VclObservationReadiness(
                 pin(value.path("pin")),
                 value.path("profile").textValue(),
@@ -194,7 +209,9 @@ public record VclObservationReadiness(
         if (
             !value.path("schemaRevision").isIntegralNumber() ||
             !value.path("schemaRevision").canConvertToLong()
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
         return new Pin(
             uuid(value.path("bindingId")),
             uuid(value.path("accountId")),
@@ -207,29 +224,39 @@ public record VclObservationReadiness(
     }
 
     public static long checkpoint(String value) {
-        if (
-            value == null || !CHECKPOINT_TEXT.matcher(value).matches()
-        ) throw new IllegalArgumentException();
+        if (value == null || !CHECKPOINT_TEXT.matcher(value).matches()) {
+            throw new IllegalArgumentException();
+        }
         return Long.parseLong(value);
     }
 
     private static String nullable(JsonNode value) {
-        if (value.isNull()) return null;
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (value.isNull()) {
+            return null;
+        }
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         return value.textValue();
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         UUID id = UUID.fromString(value.textValue());
-        if (!id.toString().equals(value.textValue())) throw new IllegalArgumentException();
+        if (!id.toString().equals(value.textValue())) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !actual.equals(expected)) throw new IllegalArgumentException();
+        if (!node.isObject() || !actual.equals(expected)) {
+            throw new IllegalArgumentException();
+        }
     }
 
     @Override

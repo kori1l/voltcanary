@@ -7,6 +7,7 @@ import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,9 +20,13 @@ public class VariableRetentionGuard {
     private final ObjectMapper mapper;
 
     public void check(UUID sourceId, Map<String, Object> mapping) {
-        if (sourceId == null) return;
+        if (sourceId == null) {
+            return;
+        }
         var snapshot = reads.lockAndRead(sourceId);
-        if (snapshot.inputPaths().isEmpty()) return;
+        if (snapshot.inputPaths().isEmpty()) {
+            return;
+        }
         TelemetryFieldPolicy policy = policy(mapping);
         TelemetryFieldPolicy current = policy(snapshot.currentMapping());
         for (var paths : snapshot.inputPaths()) {
@@ -49,8 +54,8 @@ public class VariableRetentionGuard {
                                   .orElse(null);
                     if (
                         after == null ||
-                        !java.util.Objects.equals(before.key(), after.key()) ||
-                        !java.util.Objects.equals(before.unit(), after.unit())
+                        !Objects.equals(before.key(), after.key()) ||
+                        !Objects.equals(before.unit(), after.unit())
                     ) {
                         throw DeviceFailure.VARIABLE_INPUT_IN_USE.because(
                             "Disable dependent variables before changing input identity or unit"
@@ -62,9 +67,9 @@ public class VariableRetentionGuard {
     }
 
     public TelemetryFieldPolicy policy(Map<String, Object> mapping) {
-        if (
-            mapping == null || !mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)
-        ) return null;
+        if (mapping == null || !mapping.containsKey(TelemetryFieldPolicy.CONFIGURATION_KEY)) {
+            return null;
+        }
         return mapper.convertValue(
             mapping.get(TelemetryFieldPolicy.CONFIGURATION_KEY),
             TelemetryFieldPolicy.class

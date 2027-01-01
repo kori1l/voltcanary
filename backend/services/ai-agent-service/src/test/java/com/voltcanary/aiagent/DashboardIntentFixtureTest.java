@@ -13,8 +13,11 @@ import com.voltcanary.aiagent.service.*;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -85,7 +88,7 @@ class DashboardIntentFixtureTest {
             List.of(action),
             Instant.now()
         );
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
@@ -184,19 +187,19 @@ class DashboardIntentFixtureTest {
             Map.of(),
             refs
         );
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
-        var sanitizer = new LlmPlanSanitizer(java.time.Clock.systemUTC());
+        var sanitizer = new LlmPlanSanitizer(Clock.systemUTC());
         for (var row : fixture.path("cases")) {
             boolean clear = row.path("group").asText().equals("clear");
             String message = row.path("message").asText();
             String template = clear
                 ? row.path("expected").path("templateId").asText()
                 : "my-devices";
-            var quotedName = java.util.regex.Pattern.compile("«([^»]+)»").matcher(message);
+            var quotedName = Pattern.compile("«([^»]+)»").matcher(message);
             String name = clear
                 ? row.path("expected").path("name").asText()
                 : quotedName.find()
@@ -290,7 +293,7 @@ class DashboardIntentFixtureTest {
         var properties = new AiAgentProperties();
         var compiler = new DashboardCreationCompiler(
             properties,
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             new ObjectMapper()
         );
         UUID user = UUID.randomUUID();

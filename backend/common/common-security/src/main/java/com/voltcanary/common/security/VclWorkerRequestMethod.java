@@ -6,7 +6,9 @@ public enum VclWorkerRequestMethod {
     POST;
 
     public static VclWorkerRequestMethod fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Worker request method is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Worker request method is required");
+        }
         return valueOf(value);
     }
 }

@@ -8,12 +8,14 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
 import com.voltcanary.aiagent.adapter.JdbcAttemptLedger;
 import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
+import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -32,6 +34,8 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
 import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
+import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestrations;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
@@ -47,6 +51,7 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,10 +59,13 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -85,7 +93,7 @@ final class IntentScenarioSupport {
     final List<String> traceEvents = new ArrayList<>();
     final AssistantTraceRecorder traces = (c, a, s, status, code, duration, details) ->
         traceEvents.add(s + ":" + status);
-    final Map<AgentTool, AtomicInteger> mutations = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<AgentTool, AtomicInteger> mutations = new ConcurrentHashMap<>();
     final Map<AgentTool, List<String>> outcomes = new HashMap<>();
     /** The reviewed tool per intent; a scenario may replace one, for example with a read. */
     final Map<String, AgentTool> tools = new HashMap<>(
@@ -96,7 +104,7 @@ final class IntentScenarioSupport {
             AgentTool.CREATE_DATA_SOURCE
         )
     );
-    final Set<String> deletedResources = new java.util.HashSet<>();
+    final Set<String> deletedResources = new HashSet<>();
     final PlanStore reviews;
     final AuthorizedPlanningContext contexts;
     final ExistingOrchestrationReceipts receipts;
@@ -107,8 +115,7 @@ final class IntentScenarioSupport {
         Set.of("CREATE_DEVICE", "CONNECT_SOURCE", "CREATE_DASHBOARD"),
         Set.of()
     );
-    final com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner runner =
-        new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner();
+    final AgentGraphRunner runner = new LangGraphAgentRunner();
 
     IntentScenarioSupport() throws Exception {
         this(
@@ -124,9 +131,9 @@ final class IntentScenarioSupport {
 
     IntentScenarioSupport(DriverManagerDataSource ds) throws Exception {
         jdbc = new JdbcTemplate(ds);
-        if (ds.getUrl().startsWith("jdbc:h2:")) jdbc.execute(
-            "create domain timestamptz as timestamp with time zone"
-        );
+        if (ds.getUrl().startsWith("jdbc:h2:")) {
+            jdbc.execute("create domain timestamptz as timestamp with time zone");
+        }
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V002__durable_reviewed_plans.sql"),
             new ClassPathResource("db/migration/V004__assistant_conversations.sql"),
@@ -151,9 +158,9 @@ final class IntentScenarioSupport {
         when(contexts.scope(session.user(), session.authorization())).thenReturn(session.owner());
         doAnswer(call -> {
             List<AuthorizedPlanningContext.ResourceRef> refs = call.getArgument(0);
-            if (
-                refs.stream().anyMatch(ref -> deletedResources.contains(ref.resourceId()))
-            ) throw AiAgentFailure.RESOURCE_UNAVAILABLE.because("fixture deleted resource");
+            if (refs.stream().anyMatch(ref -> deletedResources.contains(ref.resourceId()))) {
+                throw AiAgentFailure.RESOURCE_UNAVAILABLE.because("fixture deleted resource");
+            }
             return null;
         })
             .when(contexts)
@@ -164,11 +171,14 @@ final class IntentScenarioSupport {
             var saved = reviews.find(id, session.owner());
             var action = saved.plan().actions().getFirst();
             boolean reconciliation = saved.status() == ReviewedPlanStatus.UNKNOWN;
-            if (reconciliation) reviews.claimReconciliation(saved, session.owner());
-            else {
+            if (reconciliation) {
+                reviews.claimReconciliation(saved, session.owner());
+            } else {
                 if (
                     !reviews.claim(saved, session.owner(), call.getArgument(4), call.getArgument(5))
-                ) return saved.execution();
+                ) {
+                    return saved.execution();
+                }
                 mutations
                     .computeIfAbsent(action.tool(), key -> new AtomicInteger())
                     .incrementAndGet();
@@ -189,22 +199,19 @@ final class IntentScenarioSupport {
                 result.put(
                     key,
                     UUID.nameUUIDFromBytes(
-                        id.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                        id.toString().getBytes(StandardCharsets.UTF_8)
                     ).toString()
                 );
-                if (action.parameters().containsKey("deviceId")) result.put(
-                    "deviceId",
-                    action.parameters().get("deviceId")
-                );
+                if (action.parameters().containsKey("deviceId")) {
+                    result.put("deviceId", action.parameters().get("deviceId"));
+                }
                 // An update keeps the identity of the draft it was reviewed against.
-                if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) result.put(
-                    key,
-                    action.parameters().get("dashboardId")
-                );
-                if (action.parameters().containsKey("name")) result.put(
-                    "name",
-                    action.parameters().get("name")
-                );
+                if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+                    result.put(key, action.parameters().get("dashboardId"));
+                }
+                if (action.parameters().containsKey("name")) {
+                    result.put("name", action.parameters().get("name"));
+                }
             }
             var receipt = new ActionExecutionResponse(
                 action.id(),
@@ -285,12 +292,7 @@ final class IntentScenarioSupport {
         OrchestrationPorts.Models models,
         OrchestrationPorts.CommandReviews compiler
     ) {
-        return orchestration(
-            graph,
-            models,
-            compiler,
-            (question, token, step, session) -> question
-        );
+        return orchestration(graph, models, compiler, (question, token, step, session) -> question);
     }
 
     IntentOrchestration orchestration(
@@ -328,13 +330,10 @@ final class IntentScenarioSupport {
         OrchestrationPorts.Session checked
     ) {
         UUID id = UUID.randomUUID();
-        AgentTool tool = tools.getOrDefault(
-            skill.intentId(),
-            AgentTool.CREATE_DASHBOARD
-        );
+        AgentTool tool = tools.getOrDefault(skill.intentId(), AgentTool.CREATE_DASHBOARD);
         Map<String, Object> parameters = mapper.convertValue(
             command.payload(),
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
+            new TypeReference<Map<String, Object>>() {}
         );
         var action = new AgentAction(
             UUID.randomUUID(),
@@ -484,7 +483,7 @@ final class IntentScenarioSupport {
         return new AssistantProtocol.StepResponsePrepared(
             "assistant-v2",
             "step.response",
-            com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
+            StepOutcome.PREPARED,
             LanguageFixtures.text("ai-agent-service-ru-fixtures", "IntentScenarioSupport.sample3"),
             new AssistantProtocol.Command(skill.commandSchemaId(), skill.skillVersion(), payload)
         );
@@ -500,7 +499,7 @@ final class IntentScenarioSupport {
         var skill = new AssistantProtocol.Manifest(
             "assistant-v2",
             "skill.manifest",
-            intent.toLowerCase(java.util.Locale.ROOT),
+            intent.toLowerCase(Locale.ROOT),
             "1",
             intent,
             intent,
@@ -535,7 +534,9 @@ final class IntentScenarioSupport {
             } else {
                 field.put("type", "string").put("minLength", 1);
             }
-            if (rule.required()) required.add(rule.field());
+            if (rule.required()) {
+                required.add(rule.field());
+            }
         }
         return new SkillRegistry.Package(
             mapper.valueToTree(skill),

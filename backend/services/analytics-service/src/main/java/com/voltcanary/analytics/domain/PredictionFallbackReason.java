@@ -34,9 +34,9 @@ public enum PredictionFallbackReason {
     @JsonCreator
     public static PredictionFallbackReason fromWire(String value) {
         var reason = value == null ? null : BY_WIRE.get(value);
-        if (reason == null) throw new IllegalArgumentException(
-            "Unsupported prediction fallback reason"
-        );
+        if (reason == null) {
+            throw new IllegalArgumentException("Unsupported prediction fallback reason");
+        }
         return reason;
     }
 

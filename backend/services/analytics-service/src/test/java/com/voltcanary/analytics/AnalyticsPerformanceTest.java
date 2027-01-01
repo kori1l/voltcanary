@@ -18,16 +18,20 @@ import com.voltcanary.analytics.repository.FeatureSetRepository;
 import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.repository.RecommendationRepository;
 import com.voltcanary.analytics.repository.RiskScoreRepository;
+import com.voltcanary.analytics.service.AlertRuleClient;
 import com.voltcanary.analytics.service.AnalyticsRecalculationService;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -45,22 +49,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class AnalyticsPerformanceTest {
 
     @MockitoBean
-    private com.voltcanary.analytics.service.AlertRuleClient alertRuleClient;
+    private AlertRuleClient alertRuleClient;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void provideAnAvailableEmptyRuleSnapshot() {
         TelemetryClientStubs.answerBatches(telemetryClient);
         when(telemetryClient.metrics(any(), any(), any())).thenReturn(
-            List.of(
-                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
-                    "activePowerW",
-                    "W",
-                    "number",
-                    0,
-                    10000,
-                    "Power"
-                )
-            )
+            List.of(new TelemetryMetricResponse("activePowerW", "W", "number", 0, 10000, "Power"))
         );
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
     }
@@ -117,10 +112,10 @@ class AnalyticsPerformanceTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(null);
 

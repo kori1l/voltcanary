@@ -10,7 +10,9 @@ public enum VclMutationOperation {
 
     @JsonCreator
     public static VclMutationOperation fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Mutation operation is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Mutation operation is required");
+        }
         return valueOf(value);
     }
 }

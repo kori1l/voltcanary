@@ -3,6 +3,8 @@ package com.voltcanary.device.variable.adapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.domain.SourceRuntimeJson;
 import com.voltcanary.device.variable.port.VariableRetentionReads;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,7 +25,9 @@ public final class JdbcVariableRetention implements VariableRetentionReads {
             (row, index) -> bindings.paths(row.getString(1)),
             source
         );
-        if (dependencies.isEmpty()) return new Snapshot(java.util.List.of(), java.util.Map.of());
+        if (dependencies.isEmpty()) {
+            return new Snapshot(List.of(), Map.of());
+        }
         String mapping = jdbc.queryForObject(
             "select mapping_json from data_sources where id=?",
             String.class,

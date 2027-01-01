@@ -21,7 +21,9 @@ final class DeviceListParser {
         List<DeviceGroupColumn> columns,
         boolean header
     ) {
-        if (columns.size() < MINIMUM_CELLS) return List.of();
+        if (columns.size() < MINIMUM_CELLS) {
+            return List.of();
+        }
         List<List<String>> best = List.of();
         long bestMatches = 0;
         for (char delimiter : DELIMITERS) {
@@ -60,9 +62,13 @@ final class DeviceListParser {
         var result = new ArrayList<List<String>>();
         for (String line : message.split("\\R")) {
             var cells = cells(line, delimiter);
-            if (cells.size() < MINIMUM_CELLS) continue;
+            if (cells.size() < MINIMUM_CELLS) {
+                continue;
+            }
             // An introductory sentence can contain the delimiter. Other odd rows stay visible.
-            if (result.isEmpty() && cells.size() != columnCount && endsSentence(line)) continue;
+            if (result.isEmpty() && cells.size() != columnCount && endsSentence(line)) {
+                continue;
+            }
             result.add(cells);
         }
         return result;
@@ -84,13 +90,17 @@ final class DeviceListParser {
                 if (escaped) {
                     cell.append(QUOTE);
                     index++;
-                } else quoted = false;
+                } else {
+                    quoted = false;
+                }
             } else if (!quoted && current == QUOTE && cell.toString().isBlank()) {
                 quoted = true;
             } else if (!quoted && current == delimiter) {
                 cells.add(cell.toString().strip());
                 cell.setLength(0);
-            } else cell.append(current);
+            } else {
+                cell.append(current);
+            }
         }
         cells.add(cell.toString().strip());
         return cells;

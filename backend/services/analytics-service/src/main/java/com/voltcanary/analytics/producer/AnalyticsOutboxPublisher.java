@@ -2,6 +2,7 @@ package com.voltcanary.analytics.producer;
 
 import com.voltcanary.analytics.config.AnalyticsKafkaProperties;
 import com.voltcanary.common.web.EventOutboxPolicy;
+import com.voltcanary.common.web.JdbcOutboxPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class AnalyticsOutboxPublisher {
 
-    private final com.voltcanary.common.web.JdbcOutboxPublisher publisher;
+    private final JdbcOutboxPublisher publisher;
     private final boolean publishEnabled;
 
     public AnalyticsOutboxPublisher(
@@ -33,7 +34,7 @@ public class AnalyticsOutboxPublisher {
     ) {
         this.publishEnabled = kafkaProperties.isPublishEnabled();
 
-        this.publisher = new com.voltcanary.common.web.JdbcOutboxPublisher(
+        this.publisher = new JdbcOutboxPublisher(
             jdbcTemplate,
             transactionTemplate,
             "analytics_event_outbox",
@@ -57,7 +58,9 @@ public class AnalyticsOutboxPublisher {
 
     @Scheduled(fixedDelayString = "${app.analytics.outbox.publish-delay:5s}")
     public void publishPending() {
-        if (!publishEnabled) return;
+        if (!publishEnabled) {
+            return;
+        }
         publisher.publishPending();
     }
 }

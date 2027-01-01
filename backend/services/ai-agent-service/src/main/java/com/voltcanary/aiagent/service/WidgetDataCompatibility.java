@@ -28,7 +28,9 @@ final class WidgetDataCompatibility {
     }
 
     static List<String> choices(Map<String, Object> context, Map<?, ?> widget) {
-        if (!(context.get("dashboardDataChoices") instanceof List<?> values)) return List.of();
+        if (!(context.get("dashboardDataChoices") instanceof List<?> values)) {
+            return List.of();
+        }
         return values
             .stream()
             .filter(Map.class::isInstance)
@@ -49,7 +51,9 @@ final class WidgetDataCompatibility {
         if (
             !(context.get("previousDashboardIntent") instanceof Map<?, ?> base) ||
             !(base.get("widgets") instanceof List<?> values)
-        ) return List.of();
+        ) {
+            return List.of();
+        }
         return values
             .stream()
             .filter(Map.class::isInstance)
@@ -58,10 +62,13 @@ final class WidgetDataCompatibility {
     }
 
     static void validateReplacements(JsonNode payload, Map<String, Object> context) {
-        if (!(context.get("dashboardDataChoices") instanceof List<?>)) return;
+        if (!(context.get("dashboardDataChoices") instanceof List<?>)) {
+            return;
+        }
         var current = new LinkedHashMap<String, Map<Object, Object>>();
-        for (var widget : widgets(context))
+        for (var widget : widgets(context)) {
             current.put(String.valueOf(widget.get("key")), new LinkedHashMap<>(widget));
+        }
         int index = -1;
         for (var operation : payload.path("operations")) {
             index++;
@@ -70,31 +77,35 @@ final class WidgetDataCompatibility {
                 operation.path("view").isTextual()
             ) {
                 var widget = current.get(operation.path("widgetKey").asText());
-                if (widget != null) widget.put("visualization", operation.path("view").asText());
+                if (widget != null) {
+                    widget.put("visualization", operation.path("view").asText());
+                }
             }
             if (
                 !operation.path("op").asText().equals("set_data") ||
                 !operation.path("dataRef").isTextual()
-            ) continue;
+            ) {
+                continue;
+            }
             for (var widget : current.values()) {
-                if (
-                    !Objects.equals(widget.get("key"), operation.path("widgetKey").asText())
-                ) continue;
+                if (!Objects.equals(widget.get("key"), operation.path("widgetKey").asText())) {
+                    continue;
+                }
                 var choices = choices(context, widget);
-                if (
-                    !choices.contains(operation.path("dataRef").asText())
-                ) throw new IllegalArgumentException(
-                    "INCOMPATIBLE_DATA_REF /operations/" +
-                        index +
-                        "/dataRef; widgetKey=" +
-                        widget.get("key") +
-                        "; widgetType=" +
-                        widget.get("type") +
-                        "; visualization=" +
-                        widget.get("visualization") +
-                        "; allowedDataRefs=" +
-                        choices.stream().limit(12).toList()
-                );
+                if (!choices.contains(operation.path("dataRef").asText())) {
+                    throw new IllegalArgumentException(
+                        "INCOMPATIBLE_DATA_REF /operations/" +
+                            index +
+                            "/dataRef; widgetKey=" +
+                            widget.get("key") +
+                            "; widgetType=" +
+                            widget.get("type") +
+                            "; visualization=" +
+                            widget.get("visualization") +
+                            "; allowedDataRefs=" +
+                            choices.stream().limit(12).toList()
+                    );
+                }
             }
         }
     }

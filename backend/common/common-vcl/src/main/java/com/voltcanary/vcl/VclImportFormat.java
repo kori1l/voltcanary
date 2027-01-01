@@ -9,7 +9,9 @@ public enum VclImportFormat {
 
     @JsonCreator
     public static VclImportFormat fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import selection is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import selection is required");
+        }
         return valueOf(value);
     }
 

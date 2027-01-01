@@ -11,10 +11,14 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.ControlAction;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +32,7 @@ class IntentWorkflowScenarioTest {
         var f = new IntentScenarioSupport();
         f.jdbc.update(
             "update ai_conversations set expires_at=? where id=?",
-            java.sql.Timestamp.from(f.now.plus(java.time.Duration.ofDays(90))),
+            Timestamp.from(f.now.plus(Duration.ofDays(90))),
             f.conversation
         );
         var plannerCalls = new AtomicInteger();
@@ -40,16 +44,18 @@ class IntentWorkflowScenarioTest {
                 UUID call
             ) {
                 plannerCalls.incrementAndGet();
-                if (!input.state().steps().isEmpty()) return f.continued(
-                    input
-                        .state()
-                        .steps()
-                        .stream()
-                        .filter(step -> step.status() == StepStatus.READY)
-                        .findFirst()
-                        .orElseThrow()
-                        .stepId()
-                );
+                if (!input.state().steps().isEmpty()) {
+                    return f.continued(
+                        input
+                            .state()
+                            .steps()
+                            .stream()
+                            .filter(step -> step.status() == StepStatus.READY)
+                            .findFirst()
+                            .orElseThrow()
+                            .stepId()
+                    );
+                }
                 if (!input.state().facts().isEmpty()) {
                     var device = input
                         .state()
@@ -147,38 +153,38 @@ class IntentWorkflowScenarioTest {
                     .findFirst()
                     .orElseThrow();
                 if (step.intentId().equals("CREATE_DEVICE")) {
-                    if (
-                        input.token().answeredQuestion() == null
-                    ) return new AssistantProtocol.StepResponseQuestion(
-                        "assistant-v2",
-                        "step.response",
-                        com.voltcanary.aiagent.orchestration.contract.StepOutcome.QUESTION,
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "IntentWorkflowScenarioTest.sample1"
-                        ),
-                        new AssistantProtocol.Question(
+                    if (input.token().answeredQuestion() == null) {
+                        return new AssistantProtocol.StepResponseQuestion(
+                            "assistant-v2",
+                            "step.response",
+                            StepOutcome.QUESTION,
                             LanguageFixtures.text(
                                 "ai-agent-service-ru-fixtures",
-                                "IntentWorkflowScenarioTest.sample2"
+                                "IntentWorkflowScenarioTest.sample1"
                             ),
-                            List.of("name"),
-                            List.of(
-                                new AssistantProtocol.QuestionChoicesItem(
-                                    "bus22",
-                                    List.of(
-                                        new AssistantProtocol.Input(
-                                            "name",
-                                            new AssistantProtocol.BindingLiteral(
-                                                BindingKind.LITERAL,
-                                                f.mapper.valueToTree("bus22")
+                            new AssistantProtocol.Question(
+                                LanguageFixtures.text(
+                                    "ai-agent-service-ru-fixtures",
+                                    "IntentWorkflowScenarioTest.sample2"
+                                ),
+                                List.of("name"),
+                                List.of(
+                                    new AssistantProtocol.QuestionChoicesItem(
+                                        "bus22",
+                                        List.of(
+                                            new AssistantProtocol.Input(
+                                                "name",
+                                                new AssistantProtocol.BindingLiteral(
+                                                    BindingKind.LITERAL,
+                                                    f.mapper.valueToTree("bus22")
+                                                )
                                             )
                                         )
                                     )
                                 )
                             )
-                        )
-                    );
+                        );
+                    }
                     assertEquals(
                         LanguageFixtures.text(
                             "ai-agent-service-ru-fixtures",
@@ -194,13 +200,15 @@ class IntentWorkflowScenarioTest {
                 }
                 var payload = f.mapper.createObjectNode();
                 input.resolvedInputs().forEach(payload::set);
-                if (step.intentId().equals("CREATE_DASHBOARD")) payload.put(
-                    "name",
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "IntentWorkflowScenarioTest.sample4"
-                    )
-                );
+                if (step.intentId().equals("CREATE_DASHBOARD")) {
+                    payload.put(
+                        "name",
+                        LanguageFixtures.text(
+                            "ai-agent-service-ru-fixtures",
+                            "IntentWorkflowScenarioTest.sample4"
+                        )
+                    );
+                }
                 return f.prepared(step.intentId(), payload);
             }
         };
@@ -393,8 +401,8 @@ class IntentWorkflowScenarioTest {
             this(UUID.randomUUID());
         }
 
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope() {
-            return new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(id, id);
+        AuthorizedPlanningContext.Scope scope() {
+            return new AuthorizedPlanningContext.Scope(id, id);
         }
     }
 }

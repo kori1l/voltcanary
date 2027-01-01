@@ -11,7 +11,9 @@ public final class VariableRulePredicate {
         double value,
         double threshold
     ) {
-        if (!Double.isFinite(value) || !Double.isFinite(threshold)) return false;
+        if (!Double.isFinite(value) || !Double.isFinite(threshold)) {
+            return false;
+        }
         return switch (condition) {
             case ABOVE_THRESHOLD -> value > threshold;
             case BELOW_THRESHOLD -> value < threshold;

@@ -1,6 +1,8 @@
 package com.voltcanary.ingestion.validation;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
+import com.voltcanary.common.events.telemetry.GpsMetrics;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import com.voltcanary.ingestion.failure.IngestionFailure;
@@ -67,19 +69,17 @@ public class IngestionValidator {
         IncomingTelemetryMessage message,
         boolean allowMissingConfiguredInputs
     ) {
-        if (!com.voltcanary.common.events.telemetry.GpsMetrics.valid(message.metrics())) {
+        if (!GpsMetrics.valid(message.metrics())) {
             throw new ApplicationFailure(
                 IngestionFailure.INVALID_READING,
                 "GPS requires a valid coordinate pair, speed and course"
             );
         }
-        boolean hasNumericMetric = !com.voltcanary.common.events.telemetry.ConfiguredFields.values(
-            message.metrics()
-        ).isEmpty();
+        boolean hasNumericMetric = !ConfiguredFields.values(message.metrics()).isEmpty();
         for (var entry : message.metrics().entrySet()) {
-            if (
-                "transport".equals(entry.getKey()) || "configuredFields".equals(entry.getKey())
-            ) continue; // bounded context validated with GPS above
+            if ("transport".equals(entry.getKey()) || "configuredFields".equals(entry.getKey())) {
+                continue;
+            } // bounded context validated with GPS above
             if (entry.getKey() == null || entry.getKey().isBlank()) {
                 throw new ApplicationFailure(
                     IngestionFailure.INVALID_READING,

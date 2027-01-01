@@ -1,8 +1,10 @@
 package com.voltcanary.ingestion.source;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.ingestion.failure.IngestionFailure;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -29,11 +31,7 @@ public class SourceRegistryLookup {
         .build();
 
     public SourceRegistryLookup(ObjectMapper mapper, String baseUrl, String serviceToken) {
-        this.mapper = mapper
-            .copy()
-            .enable(
-                com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS
-            );
+        this.mapper = mapper.copy().enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
         this.baseUrl = baseUrl.replaceAll("/$", "");
         this.serviceToken = serviceToken;
     }
@@ -64,14 +62,18 @@ public class SourceRegistryLookup {
                 request,
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
             );
-            if (response.statusCode() == HttpStatus.NOT_FOUND.value()) return Optional.empty();
+            if (response.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                return Optional.empty();
+            }
             if (
                 response.statusCode() != HttpStatus.OK.value() ||
                 response.body().length() > MAX_RESPONSE_CHARACTERS
-            ) throw new ApplicationFailure(
-                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
-                "Source registry unavailable"
-            );
+            ) {
+                throw new ApplicationFailure(
+                    IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
+                    "Source registry unavailable"
+                );
+            }
             var source = mapper.readValue(response.body(), InternalDataSourceResponse.class);
             if (source.configVersion() < MIN_CONFIG_REVISION) {
                 throw new ApplicationFailure(
@@ -86,7 +88,7 @@ public class SourceRegistryLookup {
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
             );
-        } catch (java.io.IOException unavailable) {
+        } catch (IOException unavailable) {
             throw new ApplicationFailure(
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"

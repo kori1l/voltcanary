@@ -32,9 +32,9 @@ record PreparedManifestAdvisor(
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
-        if (!messages.equals(request.prompt().getInstructions())) throw new ModelRouting.Stop(
-            "PREPARED_MESSAGES_CHANGED"
-        );
+        if (!messages.equals(request.prompt().getInstructions())) {
+            throw new ModelRouting.Stop("PREPARED_MESSAGES_CHANGED");
+        }
         var actual = request.prompt().getOptions();
         if (actual instanceof ToolCallingChatOptions toolOptions) {
             var callbacks =
@@ -50,9 +50,9 @@ record PreparedManifestAdvisor(
             options instanceof ToolCallingChatOptions defaults
                 ? defaults.mutate().toolCallbacks(List.of()).build()
                 : options;
-        if (!Objects.equals(expected, actual)) throw new ModelRouting.Stop(
-            "PREPARED_OPTIONS_CHANGED"
-        );
+        if (!Objects.equals(expected, actual)) {
+            throw new ModelRouting.Stop("PREPARED_OPTIONS_CHANGED");
+        }
         return chain.nextCall(request);
     }
 }

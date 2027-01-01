@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.identity.AccountStatus;
@@ -73,13 +74,15 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             read(properties.identityBaseUrl(), "/auth/me", authorization),
             IdentitySnapshot.class
         );
-        if (
-            !userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE
-        ) throw new DashboardFailure(
-            DashboardFailureCode.ACTOR_INACTIVE,
-            "Active user is required"
-        );
-        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
+        if (!userId.equals(identity.id()) || identity.status() != UserStatus.ACTIVE) {
+            throw new DashboardFailure(
+                DashboardFailureCode.ACTOR_INACTIVE,
+                "Active user is required"
+            );
+        }
+        if (OrganizationSelection.current() != null) {
+            return organizationActor(authorization, userId);
+        }
         return evidenceReads.activeActor(authorization, userId);
     }
 
@@ -96,7 +99,9 @@ public class HttpDashboardOwnership implements DashboardOwnership {
                 "Active user is required"
             );
         }
-        if (OrganizationSelection.current() != null) return organizationActor(authorization, userId);
+        if (OrganizationSelection.current() != null) {
+            return organizationActor(authorization, userId);
+        }
         AccountSnapshot account = decode(
             read(properties.deviceBaseUrl(), "/accounts/current", authorization),
             AccountSnapshot.class
@@ -108,7 +113,9 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             );
         }
         try {
-            if (account.id() == null) throw unavailable();
+            if (account.id() == null) {
+                throw unavailable();
+            }
             return new DashboardActor(userId, account.id());
         } catch (IllegalArgumentException exception) {
             throw unavailable();
@@ -134,14 +141,18 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     }
 
     private ReadableResources readable(String authorization, ReadableResources asked) {
-        if (asked.deviceIds().isEmpty() && asked.locationIds().isEmpty()) return asked;
+        if (asked.deviceIds().isEmpty() && asked.locationIds().isEmpty()) {
+            return asked;
+        }
         var request = request(properties.deviceBaseUrl(), READABLE_RESOURCES_PATH, authorization)
             .header(InternalServiceToken.HEADER, internal.internalServiceToken())
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(mapper.valueToTree(asked).toString()))
             .build();
         JsonNode result = send(request, true);
-        if (result == null) return new ReadableResources(Set.of(), Set.of());
+        if (result == null) {
+            return new ReadableResources(Set.of(), Set.of());
+        }
         var answer = decode(result, ReadableResources.class);
         // A resource that was not asked for is never an answer.
         return new ReadableResources(
@@ -151,7 +162,9 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     }
 
     private static Set<UUID> common(Set<UUID> asked, Set<UUID> answered) {
-        if (answered == null) return Set.of();
+        if (answered == null) {
+            return Set.of();
+        }
         return asked.stream().filter(answered::contains).collect(Collectors.toUnmodifiableSet());
     }
 
@@ -166,7 +179,9 @@ public class HttpDashboardOwnership implements DashboardOwnership {
             ),
             OrganizationAccess.class
         );
-        if (binding == null || !binding.matches(workspace, actor, required)) throw unavailable();
+        if (binding == null || !binding.matches(workspace, actor, required)) {
+            throw unavailable();
+        }
         return new DashboardActor(actor, binding.accountId(), workspace);
     }
 
@@ -245,10 +260,7 @@ public class HttpDashboardOwnership implements DashboardOwnership {
     private <T> T decode(JsonNode value, Class<T> type) {
         try {
             return mapper.treeToValue(value, type);
-        } catch (
-            com.fasterxml.jackson.core.JsonProcessingException
-            | IllegalArgumentException invalid
-        ) {
+        } catch (JsonProcessingException | IllegalArgumentException invalid) {
             throw unavailable();
         }
     }

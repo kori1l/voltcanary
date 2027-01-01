@@ -84,7 +84,9 @@ class WorkspaceBatchTest {
         List<UUID> members = List.of(member());
         addTeam("First", members);
         var one = statementsOf(() -> workspaces.teams(owner, workspace));
-        for (int index = 1; index < MANY; index++) addTeam("Further " + index, members);
+        for (int index = 1; index < MANY; index++) {
+            addTeam("Further " + index, members);
+        }
         addTeam("Empty", List.of());
 
         var many = statementsOf(() ->

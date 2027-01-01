@@ -4,7 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
+import com.voltcanary.common.events.telemetry.TelemetryFieldPolicy;
+import com.voltcanary.common.events.telemetry.VariableExpression;
 import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.domain.SourceRuntimeJson;
 import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
@@ -15,7 +18,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -34,9 +39,7 @@ public class VariableBundles {
     private final Clock clock;
 
     /** Caller holds the source row lock in the same transaction. */
-    public SourceProcessingConfigEvent rebuild(
-        com.voltcanary.device.variable.port.VariableBindingAccess.Source source
-    ) {
+    public SourceProcessingConfigEvent rebuild(VariableBindingAccess.Source source) {
         List<VariableBinding> enabledBindings = rows
             .bindings(source.sourceId())
             .stream()
@@ -61,7 +64,9 @@ public class VariableBundles {
         if (
             bindings.size() > SourceProcessingConfigEvent.MAX_BINDINGS ||
             nodes > SourceProcessingConfigEvent.MAX_EXPRESSION_NODES
-        ) throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
+        ) {
+            throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
+        }
         long generation = store.desiredGeneration(source.sourceId()) + 1;
         boolean enabled = source.active() && !bindings.isEmpty();
         String digest = digest(List.of(source.sourceId(), generation, enabled, bindings));
@@ -87,24 +92,23 @@ public class VariableBundles {
         return new VariableStore.RevisionKey(binding.variableId(), binding.revision());
     }
 
-    private int count(com.voltcanary.common.events.telemetry.VariableExpression expression) {
+    private int count(VariableExpression expression) {
         return expression == null ? 0 : 1 + count(expression.left()) + count(expression.right());
     }
 
-    private java.util.Map<String, String> normalizedPaths(
-        com.voltcanary.device.variable.port.VariableBindingAccess.Source source,
-        java.util.Map<String, String> paths
+    private Map<String, String> normalizedPaths(
+        VariableBindingAccess.Source source,
+        Map<String, String> paths
     ) {
-        var mapping = com.voltcanary.device.domain.SourceRuntimeJson.objectMap(
-            mapper,
-            source.mappingJson()
-        );
-        if (!mapping.containsKey("telemetryPolicy")) return paths;
+        var mapping = SourceRuntimeJson.objectMap(mapper, source.mappingJson());
+        if (!mapping.containsKey("telemetryPolicy")) {
+            return paths;
+        }
         var policy = mapper.convertValue(
             mapping.get("telemetryPolicy"),
-            com.voltcanary.common.events.telemetry.TelemetryFieldPolicy.class
+            TelemetryFieldPolicy.class
         );
-        var normalized = new java.util.LinkedHashMap<String, String>();
+        var normalized = new LinkedHashMap<String, String>();
         paths.forEach((alias, path) ->
             normalized.put(
                 alias,
@@ -117,7 +121,7 @@ public class VariableBundles {
                     .orElse(path)
             )
         );
-        return java.util.Map.copyOf(normalized);
+        return Map.copyOf(normalized);
     }
 
     private String json(Object value) {

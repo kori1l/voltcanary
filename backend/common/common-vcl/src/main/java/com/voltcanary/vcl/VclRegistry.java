@@ -3,8 +3,11 @@ package com.voltcanary.vcl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** Method/config capability projections are derived from the same closed grammar used by the parser. */
 public final class VclRegistry {
@@ -13,13 +16,9 @@ public final class VclRegistry {
 
     public record Scalar(VclScalarMethod name, int arity, String signature) {}
 
-    public record Operator(
-        VclGraphMethod name,
-        java.util.Set<String> ports,
-        JsonNode configSchema
-    ) {
+    public record Operator(VclGraphMethod name, Set<String> ports, JsonNode configSchema) {
         public Operator {
-            ports = java.util.Set.copyOf(ports);
+            ports = Set.copyOf(ports);
             configSchema = configSchema.deepCopy();
         }
 
@@ -44,7 +43,7 @@ public final class VclRegistry {
             VclGraphMethod name = VclGraphMethod.fromWire(
                 properties.at("/method/const").textValue()
             );
-            var ports = new java.util.LinkedHashSet<String>();
+            var ports = new LinkedHashSet<String>();
             properties.at("/inputs/properties").fieldNames().forEachRemaining(ports::add);
             operatorMap.put(name, new Operator(name, ports, properties.path("config")));
         }
@@ -52,7 +51,9 @@ public final class VclRegistry {
         if (
             scalars.size() != VclScalarMethod.values().length ||
             operators.size() != VclGraphMethod.values().length
-        ) throw new IllegalStateException("VCL registry projection incomplete");
+        ) {
+            throw new IllegalStateException("VCL registry projection incomplete");
+        }
     }
 
     private static void findCalls(JsonNode node, Map<VclScalarMethod, Scalar> result) {
@@ -106,7 +107,7 @@ public final class VclRegistry {
         scalars
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(scalar -> scalar.name().wireValue()))
+            .sorted(Comparator.comparing(scalar -> scalar.name().wireValue()))
             .forEach(s ->
                 scalarList
                     .addObject()
@@ -118,7 +119,7 @@ public final class VclRegistry {
         operators
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(operator -> operator.name().wireValue()))
+            .sorted(Comparator.comparing(operator -> operator.name().wireValue()))
             .forEach(o -> {
                 var entry = graph.addObject().put("method", o.name().wireValue());
                 var ports = entry.putArray("ports");

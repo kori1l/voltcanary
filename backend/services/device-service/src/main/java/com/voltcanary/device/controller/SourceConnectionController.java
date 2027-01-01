@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class SourceConnectionController {
+
     private final SourceConnections sources;
     private final AuthenticatedUserResolver userResolver;
 
@@ -25,10 +26,13 @@ public class SourceConnectionController {
 
     @PostMapping("/devices/data-source-matches")
     public List<SourceConnectionMatch> find(
-        @RequestHeader HttpHeaders headers, @Valid @RequestBody Lookup request
+        @RequestHeader HttpHeaders headers,
+        @Valid @RequestBody Lookup request
     ) {
         return sources.findConnections(
-            userResolver.resolve(headers), request.protocol(), request.adapterConfig()
+            userResolver.resolve(headers),
+            request.protocol(),
+            request.adapterConfig()
         );
     }
 }

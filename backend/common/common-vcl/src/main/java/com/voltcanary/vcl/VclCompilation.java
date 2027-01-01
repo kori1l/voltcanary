@@ -1,7 +1,9 @@
 package com.voltcanary.vcl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Static typed IR only. Owner reauthorization, runtime readiness and bundle persistence are later stages. */
@@ -29,21 +31,21 @@ public record VclCompilation(
         String id,
         VclGraphMethod method,
         Map<String, String> inputs,
-        com.fasterxml.jackson.databind.JsonNode config,
+        JsonNode config,
         VclGraphOutputKind outputKind,
         Map<String, VclType> fields,
         String sessionId
     ) {
         public Node {
-            java.util.Objects.requireNonNull(method, "Graph method is required");
-            java.util.Objects.requireNonNull(outputKind, "Graph output kind is required");
+            Objects.requireNonNull(method, "Graph method is required");
+            Objects.requireNonNull(outputKind, "Graph output kind is required");
             inputs = Map.copyOf(inputs);
             config = config.deepCopy();
             fields = Map.copyOf(fields);
         }
 
         @Override
-        public com.fasterxml.jackson.databind.JsonNode config() {
+        public JsonNode config() {
             return config.deepCopy();
         }
 

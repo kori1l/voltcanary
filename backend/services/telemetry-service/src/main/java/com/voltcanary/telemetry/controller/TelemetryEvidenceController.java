@@ -60,7 +60,9 @@ public class TelemetryEvidenceController {
             !from.isBefore(to) ||
             Duration.between(from, to).compareTo(validation.getMaxChartRange()) > 0 ||
             (threshold != null && !Double.isFinite(threshold))
-        ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid evidence interval");
+        ) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid evidence interval");
+        }
         return evidence.interval(deviceId, metric, from, to, threshold);
     }
 }

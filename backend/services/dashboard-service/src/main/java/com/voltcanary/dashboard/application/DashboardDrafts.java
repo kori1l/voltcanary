@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
@@ -11,6 +12,7 @@ import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -86,7 +88,7 @@ public class DashboardDrafts {
             change.baseRevision(),
             UUID.randomUUID(),
             chosen,
-            clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+            clock.instant().truncatedTo(ChronoUnit.MICROS)
         );
         storage.saveDraft(saved);
         storage.audit(
@@ -109,7 +111,7 @@ public class DashboardDrafts {
         UUID id,
         Change change,
         String key,
-        com.fasterxml.jackson.databind.JsonNode request
+        JsonNode request
     ) {
         access.capability(actor, id, DashboardCapability.EDIT);
         return idempotency.execute(

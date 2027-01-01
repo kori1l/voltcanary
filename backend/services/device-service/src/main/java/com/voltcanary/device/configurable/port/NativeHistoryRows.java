@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
@@ -21,7 +22,7 @@ public interface NativeHistoryRows {
     record HistoricalSchema(
         UUID recordIdFieldId,
         String schemaDigest,
-        com.fasterxml.jackson.databind.JsonNode definition,
+        JsonNode definition,
         long firstDataVersion,
         long lastDataVersion,
         int maxQueryCuts

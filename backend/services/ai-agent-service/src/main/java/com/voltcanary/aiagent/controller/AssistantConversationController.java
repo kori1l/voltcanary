@@ -5,9 +5,11 @@ import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.service.PrimaryAssistant;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/ai-agent/conversations")
@@ -32,7 +35,7 @@ public class AssistantConversationController {
     private final ConversationStore store;
     private final AssistantConversations conversations;
     private final AuthorizedPlanningContext contexts;
-    private final com.voltcanary.aiagent.service.PrimaryAssistant primary;
+    private final PrimaryAssistant primary;
 
     @PostMapping
     public ConversationContracts.Conversation create(
@@ -71,11 +74,9 @@ public class AssistantConversationController {
         @PathVariable("id") UUID id
     ) {
         var user = identity.parseBearerToken(authorization);
-        if (primary.hasConversation(user, id, authorization)) return primary.detail(
-            user,
-            id,
-            authorization
-        );
+        if (primary.hasConversation(user, id, authorization)) {
+            return primary.detail(user, id, authorization);
+        }
         return conversations.detail(identity.parseBearerToken(authorization), id, authorization);
     }
 
@@ -86,10 +87,9 @@ public class AssistantConversationController {
         @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
         @RequestParam(value = "limit", defaultValue = "" + DEFAULT_MESSAGE_PAGE_SIZE) int limit
     ) {
-        if (after < 0) throw new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.BAD_REQUEST,
-            "Invalid cursor"
-        );
+        if (after < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor");
+        }
         var user = scope(authorization);
         store.reconcile(user, id);
         return store.messages(user, id, after, limit);

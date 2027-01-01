@@ -27,10 +27,9 @@ final class NativeRowTransactions {
             query.setObject(1, account);
             query.setObject(2, actor);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new VclException(
-                    NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
-                    ""
-                );
+                if (!rows.next()) {
+                    throw new VclException(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED, "");
+                }
                 return VclCanonical.sha256(
                     "NATIVE_OWNER/1:" + account + ":" + actor + ":" + rows.getString(1)
                 );
@@ -75,7 +74,9 @@ final class NativeRowTransactions {
             lock.setObject(2, account);
             lock.setString(3, NativeDatasetStatus.READY.name());
             try (var rows = lock.executeQuery()) {
-                if (!rows.next()) throw new VclException("DATASET_UNAVAILABLE", "");
+                if (!rows.next()) {
+                    throw new VclException("DATASET_UNAVAILABLE", "");
+                }
             }
         }
         return JdbcNativeDatasetCatalog.definition(

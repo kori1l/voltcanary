@@ -68,18 +68,18 @@ final class CreationDrafts {
             if (
                 dashboardTask &&
                 TaskConversationMemory.asksKnown(plan.clarification(), context.context())
-            ) return new Draft(
-                unprepared(
-                    plan,
-                    AssistantMessages.UNABLE_TO_FINISH_PREPARATION_SUPPLIED_VALUES_HAVE_BEEN_PRESERVED.text()
-                ),
-                context
-            );
-            if (selectsReview(request, plan, "restoreSteps")) return new Draft(
-                null,
-                null,
-                request.restore().apply(plan)
-            );
+            ) {
+                return new Draft(
+                    unprepared(
+                        plan,
+                        AssistantMessages.UNABLE_TO_FINISH_PREPARATION_SUPPLIED_VALUES_HAVE_BEEN_PRESERVED.text()
+                    ),
+                    context
+                );
+            }
+            if (selectsReview(request, plan, "restoreSteps")) {
+                return new Draft(null, null, request.restore().apply(plan));
+            }
             if (
                 dashboardTask &&
                 request.input().get("name") instanceof String knownName &&
@@ -87,16 +87,16 @@ final class CreationDrafts {
                     .actions()
                     .stream()
                     .noneMatch(action -> action.parameters().containsKey("protocol"))
-            ) plan = withConfirmedName(plan, knownName);
+            ) {
+                plan = withConfirmedName(plan, knownName);
+            }
             context = withProposedName(request, plan, context);
             try {
                 if (selectsReview(request, plan, "protocol")) {
                     var selection = savedReviewSelection(plan, context);
-                    if (selection != null) return new Draft(
-                        null,
-                        null,
-                        request.restore().apply(selection)
-                    );
+                    if (selection != null) {
+                        return new Draft(null, null, request.restore().apply(selection));
+                    }
                 }
                 return new Draft(compiled(request, plan, context), context);
             } catch (DashboardSourceChoiceRequired selection) {
@@ -122,16 +122,18 @@ final class CreationDrafts {
                     )
                 );
                 context = withRepair(request, plan, context, rejected);
-                if (attempt >= MAX_COMPOSITION_REPAIRS) return new Draft(
-                    unprepared(
-                        plan,
-                        AssistantMessages.UNABLE_TO_SELECT_COMPATIBLE_SETTINGS_AFTER_REPEATED_ATTEMPTS_THE.text() +
-                            (context.context().containsKey("previousDashboardIntent")
-                                ? AssistantMessages.THE_PREVIOUS_VERSION_IS_AVAILABLE_IN_HISTORY.text()
-                                : AssistantMessages.YOU_CAN_RETRY_THE_REQUEST.text())
-                    ),
-                    context
-                );
+                if (attempt >= MAX_COMPOSITION_REPAIRS) {
+                    return new Draft(
+                        unprepared(
+                            plan,
+                            AssistantMessages.UNABLE_TO_SELECT_COMPATIBLE_SETTINGS_AFTER_REPEATED_ATTEMPTS_THE.text() +
+                                (context.context().containsKey("previousDashboardIntent")
+                                    ? AssistantMessages.THE_PREVIOUS_VERSION_IS_AVAILABLE_IN_HISTORY.text()
+                                    : AssistantMessages.YOU_CAN_RETRY_THE_REQUEST.text())
+                        ),
+                        context
+                    );
+                }
             }
         }
     }
@@ -178,7 +180,7 @@ final class CreationDrafts {
 
     /** A valid name is task state even when the remaining generated composition is rejected. */
     private Prepared withProposedName(Request request, AgentPlan plan, Prepared context) {
-        for (var action : plan.actions())
+        for (var action : plan.actions()) {
             if (action.tool() == AgentTool.CREATE_DASHBOARD) {
                 String name = DashboardOperationNames.proposed(
                     action.parameters(),
@@ -194,6 +196,7 @@ final class CreationDrafts {
                     request.confirmedName().accept(name);
                 }
             }
+        }
         return context;
     }
 
@@ -205,16 +208,20 @@ final class CreationDrafts {
 
     /** Null when the operations change the dashboard and therefore need a new composition. */
     private AgentPlan savedReviewSelection(AgentPlan plan, Prepared context) {
-        if (!operationsEnabled(context)) throw new DashboardPreparationRejected(
-            "Semantic operations are disabled for new planning"
-        );
+        if (!operationsEnabled(context)) {
+            throw new DashboardPreparationRejected(
+                "Semantic operations are disabled for new planning"
+            );
+        }
         var action = plan.actions().getFirst();
         var envelope = DashboardOperationProtocol.parse(action.parameters(), mapper);
         var operation = envelope.operations().getFirst();
         if (
             !(operation instanceof DashboardOperation.Restore) &&
             !(operation instanceof DashboardOperation.Keep)
-        ) return null;
+        ) {
+            return null;
+        }
         var result = DashboardOperationCompiler.compile(
             envelope,
             context,
@@ -273,15 +280,17 @@ final class CreationDrafts {
                 "Repair this actual preparation failure using compatible catalogue widgets and fields. Preserve the known name and original requested content. Never ask the user to fix schemas or accept empty changes."
             )
         );
-        if (context.context().containsKey("previousDashboardIntent")) repair.put(
-            "pendingDashboardChange",
-            context
-                .context()
-                .getOrDefault(
-                    "pendingDashboardChange",
-                    DashboardTaskName.latest(request.message(), context.context())
-                )
-        );
+        if (context.context().containsKey("previousDashboardIntent")) {
+            repair.put(
+                "pendingDashboardChange",
+                context
+                    .context()
+                    .getOrDefault(
+                        "pendingDashboardChange",
+                        DashboardTaskName.latest(request.message(), context.context())
+                    )
+            );
+        }
         return withContext(context, repair);
     }
 
@@ -305,7 +314,9 @@ final class CreationDrafts {
     }
 
     private static AgentAction withName(AgentAction action, String name) {
-        if (action.tool() != AgentTool.CREATE_DASHBOARD) return action;
+        if (action.tool() != AgentTool.CREATE_DASHBOARD) {
+            return action;
+        }
         var parameters = new LinkedHashMap<>(action.parameters());
         parameters.put("name", name);
         return action.withParameters(Map.copyOf(parameters));

@@ -36,7 +36,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = { "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false" }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class IdentityPostgresIntegrationTest {
 
     @Container
@@ -85,27 +85,29 @@ class IdentityPostgresIntegrationTest {
             new MemberRequest(successor, WorkspaceRole.MANAGER, true)
         );
         var before = workspaces.snapshot(installer, workspace);
-        assertThatThrownBy(() -> workspaces.remove(installer, workspace, installer))
-            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
-                assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
-            );
-        assertThatThrownBy(() -> workspaces.transfer(installer, workspace, successor, false))
-            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
-                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() ->
+            workspaces.remove(installer, workspace, installer)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.CONFLICT)
+        );
+        assertThatThrownBy(() ->
+            workspaces.transfer(installer, workspace, successor, false)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
         assertThat(workspaces.snapshot(installer, workspace)).isEqualTo(before);
 
         workspaces.transfer(installer, workspace, successor, true);
         var after = workspaces.snapshot(successor, workspace);
         assertThat(after.role()).isEqualTo(WorkspaceRole.OWNER);
         assertThat(after.version()).isGreaterThan(before.version());
-        assertThat(workspaces.list(successor)).singleElement().satisfies(value ->
-            assertThat(value.ownerUserId()).isEqualTo(successor)
+        assertThat(workspaces.list(successor))
+            .singleElement()
+            .satisfies(value -> assertThat(value.ownerUserId()).isEqualTo(successor));
+        assertThatThrownBy(() -> workspaces.snapshot(installer, workspace)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            error -> assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
         );
-        assertThatThrownBy(() -> workspaces.snapshot(installer, workspace))
-            .isInstanceOfSatisfying(ApplicationFailure.class, error ->
-                assertThat(error.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
     }
 
     @Test

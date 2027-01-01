@@ -19,8 +19,12 @@ public class NativeReviewRouting {
     public boolean row(AuthenticatedUser actor, UUID id) {
         UUID account = accounts.account(actor);
         var kinds = reviews.kinds(account, actor.id(), id);
-        if (kinds.isEmpty()) throw new VclException("REVIEW_UNAVAILABLE", "");
-        if (kinds.size() != 1) throw new VclException("REVIEW_INTEGRITY", "");
+        if (kinds.isEmpty()) {
+            throw new VclException("REVIEW_UNAVAILABLE", "");
+        }
+        if (kinds.size() != 1) {
+            throw new VclException("REVIEW_INTEGRITY", "");
+        }
         return kinds.getFirst() == NativeReviewKind.ROW;
     }
 }

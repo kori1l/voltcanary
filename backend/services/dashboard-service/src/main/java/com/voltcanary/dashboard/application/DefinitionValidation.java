@@ -6,9 +6,12 @@ import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardIdentifiers;
+import com.voltcanary.dashboard.domain.VisualizationCompatibility;
+import com.voltcanary.dashboard.domain.WidgetCapabilities;
 import com.voltcanary.dashboard.domain.WidgetLimits;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -82,7 +85,9 @@ public class DefinitionValidation {
             "Default context must be an object"
         );
         Set<String> ids = new HashSet<>();
-        for (DashboardDefinition.Widget widget : definition.widgets()) validateWidget(widget, ids);
+        for (DashboardDefinition.Widget widget : definition.widgets()) {
+            validateWidget(widget, ids);
+        }
         JsonNode tree = mapper.valueToTree(definition);
         require(
             tree.toString().getBytes(StandardCharsets.UTF_8).length <= 131072,
@@ -116,12 +121,7 @@ public class DefinitionValidation {
             "widgets.title",
             "Widget title exceeds 120 characters"
         );
-        for (String flag : java.util.List.of(
-            "showTitle",
-            "showMapDetails",
-            "showMapNotices",
-            "compact"
-        )) {
+        for (String flag : List.of("showTitle", "showMapDetails", "showMapNotices", "compact")) {
             require(
                 widget.presentation() == null ||
                     !widget.presentation().hasNonNull(flag) ||
@@ -130,16 +130,12 @@ public class DefinitionValidation {
                 "Visibility must be a boolean"
             );
         }
-        com.voltcanary.dashboard.domain.WidgetCapabilities.validate(
-            widget.type(),
-            widget.presentation(),
-            false
-        );
+        WidgetCapabilities.validate(widget.type(), widget.presentation(), false);
         if (widget.presentation() != null && widget.presentation().hasNonNull("visualization")) {
             require(
-                com.voltcanary.dashboard.domain.VisualizationCompatibility.choices(
-                    widget.type()
-                ).contains(widget.presentation().path("visualization").asText()),
+                VisualizationCompatibility.choices(widget.type()).contains(
+                    widget.presentation().path("visualization").asText()
+                ),
                 "widgets.presentation.visualization",
                 "Visualization is incompatible with this evidence shape"
             );
@@ -158,7 +154,9 @@ public class DefinitionValidation {
 
     private void validateScreens(DashboardDefinition definition, Set<String> widgetIds) {
         require(definition.screens().size() <= 8, "screens", "At most 8 screens are allowed");
-        if (definition.screens().isEmpty()) return;
+        if (definition.screens().isEmpty()) {
+            return;
+        }
         Set<String> screenIds = new HashSet<>();
         Set<String> assigned = new HashSet<>();
         for (DashboardDefinition.Screen screen : definition.screens()) {
@@ -183,19 +181,20 @@ public class DefinitionValidation {
                 "Screen must list at most 24 existing widgets"
             );
             grids.validate(screen.grid());
-            for (String id : screen.widgetIds())
+            for (String id : screen.widgetIds()) {
                 require(
                     widgetIds.contains(id) && assigned.add(id),
                     "screens.widgetIds",
                     "Each widget must belong to exactly one screen"
                 );
+            }
         }
         require(
             assigned.equals(widgetIds),
             "screens.widgetIds",
             "Every widget must belong to a screen"
         );
-        for (JsonNode section : definition.sections())
+        for (JsonNode section : definition.sections()) {
             if (section.hasNonNull("screenId")) {
                 String screenId = section.path("screenId").asText();
                 require(
@@ -219,6 +218,7 @@ public class DefinitionValidation {
                         )
                     );
             }
+        }
     }
 
     public void validatePayload(JsonNode payload) {

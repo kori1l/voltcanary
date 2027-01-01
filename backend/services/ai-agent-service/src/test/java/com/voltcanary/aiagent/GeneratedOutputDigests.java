@@ -63,10 +63,9 @@ public final class GeneratedOutputDigests {
             recorded.load(input);
         }
         recorded.forEach((name, digest) -> {
-            if (name.toString().startsWith(group + ".")) expected.put(
-                name.toString(),
-                digest.toString()
-            );
+            if (name.toString().startsWith(group + ".")) {
+                expected.put(name.toString(), digest.toString());
+            }
         });
         var actual = new TreeMap<String, String>();
         Files.createDirectories(TEXTS);

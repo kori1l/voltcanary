@@ -9,7 +9,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.TreeSet;
+import java.util.UUID;
 
 /** Confirmed observation, never measurement absence, defines an uptime denominator. */
 public final class OperationalWindows {
@@ -36,8 +39,9 @@ public final class OperationalWindows {
             .toList();
         List<Interval> result = new ArrayList<>();
         for (Interval next : sorted) {
-            if (result.isEmpty() || next.from().isAfter(result.getLast().to())) result.add(next);
-            else {
+            if (result.isEmpty() || next.from().isAfter(result.getLast().to())) {
+                result.add(next);
+            } else {
                 Interval last = result.removeLast();
                 result.add(
                     new Interval(last.from(), last.to().isAfter(next.to()) ? last.to() : next.to())
@@ -49,12 +53,15 @@ public final class OperationalWindows {
 
     public List<Interval> intersection(List<Interval> left, List<Interval> right) {
         List<Interval> result = new ArrayList<>();
-        for (var a : left)
+        for (var a : left) {
             for (var b : right) {
                 Instant from = a.from().isAfter(b.from()) ? a.from() : b.from();
                 Instant to = a.to().isBefore(b.to()) ? a.to() : b.to();
-                if (from.isBefore(to)) result.add(new Interval(from, to));
+                if (from.isBefore(to)) {
+                    result.add(new Interval(from, to));
+                }
             }
+        }
         return union(result);
     }
 
@@ -66,21 +73,21 @@ public final class OperationalWindows {
     }
 
     public List<Interval> scheduled(List<OperatingSchedule> schedules, Instant from, Instant to) {
-        var boundaries = new java.util.TreeSet<Instant>(List.of(from, to));
+        var boundaries = new TreeSet<Instant>(List.of(from, to));
         for (var schedule : schedules) {
-            if (
-                schedule.effectiveFrom().isAfter(from) && schedule.effectiveFrom().isBefore(to)
-            ) boundaries.add(schedule.effectiveFrom());
-            if (
-                schedule.effectiveTo().isAfter(from) && schedule.effectiveTo().isBefore(to)
-            ) boundaries.add(schedule.effectiveTo());
+            if (schedule.effectiveFrom().isAfter(from) && schedule.effectiveFrom().isBefore(to)) {
+                boundaries.add(schedule.effectiveFrom());
+            }
+            if (schedule.effectiveTo().isAfter(from) && schedule.effectiveTo().isBefore(to)) {
+                boundaries.add(schedule.effectiveTo());
+            }
         }
         var edges = List.copyOf(boundaries);
         List<Interval> combined = new ArrayList<>();
         for (int i = 1; i < edges.size(); i++) {
             Instant left = edges.get(i - 1),
                 right = edges.get(i);
-            var latest = new java.util.HashMap<java.util.UUID, OperatingSchedule>();
+            var latest = new HashMap<UUID, OperatingSchedule>();
             schedules
                 .stream()
                 .filter(s -> !s.effectiveFrom().isAfter(left) && !s.effectiveTo().isBefore(right))
@@ -103,8 +110,10 @@ public final class OperationalWindows {
             var date = from.atZone(zone).toLocalDate().minusDays(1);
             var last = to.atZone(zone).toLocalDate();
             for (; !date.isAfter(last); date = date.plusDays(1)) {
-                if (schedule.holidays().contains(date)) continue;
-                for (var slot : schedule.weekSlots())
+                if (schedule.holidays().contains(date)) {
+                    continue;
+                }
+                for (var slot : schedule.weekSlots()) {
                     if (slot.dayOfWeek() == date.getDayOfWeek().getValue()) {
                         Instant start = date
                             .atTime(slot.from())
@@ -124,8 +133,11 @@ public final class OperationalWindows {
                             .stream()
                             .min(Instant::compareTo)
                             .orElseThrow();
-                        if (start.isBefore(end)) result.add(new Interval(start, end));
+                        if (start.isBefore(end)) {
+                            result.add(new Interval(start, end));
+                        }
                     }
+                }
             }
         }
         return union(result);

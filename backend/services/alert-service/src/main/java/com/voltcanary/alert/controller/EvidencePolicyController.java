@@ -3,8 +3,10 @@ package com.voltcanary.alert.controller;
 import com.voltcanary.alert.configurable.application.EvidencePolicyReviews;
 import com.voltcanary.alert.configurable.domain.EvidencePolicyReviewStatus;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
+import java.util.EnumSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -80,16 +82,18 @@ public class EvidencePolicyController {
         EvidencePolicyReviews.View value
     ) {
         if (
-            java.util.EnumSet.of(
+            EnumSet.of(
                 EvidencePolicyReviewStatus.APPLYING,
                 EvidencePolicyReviewStatus.UNKNOWN
             ).contains(value.status())
-        ) return ResponseEntity.accepted()
-            .header(
-                org.springframework.http.HttpHeaders.RETRY_AFTER,
-                Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
-            )
-            .body(value);
+        ) {
+            return ResponseEntity.accepted()
+                .header(
+                    HttpHeaders.RETRY_AFTER,
+                    Long.toString(ReviewedGrantLimits.POLL_RETRY_AFTER.toSeconds())
+                )
+                .body(value);
+        }
         return ResponseEntity.status(
             value.status() == EvidencePolicyReviewStatus.FAILED
                 ? HttpStatus.CONFLICT

@@ -4,6 +4,8 @@ import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
+import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -11,11 +13,13 @@ import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -44,7 +48,9 @@ public class PlanClarifications {
         THIRD;
 
         static PanelWidth of(int columns) {
-            if (columns >= FULL_PANEL_COLUMNS) return FULL;
+            if (columns >= FULL_PANEL_COLUMNS) {
+                return FULL;
+            }
             return columns >= HALF_PANEL_COLUMNS ? HALF : THIRD;
         }
     }
@@ -102,9 +108,11 @@ public class PlanClarifications {
         Map<?, ?> state = storedContext.get(STATE) instanceof Map<?, ?> value ? value : Map.of();
         int round =
             state.get("round") instanceof Number value ? value.intValue() + 1 : FIRST_REPLY_ROUND;
-        if (round > MAX_REPLY_ROUNDS) throw AiAgentFailure.CLARIFICATION_LIMIT_REACHED.because(
-            "Start a new request after %d clarifications".formatted(MAX_REPLY_ROUNDS)
-        );
+        if (round > MAX_REPLY_ROUNDS) {
+            throw AiAgentFailure.CLARIFICATION_LIMIT_REACHED.because(
+                "Start a new request after %d clarifications".formatted(MAX_REPLY_ROUNDS)
+            );
+        }
         String originalRequest =
             state.get("input") instanceof Map<?, ?> values &&
             values.get("originalDashboardRequest") instanceof String original
@@ -115,9 +123,13 @@ public class PlanClarifications {
             AssistantMessages.USER_ANSWER_TO_THE_PREVIOUS_ASSISTANT_QUESTION.text() +
             answer.trim() +
             "»";
-        var answers = new java.util.ArrayList<String>();
+        var answers = new ArrayList<String>();
         if (state.get("answers") instanceof List<?> previous) {
-            for (Object value : previous) if (value instanceof String text) answers.add(text);
+            for (Object value : previous) {
+                if (value instanceof String text) {
+                    answers.add(text);
+                }
+            }
         }
         answers.add(answer.trim());
         var input = new LinkedHashMap<>(
@@ -127,21 +139,25 @@ public class PlanClarifications {
         );
         guard.validate(message, input);
         String question = labelledQuestion(saved);
-        if (question != null && !question.isBlank()) input.put("priorAssistantQuestion", question);
+        if (question != null && !question.isBlank()) {
+            input.put("priorAssistantQuestion", question);
+        }
         if (
             input.containsKey("originalDeviceRequest") &&
             saved.plan().clarification() != null &&
             List.of("name").equals(saved.plan().clarification().missingFields())
-        ) input.put("devicePendingField", "name");
-        if (
-            saved.plan().clarification() != null && saved.plan().clarification().bounded()
-        ) input.put("priorSuggestedValues", saved.plan().clarification().suggestedValues());
+        ) {
+            input.put("devicePendingField", "name");
+        }
+        if (saved.plan().clarification() != null && saved.plan().clarification().bounded()) {
+            input.put("priorSuggestedValues", saved.plan().clarification().suggestedValues());
+        }
         putSelectedSource(input, saved, storedContext, answer);
         putPreviousDashboard(input, saved);
         var previousReviews = new DashboardReviewHistory(store, contexts).previousIds(saved);
         input.put(
             "dashboardReviewVersions",
-            java.util.stream.IntStream.range(0, previousReviews.size())
+            IntStream.range(0, previousReviews.size())
                 .mapToObj(index -> Map.of("restoreSteps", previousReviews.size() - index))
                 .toList()
         );
@@ -177,25 +193,26 @@ public class PlanClarifications {
     private static String labelledQuestion(PlanStore.Stored saved) {
         // Previous model output is intent context only; never copy old opaque refs into commands.
         String question = saved.plan().explanation();
-        if (question != null) for (var ref : saved.refs()) {
-            String label = String.valueOf(
-                ref
-                    .summary()
-                    .getOrDefault(
-                        "name",
-                        ref
-                            .summary()
-                            .getOrDefault(
-                                "displayName",
-                                AssistantMessages.PREVIOUS_SELECTION.text()
-                            )
-                    )
-            );
-            question = question.replace(ref.ref(), label);
-            if (LABELED_RESOURCE_ID_KINDS.contains(ref.kind())) question = question.replace(
-                ref.resourceId(),
-                label
-            );
+        if (question != null) {
+            for (var ref : saved.refs()) {
+                String label = String.valueOf(
+                    ref
+                        .summary()
+                        .getOrDefault(
+                            "name",
+                            ref
+                                .summary()
+                                .getOrDefault(
+                                    "displayName",
+                                    AssistantMessages.PREVIOUS_SELECTION.text()
+                                )
+                        )
+                );
+                question = question.replace(ref.ref(), label);
+                if (LABELED_RESOURCE_ID_KINDS.contains(ref.kind())) {
+                    question = question.replace(ref.resourceId(), label);
+                }
+            }
         }
         return question;
     }
@@ -236,7 +253,9 @@ public class PlanClarifications {
                     .filter(String.class::isInstance)
                     .distinct()
                     .toList();
-                if (!sources.isEmpty()) break;
+                if (!sources.isEmpty()) {
+                    break;
+                }
             }
             if (sources.size() == UNAMBIGUOUS_SOURCE_COUNT) {
                 Object chosen = sources.getFirst();
@@ -263,9 +282,7 @@ public class PlanClarifications {
             .plan()
             .actions()
             .stream()
-            .filter(
-                action -> action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD
-            )
+            .filter(action -> action.tool() == AgentTool.CREATE_DASHBOARD)
             .findFirst()
             .ifPresent(action -> {
                 if (action.parameters().get("prepareIntent") instanceof Map<?, ?> intent) {
@@ -277,26 +294,26 @@ public class PlanClarifications {
                         "metricKeys",
                         "widgets"
                     )) {
-                        if (intent.get(key) != null) previous.put(key, intent.get(key));
+                        if (intent.get(key) != null) {
+                            previous.put(key, intent.get(key));
+                        }
                     }
-                    if (action.parameters().get("templateId") != null) previous.put(
-                        "templateId",
-                        action.parameters().get("templateId")
-                    );
-                    if (action.parameters().get("templateVersion") != null) previous.put(
-                        "templateVersion",
-                        action.parameters().get("templateVersion")
-                    );
-                    if (!previous.containsKey("widgets")) previous.put(
-                        "widgets",
-                        compositionHint(action.parameters())
-                    );
+                    if (action.parameters().get("templateId") != null) {
+                        previous.put("templateId", action.parameters().get("templateId"));
+                    }
+                    if (action.parameters().get("templateVersion") != null) {
+                        previous.put("templateVersion", action.parameters().get("templateVersion"));
+                    }
+                    if (!previous.containsKey("widgets")) {
+                        previous.put("widgets", compositionHint(action.parameters()));
+                    }
                     input.put("previousDashboardIntent", previous);
-                    if (intent.get("name") != null) input.put("name", intent.get("name"));
-                    if (intent.get("deviceIds") != null) input.put(
-                        "deviceIds",
-                        intent.get("deviceIds")
-                    );
+                    if (intent.get("name") != null) {
+                        input.put("name", intent.get("name"));
+                    }
+                    if (intent.get("deviceIds") != null) {
+                        input.put("deviceIds", intent.get("deviceIds"));
+                    }
                 }
             });
     }
@@ -313,14 +330,16 @@ public class PlanClarifications {
         state.put("input", supportedInput(input == null ? Map.of() : input));
         state.put("round", round);
         state.put("answers", List.copyOf(answers));
-        if (parentId != null) state.put("parentPlanId", parentId.toString());
+        if (parentId != null) {
+            state.put("parentPlanId", parentId.toString());
+        }
         context.put(STATE, Map.copyOf(state));
         return new Prepared(prepared.scope(), Map.copyOf(context), prepared.refs());
     }
 
     public Prepared remember(
         Prepared prepared,
-        com.voltcanary.aiagent.model.AgentPlan plan,
+        AgentPlan plan,
         Map<String, Object> input,
         int round,
         UUID parentId,
@@ -328,39 +347,38 @@ public class PlanClarifications {
     ) {
         var working = supportedInput(input == null ? Map.of() : input);
         working.putIfAbsent("originalDashboardRequest", plan.userMessage());
-        if (prepared.context().get("originalDeviceRequest") instanceof String original) working.put(
-            "originalDeviceRequest",
-            original
-        );
-        if (prepared.context().get("name") instanceof String name && !name.isBlank()) working.put(
-            "name",
-            name
-        );
-        if (prepared.context().containsKey("originalDeviceRequest")) {
-            for (var action : plan.actions())
-                if (action.tool() == com.voltcanary.aiagent.model.AgentTool.CREATE_DEVICE) {
-                    for (String field : List.of("name", "type", "manufacturer", "model")) {
-                        if (action.parameters().get(field) != null) working.put(
-                            field,
-                            action.parameters().get(field)
-                        );
-                    }
-                    if (action.parameters().get("locationId") != null) working.put(
-                        "locationId",
-                        action.parameters().get("locationId")
-                    );
-                }
+        if (prepared.context().get("originalDeviceRequest") instanceof String original) {
+            working.put("originalDeviceRequest", original);
         }
-        if (prepared.context().get("pendingDashboardChange") != null) working.put(
-            "pendingDashboardChange",
-            prepared.context().get("pendingDashboardChange")
-        );
+        if (prepared.context().get("name") instanceof String name && !name.isBlank()) {
+            working.put("name", name);
+        }
+        if (prepared.context().containsKey("originalDeviceRequest")) {
+            for (var action : plan.actions()) {
+                if (action.tool() == AgentTool.CREATE_DEVICE) {
+                    for (String field : List.of("name", "type", "manufacturer", "model")) {
+                        if (action.parameters().get(field) != null) {
+                            working.put(field, action.parameters().get(field));
+                        }
+                    }
+                    if (action.parameters().get("locationId") != null) {
+                        working.put("locationId", action.parameters().get("locationId"));
+                    }
+                }
+            }
+        }
+        if (prepared.context().get("pendingDashboardChange") != null) {
+            working.put("pendingDashboardChange", prepared.context().get("pendingDashboardChange"));
+        }
         for (var action : plan.actions()) {
             if (action.parameters().get("prepareIntent") instanceof Map<?, ?> intent) {
                 working.remove("pendingDashboardChange");
                 working.put("previousDashboardIntent", intent);
-                for (String field : List.of("name", "deviceIds"))
-                    if (intent.get(field) != null) working.put(field, intent.get(field));
+                for (String field : List.of("name", "deviceIds")) {
+                    if (intent.get(field) != null) {
+                        working.put(field, intent.get(field));
+                    }
+                }
             }
         }
         return remember(prepared, working, round, parentId, answers);
@@ -381,9 +399,11 @@ public class PlanClarifications {
                 .map(AuthorizedPlanningContext.ResourceRef::resourceId)
                 .distinct()
                 .toList();
-            if (ids.size() != selected.size()) throw AiAgentFailure.DEVICE_SELECTION_LOST.because(
-                "Recover the equipment selection in a new request"
-            );
+            if (ids.size() != selected.size()) {
+                throw AiAgentFailure.DEVICE_SELECTION_LOST.because(
+                    "Recover the equipment selection in a new request"
+                );
+            }
             input.put("deviceIds", ids);
         }
         return input;
@@ -391,7 +411,11 @@ public class PlanClarifications {
 
     private Map<String, Object> supportedInput(Map<?, ?> input) {
         Map<String, Object> result = new LinkedHashMap<>();
-        for (String key : INPUT_FIELDS) if (input.get(key) != null) result.put(key, input.get(key));
+        for (String key : INPUT_FIELDS) {
+            if (input.get(key) != null) {
+                result.put(key, input.get(key));
+            }
+        }
         return result;
     }
 
@@ -399,14 +423,16 @@ public class PlanClarifications {
         if (
             !(parameters.get("definition") instanceof Map<?, ?> definition) ||
             !(definition.get("widgets") instanceof List<?> widgets)
-        ) return List.of();
+        ) {
+            return List.of();
+        }
         List<?> layout =
             definition.get("layouts") instanceof Map<?, ?> layouts &&
             layouts.get("desktop") instanceof List<?> positions
                 ? positions
                 : List.of();
-        List<Map<String, Object>> result = new java.util.ArrayList<>();
-        for (Object item : widgets)
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : widgets) {
             if (item instanceof Map<?, ?> widget) {
                 var hint = new LinkedHashMap<String, Object>();
                 hint.put("key", widget.get("id"));
@@ -415,15 +441,17 @@ public class PlanClarifications {
                 if (
                     widget.get("binding") instanceof Map<?, ?> binding &&
                     binding.get("deviceIds") != null
-                ) hint.put("deviceIds", binding.get("deviceIds"));
-                if (widget.get("query") instanceof Map<?, ?> query) for (String key : List.of(
-                    "metric",
-                    "unit",
-                    "reducer"
-                )) {
-                    if (query.get(key) != null) hint.put(key, query.get(key));
+                ) {
+                    hint.put("deviceIds", binding.get("deviceIds"));
                 }
-                for (Object value : layout)
+                if (widget.get("query") instanceof Map<?, ?> query) {
+                    for (String key : List.of("metric", "unit", "reducer")) {
+                        if (query.get(key) != null) {
+                            hint.put(key, query.get(key));
+                        }
+                    }
+                }
+                for (Object value : layout) {
                     if (
                         value instanceof Map<?, ?> position &&
                         widget.get("id").equals(position.get("widgetId"))
@@ -432,8 +460,10 @@ public class PlanClarifications {
                         hint.put("width", PanelWidth.of(width).name());
                         hint.put("height", position.get("h"));
                     }
+                }
                 result.add(hint);
             }
+        }
         return result;
     }
 }

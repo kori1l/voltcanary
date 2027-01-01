@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.FIXED_ID_PREFIX;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.canonical;
 import static com.voltcanary.aiagent.GeneratedOutputDigests.withoutRandomIds;
@@ -27,6 +26,7 @@ import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
 import com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.conversation.AssistantTraces;
+import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
@@ -64,9 +64,11 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import io.micrometer.observation.ObservationRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -125,10 +127,7 @@ class GeneratedOutputTest {
         assertThat(packages())
             .extracting(skill -> skill.manifest().path("intentId").asText())
             .startsWith(Arrays.stream(AgentTool.values()).map(Enum::name).toArray(String[]::new))
-            .endsWith(
-                DashboardSkillContract.REFINE,
-                com.voltcanary.aiagent.devicegroup.DeviceGroupSkill.INTENT
-            );
+            .endsWith(DashboardSkillContract.REFINE, DeviceGroupSkill.INTENT);
         var device = packages()
             .stream()
             .filter(skill ->
@@ -156,7 +155,7 @@ class GeneratedOutputTest {
         ids.add(PrivateKnowledgeSearchLoader.ID);
         ids.add(PrivateKnowledgeSearchLoader.RESOLVE);
         ids.add(NativeSourceCaptureLoader.ID);
-        for (String loader : ids)
+        for (String loader : ids) {
             loaders.add(
                 new ScopedDomainContextLoaders.Definition(
                     loader,
@@ -165,6 +164,7 @@ class GeneratedOutputTest {
                     null
                 )
             );
+        }
         return PrimarySkillPackages.build(mapper, validator, loaders);
     }
 
@@ -371,7 +371,7 @@ class GeneratedOutputTest {
         );
         var calls = new RoutedModelCalls(mapper, validator, registry, ledger, traces, clock);
         var texts = new LinkedHashMap<String, String>();
-        for (var profile : PrimaryExecutionProfile.values())
+        for (var profile : PrimaryExecutionProfile.values()) {
             for (boolean hsl : new boolean[] { false, true }) {
                 when(authority.hslSourceAvailable()).thenReturn(hsl);
                 var policies = new ArrayList<AssistantProtocol.RoutingPolicy>();
@@ -448,6 +448,7 @@ class GeneratedOutputTest {
                 policy.remove("policyVersion");
                 texts.put(profile + (hsl ? ".hsl" : ".ordinary"), policy.toString());
             }
+        }
         GeneratedOutputDigests.verify("routing", texts);
     }
 
@@ -464,7 +465,7 @@ class GeneratedOutputTest {
     private String enriched(boolean operations, boolean selected) {
         var properties = properties();
         properties.setDashboardOperationsEnabled(operations);
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         respond(
             server,
@@ -527,12 +528,13 @@ class GeneratedOutputTest {
         );
         if (selected) {
             input.put("deviceIds", List.of(DEVICE, OTHER_DEVICE));
-            for (String device : List.of(DEVICE, OTHER_DEVICE))
+            for (String device : List.of(DEVICE, OTHER_DEVICE)) {
                 respond(
                     server,
                     "http://devices/devices/" + device,
                     "{\"id\":\"" + device + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}"
                 );
+            }
             respond(
                 server,
                 "http://devices/devices/" + DEVICE + "/data-sources",
@@ -553,11 +555,13 @@ class GeneratedOutputTest {
                    "valueType":"number","unit":"m/s","sourceId":"%2$s","externalSourceId":"HSL","views":[]}]}
                 """.formatted(DEVICE, SOURCE)
             );
-        } else respond(
-            server,
-            "http://devices/devices?status=ACTIVE&limit=100&offset=0",
-            "[{\"id\":\"" + DEVICE + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}]"
-        );
+        } else {
+            respond(
+                server,
+                "http://devices/devices?status=ACTIVE&limit=100&offset=0",
+                "[{\"id\":\"" + DEVICE + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}]"
+            );
+        }
         var base = new Prepared(
             OWNER,
             Map.of(
@@ -662,17 +666,19 @@ class GeneratedOutputTest {
     }
 
     private AgentPlan compile(AgentPlan plan, Map<String, Object> context, int requests) {
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
-        for (int request = 0; request < requests; request++) respond(
-            server,
-            "http://dashboards/dashboard-templates/cooling/prepare",
-            """
-            {"status":"READY","digest":"prepared-digest",
-             "definition":{"widgets":[{"title":"Temperature"},{"title":"Power"}],"defaultContext":{"time":{"preset":"LAST_24_HOURS"}}},
-             "devices":[{"id":"%s","sourceIds":["%s"]}]}
-            """.formatted(DEVICE, SOURCE)
-        );
+        for (int request = 0; request < requests; request++) {
+            respond(
+                server,
+                "http://dashboards/dashboard-templates/cooling/prepare",
+                """
+                {"status":"READY","digest":"prepared-digest",
+                 "definition":{"widgets":[{"title":"Temperature"},{"title":"Power"}],"defaultContext":{"time":{"preset":"LAST_24_HOURS"}}},
+                 "devices":[{"id":"%s","sourceIds":["%s"]}]}
+                """.formatted(DEVICE, SOURCE)
+            );
+        }
         var compiled = new DashboardCreationCompiler(properties(), builder, mapper).compile(
             plan,
             new Prepared(OWNER, context, resources()),
@@ -797,7 +803,9 @@ class GeneratedOutputTest {
         var remaining = new ArrayList<>(failures);
         when(compiler.explicitName(anyString(), any(), eq("Pump room"))).thenReturn(true);
         when(compiler.compile(any(), any(), anyBoolean(), anyString())).thenAnswer(call -> {
-            if (!remaining.isEmpty()) throw remaining.removeFirst();
+            if (!remaining.isEmpty()) {
+                throw remaining.removeFirst();
+            }
             return call.getArgument(0);
         });
         var action = dashboard(
@@ -883,9 +891,11 @@ class GeneratedOutputTest {
         });
         when(devices.compile(any(), any())).thenAnswer(call -> call.getArgument(0));
         when(devices.duplicateReview(any(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
-        if (!dashboard) when(compiler.compile(any(), any(), eq(false), anyString())).thenAnswer(
-            call -> call.getArgument(0)
-        );
+        if (!dashboard) {
+            when(compiler.compile(any(), any(), eq(false), anyString())).thenAnswer(call ->
+                call.getArgument(0)
+            );
+        }
         var events = new ArrayList<Object>();
         var names = new ArrayList<String>();
         CreationTaskPlanning.PreparedTask task;

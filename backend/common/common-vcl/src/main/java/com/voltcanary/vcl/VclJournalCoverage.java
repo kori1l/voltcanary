@@ -8,7 +8,9 @@ public enum VclJournalCoverage {
 
     @JsonCreator
     public static VclJournalCoverage fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Journal coverage is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Journal coverage is required");
+        }
         return valueOf(value);
     }
 }

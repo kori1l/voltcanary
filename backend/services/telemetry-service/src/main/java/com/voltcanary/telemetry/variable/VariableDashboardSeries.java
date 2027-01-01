@@ -47,26 +47,28 @@ public class VariableDashboardSeries {
         DashboardOwnerReadRequest request,
         DashboardOwnerReadRequest.Series selection
     ) {
-        if (
-            selection.variableId() == null || selection.dataSourceId() == null
-        ) throw new IllegalArgumentException("Explicit variable source required");
+        if (selection.variableId() == null || selection.dataSourceId() == null) {
+            throw new IllegalArgumentException("Explicit variable source required");
+        }
         var descriptor = queries.descriptor(
             selection.deviceId(),
             selection.dataSourceId(),
             selection.variableId()
         );
-        if (
-            !descriptor.metricToken().equals(selection.metric())
-        ) throw new IllegalArgumentException("Variable metric identity mismatch");
+        if (!descriptor.metricToken().equals(selection.metric())) {
+            throw new IllegalArgumentException("Variable metric identity mismatch");
+        }
         var grouped = new LinkedHashMap<String, ObjectNode>();
         long seconds = Math.max(
             VariableSeriesPolicy.MIN_RANGE_SECONDS,
             Duration.between(request.time().from(), request.time().to()).getSeconds()
         );
         var bins = repository.displayBins(request, selection, seconds);
-        if (bins.size() > VariableSeriesPolicy.DISPLAY_BUCKETS) throw new IllegalArgumentException(
-            "Variable graph exceeds revision/bucket budget; narrow the range"
-        );
+        if (bins.size() > VariableSeriesPolicy.DISPLAY_BUCKETS) {
+            throw new IllegalArgumentException(
+                "Variable graph exceeds revision/bucket budget; narrow the range"
+            );
+        }
         for (var bin : bins) {
             int revision = ((Number) bin.get("revision")).intValue();
             long generation = ((Number) bin.get("bundle_generation")).longValue();
@@ -124,9 +126,9 @@ public class VariableDashboardSeries {
             selection.dataSourceId(),
             selection.variableId()
         );
-        if (
-            !descriptor.metricToken().equals(selection.metric())
-        ) throw new IllegalArgumentException("Variable metric identity mismatch");
+        if (!descriptor.metricToken().equals(selection.metric())) {
+            throw new IllegalArgumentException("Variable metric identity mismatch");
+        }
         return mapper
             .createObjectNode()
             .put("key", descriptor.metricToken())

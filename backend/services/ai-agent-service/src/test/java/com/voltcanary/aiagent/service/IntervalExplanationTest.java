@@ -45,9 +45,9 @@ class IntervalExplanationTest {
                 )
             );
         assertThat(summary).doesNotContain(CAUSE);
-        assertThat(summary.indexOf(AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text())).isGreaterThan(
-            summary.indexOf(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text())
-        );
+        assertThat(
+            summary.indexOf(AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text())
+        ).isGreaterThan(summary.indexOf(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text()));
     }
 
     @Test

@@ -2,11 +2,19 @@ package com.voltcanary.aiagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.llm.LlmPlanSanitizer;
+import com.voltcanary.aiagent.llm.adapter.JsonPlanParser;
+import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.PlanningQuestion;
+import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class TaskConversationMemoryTest {
@@ -67,8 +75,8 @@ class TaskConversationMemoryTest {
 
     @Test
     void preservesStructuredQuestionFromProviderJsonThroughPlanSerialization() throws Exception {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        var parser = new com.voltcanary.aiagent.llm.adapter.JsonPlanParser(mapper);
+        var mapper = new ObjectMapper();
+        var parser = new JsonPlanParser(mapper);
         var draft = parser.parse(
             "test",
             "test-model",
@@ -77,24 +85,23 @@ class TaskConversationMemoryTest {
                 "TaskConversationMemoryTest.sample9"
             )
         );
-        var user = new com.voltcanary.aiagent.security.AuthenticatedUser(
-            java.util.UUID.randomUUID(),
-            "memory@example.test",
-            UserRole.USER
-        );
-        var fallback = new com.voltcanary.aiagent.model.AgentPlan(
-            java.util.UUID.randomUUID(),
+        var user = new AuthenticatedUser(UUID.randomUUID(), "memory@example.test", UserRole.USER);
+        var fallback = new AgentPlan(
+            UUID.randomUUID(),
             user.userId(),
             "Request",
             "Fallback",
             "Fallback",
             List.of(),
             List.of(),
-            java.time.Instant.now()
+            Instant.now()
         );
-        var plan = new com.voltcanary.aiagent.llm.LlmPlanSanitizer(
-            java.time.Clock.systemUTC()
-        ).sanitize(user, "Request", draft, fallback);
+        var plan = new LlmPlanSanitizer(Clock.systemUTC()).sanitize(
+            user,
+            "Request",
+            draft,
+            fallback
+        );
         assertThat(plan.clarification()).isEqualTo(draft.clarification());
         assertThat(plan.explanation()).isEqualTo(
             LanguageFixtures.text(

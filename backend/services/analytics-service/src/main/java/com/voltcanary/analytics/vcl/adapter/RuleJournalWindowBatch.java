@@ -16,6 +16,7 @@ import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.RetainedWind
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPreview;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationPage;
@@ -24,11 +25,16 @@ import com.voltcanary.vcl.VclReducer;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclWindowEmission;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class RuleJournalWindowBatch {
 
@@ -48,7 +54,7 @@ public final class RuleJournalWindowBatch {
     final VclCompilation.Node aggregateNode;
     final ScalarDecimalPolicy decimalPolicy;
     final JournalInputRows.Input input;
-    final Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> filters;
+    final Map<String, Function<VclIntervalUnionPlan.Row, ScalarValue>> filters;
     final RulePreparedLookups prepared;
     final RuleOwnerMetadata owner;
     final JournalWindowReduction reduction;
@@ -107,7 +113,9 @@ public final class RuleJournalWindowBatch {
                 new StringBuilder(),
                 filters
             );
-            if (rows.isEmpty()) return new AggregateRoute(null, List.of());
+            if (rows.isEmpty()) {
+                return new AggregateRoute(null, List.of());
+            }
             subject = rows.getFirst().fields().get(UUID.fromString(subjectField));
         } else {
             var identity = ObservationFields.field(observation, subjectField);
@@ -119,7 +127,9 @@ public final class RuleJournalWindowBatch {
                 UUID.fromString(observation.path("inputEventId").textValue())
             );
         }
-        if (subject != null && subject.isFailure()) throw new VclException(subject.reason(), "");
+        if (subject != null && subject.isFailure()) {
+            throw new VclException(subject.reason(), "");
+        }
         var windows = plan.windows().assign(eventTime).stream().distinct().toList();
         return new AggregateRoute(
             subject == null || subject.status() != ScalarValue.Status.OK || subject.isNull()
@@ -145,14 +155,9 @@ public final class RuleJournalWindowBatch {
     }
 
     String evaluatorPlanDigest() {
-        Instant end = Instant.EPOCH.plus(
-            plan.windows().maximumSpanUs(),
-            java.time.temporal.ChronoUnit.MICROS
-        );
+        Instant end = Instant.EPOCH.plus(plan.windows().maximumSpanUs(), ChronoUnit.MICROS);
         if (
-            timing
-                .windowCloseDueAt(end)
-                .isAfter(Instant.EPOCH.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL))
+            timing.windowCloseDueAt(end).isAfter(Instant.EPOCH.plus(VclCoverageSearch.MAX_INTERVAL))
         ) {
             throw new VclException("WINDOW_COVERAGE_PROFILE_UNAVAILABLE", "");
         }
@@ -175,7 +180,7 @@ public final class RuleJournalWindowBatch {
     }
 
     public DurableJournalWindow durable(
-        com.voltcanary.analytics.vcl.KeyedStateStore store,
+        KeyedStateStore store,
         UUID executionEpoch,
         String subject,
         VclWindowPlan.Window window,
@@ -206,7 +211,7 @@ public final class RuleJournalWindowBatch {
     }
 
     DurableJournalWindow durable(
-        com.voltcanary.analytics.vcl.KeyedStateStore store,
+        KeyedStateStore store,
         UUID executionEpoch,
         String subject,
         VclWindowPlan.Window window,
@@ -273,10 +278,7 @@ public final class RuleJournalWindowBatch {
             closeDueAt(window),
             VclCanonical.encode(scalar.literal()),
             usesCountPrefixes() &&
-                java.time.temporal.ChronoUnit.MICROS.between(
-                    window.startInclusive(),
-                    window.endExclusive()
-                ) >= 16
+                ChronoUnit.MICROS.between(window.startInclusive(), window.endExclusive()) >= 16
                 ? 1
                 : 0,
             null,
@@ -324,10 +326,9 @@ public final class RuleJournalWindowBatch {
                 timing.digest(),
                 compilation.accessScopeDigest()
             );
-            if (frontier.status() != ScalarValue.Status.OK) throw new VclException(
-                "WINDOW_FRONTIER_PENDING",
-                ""
-            );
+            if (frontier.status() != ScalarValue.Status.OK) {
+                throw new VclException("WINDOW_FRONTIER_PENDING", "");
+            }
             frontierAt = Instant.parse(frontier.literal().path("value").textValue());
         }
         String scope = JournalWindowCoverage.watermarkScope(
@@ -367,7 +368,7 @@ public final class RuleJournalWindowBatch {
         VclWindowPlan.Window window,
         Instant through,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         boolean text = ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT);
         validateWindow(text ? subject.literal().path("value").textValue() : "", window);
@@ -382,7 +383,9 @@ public final class RuleJournalWindowBatch {
         var prefix = new VclWindowPlan.Window(window.startInclusive(), through);
         var due = timing.windowCloseDueAt(through);
         UUID proofId = discoverProof.apply(prefix.startInclusive(), due);
-        if (proofId == null) return Optional.empty();
+        if (proofId == null) {
+            return Optional.empty();
+        }
         var base =
             minimumCheckpoint > VclObservationReadiness.checkpoint(journal.capturedHeadCheckpoint())
                 ? journal.atCheckpoint(Long.toString(minimumCheckpoint))
@@ -392,7 +395,9 @@ public final class RuleJournalWindowBatch {
             !proof.qualifiesEventTime() ||
             timing.classify(proof.evidence().until(), proof.acceptedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var covered = base.forFinalization(proof);
         var retained = reduction.read(
             covered,
@@ -429,7 +434,7 @@ public final class RuleJournalWindowBatch {
     }
 
     DurableJournalWindow durable(
-        com.voltcanary.analytics.vcl.KeyedStateStore store,
+        KeyedStateStore store,
         UUID executionEpoch,
         String subject,
         VclWindowPlan.Window window,
@@ -437,7 +442,7 @@ public final class RuleJournalWindowBatch {
         Runnable deploymentCheck,
         JournalWindowSource.Commit commit,
         String reviewedBundleDigest,
-        java.util.function.Supplier<UUID> discoverProof
+        Supplier<UUID> discoverProof
     ) {
         validateWindow(subject, window);
         UUID rule = UUID.fromString(snapshot.document.spec().path("ruleId").textValue());
@@ -605,7 +610,7 @@ public final class RuleJournalWindowBatch {
         if (
             subject == null ||
             subject.codePointCount(0, subject.length()) > 512 ||
-            !java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(subject)
+            !StandardCharsets.UTF_8.newEncoder().canEncode(subject)
         ) {
             throw new VclException("WINDOW_SUBJECT_INVALID", "");
         }

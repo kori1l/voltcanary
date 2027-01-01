@@ -46,7 +46,9 @@ public class DashboardScopeController {
 
     private AuthenticatedUser signedActor(String authorization) {
         HttpHeaders signedActorOnly = new HttpHeaders();
-        if (authorization != null) signedActorOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        if (authorization != null) {
+            signedActorOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        }
         return users.resolve(signedActorOnly);
     }
 }

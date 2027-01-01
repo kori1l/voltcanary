@@ -25,7 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class NativeImportsPostgresTest extends NativeImportsContract {
 
     @Container

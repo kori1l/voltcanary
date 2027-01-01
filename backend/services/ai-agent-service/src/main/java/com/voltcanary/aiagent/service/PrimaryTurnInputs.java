@@ -53,23 +53,27 @@ public final class PrimaryTurnInputs {
         for (var row : rows) {
             var selected = new ArrayList<String>();
             for (var item : row) {
-                if (item.field().equals("deviceId")) selected.add(
-                    UUID.fromString(item.ref()).toString()
-                );
+                if (item.field().equals("deviceId")) {
+                    selected.add(UUID.fromString(item.ref()).toString());
+                }
             }
-            if (selected.size() > MAX_SELECTED_DEVICES) throw IntentPlans.reject(
-                "SELECTED_DEVICE_LIMIT"
-            );
-            if (!selected.isEmpty()) return selected.stream().distinct().toList();
+            if (selected.size() > MAX_SELECTED_DEVICES) {
+                throw IntentPlans.reject("SELECTED_DEVICE_LIMIT");
+            }
+            if (!selected.isEmpty()) {
+                return selected.stream().distinct().toList();
+            }
         }
-        if (rows.size() == SELECTION_HISTORY_LIMIT) throw IntentPlans.reject(
-            "SELECTION_HISTORY_REQUIRES_NARROWING"
-        );
+        if (rows.size() == SELECTION_HISTORY_LIMIT) {
+            throw IntentPlans.reject("SELECTION_HISTORY_REQUIRES_NARROWING");
+        }
         return List.of();
     }
 
     PlanStore.Stored base(IntentPlans.ModelInput input, Session session) {
-        if (ReviewSubject.requestedDashboard(input).isPresent()) return null;
+        if (ReviewSubject.requestedDashboard(input).isPresent()) {
+            return null;
+        }
         return ReviewSubject.forStep(selectedReviewId(input, session), input.state())
             .map(subject -> review(subject, session))
             .orElse(null);
@@ -86,10 +90,7 @@ public final class PrimaryTurnInputs {
     }
 
     /** Goals change with a replan, so they are read from the plan and never cached with the context. */
-    DashboardGoalScope goals(
-        IntentPlans.ModelInput input,
-        AuthorizedPlanningContext.Scope owner
-    ) {
+    DashboardGoalScope goals(IntentPlans.ModelInput input, AuthorizedPlanningContext.Scope owner) {
         return DashboardGoalScope.of(
             input.state(),
             stepId(input),

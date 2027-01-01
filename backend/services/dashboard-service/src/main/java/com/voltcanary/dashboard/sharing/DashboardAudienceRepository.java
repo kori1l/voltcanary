@@ -5,6 +5,8 @@ import com.voltcanary.dashboard.domain.DashboardRecipientKind;
 import com.voltcanary.dashboard.domain.DashboardSharingAuditAction;
 import com.voltcanary.dashboard.domain.DashboardSharingPolicy;
 import com.voltcanary.dashboard.domain.DashboardStatus;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +24,12 @@ public class DashboardAudienceRepository {
         List<DashboardCapability> capabilities
     ) {}
 
-    public record Collaboration(UUID dashboardId, UUID workspaceId, long version, boolean organizationOwned) {}
+    public record Collaboration(
+        UUID dashboardId,
+        UUID workspaceId,
+        long version,
+        boolean organizationOwned
+    ) {}
 
     private final JdbcTemplate jdbc;
 
@@ -55,7 +62,8 @@ public class DashboardAudienceRepository {
     public void attachOrganization(UUID dashboard, UUID workspace) {
         jdbc.update(
             "INSERT INTO dashboard_workspaces(dashboard_id,workspace_id,organization_owned) VALUES (?,?,true)",
-            dashboard, workspace
+            dashboard,
+            workspace
         );
     }
 
@@ -72,14 +80,14 @@ public class DashboardAudienceRepository {
             "SELECT subject_id,subject_kind,capability FROM dashboard_grants WHERE dashboard_id=? ORDER BY subject_kind,subject_id,capability",
             dashboard
         );
-        Map<AudienceKey, Audience> result = new java.util.LinkedHashMap<>();
+        Map<AudienceKey, Audience> result = new LinkedHashMap<>();
         rows.forEach(row -> {
             UUID subject = (UUID) row.get("subject_id");
             DashboardRecipientKind kind = DashboardRecipientKind.valueOf(
                 (String) row.get("subject_kind")
             );
             Audience entry = result.computeIfAbsent(new AudienceKey(kind, subject), key ->
-                new Audience(subject, kind, new java.util.ArrayList<>())
+                new Audience(subject, kind, new ArrayList<>())
             );
             entry.capabilities().add(DashboardCapability.valueOf((String) row.get("capability")));
         });
@@ -94,14 +102,12 @@ public class DashboardAudienceRepository {
                 recipient
                     .capabilities()
                     .stream()
-                    .map(capability ->
-                        new Object[] {
-                            dashboard,
-                            recipient.subjectId(),
-                            recipient.subjectKind().name(),
-                            capability.name(),
-                        }
-                    )
+                    .map(capability -> new Object[] {
+                        dashboard,
+                        recipient.subjectId(),
+                        recipient.subjectKind().name(),
+                        capability.name(),
+                    })
             )
             .toList();
         jdbc.batchUpdate(

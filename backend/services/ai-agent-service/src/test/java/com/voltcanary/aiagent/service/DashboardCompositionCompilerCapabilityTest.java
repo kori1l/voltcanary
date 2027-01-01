@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,7 @@ class DashboardCompositionCompilerCapabilityTest {
     void revalidatesExactDataIdentityAndDisclosesTextHistoryAsAList(boolean usesDataRef) {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboard");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
+        var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         String device = UUID.randomUUID().toString(),
             source = UUID.randomUUID().toString();

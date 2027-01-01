@@ -10,7 +10,7 @@ import org.testcontainers.utility.DockerImageName;
 
 @Tag("docker")
 @Testcontainers
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class ObservationCapturePostgresTest extends ObservationCaptureContract {
 
     @Container

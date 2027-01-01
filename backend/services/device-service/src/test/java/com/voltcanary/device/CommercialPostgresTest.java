@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
 import com.voltcanary.common.security.WorkspaceRole;
+import com.voltcanary.common.web.Commercial;
 import com.voltcanary.common.web.Commercial.AccountRef;
 import com.voltcanary.common.web.Commercial.Agreement;
 import com.voltcanary.common.web.Commercial.Meter;
@@ -22,13 +26,15 @@ import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.Commercial.Retention;
 import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.Commercial.State;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.common.web.UsageDenied;
 import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.commercial.CommercialPolicy;
+import com.voltcanary.device.commercial.TemporaryDemos;
 import com.voltcanary.device.commercial.TrialCleanup;
 import com.voltcanary.device.commercial.UsageLedger;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.device.controller.CommercialController;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -37,37 +43,48 @@ import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceCsv;
 import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.settings.InternalServiceProperties;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.OrganizationAccounts;
 import com.voltcanary.device.workspace.OrganizationPermissions;
-import java.time.Duration;
-import java.time.Instant;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Tag("docker")
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 @Testcontainers
-@org.springframework.test.annotation.DirtiesContext
+@DirtiesContext
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -129,7 +146,7 @@ class CommercialPostgresTest {
     CurrentWorkspaceMembership memberships;
 
     @Autowired
-    com.voltcanary.device.controller.CommercialController controller;
+    CommercialController controller;
 
     private static final Duration PERIOD = Duration.ofDays(1);
     private static final long TWO_DEVICES = 2;
@@ -168,7 +185,7 @@ class CommercialPostgresTest {
             .map(ref -> current(ref.id()))
             .filter(a -> a.until().isAfter(start))
             .map(Agreements.Allocation::revision)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         return new Agreements.Provision(
             new Agreement(
                 UUID.randomUUID(),
@@ -196,16 +213,18 @@ class CommercialPostgresTest {
     OrganizationPermissions permissions;
 
     @Autowired
-    com.voltcanary.device.settings.InternalServiceProperties internal;
+    InternalServiceProperties internal;
 
-    @org.springframework.beans.factory.annotation.Value("${local.server.port}")
+    @Value("${local.server.port}")
     int port;
 
     private HttpResponse<String> history(UUID account, String credential) throws Exception {
         var request = HttpRequest.newBuilder(
             URI.create("http://127.0.0.1:" + port + "/internal/commercial/accounts/" + account)
         ).timeout(HISTORY_TIMEOUT);
-        if (credential != null) request.header(OPERATOR_HEADER, credential);
+        if (credential != null) {
+            request.header(OPERATOR_HEADER, credential);
+        }
         try (var client = HttpClient.newBuilder().connectTimeout(HISTORY_TIMEOUT).build()) {
             return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
         }
@@ -223,13 +242,24 @@ class CommercialPostgresTest {
         assertThat(history(account, internal.getServiceToken()).statusCode()).isEqualTo(403);
         var response = history(account, OPERATOR_SECRET);
         assertThat(response.statusCode()).isEqualTo(200);
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         var rows = json.readTree(response.body());
         assertThat(rows.size()).isEqualTo(2);
         var latest = rows.get(0);
-        assertThat(latest.properties()).extracting(java.util.Map.Entry::getKey)
-            .containsExactlyInAnyOrder("id", "agreement_id", "payer_id", "plan_kind", "state",
-                "starts_at", "ends_at", "period_days", "price_micros", "limits_json");
+        assertThat(latest.properties())
+            .extracting(Map.Entry::getKey)
+            .containsExactlyInAnyOrder(
+                "id",
+                "agreement_id",
+                "payer_id",
+                "plan_kind",
+                "state",
+                "starts_at",
+                "ends_at",
+                "period_days",
+                "price_micros",
+                "limits_json"
+            );
         assertThat(latest.get("id").asText()).isEqualTo(contract.plan().id().toString());
         assertThat(latest.get("agreement_id").asText()).isEqualTo(contract.id().toString());
         assertThat(latest.get("payer_id").asText()).isEqualTo(contract.payer().id().toString());
@@ -237,15 +267,19 @@ class CommercialPostgresTest {
         assertThat(latest.get("state").asText()).isEqualTo("ACTIVE");
         assertThat(latest.get("price_micros").longValue()).isEqualTo(contract.plan().priceMicros());
         assertThat(latest.get("period_days").intValue()).isEqualTo(contract.plan().periodDays());
-        assertThat(json.readTree(latest.get("limits_json").textValue()).get("DEVICE").longValue())
-            .isEqualTo(TWO_DEVICES);
+        assertThat(
+            json.readTree(latest.get("limits_json").textValue()).get("DEVICE").longValue()
+        ).isEqualTo(TWO_DEVICES);
         assertThat(rows.get(1).get("id").asText()).isEqualTo(trial.revision().toString());
         assertThat(rows.get(1).get("ends_at")).isEqualTo(latest.get("starts_at"));
-        assertThat(Instant.parse(latest.get("ends_at").asText()))
-            .isAfter(Instant.parse(latest.get("starts_at").asText()));
+        assertThat(Instant.parse(latest.get("ends_at").asText())).isAfter(
+            Instant.parse(latest.get("starts_at").asText())
+        );
         var other = json.readTree(history(unrelated, OPERATOR_SECRET).body());
         assertThat(other.size()).isOne();
-        assertThat(other.get(0).get("id").asText()).isEqualTo(current(unrelated).revision().toString());
+        assertThat(other.get(0).get("id").asText()).isEqualTo(
+            current(unrelated).revision().toString()
+        );
         assertThat(history(UUID.randomUUID(), OPERATOR_SECRET).body()).isEqualTo("[]");
     }
 
@@ -253,16 +287,10 @@ class CommercialPostgresTest {
     void serviceProtocolSurvivesClientRestartAndProtectsRealHistory() {
         UUID id = personal(actor);
         var base = "http://127.0.0.1:" + port;
-        var client = new com.voltcanary.common.web.CommercialClient(
-            base,
-            internal.getServiceToken()
-        );
+        var client = new CommercialClient(base, internal.getServiceToken());
         var request = one(id, Meter.TURN);
         assertThat(client.require(request).replay()).isFalse();
-        var restarted = new com.voltcanary.common.web.CommercialClient(
-            base,
-            internal.getServiceToken()
-        );
+        var restarted = new CommercialClient(base, internal.getServiceToken());
         assertThat(restarted.require(request).replay()).isTrue();
         assertThatThrownBy(() -> restarted.require(one(id, Meter.TURN))).isInstanceOfSatisfying(
             UsageDenied.class,
@@ -431,7 +459,7 @@ class CommercialPostgresTest {
     }
 
     @Autowired
-    com.voltcanary.device.commercial.TemporaryDemos demos;
+    TemporaryDemos demos;
 
     @Test
     void demoExpiresOnContractWhileConnectedDeviceRemains() {
@@ -469,21 +497,16 @@ class CommercialPostgresTest {
     }
 
     private UUID createDemo(String name) {
-        var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.addHeader(com.voltcanary.common.web.Commercial.DEMO, Boolean.TRUE.toString());
-        request.addHeader(
-            com.voltcanary.common.web.OrganizationSelection.AGENT_PROOF,
-            internal.getServiceToken()
-        );
-        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
-            new org.springframework.web.context.request.ServletRequestAttributes(request)
-        );
+        var request = new MockHttpServletRequest();
+        request.addHeader(Commercial.DEMO, Boolean.TRUE.toString());
+        request.addHeader(OrganizationSelection.AGENT_PROOF, internal.getServiceToken());
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
             return devices
                 .create(user, new DeviceRequest(null, name, "FRIDGE", null, null, null))
                 .id();
         } finally {
-            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            RequestContextHolder.resetRequestAttributes();
         }
     }
 
@@ -545,7 +568,7 @@ class CommercialPostgresTest {
     }
 
     @Autowired
-    org.springframework.transaction.support.TransactionTemplate transactions;
+    TransactionTemplate transactions;
 
     @Test
     void conversionAndSuspensionPreserveDemo() throws Exception {
@@ -556,7 +579,7 @@ class CommercialPostgresTest {
         jdbc.update("update usage_device set temporary_demo=true where device_id=?", demo);
         expire(id);
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var started = new java.util.concurrent.CountDownLatch(1);
+            var started = new CountDownLatch(1);
             var sweep = transactions.execute(status -> {
                 agreements.lock();
                 var job = workers.submit(() -> {
@@ -592,7 +615,7 @@ class CommercialPostgresTest {
     void independentGlobalAndPoolCeilings() {
         var id = personal(actor);
         var other = personal(UUID.randomUUID());
-        var scoped = new java.util.EnumMap<>(policy.getTrial());
+        var scoped = new EnumMap<>(policy.getTrial());
         scoped.put(Meter.SIMULATOR, 1L);
         scoped.put(Meter.NOTIFICATION, 0L);
         scoped.put(Meter.OUTBOUND, 0L);
@@ -646,10 +669,11 @@ class CommercialPostgresTest {
         assertThat(ledger.reserve(one(id, Meter.SIMULATOR)).decision().allowed()).isTrue();
         try {
             policy.getGlobal().put(Meter.INGRESS, 0L);
-            for (var account : List.of(id, other))
+            for (var account : List.of(id, other)) {
                 assertThat(
                     ledger.reserve(one(account, Meter.INGRESS)).decision().reason()
                 ).isEqualTo(Reason.GLOBAL_LIMIT);
+            }
         } finally {
             policy.getGlobal().put(Meter.INGRESS, original);
         }

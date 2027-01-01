@@ -22,9 +22,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public final class WorkerPolicyReads {
 
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
@@ -49,15 +47,18 @@ public final class WorkerPolicyReads {
     }
 
     public VclEvidencePolicyDescription read(UUID account, UUID epoch, UUID policy) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
-        if (account == null || epoch == null || policy == null) throw new VclException(
-            "WORKER_TARGET_INVALID",
-            ""
-        );
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
+        if (account == null || epoch == null || policy == null) {
+            throw new VclException("WORKER_TARGET_INVALID", "");
+        }
         var active = deployments
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
-        if (!active.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
+        if (!active.permitsOwnerInspection()) {
+            throw new VclException("DEPLOYMENT_INACTIVE", "");
+        }
         var bundle = deployments.bundle(active);
         var root = bundle.json();
         String expected = pinnedDigest(root, policy);
@@ -99,7 +100,9 @@ public final class WorkerPolicyReads {
         ) {
             throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
         }
-        if (!expected.equals(digest(result))) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        if (!expected.equals(digest(result))) {
+            throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        }
         if (
             !active.equals(
                 deployments
@@ -120,9 +123,13 @@ public final class WorkerPolicyReads {
             if (
                 VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
                 policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
-            ) declared = true;
+            ) {
+                declared = true;
+            }
         }
-        if (!declared) throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+        if (!declared) {
+            throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+        }
         String expected = null;
         for (var pin : root.at("/ownerValidation/execution/resourceRevisions")) {
             if (

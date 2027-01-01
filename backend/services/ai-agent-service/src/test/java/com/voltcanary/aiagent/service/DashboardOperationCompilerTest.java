@@ -3,18 +3,38 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
+import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.JacksonRestClients;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.match.MockRestRequestMatchers;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
 
 class DashboardOperationCompilerTest {
 
@@ -80,8 +100,8 @@ class DashboardOperationCompilerTest {
                 )
             )
         );
-        java.util.function.Supplier<com.voltcanary.aiagent.model.AgentPlan> prepared = () ->
-            new com.voltcanary.aiagent.model.AgentPlan(
+        Supplier<AgentPlan> prepared = () ->
+            new AgentPlan(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "request",
@@ -89,28 +109,26 @@ class DashboardOperationCompilerTest {
                 "explanation",
                 List.of(),
                 List.of(
-                    new com.voltcanary.aiagent.model.AgentAction(
+                    new AgentAction(
                         UUID.randomUUID(),
-                        com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
+                        AgentTool.CREATE_DASHBOARD,
                         "title",
                         "description",
                         true,
                         Map.of("prepareIntent", intent, "definition", definition)
                     )
                 ),
-                java.time.Instant.now()
+                Instant.now()
             );
-        var rejected = org.junit.jupiter.api.Assertions.assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () ->
-                PrimaryDashboardVerification.verify(
-                    mapper,
-                    null,
-                    prepared.get(),
-                    expected,
-                    operations,
-                    context(false)
-                )
+        var rejected = Assertions.assertThrows(StepPreparationFailure.class, () ->
+            PrimaryDashboardVerification.verify(
+                mapper,
+                null,
+                prepared.get(),
+                expected,
+                operations,
+                context(false)
+            )
         );
         assertThat(rejected.diagnostic().code()).isEqualTo("DASHBOARD_PERIOD_POSTCONDITION");
         definition.put("defaultContext", Map.of("time", Map.of("preset", "LAST_6_HOURS")));
@@ -135,17 +153,17 @@ class DashboardOperationCompilerTest {
         var collateral = mapper.readTree(
             "{\"layouts\":{\"desktop\":[{\"widgetId\":\"card\",\"x\":0,\"y\":0},{\"widgetId\":\"history\",\"x\":0,\"y\":1},{\"widgetId\":\"map\",\"x\":0,\"y\":6}]}}"
         );
-        PrimaryDashboardVerification.verifyLayouts(before, validMove, java.util.Set.of("card"));
+        PrimaryDashboardVerification.verifyLayouts(before, validMove, Set.of("card"));
         assertThatThrownBy(() ->
-            PrimaryDashboardVerification.verifyLayouts(before, collateral, java.util.Set.of("card"))
-        ).isInstanceOf(com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class);
+            PrimaryDashboardVerification.verifyLayouts(before, collateral, Set.of("card"))
+        ).isInstanceOf(StepPreparationFailure.class);
         assertThatThrownBy(() ->
-            PrimaryDashboardVerification.verifyLayouts(before, validMove, java.util.Set.of())
-        ).isInstanceOf(com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class);
+            PrimaryDashboardVerification.verifyLayouts(before, validMove, Set.of())
+        ).isInstanceOf(StepPreparationFailure.class);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(
+    @ParameterizedTest
+    @CsvSource(
         delimiter = '|',
         textBlock = """
         {"desktop":{}} | INVALID_LAYOUT_BREAKPOINT
@@ -159,13 +177,8 @@ class DashboardOperationCompilerTest {
     )
     void preparedLayoutsRejectInvalidPlacements(String layouts, String code) throws Exception {
         var layout = mapper.readTree(layouts);
-        var failure = org.junit.jupiter.api.Assertions.assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () ->
-                PrimaryDashboardVerification.verifyLayoutGeometry(
-                    layout,
-                    java.util.Set.of("card", "history")
-                )
+        var failure = Assertions.assertThrows(StepPreparationFailure.class, () ->
+            PrimaryDashboardVerification.verifyLayoutGeometry(layout, Set.of("card", "history"))
         );
         assertThat(failure.diagnostic().code()).isEqualTo(code);
     }
@@ -190,25 +203,21 @@ class DashboardOperationCompilerTest {
             List.of("card", "note"),
             widgets
         );
-        var wrongOrder = org.junit.jupiter.api.Assertions.assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () ->
-                PrimaryDashboardVerification.verifyCompositionLayout(
-                    layouts,
-                    List.of("note", "card"),
-                    widgets
-                )
+        var wrongOrder = Assertions.assertThrows(StepPreparationFailure.class, () ->
+            PrimaryDashboardVerification.verifyCompositionLayout(
+                layouts,
+                List.of("note", "card"),
+                widgets
+            )
         );
         assertThat(wrongOrder.diagnostic().code()).isEqualTo("LAYOUT_ORDER_POSTCONDITION");
-        ((com.fasterxml.jackson.databind.node.ObjectNode) layouts.at("/mobile/0")).put("h", 2);
-        var wrongSize = org.junit.jupiter.api.Assertions.assertThrows(
-            com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure.class,
-            () ->
-                PrimaryDashboardVerification.verifyCompositionLayout(
-                    layouts,
-                    List.of("card", "note"),
-                    widgets
-                )
+        ((ObjectNode) layouts.at("/mobile/0")).put("h", 2);
+        var wrongSize = Assertions.assertThrows(StepPreparationFailure.class, () ->
+            PrimaryDashboardVerification.verifyCompositionLayout(
+                layouts,
+                List.of("card", "note"),
+                widgets
+            )
         );
         assertThat(wrongSize.diagnostic().code()).isEqualTo("LAYOUT_SIZE_POSTCONDITION");
     }
@@ -271,7 +280,7 @@ class DashboardOperationCompilerTest {
             .path("operations")
             .path("items")
             .path("anyOf");
-        var byName = new LinkedHashMap<String, com.fasterxml.jackson.databind.JsonNode>();
+        var byName = new LinkedHashMap<String, JsonNode>();
         variants.forEach(variant ->
             byName.put(
                 variant.path("properties").path("op").path("enum").get(0).asText(),
@@ -283,10 +292,13 @@ class DashboardOperationCompilerTest {
             byName.get("rename_widget").path("widgetKey").path("pattern").asText()
         ).startsWith("^@");
         var positions = new ArrayList<String>();
-        for (var variant : variants)
-            if (variant.at("/properties/op/enum/0").asText().equals("place_widgets")) variant
-                .at("/properties/position/enum")
-                .forEach(position -> positions.add(position.asText()));
+        for (var variant : variants) {
+            if (variant.at("/properties/op/enum/0").asText().equals("place_widgets")) {
+                variant
+                    .at("/properties/position/enum")
+                    .forEach(position -> positions.add(position.asText()));
+            }
+        }
         assertThat(positions).containsExactly("TOP", "BOTTOM", "BEFORE", "AFTER");
         assertThat(
             byName.get("resize_widgets").path("height").path("anyOf").get(0).path("minimum").asInt()
@@ -351,13 +363,13 @@ class DashboardOperationCompilerTest {
                 "remove_widgets",
                 "set_data"
             );
-            if (properties.has("dataRef")) assertThat(
-                properties.path("dataRef").path("enum").toString()
-            ).isEqualTo(
-                properties.path("op").path("enum").get(0).asText().equals("show_map")
-                    ? "[\"actual_position\"]"
-                    : "[\"actual_speed\",\"actual_doors\"]"
-            );
+            if (properties.has("dataRef")) {
+                assertThat(properties.path("dataRef").path("enum").toString()).isEqualTo(
+                    properties.path("op").path("enum").get(0).asText().equals("show_map")
+                        ? "[\"actual_position\"]"
+                        : "[\"actual_speed\",\"actual_doors\"]"
+                );
+            }
         }
         context.put("dashboardDataChoices", List.of());
         var empty = mapper.valueToTree(DashboardOperationSchema.response(context)).toString();
@@ -630,47 +642,41 @@ class DashboardOperationCompilerTest {
             )
         ).isEqualTo(List.of("device"));
         assertThat(inheritedResult.allowedChanges()).doesNotContainKey("map");
-        var properties = new com.voltcanary.aiagent.settings.AiAgentProperties();
+        var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
-        var builder = com.voltcanary.common.web.JacksonRestClients.builder();
-        var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(
-            builder
-        ).build();
+        var builder = JacksonRestClients.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
         server
             .expect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                MockRestRequestMatchers.requestTo(
                     "http://dashboards/dashboards/composition/prepare"
                 )
             )
             .andExpect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.content().json(
+                MockRestRequestMatchers.content().json(
                     "{\"deviceIds\":[\"device-id\",\"second-id\"]}"
                 )
             )
             .andExpect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath(
-                    "$.widgets[1].deviceIds[0]"
-                ).value("second-id")
+                MockRestRequestMatchers.jsonPath("$.widgets[1].deviceIds[0]").value("second-id")
             )
             .andExpect(
-                org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath(
-                    "$.widgets[0].deviceIds[0]"
-                ).value("device-id")
+                MockRestRequestMatchers.jsonPath("$.widgets[0].deviceIds[0]").value("device-id")
             )
             .andRespond(
-                org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                MockRestResponseCreators.withSuccess(
                     LanguageFixtures.text(
                         "ai-agent-service-ru-fixtures",
                         "DashboardOperationCompilerTest.sample4"
                     ),
-                    org.springframework.http.MediaType.APPLICATION_JSON
+                    MediaType.APPLICATION_JSON
                 )
             );
         var values = new LinkedHashMap<>(original.context());
         values.put("dashboardPlanningProtocol", DashboardOperationProtocol.VERSION);
-        var action = new com.voltcanary.aiagent.model.AgentAction(
+        var action = new AgentAction(
             UUID.randomUUID(),
-            com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
+            AgentTool.CREATE_DASHBOARD,
             "Replace",
             "Replace",
             true,
@@ -692,7 +698,7 @@ class DashboardOperationCompilerTest {
                 )
             )
         );
-        var plan = new com.voltcanary.aiagent.model.AgentPlan(
+        var plan = new AgentPlan(
             UUID.randomUUID(),
             original.scope().userId(),
             LanguageFixtures.text(
@@ -703,7 +709,7 @@ class DashboardOperationCompilerTest {
             "Replace",
             List.of(),
             List.of(action),
-            java.time.Instant.now()
+            Instant.now()
         );
         var prepared = new DashboardCreationCompiler(properties, builder, mapper).compile(
             plan,
@@ -795,8 +801,12 @@ class DashboardOperationCompilerTest {
                 5
             )
         );
-        if (field != null) panel.put("vehicleField", field);
-        if (type.equals("vehicle-timeline")) panel.put("visualization", "line");
+        if (field != null) {
+            panel.put("vehicleField", field);
+        }
+        if (type.equals("vehicle-timeline")) {
+            panel.put("visualization", "line");
+        }
         return panel;
     }
 
@@ -810,22 +820,24 @@ class DashboardOperationCompilerTest {
             )
         );
         values.put("selectedDashboardDeviceRefs", List.of("device"));
-        if (previous) values.put(
-            "previousDashboardIntent",
-            Map.of(
-                "name",
-                LanguageFixtures.text(
-                    "ai-agent-service-ru-fixtures",
-                    "DashboardOperationCompilerTest.sample7"
-                ),
-                "period",
-                "LAST_1_HOUR",
-                "deviceRefs",
-                List.of("device"),
-                "widgets",
-                List.of(map, speed, doorHistory, speedHistory, stop)
-            )
-        );
+        if (previous) {
+            values.put(
+                "previousDashboardIntent",
+                Map.of(
+                    "name",
+                    LanguageFixtures.text(
+                        "ai-agent-service-ru-fixtures",
+                        "DashboardOperationCompilerTest.sample7"
+                    ),
+                    "period",
+                    "LAST_1_HOUR",
+                    "deviceRefs",
+                    List.of("device"),
+                    "widgets",
+                    List.of(map, speed, doorHistory, speedHistory, stop)
+                )
+            );
+        }
         var settings = List.of(
             Map.of("key", "showTitle", "type", "BOOLEAN"),
             Map.of("key", "showDetails", "type", "BOOLEAN"),
@@ -889,7 +901,9 @@ class DashboardOperationCompilerTest {
                     field.equals("nextStop") ? "string" : "number"
                 )
             );
-            if (!field.equals("position")) choice.put("key", field);
+            if (!field.equals("position")) {
+                choice.put("key", field);
+            }
             choice.put(
                 "views",
                 field.equals("position")
@@ -946,7 +960,7 @@ class DashboardOperationCompilerTest {
         ).isInstanceOfSatisfying(DashboardPreparationRejected.class, failure ->
             assertThat(failure.code()).isEqualTo("DASHBOARD_WIDGETS_EMPTY")
         );
-        var notes = java.util.stream.IntStream.rangeClosed(1, 13)
+        var notes = IntStream.rangeClosed(1, 13)
             .mapToObj(index ->
                 new DashboardOperation.AddNote("note" + index, "Title " + index, "Text " + index)
             )
@@ -1130,10 +1144,11 @@ class DashboardOperationCompilerTest {
                 )
             )
         );
-        for (var operations : bad)
+        for (var operations : bad) {
             assertThatThrownBy(() ->
                 compile(true, operations.toArray(DashboardOperation[]::new))
             ).isInstanceOf(DashboardPreparationRejected.class);
+        }
     }
 
     @Test
@@ -1158,7 +1173,7 @@ class DashboardOperationCompilerTest {
                 DashboardPreparationRejected.class
             );
         }
-        var many = java.util.stream.IntStream.range(0, 25)
+        var many = IntStream.range(0, 25)
             .mapToObj(i -> Map.of("op", "rename_dashboard", "id", "a" + i, "name", "x"))
             .toList();
         assertThatThrownBy(() ->
@@ -1336,24 +1351,24 @@ class DashboardOperationCompilerTest {
     void schemaVariantsExactlyMatchSealedJavaOperationFields() {
         var schema = mapper.valueToTree(DashboardOperationSchema.envelope());
         var variants = schema.path("properties").path("operations").path("items").path("anyOf");
-        var names = new java.util.HashSet<String>();
+        var names = new HashSet<String>();
         variants.forEach(variant -> names.add(variant.at("/properties/op/enum/0").asText()));
         assertThat(names.size()).isEqualTo(
             DashboardOperation.class.getPermittedSubclasses().length
         );
-        for (var subtype : DashboardOperation.class
-            .getAnnotation(com.fasterxml.jackson.annotation.JsonSubTypes.class)
-            .value()) {
+        for (var subtype : DashboardOperation.class.getAnnotation(JsonSubTypes.class).value()) {
             assertThat(names).contains(subtype.name());
-            for (var variant : variants)
+            for (var variant : variants) {
                 if (variant.at("/properties/op/enum/0").asText().equals(subtype.name())) {
                     assertThat(variant.path("properties").size()).isEqualTo(
                         subtype.value().getRecordComponents().length + 1
                     );
                     assertThat(variant.path("additionalProperties").asBoolean()).isFalse();
-                    for (var field : subtype.value().getRecordComponents())
+                    for (var field : subtype.value().getRecordComponents()) {
                         assertThat(variant.path("properties").has(field.getName())).isTrue();
+                    }
                 }
+            }
         }
     }
 
@@ -1372,13 +1387,17 @@ class DashboardOperationCompilerTest {
             .path("anyOf");
         for (var variant : initial) {
             String op = variant.path("properties").path("op").path("enum").get(0).asText();
-            if (op.startsWith("show_")) assertThat(
-                variant.path("properties").path("widgetKey").path("type").asText()
-            ).isEqualTo("null");
+            if (op.startsWith("show_")) {
+                assertThat(
+                    variant.path("properties").path("widgetKey").path("type").asText()
+                ).isEqualTo("null");
+            }
             assertThat(op).isNotEqualTo("set_data");
-            if (op.equals("rename_widget")) assertThat(
-                variant.path("properties").path("widgetKey").path("pattern").asText()
-            ).startsWith("^@");
+            if (op.equals("rename_widget")) {
+                assertThat(
+                    variant.path("properties").path("widgetKey").path("pattern").asText()
+                ).startsWith("^@");
+            }
         }
         var refinement = mapper
             .valueToTree(DashboardOperationSchema.response(context(true).context()))
@@ -1391,7 +1410,7 @@ class DashboardOperationCompilerTest {
             .path("operations")
             .path("items")
             .path("anyOf");
-        for (var variant : refinement)
+        for (var variant : refinement) {
             if (
                 variant.path("properties").has("widgetKey") &&
                 !variant
@@ -1412,6 +1431,7 @@ class DashboardOperationCompilerTest {
                         .toString()
                 ).isEqualTo("[\"map\",\"speed\",\"door_history\",\"speed_history\",\"stop\"]");
             }
+        }
     }
 
     @Test
@@ -1511,9 +1531,7 @@ class DashboardOperationCompilerTest {
                 "label",
                 "Temperature",
                 "views",
-                List.of(
-                    Map.of("widgetType", "time-series", "visualizations", List.of("line"))
-                )
+                List.of(Map.of("widgetType", "time-series", "visualizations", List.of("line")))
             )
         );
     }

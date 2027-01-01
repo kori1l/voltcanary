@@ -13,12 +13,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -61,7 +63,7 @@ class MlExternalImportBoundaryTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return account;
         });
-        org.mockito.Mockito.doAnswer(call -> {
+        Mockito.doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             throw new IllegalStateException("storage unavailable");
         })
@@ -157,7 +159,7 @@ class MlExternalImportBoundaryTest {
                     mapping()
                 )
             )
-        ).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        ).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     private MockMultipartFile file(UUID device) {

@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.web.JdbcDeviceFence;
 import com.voltcanary.simulator.repository.DeviceHistoryRepository;
+import com.voltcanary.simulator.runner.RunningSimulationRegistry;
 import com.voltcanary.simulator.service.DeviceHistoryDeletion;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -29,9 +31,7 @@ class DeviceHistoryDeletionTest {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var history = new DeviceHistoryDeletion(
             new DeviceHistoryRepository(jdbc),
-            org.mockito.Mockito.mock(
-                com.voltcanary.simulator.runner.RunningSimulationRegistry.class
-            )
+            Mockito.mock(RunningSimulationRegistry.class)
         );
         UUID retained = UUID.randomUUID(),
             purged = UUID.randomUUID();

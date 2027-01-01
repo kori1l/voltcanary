@@ -30,8 +30,9 @@ class SkillSchemaOrderTest {
             "summary"
         );
         var settings = new ArrayList<JsonNode>();
-        for (var parent : ((JsonNode) envelope).findParents("settings"))
+        for (var parent : ((JsonNode) envelope).findParents("settings")) {
             settings.add(parent.at("/settings/items"));
+        }
         assertThat(settings)
             .isNotEmpty()
             .allSatisfy(item -> assertFields(item, "key", "value"));

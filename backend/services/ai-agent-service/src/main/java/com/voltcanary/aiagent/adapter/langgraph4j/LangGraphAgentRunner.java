@@ -10,11 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.GraphInput;
+import org.bsc.langgraph4j.GraphRunnerException;
+import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.RunnableConfig;
 import org.bsc.langgraph4j.StateGraph;
 import org.bsc.langgraph4j.action.InterruptionMetadata;
@@ -67,15 +71,15 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
     private StateGraph<AgentState> turnGraph(
         Graph definition,
         AtomicInteger transitions
-    ) throws org.bsc.langgraph4j.GraphStateException {
+    ) throws GraphStateException {
         var graph = new StateGraph<>(AgentState::new);
         for (var node : definition.nodes()) {
             graph.addNode(
                 node.id(),
                 node_async(state -> {
-                    if (transitions.incrementAndGet() > 128) throw new IllegalStateException(
-                        "COLLABORATION_GRAPH_TRANSITION_LIMIT"
-                    );
+                    if (transitions.incrementAndGet() > 128) {
+                        throw new IllegalStateException("COLLABORATION_GRAPH_TRANSITION_LIMIT");
+                    }
                     return Map.of("route", node.action().get());
                 })
             );
@@ -110,31 +114,31 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
         AtomicInteger subgraphs,
         AtomicInteger nodes
     ) {
-        if (depth > 3 || graph.subgraphs().size() > 3) throw new IllegalArgumentException(
-            "COLLABORATION_GRAPH_DEPTH_OR_FANOUT_LIMIT"
-        );
+        if (depth > 3 || graph.subgraphs().size() > 3) {
+            throw new IllegalArgumentException("COLLABORATION_GRAPH_DEPTH_OR_FANOUT_LIMIT");
+        }
         var names = new HashSet<String>();
         for (var node : graph.nodes()) {
-            if (
-                node.action() == null || !names.add(node.id()) || !validNodeName(node.id())
-            ) throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_NODE");
-            if (nodes.incrementAndGet() > 128) throw new IllegalArgumentException(
-                "COLLABORATION_GRAPH_NODE_LIMIT"
-            );
+            if (node.action() == null || !names.add(node.id()) || !validNodeName(node.id())) {
+                throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_NODE");
+            }
+            if (nodes.incrementAndGet() > 128) {
+                throw new IllegalArgumentException("COLLABORATION_GRAPH_NODE_LIMIT");
+            }
         }
         for (var child : graph.subgraphs()) {
-            if (
-                !names.add(child.id()) || !validNodeName(child.id())
-            ) throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_NODE");
-            if (subgraphs.incrementAndGet() > 12) throw new IllegalArgumentException(
-                "COLLABORATION_SUBGRAPH_LIMIT"
-            );
+            if (!names.add(child.id()) || !validNodeName(child.id())) {
+                throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_NODE");
+            }
+            if (subgraphs.incrementAndGet() > 12) {
+                throw new IllegalArgumentException("COLLABORATION_SUBGRAPH_LIMIT");
+            }
             validateTurnGraph(child.graph(), depth + 1, subgraphs, nodes);
         }
-        if (!names.contains(graph.entry())) throw new IllegalArgumentException(
-            "INVALID_COLLABORATION_GRAPH_ENTRY"
-        );
-        for (var node : graph.nodes())
+        if (!names.contains(graph.entry())) {
+            throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_ENTRY");
+        }
+        for (var node : graph.nodes()) {
             if (
                 node.targets().isEmpty() ||
                 node
@@ -144,10 +148,12 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
             ) {
                 throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_TARGET");
             }
-        for (var child : graph.subgraphs())
+        }
+        for (var child : graph.subgraphs()) {
             if (!END.equals(child.next()) && !names.contains(child.next())) {
                 throw new IllegalArgumentException("INVALID_COLLABORATION_GRAPH_TARGET");
             }
+        }
     }
 
     private boolean validNodeName(String name) {
@@ -199,9 +205,9 @@ public final class LangGraphAgentRunner implements AgentGraphRunner {
     private RuntimeException unwrap(RuntimeException failure) {
         Throwable current = failure;
         while (
-            (current instanceof java.util.concurrent.CompletionException ||
-                current instanceof java.util.concurrent.ExecutionException ||
-                current instanceof org.bsc.langgraph4j.GraphRunnerException) &&
+            (current instanceof CompletionException ||
+                current instanceof ExecutionException ||
+                current instanceof GraphRunnerException) &&
             current.getCause() != null
         ) {
             current = current.getCause();

@@ -56,17 +56,21 @@ final class OwnerReadClient {
             .header(InternalServiceToken.HEADER, properties.internalServiceToken())
             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
-        if (user != null) request.header(USER_HEADER, user.toString());
+        if (user != null) {
+            request.header(USER_HEADER, user.toString());
+        }
         try {
             var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != HttpStatus.OK.value()) throw refusal.of(
-                response.statusCode()
-            );
+            if (response.statusCode() != HttpStatus.OK.value()) {
+                throw refusal.of(response.statusCode());
+            }
             JsonNode result = mapper.readTree(response.body());
-            if (result == null || !result.isObject()) throw new DashboardFailure(
-                DashboardFailureCode.INVALID_READ_RESPONSE,
-                "Invalid evidence owner response"
-            );
+            if (result == null || !result.isObject()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Invalid evidence owner response"
+                );
+            }
             return result;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();

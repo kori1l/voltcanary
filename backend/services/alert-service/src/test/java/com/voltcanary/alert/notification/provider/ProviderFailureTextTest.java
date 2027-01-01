@@ -61,7 +61,9 @@ class ProviderFailureTextTest {
     void restore() {
         root.detachAppender(log);
         root.setLevel(level);
-        if (server != null) server.stop(0);
+        if (server != null) {
+            server.stop(0);
+        }
     }
 
     @Test

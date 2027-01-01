@@ -26,9 +26,9 @@ public class LocationHierarchy {
         var visited = new HashSet<UUID>();
         UUID cursor = proposedParent;
         while (cursor != null) {
-            if (cursor.equals(location) || !visited.add(cursor)) throw new InvalidRequestException(
-                DeviceMessages.LOCATION_HIERARCHY_CYCLE
-            );
+            if (cursor.equals(location) || !visited.add(cursor)) {
+                throw new InvalidRequestException(DeviceMessages.LOCATION_HIERARCHY_CYCLE);
+            }
             cursor = locations
                 .find(account, cursor)
                 .orElseThrow(() -> new NotFoundException(DeviceMessages.PARENT_LOCATION_NOT_FOUND))

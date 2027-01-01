@@ -2,6 +2,7 @@ package com.voltcanary.alert.configurable.adapter;
 
 import static com.voltcanary.alert.configurable.adapter.RuleAlertAuthority.require;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AlertTypeNames;
@@ -56,7 +57,7 @@ record RuleAlertRows(
     UUID appendCreated(UUID alert) throws SQLException {
         UUID eventId = UUID.randomUUID();
         AlertEventType type = AlertEventType.CONFIGURABLE_RULE_MATCHED;
-        var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var payload = JsonNodeFactory.instance
             .objectNode()
             .put("eventId", eventId.toString())
             .put("alertId", alert.toString())
@@ -72,7 +73,9 @@ record RuleAlertRows(
             .put("calculationWindowStart", proposal.start().toString())
             .put("calculationWindowEnd", proposal.end().toString())
             .putObject("details");
-        if (proposal.prefix()) details.put("measuredThrough", proposal.effectEnd().toString());
+        if (proposal.prefix()) {
+            details.put("measuredThrough", proposal.effectEnd().toString());
+        }
         try (
             var insert = connection.prepareStatement(
                 """
@@ -107,7 +110,9 @@ record RuleAlertRows(
             update.setString(6, worker.rule().toString());
             update.setString(7, AlertStatus.OPEN.name());
             update.setString(8, AlertStatus.ACKNOWLEDGED.name());
-            if (update.executeUpdate() == 0) return;
+            if (update.executeUpdate() == 0) {
+                return;
+            }
         }
         appendCorrection(
             alert,
@@ -155,7 +160,9 @@ record RuleAlertRows(
             update.setString(5, worker.rule().toString());
             update.setString(6, AlertStatus.RESOLVED.name());
             update.setString(7, AlertEventType.CONFIGURABLE_RULE_RETRACTED.name());
-            if (update.executeUpdate() == 0) return;
+            if (update.executeUpdate() == 0) {
+                return;
+            }
         }
         appendCorrection(
             alert,
@@ -172,7 +179,7 @@ record RuleAlertRows(
         String reason
     ) throws SQLException {
         UUID eventId = UUID.randomUUID();
-        var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+        var payload = JsonNodeFactory.instance
             .objectNode()
             .put("eventId", eventId.toString())
             .put("alertId", alert.toString())

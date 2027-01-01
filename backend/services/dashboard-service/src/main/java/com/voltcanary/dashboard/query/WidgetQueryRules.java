@@ -25,30 +25,38 @@ final class WidgetQueryRules {
     private WidgetQueryRules() {}
 
     static void requireScope(Widget widget, Manifest manifest, Scope binding, ScopeSnapshot scope) {
-        if (scope.deniedBindingCount() > 0) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Resource binding is no longer accessible"
-        );
-        if (binding.mode() == DashboardScopeMode.UNBOUND) throw new DashboardFailure(
-            DashboardFailureCode.UNBOUND_RESOURCE,
-            "No equipment is bound; unavailable measurements are not inferred"
-        );
+        if (scope.deniedBindingCount() > 0) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Resource binding is no longer accessible"
+            );
+        }
+        if (binding.mode() == DashboardScopeMode.UNBOUND) {
+            throw new DashboardFailure(
+                DashboardFailureCode.UNBOUND_RESOURCE,
+                "No equipment is bound; unavailable measurements are not inferred"
+            );
+        }
         if (
             manifest.maxDetailDevices() > 0 && scope.evaluatedCount() > manifest.maxDetailDevices()
-        ) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Detail scope exceeds the widget device limit"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Detail scope exceeds the widget device limit"
+            );
+        }
         if (
             widget.kind().showsPositions() &&
             scope
                 .devices()
                 .stream()
                 .anyMatch(device -> !DeviceTypeCodes.VEHICLE.equals(device.type()))
-        ) throw new DashboardFailure(
-            DashboardFailureCode.VALIDATION_ERROR,
-            "Vehicle map requires a VEHICLE device"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Vehicle map requires a VEHICLE device"
+            );
+        }
     }
 
     static void requireContent(Widget widget, Config config, ScopeSnapshot scope) {
@@ -78,12 +86,14 @@ final class WidgetQueryRules {
             Duration.between(frame.from(), frame.to()).compareTo(
                 WidgetLimits.MAX_POSITION_HISTORY
             ) > 0
-        ) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Vehicle history supports at most " +
-                WidgetLimits.MAX_POSITION_HISTORY.toHours() +
-                " hours; narrow the period"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Vehicle history supports at most " +
+                    WidgetLimits.MAX_POSITION_HISTORY.toHours() +
+                    " hours; narrow the period"
+            );
+        }
     }
 
     /** A workspace reader sees only the granted series; a private binding must be complete. */
@@ -102,22 +112,24 @@ final class WidgetQueryRules {
                     .filter(series -> allowed.contains(series.deviceId()))
                     .toList()
             );
-            if (
-                type == WidgetType.TIME_SERIES && visible.series().isEmpty()
-            ) throw new DashboardFailure(
-                DashboardFailureCode.NO_ACCESS,
-                "Current series capabilities are unavailable"
-            );
+            if (type == WidgetType.TIME_SERIES && visible.series().isEmpty()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.NO_ACCESS,
+                    "Current series capabilities are unavailable"
+                );
+            }
         }
         if (
             visible
                 .series()
                 .stream()
                 .anyMatch(series -> !allowed.contains(series.deviceId()))
-        ) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Series binding is outside the resolved scope"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Series binding is outside the resolved scope"
+            );
+        }
         return visible;
     }
 
@@ -125,13 +137,17 @@ final class WidgetQueryRules {
         if (
             widget.payload() != null &&
             widget.payload().path("text").asText().length() > WidgetLimits.MAX_NOTE_CHARACTERS
-        ) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Notes are limited to " + WidgetLimits.MAX_NOTE_CHARACTERS + " characters"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Notes are limited to " + WidgetLimits.MAX_NOTE_CHARACTERS + " characters"
+            );
+        }
     }
 
     private static void require(boolean condition, String message) {
-        if (!condition) throw new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message);
+        if (!condition) {
+            throw new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message);
+        }
     }
 }

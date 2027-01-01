@@ -1,5 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
 import com.voltcanary.device.configurable.port.NativeOwnerMetadata;
 import com.voltcanary.vcl.VclMetadata;
@@ -19,11 +21,11 @@ public final class NativeOwnerMetadataFactory implements NativeOwnerMetadata {
         return new NativeDatasetMetadata(source, catalog, account, actor);
     }
 
-    public boolean historyReady(com.voltcanary.device.configurable.domain.NativeDataset dataset) {
+    public boolean historyReady(NativeDataset dataset) {
         return JdbcNativeHistoryRows.ready(source, dataset);
     }
 
-    public com.fasterxml.jackson.databind.JsonNode queryCapabilities() {
+    public JsonNode queryCapabilities() {
         return JdbcNativeRowQueries.capabilities();
     }
 }

@@ -19,7 +19,9 @@ final class ObservationFields {
 
     static JsonNode field(JsonNode observation, String id) {
         for (var field : observation.path("fields")) {
-            if (id.equals(field.path("fieldId").textValue())) return field;
+            if (id.equals(field.path("fieldId").textValue())) {
+                return field;
+            }
         }
         throw new VclException("WINDOW_INPUT_FIELD_MISSING", "");
     }
@@ -31,10 +33,9 @@ final class ObservationFields {
         var literal = JsonNodeFactory.instance
             .objectNode()
             .put("type", field.path("type").textValue());
-        if (ScalarValue.hasType(field, VclType.Kind.DECIMAL)) literal.put(
-            "unit",
-            field.path("unit").textValue()
-        );
+        if (ScalarValue.hasType(field, VclType.Kind.DECIMAL)) {
+            literal.put("unit", field.path("unit").textValue());
+        }
         literal.set("value", field.path("value"));
         return ScalarValue.known(RuleCompilationSnapshot.PARSER, literal.toString());
     }

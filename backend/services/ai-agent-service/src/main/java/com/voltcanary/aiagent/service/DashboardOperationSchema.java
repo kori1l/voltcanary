@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ public final class DashboardOperationSchema {
 
     private static Map<String, Object> domainValues(DashboardOperationValues.Value... values) {
         return enumeration(
-            java.util.Arrays.stream(values)
+            Arrays.stream(values)
                 .map(DashboardOperationValues.Value::wireValue)
                 .toArray(String[]::new)
         );
@@ -77,14 +78,18 @@ public final class DashboardOperationSchema {
                 Set.of("keep_review", "set_data", "restore_review", "remove_widgets").contains(
                     subtype.name()
                 )
-            ) continue;
+            ) {
+                continue;
+            }
             if (
                 offered != null &&
                 offered.isEmpty() &&
                 Set.of("show_map", "show_current", "show_history", "set_data").contains(
                     subtype.name()
                 )
-            ) continue;
+            ) {
+                continue;
+            }
             var fields = new LinkedHashMap<String, Object>();
             fields.put("op", Map.of("type", "string", "enum", List.of(subtype.name())));
             var reference = widgetReference(existingKeys, widgetTypes);
@@ -157,15 +162,15 @@ public final class DashboardOperationSchema {
         List<String> offered
     ) {
         Map<String, Object> schema;
-        if (field.getName().equals("settings")) schema = settingPatches();
-        else if (field.getType().equals(List.class)) schema = list(
-            subtype,
-            field,
-            reference,
-            existingKeys
-        );
-        else if (field.getType().equals(Integer.class)) schema = Map.of("type", "integer");
-        else schema = string();
+        if (field.getName().equals("settings")) {
+            schema = settingPatches();
+        } else if (field.getType().equals(List.class)) {
+            schema = list(subtype, field, reference, existingKeys);
+        } else if (field.getType().equals(Integer.class)) {
+            schema = Map.of("type", "integer");
+        } else {
+            schema = string();
+        }
         schema = constrained(field.getName(), schema, offered);
         if (
             Set.of(
@@ -181,13 +186,17 @@ public final class DashboardOperationSchema {
                 subtype.value().equals(DashboardOperation.ShowHistory.class)) ||
             (field.getName().equals("targets") &&
                 subtype.value().equals(DashboardOperation.Period.class))
-        ) schema = nullable(schema);
+        ) {
+            schema = nullable(schema);
+        }
         if (field.getName().equals("widgetKey") && existingKeys != null) {
             if (subtype.value().equals(DashboardOperation.RenameWidget.class)) {
                 schema = reference;
-            } else schema = existingKeys.isEmpty()
-                ? Map.of("type", "null")
-                : nullable(Map.of("type", "string", "enum", existingKeys));
+            } else {
+                schema = existingKeys.isEmpty()
+                    ? Map.of("type", "null")
+                    : nullable(Map.of("type", "string", "enum", existingKeys));
+            }
         }
         return schema;
     }
@@ -235,7 +244,9 @@ public final class DashboardOperationSchema {
                 subtype.value().equals(DashboardOperation.Period.class) &&
                 field.getName().equals("targets")
             )
-        ) bounded.put("minItems", 1);
+        ) {
+            bounded.put("minItems", 1);
+        }
         if (
             subtype.value().equals(DashboardOperation.Presentation.class) &&
             field.getName().equals("targets") &&
@@ -382,7 +393,9 @@ public final class DashboardOperationSchema {
         List<String> existingKeys,
         String widgetTypes
     ) {
-        if (existingKeys == null) return string();
+        if (existingKeys == null) {
+            return string();
+        }
         var local = Map.<String, Object>of(
             "type",
             "string",
@@ -436,10 +449,14 @@ public final class DashboardOperationSchema {
                 if (
                     !(item instanceof Map<?, ?> widget) ||
                     !(widget.get("key") instanceof String key)
-                ) continue;
+                ) {
+                    continue;
+                }
                 String type = widget.get("type") instanceof String value ? value : "unspecified";
                 Object field = widget.get("vehicleField");
-                if (!(field instanceof String)) field = widget.get("metric");
+                if (!(field instanceof String)) {
+                    field = widget.get("metric");
+                }
                 types.put(key, field instanceof String name ? type + " (" + name + ")" : type);
             }
         }
@@ -451,8 +468,9 @@ public final class DashboardOperationSchema {
 
     public static Map<String, Object> response(Map<String, Object> context) {
         var suggestions = new LinkedHashMap<String, Object>();
-        for (String field : List.of("name", "deviceRefs", "sourceRef", "sourceId", "period"))
+        for (String field : List.of("name", "deviceRefs", "sourceRef", "sourceId", "period")) {
             suggestions.put(field, nullable(string()));
+        }
         var clarification = object(
             Map.of(
                 "missingFields",
@@ -492,7 +510,9 @@ public final class DashboardOperationSchema {
     }
 
     private static Map<String, List<String>> dataRefs(Map<String, Object> context) {
-        if (!(context.get("dashboardDataChoices") instanceof List<?> choices)) return null;
+        if (!(context.get("dashboardDataChoices") instanceof List<?> choices)) {
+            return null;
+        }
         var result = new LinkedHashMap<String, List<String>>();
         for (String operation : List.of("show_map", "show_current", "show_history", "set_data")) {
             Set<String> types = switch (operation) {

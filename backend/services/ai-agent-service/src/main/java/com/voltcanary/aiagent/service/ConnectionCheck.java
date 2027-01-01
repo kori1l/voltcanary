@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.domain.ConnectionState;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.port.TelemetryEvidenceReads;
-import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.telemetry.ObservationClock;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,20 +53,24 @@ public final class ConnectionCheck {
             .header("Authorization", authorization)
             .retrieve()
             .body(JsonNode.class);
-        if (sources == null || !sources.isArray()) throw new IllegalStateException(
-            "Device sources are unavailable"
-        );
+        if (sources == null || !sources.isArray()) {
+            throw new IllegalStateException("Device sources are unavailable");
+        }
         var checked = new ArrayList<Map<String, Object>>();
         var text = new ArrayList<String>();
         for (var source : sources) {
-            if (SourceStatus.REVOKED.name().equals(source.path("status").asText())) continue;
+            if (SourceStatus.REVOKED.name().equals(source.path("status").asText())) {
+                continue;
+            }
             if (checked.size() == MAX_SOURCES) {
                 text.add(AssistantMessages.CONNECTION_MORE_SOURCES.text().formatted(MAX_SOURCES));
                 break;
             }
             checked.add(check(device, source, authorization, text));
         }
-        if (checked.isEmpty()) text.add(AssistantMessages.CONNECTION_NO_SOURCE.text());
+        if (checked.isEmpty()) {
+            text.add(AssistantMessages.CONNECTION_NO_SOURCE.text());
+        }
         return Map.of("connections", checked, "summary", String.join(LINE, text));
     }
 
@@ -77,7 +81,9 @@ public final class ConnectionCheck {
         List<String> text
     ) {
         UUID id = UUID.fromString(source.path("id").asText());
-        boolean simulated = DataSourceType.SIMULATOR.name().equals(source.path("sourceType").asText());
+        boolean simulated = DataSourceType.SIMULATOR.name().equals(
+            source.path("sourceType").asText()
+        );
         var readings = readings(device, id, source.path("configVersion").asLong(), authorization);
         var state = state(source, readings);
         var result = new LinkedHashMap<String, Object>();
@@ -94,12 +100,17 @@ public final class ConnectionCheck {
                 describe(state, simulated)
             )
         );
-        readings.stream().limit(MAX_SHOWN_METRICS).forEach(reading -> text.add(line(reading)));
+        readings
+            .stream()
+            .limit(MAX_SHOWN_METRICS)
+            .forEach(reading -> text.add(line(reading)));
         return result;
     }
 
     private List<Reading> readings(UUID device, UUID source, long version, String authorization) {
-        if (version <= 0) throw new IllegalStateException("Invalid source revision");
+        if (version <= 0) {
+            throw new IllegalStateException("Invalid source revision");
+        }
         var evidence = telemetry.source(device, source, version, authorization);
         if (
             evidence == null ||
@@ -107,7 +118,9 @@ public final class ConnectionCheck {
             !source.toString().equals(evidence.path("dataSourceId").asText()) ||
             !Long.toString(version).equals(evidence.path("configVersion").textValue()) ||
             !evidence.path("readings").isArray()
-        ) throw new IllegalStateException("Source evidence does not match the request");
+        ) {
+            throw new IllegalStateException("Source evidence does not match the request");
+        }
         return StreamSupport.stream(evidence.path("readings").spliterator(), false)
             .map(ConnectionCheck::reading)
             .filter(value -> !value.recordedAt().isAfter(clock.instant()))
@@ -120,7 +133,9 @@ public final class ConnectionCheck {
             value.path("metric").asText("").isBlank() ||
             !value.path("value").isNumber() ||
             !Double.isFinite(value.path("value").doubleValue())
-        ) throw new IllegalStateException("Invalid source reading");
+        ) {
+            throw new IllegalStateException("Invalid source reading");
+        }
         return new Reading(
             value.path("metric").asText(),
             value.path("value").doubleValue(),
@@ -131,10 +146,12 @@ public final class ConnectionCheck {
     }
 
     private ConnectionState state(JsonNode source, List<Reading> readings) {
-        if (
-            !SourceStatus.ACTIVE.name().equals(source.path("status").asText())
-        ) return ConnectionState.SETTINGS_REQUIRED;
-        if (readings.isEmpty()) return ConnectionState.WAITING_FOR_READING;
+        if (!SourceStatus.ACTIVE.name().equals(source.path("status").asText())) {
+            return ConnectionState.SETTINGS_REQUIRED;
+        }
+        if (readings.isEmpty()) {
+            return ConnectionState.WAITING_FOR_READING;
+        }
         var age = Duration.between(readings.getFirst().recordedAt(), clock.instant());
         return age.compareTo(LatestTelemetryRead.STALE_AFTER) > 0
             ? ConnectionState.STALE

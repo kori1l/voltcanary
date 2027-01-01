@@ -10,7 +10,9 @@ public enum VclImportEmptyValue {
 
     @JsonCreator
     public static VclImportEmptyValue fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import policy is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import policy is required");
+        }
         return valueOf(value);
     }
 

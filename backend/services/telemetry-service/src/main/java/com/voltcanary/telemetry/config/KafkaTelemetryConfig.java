@@ -3,6 +3,7 @@ package com.voltcanary.telemetry.config;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
 import com.voltcanary.telemetry.event.TelemetryDeadLetterEvent;
+import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -17,8 +18,10 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class KafkaTelemetryConfig {
@@ -45,18 +48,12 @@ public class KafkaTelemetryConfig {
     ) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, TelemetryReceivedEvent>();
         factory.setConsumerFactory(telemetryConsumerFactory);
-        var errors = new org.springframework.kafka.listener.DefaultErrorHandler();
+        var errors = new DefaultErrorHandler();
         errors.setBackOffFunction((record, exception) -> {
             Throwable cause = exception;
             while (cause != null) {
-                if (
-                    cause instanceof
-                        com.voltcanary.telemetry.observation.ObservationCaptureUnavailable
-                ) {
-                    return new org.springframework.util.backoff.FixedBackOff(
-                        5000,
-                        org.springframework.util.backoff.FixedBackOff.UNLIMITED_ATTEMPTS
-                    );
+                if (cause instanceof ObservationCaptureUnavailable) {
+                    return new FixedBackOff(5000, FixedBackOff.UNLIMITED_ATTEMPTS);
                 }
                 cause = cause.getCause();
             }

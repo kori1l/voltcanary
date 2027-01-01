@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -56,8 +57,9 @@ public class PanelReads {
         long deadline = System.nanoTime() + QUERY_BUDGET.toNanos();
         Map<QueryReadScheduler.Key, CompletableFuture<JsonNode>> shared = new HashMap<>();
         List<Map<EvidenceOwner, CompletableFuture<JsonNode>>> pending = new ArrayList<>();
-        for (Prepared panel : prepared)
+        for (Prepared panel : prepared) {
             pending.add(panel.failure() == null ? owners(run, panel, shared) : Map.of());
+        }
         return new Running(pending, shared, deadline);
     }
 
@@ -77,13 +79,14 @@ public class PanelReads {
             return owners;
         }
         ReadRequest read = request(run.actor(), panel);
-        for (EvidenceOwner owner : projection.owners(panel.widget().type()))
+        for (EvidenceOwner owner : projection.owners(panel.widget().type())) {
             owners.put(
                 owner,
                 admitted(() ->
                     scheduler.read(owner, read, run.authorization(), run.actor(), shared)
                 )
             );
+        }
         return owners;
     }
 
@@ -111,8 +114,10 @@ public class PanelReads {
             .map(DashboardEvidenceReads.Device::id)
             .sorted()
             .toList();
-        Set<String> metrics = new java.util.TreeSet<>();
-        if (config.metric() != null) metrics.add(config.metric());
+        Set<String> metrics = new TreeSet<>();
+        if (config.metric() != null) {
+            metrics.add(config.metric());
+        }
         config.series().forEach(series -> metrics.add(series.metric()));
         return new ReadRequest(
             ids,
@@ -166,7 +171,9 @@ public class PanelReads {
             this.pending = pending;
             this.shared = shared;
             this.deadline = deadline;
-            for (int i = 0; i < pending.size(); i++) remaining.add(i);
+            for (int i = 0; i < pending.size(); i++) {
+                remaining.add(i);
+            }
         }
 
         boolean hasNext() {
@@ -244,7 +251,9 @@ public class PanelReads {
         }
 
         private static void cancel(CompletableFuture<JsonNode> future) {
-            if (!future.isDone()) future.cancel(true);
+            if (!future.isDone()) {
+                future.cancel(true);
+            }
         }
     }
 }

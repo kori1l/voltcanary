@@ -75,7 +75,9 @@ public class IngestionRateLimiter {
             source.accountId() == null ||
             source.dataSourceId() == null ||
             message.occurredAt().isBefore(clock.instant().minus(properties.getFallbackReadingAge()))
-        ) return false;
+        ) {
+            return false;
+        }
         return Boolean.TRUE.equals(
             allowRedis(
                 "commercial-fallback",

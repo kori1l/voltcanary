@@ -1,9 +1,12 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
+import com.voltcanary.aiagent.domain.DashboardOperationValues;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +17,7 @@ public final class DashboardOperationProtocol {
 
     public static final String VERSION = "dashboard-operations-v1";
     public static final String DEFAULT_PERIOD =
-        com.voltcanary.aiagent.domain.DashboardOperationValues.Period.LAST_24_HOURS.wireValue();
+        DashboardOperationValues.Period.LAST_24_HOURS.wireValue();
 
     public record Envelope(String protocol, List<DashboardOperation> operations) {}
 
@@ -28,9 +31,7 @@ public final class DashboardOperationProtocol {
             throw invalid("Expected dashboard-operations-v1 envelope only");
         }
         try {
-            var strict = mapper
-                .copy()
-                .disable(com.fasterxml.jackson.databind.MapperFeature.ALLOW_COERCION_OF_SCALARS);
+            var strict = mapper.copy().disable(MapperFeature.ALLOW_COERCION_OF_SCALARS);
             var envelope = strict
                 .readerFor(Envelope.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -53,7 +54,9 @@ public final class DashboardOperationProtocol {
                     operation.id() == null ||
                     !operation.id().matches(DashboardOperationLimits.ID_PATTERN) ||
                     !ids.add(operation.id())
-                ) throw invalid("Invalid or duplicate operation ID");
+                ) {
+                    throw invalid("Invalid or duplicate operation ID");
+                }
             }
             if (
                 result.operations().size() != 1 &&
@@ -69,7 +72,7 @@ public final class DashboardOperationProtocol {
                 throw invalid("Keeping or restoring a review must be the only operation");
             }
             return result;
-        } catch (java.io.IOException | IllegalArgumentException error) {
+        } catch (IOException | IllegalArgumentException error) {
             throw invalid("Invalid operation fields or types");
         }
     }

@@ -9,17 +9,31 @@ import static org.mockito.Mockito.doThrow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
+import com.voltcanary.device.configurable.port.NativeRowMutations;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
+import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -65,7 +79,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
     NativeCollectionReviewStore reviews;
 
     @MockitoSpyBean
-    com.voltcanary.device.configurable.port.NativeRowMutations rowMutations;
+    NativeRowMutations rowMutations;
 
     @Test
     void signedImportUploadReviewApplyAndReplayKeepExactRowsAndDenyForeignAccounts() {
@@ -73,11 +87,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         var reservation = reserve(actor);
         var creation = preparation(reservation, "Imports");
         String field = reservation.at("/fieldIdsByKey/name").asText();
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) creation.at(
-                "/document/spec/keyFieldIds"
-            )
-        ).add(field);
+        ((ArrayNode) creation.at("/document/spec/keyFieldIds")).add(field);
         var preparedSchema = call(
             actor,
             HttpMethod.POST,
@@ -103,10 +113,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         var upload = rest.exchange(
             "/data/import-artifacts",
             HttpMethod.POST,
-            new HttpEntity<>(
-                "name\none\ntwo\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                headers
-            ),
+            new HttpEntity<>("name\none\ntwo\n".getBytes(StandardCharsets.UTF_8), headers),
             JsonNode.class
         );
         assertEquals(HttpStatus.OK, upload.getStatusCode(), upload.getBody().toString());
@@ -156,17 +163,14 @@ class NativeCollectionsApiTest extends SignedUserTest {
         spec.putObject("targetPrecondition")
             .put("mode", "NATIVE")
             .set("generation", definition.path("generation"));
-        ((com.fasterxml.jackson.databind.node.ObjectNode) spec.path("targetPrecondition")).set(
+        ((ObjectNode) spec.path("targetPrecondition")).set(
             "dataVersion",
             definition.path("dataVersion")
         );
         String path = "/data/datasets/" + dataset + "/import-reviews";
         String stoppedKey = UUID.randomUUID().toString();
         var limited = request.deepCopy().put("idempotencyKey", stoppedKey);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) limited.at("/document/spec/limits")).put(
-            "maxRows",
-            1
-        );
+        ((ObjectNode) limited.at("/document/spec/limits")).put("maxRows", 1);
         var stoppedResponse = call(actor, HttpMethod.POST, path, limited.toString());
         assertEquals(HttpStatus.OK, stoppedResponse.getStatusCode());
         var stopped = stoppedResponse.getBody();
@@ -313,7 +317,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
                 .getBody()
                 .at("/definition/generation")
         );
-        var originalIds = new java.util.HashSet<String>();
+        var originalIds = new HashSet<String>();
         applied
             .getBody()
             .at("/result/rows")
@@ -511,7 +515,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         var dataset = createDataset(actor);
         String key = UUID.randomUUID().toString();
         var prepared = rowPreparation(actor, dataset, rowReservation(actor, dataset, key), key);
-        org.mockito.Mockito.doAnswer(invocation -> {
+        Mockito.doAnswer(invocation -> {
             invocation.callRealMethod();
             throw new VclException("ROW_COMMIT_UNCERTAIN", "");
         })
@@ -523,7 +527,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         assertEquals("SUCCEEDED", recovered.getBody().path("status").asText());
         var reconciled = call(actor, HttpMethod.POST, path + "/reconcile", "{}");
         assertEquals(recovered.getBody(), reconciled.getBody());
-        org.mockito.Mockito.verify(rowMutations, org.mockito.Mockito.times(1)).apply(
+        Mockito.verify(rowMutations, Mockito.times(1)).apply(
             any(UUID.class),
             any(UUID.class),
             any(UUID.class)
@@ -569,7 +573,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
             HttpStatus.ACCEPTED,
             call(actor, HttpMethod.POST, path + "/reconcile", "{}").getStatusCode()
         );
-        org.mockito.Mockito.verify(rowMutations, org.mockito.Mockito.times(1)).apply(
+        Mockito.verify(rowMutations, Mockito.times(1)).apply(
             any(UUID.class),
             any(UUID.class),
             any(UUID.class)
@@ -682,8 +686,8 @@ class NativeCollectionsApiTest extends SignedUserTest {
         );
         assertEquals(HttpStatus.OK, dataset.getStatusCode());
         assertEquals("native-dense-1", dataset.getBody().path("storageProfile").asText());
-        var decoded = com.voltcanary.vcl.VclDatasetDescriptions.parse(
-            dataset.getBody().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var decoded = VclDatasetDescriptions.parse(
+            dataset.getBody().toString().getBytes(StandardCharsets.UTF_8)
         );
         assertEquals(prepared.path("resourceId").asText(), decoded.id().toString());
         assertEquals(dataset.getBody().path("schemaDigest").asText(), decoded.schemaDigest());
@@ -705,7 +709,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         assertFalse(capabilities.getBody().path("actions").toString().contains("\"IMPORT\""));
         assertFalse(capabilities.getBody().path("actions").toString().contains("\"HISTORY\""));
         assertTrue(capabilities.getBody().at("/unavailableReasons/IMPORT").isTextual());
-        for (String language : java.util.List.of("en", "ru")) {
+        for (String language : List.of("en", "ru")) {
             var localized = call(
                 actor,
                 HttpMethod.GET,
@@ -718,7 +722,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
                 capabilities.getBody().path("actions"),
                 localized.getBody().path("actions")
             );
-            for (var reason : java.util.Map.of(
+            for (var reason : Map.of(
                 "IMPORT",
                 "import",
                 "HISTORY",
@@ -727,7 +731,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
                 "temporal"
             ).entrySet()) {
                 assertEquals(
-                    com.voltcanary.common.test.LanguageFixtures.text(
+                    LanguageFixtures.text(
                         "native-capability-test",
                         language + "." + reason.getValue()
                     ),
@@ -771,7 +775,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         assertEquals(prepared.path("resourceId"), summaries.getBody().at("/0/id"));
         assertEquals(0, call(actor(), HttpMethod.GET, "/data/datasets", null).getBody().size());
         var language = call(actor, HttpMethod.GET, "/data/language", null);
-        var registry = new com.voltcanary.vcl.VclRegistry(new com.voltcanary.vcl.VclParser());
+        var registry = new VclRegistry(new VclParser());
         assertEquals(registry.capabilities(), language.getBody().path("registry"));
         assertEquals("native-live-sql-1", language.getBody().at("/nativeQuery/profile").asText());
         assertFalse(language.getBody().path("ruleExecutionReady").asBoolean());
@@ -856,20 +860,15 @@ class NativeCollectionsApiTest extends SignedUserTest {
         );
         var reservation = reserve(actor);
         var body = preparation(reservation, "Invalid");
-        ((com.fasterxml.jackson.databind.node.ObjectNode) body.at("/document/spec")).put(
-            "id",
-            UUID.randomUUID().toString()
-        );
+        ((ObjectNode) body.at("/document/spec")).put("id", UUID.randomUUID().toString());
         var result = call(actor, HttpMethod.POST, "/data/dataset-reviews", body.toString());
         assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, result.getStatusCode());
         assertEquals("RESERVED_RESOURCE_MISMATCH", result.getBody().path("code").asText());
         var prepared = prepare(actor, reservation, "Valid");
-        com.fasterxml.jackson.databind.node.ObjectNode extra;
+        ObjectNode extra;
         try {
-            extra = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
-                application(prepared, "bad-approval")
-            );
-        } catch (java.io.IOException error) {
+            extra = (ObjectNode) mapper.readTree(application(prepared, "bad-approval"));
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
         extra.put("approved", true);
@@ -903,7 +902,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         var pendingRow = rowReservation(actor, prepared, UUID.randomUUID().toString());
         accounts.syncUser(actor.id(), actor.email(), AccountStatus.DELETED);
         assertEquals(
-            java.util.List.of("ARCHIVED"),
+            List.of("ARCHIVED"),
             jdbc.queryForList(
                 "SELECT status FROM cfg_native_generation WHERE dataset_id=?",
                 String.class,
@@ -1039,9 +1038,7 @@ class NativeCollectionsApiTest extends SignedUserTest {
         String language
     ) {
         var headers = new HttpHeaders();
-        headers.setAcceptLanguageAsLocales(
-            java.util.List.of(java.util.Locale.forLanguageTag(language))
-        );
+        headers.setAcceptLanguageAsLocales(List.of(Locale.forLanguageTag(language)));
         headers.setBearerAuth(
             SignedUserTokens.create(actor.id(), actor.email(), actor.role().userRole())
         );

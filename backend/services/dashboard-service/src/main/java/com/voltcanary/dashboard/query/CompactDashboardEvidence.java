@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -68,7 +69,9 @@ public class CompactDashboardEvidence {
         DashboardWidgetQueries.Request request,
         QueryTypes.Batch batch
     ) {
-        if (!batch.scopes().isEmpty()) return batch;
+        if (!batch.scopes().isEmpty()) {
+            return batch;
+        }
         Map<String, JsonNode> scopes = new LinkedHashMap<>();
         List<QueryTypes.Panel> panels = batch
             .panels()
@@ -96,10 +99,9 @@ public class CompactDashboardEvidence {
             .data()
             .fields()
             .forEachRemaining(field -> {
-                if (!SHARED_FIELDS.contains(field.getKey())) data.set(
-                    field.getKey(),
-                    field.getValue()
-                );
+                if (!SHARED_FIELDS.contains(field.getKey())) {
+                    data.set(field.getKey(), field.getValue());
+                }
             });
         if (WidgetType.of(data.path("widgetType").asText()) != WidgetType.CONTEXT_NOTE) {
             ObjectNode scope = mapper.createObjectNode();
@@ -140,7 +142,9 @@ public class CompactDashboardEvidence {
             if (
                 METADATA_FIELDS.contains(field.getKey()) ||
                 (LISTED_OWNERS.contains(owner) && "rows".equals(field.getKey()))
-            ) metadata.set(field.getKey(), field.getValue());
+            ) {
+                metadata.set(field.getKey(), field.getValue());
+            }
         });
         return metadata;
     }
@@ -163,12 +167,13 @@ public class CompactDashboardEvidence {
             }
             if (bytes <= MAX_SNAPSHOT_BYTES) {
                 while (
-                        !snapshots.isEmpty() &&
-                        (snapshots.size() >= MAX_SNAPSHOTS ||
-                            snapshots.values().stream().mapToLong(Snapshot::bytes).sum() + bytes >
-                                MAX_TOTAL_SNAPSHOT_BYTES)
-                    )
+                    !snapshots.isEmpty() &&
+                    (snapshots.size() >= MAX_SNAPSHOTS ||
+                        snapshots.values().stream().mapToLong(Snapshot::bytes).sum() + bytes >
+                            MAX_TOTAL_SNAPSHOT_BYTES)
+                ) {
                     snapshots.remove(snapshots.keySet().iterator().next());
+                }
                 snapshots.put(batch.contextHash(), new Snapshot(actor, request, complete, bytes));
             }
             return complete;
@@ -206,7 +211,7 @@ public class CompactDashboardEvidence {
     public QueryTypes.Panel details(
         String authorization,
         DashboardActor actor,
-        java.util.UUID id,
+        UUID id,
         String hash,
         String widgetId,
         DashboardWidgetQueries queries
@@ -220,10 +225,12 @@ public class CompactDashboardEvidence {
             !snapshot.actor().equals(actor) ||
             !snapshot.batch().dashboardId().equals(id) ||
             expired(snapshot.batch())
-        ) throw new DashboardFailure(
-            DashboardFailureCode.SNAPSHOT_EXPIRED,
-            "Refresh the dashboard before opening source information"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.SNAPSHOT_EXPIRED,
+                "Refresh the dashboard before opening source information"
+            );
+        }
         var request = snapshot.request();
         var renewed = queries.query(
             authorization,

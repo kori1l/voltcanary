@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.canonical;
 
+import com.voltcanary.common.events.telemetry.SourcePosition;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -15,7 +16,7 @@ public record IncomingTelemetryMessage(
     TelemetryOrigin origin,
     IngestionContext context,
     boolean historicalImport,
-    com.voltcanary.common.events.telemetry.SourcePosition sourcePosition
+    SourcePosition sourcePosition
 ) {
     public IncomingTelemetryMessage(
         String sourceId,

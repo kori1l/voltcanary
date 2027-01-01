@@ -217,7 +217,9 @@ public class NotificationAttemptLeases {
             actual.getLockedBy() == null ||
             actual.getLockedAt() == null ||
             actual.getLockedAt().isBefore(clock.instant().minus(properties.getLeaseDuration()))
-        ) throw new LeaseLost();
+        ) {
+            throw new LeaseLost();
+        }
         return actual;
     }
 

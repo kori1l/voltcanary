@@ -1,5 +1,7 @@
 package com.voltcanary.device.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
@@ -9,6 +11,7 @@ import com.voltcanary.device.configurable.application.SourceCaptureDescriptions;
 import com.voltcanary.device.configurable.application.SourceObservationReads;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationPage;
@@ -106,10 +109,9 @@ public final class VclWorkerSourceController {
             body
         );
         var request = VclObservationRead.parse(body);
-        if (!scope.account().equals(request.pin().accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        if (!scope.account().equals(request.pin().accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         return observations.read(actor(scope), id, request);
     }
 
@@ -129,15 +131,14 @@ public final class VclWorkerSourceController {
             body
         );
         var pin = VclObservationReadiness.parsePin(body);
-        if (!scope.account().equals(pin.accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        if (!scope.account().equals(pin.accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         return observations.coverage(actor(scope), id, pin, proof);
     }
 
     @PostMapping("/internal/vcl/source-bindings/{id}/coverage-search")
-    public com.fasterxml.jackson.databind.JsonNode findCoverage(
+    public JsonNode findCoverage(
         @RequestHeader(value = VclWorkerAssertion.HEADER, required = false) String assertion,
         @PathVariable UUID id,
         @RequestBody byte[] body
@@ -150,15 +151,17 @@ public final class VclWorkerSourceController {
             "/internal/vcl/source-bindings/" + id + "/coverage-search",
             body
         );
-        var request = com.voltcanary.vcl.VclCoverageSearch.parse(body);
-        if (!scope.account().equals(request.pin().accountId())) throw new VclException(
-            "OWNER_SNAPSHOT_INVALID",
-            ""
-        );
+        var request = VclCoverageSearch.parse(body);
+        if (!scope.account().equals(request.pin().accountId())) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
         UUID proof = observations.findQualifiedCoverage(actor(scope), id, request);
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
-        if (proof == null) result.putNull("proofId");
-        else result.put("proofId", proof.toString());
+        var result = JsonNodeFactory.instance.objectNode();
+        if (proof == null) {
+            result.putNull("proofId");
+        } else {
+            result.put("proofId", proof.toString());
+        }
         return result;
     }
 
@@ -170,7 +173,9 @@ public final class VclWorkerSourceController {
         String path,
         byte[] body
     ) {
-        if (verifier == null) throw denied();
+        if (verifier == null) {
+            throw denied();
+        }
         try {
             return verifier.verify(
                 assertion,

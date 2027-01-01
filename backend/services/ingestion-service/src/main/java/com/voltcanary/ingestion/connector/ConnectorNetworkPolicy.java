@@ -53,7 +53,9 @@ public class ConnectorNetworkPolicy implements ConnectorAddressPolicy {
             if (
                 RESTRICTED.stream().anyMatch(network -> network.contains(address)) &&
                 allowed.stream().noneMatch(network -> network.contains(address))
-            ) throw new AdapterFailure(AdapterFailure.Code.ADDRESS_NOT_ALLOWED, null);
+            ) {
+                throw new AdapterFailure(AdapterFailure.Code.ADDRESS_NOT_ALLOWED, null);
+            }
         }
     }
 
@@ -71,11 +73,15 @@ public class ConnectorNetworkPolicy implements ConnectorAddressPolicy {
 
         static Network parse(String value) {
             var parts = value.trim().split(SEPARATOR);
-            if (parts.length != 2 || !parts[0].matches(LITERAL_ADDRESS)) throw invalid(value);
+            if (parts.length != 2 || !parts[0].matches(LITERAL_ADDRESS)) {
+                throw invalid(value);
+            }
             try {
                 var base = InetAddress.getByName(parts[0]);
                 int prefix = Integer.parseInt(parts[1]);
-                if (prefix < 0 || prefix > bits(base)) throw invalid(value);
+                if (prefix < 0 || prefix > bits(base)) {
+                    throw invalid(value);
+                }
                 return new Network(base, prefix);
             } catch (UnknownHostException | NumberFormatException malformed) {
                 throw invalid(value);
@@ -83,7 +89,9 @@ public class ConnectorNetworkPolicy implements ConnectorAddressPolicy {
         }
 
         boolean contains(InetAddress address) {
-            if (bits(address) != bits(base)) return false;
+            if (bits(address) != bits(base)) {
+                return false;
+            }
             int host = bits(base) - prefix;
             return number(address).shiftRight(host).equals(number(base).shiftRight(host));
         }

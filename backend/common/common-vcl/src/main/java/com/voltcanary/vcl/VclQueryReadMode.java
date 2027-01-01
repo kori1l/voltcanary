@@ -10,7 +10,9 @@ public enum VclQueryReadMode {
 
     @JsonCreator
     public static VclQueryReadMode fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("QueryReadMode is required");
+        if (value == null) {
+            throw new IllegalArgumentException("QueryReadMode is required");
+        }
         return valueOf(value);
     }
 

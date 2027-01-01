@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.port.TelemetryEvidenceReads;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,17 +21,13 @@ public final class IntervalExplanation {
 
     private final TelemetryEvidenceReads telemetry;
 
-    public record Request(
-        UUID device,
-        String metric,
-        Instant from,
-        Instant to,
-        Double threshold
-    ) {
+    public record Request(UUID device, String metric, Instant from, Instant to, Double threshold) {
         static Request from(Map<String, Object> parameters) {
             var from = instant(parameters.get("from"));
             var to = instant(parameters.get("to"));
-            if (!from.isBefore(to)) throw new IllegalArgumentException(INVALID_INTERVAL);
+            if (!from.isBefore(to)) {
+                throw new IllegalArgumentException(INVALID_INTERVAL);
+            }
             return new Request(
                 UUID.fromString(String.valueOf(parameters.get("deviceId"))),
                 parameters.get("metric").toString(),
@@ -43,17 +40,16 @@ public final class IntervalExplanation {
         private static Instant instant(Object value) {
             try {
                 return Instant.parse(String.valueOf(value));
-            } catch (java.time.format.DateTimeParseException invalid) {
+            } catch (DateTimeParseException invalid) {
                 throw new IllegalArgumentException(INVALID_INTERVAL, invalid);
             }
         }
     }
 
     public Map<String, Object> read(Map<String, Object> parameters, String authorization) {
-        if (parameters.get("metric") == null) return Map.of(
-            "summary",
-            AssistantMessages.INTERVAL_NO_DATA.text()
-        );
+        if (parameters.get("metric") == null) {
+            return Map.of("summary", AssistantMessages.INTERVAL_NO_DATA.text());
+        }
         var request = Request.from(parameters);
         var evidence = telemetry.interval(
             request.device(),
@@ -71,7 +67,9 @@ public final class IntervalExplanation {
             Instant.parse(evidence.path("to").asText()).isAfter(request.to()) ||
             Instant.parse(evidence.path("to").asText()).isBefore(request.from()) ||
             !evidence.path("series").isArray()
-        ) throw new IllegalStateException("Interval evidence does not match the request");
+        ) {
+            throw new IllegalStateException("Interval evidence does not match the request");
+        }
         return Map.of("intervalEvidence", evidence, "summary", describe(request, evidence));
     }
 
@@ -93,12 +91,12 @@ public final class IntervalExplanation {
             text.add(AssistantMessages.INTERVAL_NO_DATA.text());
             return String.join(LINE, text);
         }
-        if (evidence.path("series").size() > 1) text.add(
-            AssistantMessages.INTERVAL_SEPARATE_SERIES.text()
-        );
-        if (evidence.path("truncated").asBoolean()) text.add(
-            AssistantMessages.INTERVAL_TRUNCATED.text()
-        );
+        if (evidence.path("series").size() > 1) {
+            text.add(AssistantMessages.INTERVAL_SEPARATE_SERIES.text());
+        }
+        if (evidence.path("truncated").asBoolean()) {
+            text.add(AssistantMessages.INTERVAL_TRUNCATED.text());
+        }
         text.add(AssistantMessages.INTERVAL_CAUSE_UNKNOWN.text());
         // Free-form model suggestions can contain unsupported diagnoses or forecasts.
         text.add(AssistantMessages.INTERVAL_POSSIBLE_CAUSES.text());
@@ -130,18 +128,19 @@ public final class IntervalExplanation {
             );
             threshold(request, series.path("above"), unit, text);
         }
-        if (series.path("rejected").asLong() > 0) text.add(
-            AssistantMessages.INTERVAL_REJECTED.text().formatted(series.path("rejected").asLong())
-        );
+        if (series.path("rejected").asLong() > 0) {
+            text.add(
+                AssistantMessages.INTERVAL_REJECTED.text().formatted(
+                    series.path("rejected").asLong()
+                )
+            );
+        }
     }
 
-    private static void threshold(
-        Request request,
-        JsonNode above,
-        String unit,
-        List<String> text
-    ) {
-        if (request.threshold() == null || !above.isObject()) return;
+    private static void threshold(Request request, JsonNode above, String unit, List<String> text) {
+        if (request.threshold() == null || !above.isObject()) {
+            return;
+        }
         text.add(
             above.path("count").asLong() == 0
                 ? AssistantMessages.INTERVAL_NOT_ABOVE.text().formatted(request.threshold(), unit)

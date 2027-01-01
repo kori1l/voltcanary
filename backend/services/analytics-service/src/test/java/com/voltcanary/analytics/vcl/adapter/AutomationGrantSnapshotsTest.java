@@ -19,12 +19,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class AutomationGrantSnapshotsTest {
 
@@ -222,16 +224,11 @@ class AutomationGrantSnapshotsTest {
     void boundedFieldBatchRenewsOwnerOnceAndRejectsAnyUnlistedField() {
         var snapshot = capture();
         int before = requests;
-        snapshot.requireFields(
-            com.voltcanary.vcl.VclMetadata.Resource.BINDING,
-            SOURCE,
-            2,
-            List.of(FIELD)
-        );
+        snapshot.requireFields(VclMetadata.Resource.BINDING, SOURCE, 2, List.of(FIELD));
         assertEquals(before + 1, requests);
         code("AUTOMATION_GRANT_SCOPE_DENIED", () ->
             snapshot.requireFields(
-                com.voltcanary.vcl.VclMetadata.Resource.BINDING,
+                VclMetadata.Resource.BINDING,
                 SOURCE,
                 2,
                 List.of(FIELD, UUID.randomUUID())
@@ -239,34 +236,24 @@ class AutomationGrantSnapshotsTest {
         );
         before = requests;
         code("AUTOMATION_GRANT_SCOPE_DENIED", () ->
-            snapshot.requireFields(
-                com.voltcanary.vcl.VclMetadata.Resource.BINDING,
-                SOURCE,
-                2,
-                List.of()
-            )
+            snapshot.requireFields(VclMetadata.Resource.BINDING, SOURCE, 2, List.of())
         );
         code("AUTOMATION_GRANT_SCOPE_DENIED", () ->
             snapshot.requireFields(
-                com.voltcanary.vcl.VclMetadata.Resource.BINDING,
+                VclMetadata.Resource.BINDING,
                 SOURCE,
                 2,
-                java.util.Collections.nCopies(65, FIELD)
+                Collections.nCopies(65, FIELD)
             )
         );
         assertEquals(before, requests);
         status = 403;
         code("OWNER_ACCESS_REVOKED", () ->
-            snapshot.requireFields(
-                com.voltcanary.vcl.VclMetadata.Resource.BINDING,
-                SOURCE,
-                2,
-                List.of(FIELD)
-            )
+            snapshot.requireFields(VclMetadata.Resource.BINDING, SOURCE, 2, List.of(FIELD))
         );
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 

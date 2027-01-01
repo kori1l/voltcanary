@@ -1,7 +1,12 @@
 package com.voltcanary.device.workspace;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.web.ResourceActionJsonDeserializer;
+import com.voltcanary.common.web.ResourceActionJsonSerializer;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,12 +25,8 @@ public class ResourceGrantRepository {
         UUID accountId,
         UUID subjectId,
         ResourceSubjectKind subjectKind,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.ResourceActionJsonDeserializer.class
-        )
-        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-            using = com.voltcanary.common.web.ResourceActionJsonSerializer.class
-        )
+        @JsonDeserialize(using = ResourceActionJsonDeserializer.class)
+        @JsonSerialize(using = ResourceActionJsonSerializer.class)
         ResourceAction action,
         ResourceScopeKind scopeKind,
         UUID resourceId
@@ -46,24 +47,31 @@ public class ResourceGrantRepository {
     private final NamedParameterJdbcTemplate named;
 
     public boolean insertOrganization(UUID id, UUID workspace, String name) {
-        return jdbc.update(
-            """
-            INSERT INTO accounts(id, organization_workspace_id, name, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, now(), now())
-            ON CONFLICT (organization_workspace_id) DO NOTHING
-            """,
-            id,
-            workspace,
-            name,
-            AccountStatus.ACTIVE.name()
-        ) > 0;
+        return (
+            jdbc.update(
+                """
+                INSERT INTO accounts(id, organization_workspace_id, name, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, now(), now())
+                ON CONFLICT (organization_workspace_id) DO NOTHING
+                """,
+                id,
+                workspace,
+                name,
+                AccountStatus.ACTIVE.name()
+            ) > 0
+        );
     }
 
     public boolean organization(UUID workspace, UUID account) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND organization_workspace_id=? AND status=?)",
-            Boolean.class, account, workspace, AccountStatus.ACTIVE.name()
-        ));
+        return Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND organization_workspace_id=? AND status=?)",
+                Boolean.class,
+                account,
+                workspace,
+                AccountStatus.ACTIVE.name()
+            )
+        );
     }
 
     public boolean owner(UUID account, UUID actor) {
@@ -189,7 +197,7 @@ public class ResourceGrantRepository {
 
     /** Stops one device after the limit, so the caller can recognise a scope that is too large. */
     public Set<UUID> devices(UUID account, List<Grant> allowed) {
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         for (ResourceScopeKind kind : ResourceScopeKind.values()) {
             List<UUID> resources = allowed
                 .stream()
@@ -197,7 +205,9 @@ public class ResourceGrantRepository {
                 .map(Grant::resourceId)
                 .distinct()
                 .toList();
-            if (resources.isEmpty()) continue;
+            if (resources.isEmpty()) {
+                continue;
+            }
             ids.addAll(
                 named.queryForList(
                     switch (kind) {

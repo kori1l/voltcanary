@@ -3,6 +3,7 @@ package com.voltcanary.telemetry.service;
 import com.voltcanary.common.events.telemetry.ProcessingContext;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.telemetry.config.VariableProcessingProperties;
+import com.voltcanary.telemetry.observation.ObservationCapture;
 import com.voltcanary.telemetry.variable.ConfiguredTelemetryStore;
 import com.voltcanary.telemetry.variable.ProcessingBundles;
 import com.voltcanary.telemetry.variable.VariableTelemetry;
@@ -19,7 +20,7 @@ public class ConfiguredTelemetryHandler {
     private final TelemetryEventProcessor legacy;
     private final VariableTelemetry variables;
     private final ConfiguredTelemetryStore store;
-    private final com.voltcanary.telemetry.observation.ObservationCapture observations;
+    private final ObservationCapture observations;
 
     public ConfiguredTelemetryHandler(
         ProcessingBundles bundles,
@@ -27,7 +28,7 @@ public class ConfiguredTelemetryHandler {
         TelemetryEventProcessor legacy,
         VariableTelemetry variables,
         ConfiguredTelemetryStore store,
-        com.voltcanary.telemetry.observation.ObservationCapture observations
+        ObservationCapture observations
     ) {
         this.bundles = bundles;
         this.properties = properties;
@@ -39,16 +40,19 @@ public class ConfiguredTelemetryHandler {
 
     @Transactional
     public int process(TelemetryReceivedEvent event) {
-        if (!store.writable(event.deviceId())) return 0;
+        if (!store.writable(event.deviceId())) {
+            return 0;
+        }
         var observation = observations.capture(event);
         if (event.processingContext() == null) {
             // Accepted event identity is independent of the legacy measurement timestamp key.
             // Avoid a legacy unique-key abort rolling back the second same-time observation.
             if (
-                observation !=
-                    com.voltcanary.telemetry.observation.ObservationCapture.Outcome.SKIPPED &&
+                observation != ObservationCapture.Outcome.SKIPPED &&
                 store.hasMeasurement(event.deviceId(), event.sourceId(), event.timestamp())
-            ) return 0;
+            ) {
+                return 0;
+            }
             return legacy.process(event);
         }
         var context = event.processingContext();

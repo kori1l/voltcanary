@@ -22,10 +22,14 @@ public enum AnalyticsLevel {
 
     /** A missing or unknown level must not lose the event, so the caller names the fallback. */
     public static AnalyticsLevel parse(String wireValue, AnalyticsLevel fallback) {
-        if (wireValue == null) return fallback;
+        if (wireValue == null) {
+            return fallback;
+        }
         String name = wireValue.toUpperCase(Locale.ROOT);
         for (AnalyticsLevel level : values()) {
-            if (level.name().equals(name)) return level;
+            if (level.name().equals(name)) {
+                return level;
+            }
         }
         return fallback;
     }

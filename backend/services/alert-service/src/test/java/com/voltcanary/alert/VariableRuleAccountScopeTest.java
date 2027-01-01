@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.service.VariableRuleValidation;
+import com.voltcanary.common.test.SignedUserTokens;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -54,13 +55,7 @@ class VariableRuleAccountScopeTest extends SignedUserTest {
         );
         when(variableValidation.config(any())).thenReturn(Map.of());
         var headers = new HttpHeaders();
-        headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(
-                user,
-                "actor@example.invalid",
-                "USER"
-            )
-        );
+        headers.setBearerAuth(SignedUserTokens.create(user, "actor@example.invalid", "USER"));
         var body = Map.of(
             "name",
             "Scoped variable threshold",

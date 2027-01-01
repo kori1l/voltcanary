@@ -8,9 +8,9 @@ public enum VclJournalTimeProvenance {
 
     @JsonCreator
     public static VclJournalTimeProvenance fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException(
-            "Journal time provenance is required"
-        );
+        if (value == null) {
+            throw new IllegalArgumentException("Journal time provenance is required");
+        }
         return valueOf(value);
     }
 }

@@ -5,6 +5,7 @@ import com.voltcanary.vcl.VclException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -43,11 +44,11 @@ final class SessionTransactions {
             ownerPinsDigest != null && ownerPinsDigest.matches("[0-9a-f]{64}"),
             "SESSION_PINS_INVALID"
         );
-        this.store = java.util.Objects.requireNonNull(store);
+        this.store = Objects.requireNonNull(store);
         this.key = key;
-        this.authorize = java.util.Objects.requireNonNull(authorize);
-        this.commit = java.util.Objects.requireNonNull(commit);
-        this.timeoutDue = java.util.Objects.requireNonNull(timeoutDue);
+        this.authorize = Objects.requireNonNull(authorize);
+        this.commit = Objects.requireNonNull(commit);
+        this.timeoutDue = Objects.requireNonNull(timeoutDue);
         pins = VclCanonical.sha256(
             String.join("\n", profile, planDigest, key.digest(), ownerPinsDigest)
         );
@@ -66,13 +67,19 @@ final class SessionTransactions {
         Function<KeyedStateStore.State, Update> evaluate
     ) {
         authorize.run();
-        if (initial != null) store.register(key, pins, initial);
+        if (initial != null) {
+            store.register(key, pins, initial);
+        }
         var replay = replay(KeyedStateStore.InputKind.OBSERVATION, inputId, 1, inputDigest);
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         var lease = store.acquire(key, pins, holder);
         require(initial != null || lease.snapshot().revision() > 0, "SESSION_STATE_UNAVAILABLE");
         replay = replay(KeyedStateStore.InputKind.OBSERVATION, inputId, 1, inputDigest);
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         var update = evaluate.apply(lease.snapshot().state());
         var timers =
             update.deadline() == null
@@ -124,7 +131,9 @@ final class SessionTransactions {
             scheduled.stateRevision(),
             timer.digest()
         );
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         var lease = store.acquire(key, pins, holder);
         replay = replay(
             KeyedStateStore.InputKind.TIMER,
@@ -132,7 +141,9 @@ final class SessionTransactions {
             scheduled.stateRevision(),
             timer.digest()
         );
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         require(
             lease.timers().equals(List.of(scheduled)) &&
                 lease.snapshot().state().equals(timer.payload()),
@@ -165,7 +176,9 @@ final class SessionTransactions {
         String digest
     ) {
         var stored = store.inputReceipt(key, pins, kind, id, revision);
-        if (stored.isEmpty()) return null;
+        if (stored.isEmpty()) {
+            return null;
+        }
         require(digest.equals(stored.get().inputDigest()), "KEY_INPUT_CONFLICT");
         authorize.run();
         return new KeyedStateStore.Receipt(stored.get().committedRevision(), true);
@@ -192,6 +205,8 @@ final class SessionTransactions {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

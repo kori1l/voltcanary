@@ -8,12 +8,14 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.CapabilityEmbeddings;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
@@ -71,17 +73,19 @@ public final class WidgetCatalogueSearch {
     public ObjectNode search(
         JsonNode catalogue,
         String message,
-        java.util.function.BiFunction<ModelAttemptPurpose, List<String>, List<float[]>> dispatch
+        BiFunction<ModelAttemptPurpose, List<String>, List<float[]>> dispatch
     ) {
         var result = mapper.createObjectNode().put("version", VERSION).put("advisoryOnly", true);
         String digest = SkillRegistry.digest(identity() + ":" + catalogue);
         result.put("catalogueDigest", digest);
         var matches = result.putArray("matches");
         List<Document> documents = documents(catalogue);
-        if (documents.isEmpty()) return result
-            .put("mode", SearchMode.LEXICAL_ONLY.name())
-            .put("diagnostic", Diagnostic.CATALOGUE_EMPTY_OR_OVERSIZED.name())
-            .put("embeddingCalls", 0);
+        if (documents.isEmpty()) {
+            return result
+                .put("mode", SearchMode.LEXICAL_ONLY.name())
+                .put("diagnostic", Diagnostic.CATALOGUE_EMPTY_OR_OVERSIZED.name())
+                .put("embeddingCalls", 0);
+        }
         String query = ConversationRedaction.text(message == null ? "" : message);
         query = query.substring(0, Math.min(MAX_QUERY_CHARACTERS, query.length()));
         var terms = terms(query);
@@ -111,9 +115,9 @@ public final class WidgetCatalogueSearch {
                             proposed.stream().map(float[]::clone).toList(),
                             dimensions
                         );
-                        if (indexes.size() >= MAX_INDEX_CACHE_ENTRIES) indexes.remove(
-                            indexes.keySet().iterator().next()
-                        );
+                        if (indexes.size() >= MAX_INDEX_CACHE_ENTRIES) {
+                            indexes.remove(indexes.keySet().iterator().next());
+                        }
                         indexes.put(digest, index);
                     }
                 }
@@ -136,10 +140,9 @@ public final class WidgetCatalogueSearch {
                 .addObject()
                 .put("widgetType", item.document().type())
                 .put("score", item.score());
-            if (!item.document().setting().isEmpty()) match.put(
-                "settingKey",
-                item.document().setting()
-            );
+            if (!item.document().setting().isEmpty()) {
+                match.put("settingKey", item.document().setting());
+            }
         }
         return result
             .put("mode", (vectors == null ? SearchMode.LEXICAL_ONLY : SearchMode.HYBRID).name())
@@ -167,7 +170,9 @@ public final class WidgetCatalogueSearch {
                 vectors == null
                     ? lexical
                     : LEXICAL_SCORE_WEIGHT * lexical + SEMANTIC_SCORE_WEIGHT * semantic;
-            if (score > MIN_MATCH_SCORE) ranked.add(new Ranked(document, score));
+            if (score > MIN_MATCH_SCORE) {
+                ranked.add(new Ranked(document, score));
+            }
         }
         return ranked
             .stream()
@@ -186,7 +191,9 @@ public final class WidgetCatalogueSearch {
     }
 
     private static List<Document> documents(JsonNode catalogue) {
-        if (!catalogue.isArray() || catalogue.size() > MAX_CATALOGUE_WIDGETS) return List.of();
+        if (!catalogue.isArray() || catalogue.size() > MAX_CATALOGUE_WIDGETS) {
+            return List.of();
+        }
         var documents = new ArrayList<Document>();
         for (var widget : catalogue) {
             String type = widget.path("type").asText();
@@ -235,7 +242,9 @@ public final class WidgetCatalogueSearch {
                     )
                 );
             }
-            if (documents.size() > MAX_INDEX_DOCUMENTS) return List.of();
+            if (documents.size() > MAX_INDEX_DOCUMENTS) {
+                return List.of();
+            }
         }
         return List.copyOf(documents);
     }
@@ -246,7 +255,7 @@ public final class WidgetCatalogueSearch {
 
     private static Set<String> terms(String text) {
         // Identifier splitting is lexical indexing, never intent routing or semantic fallback.
-        return java.util.Arrays.stream(
+        return Arrays.stream(
             text
                 .replaceAll("([a-z])([A-Z])", "$1 $2")
                 .toLowerCase(Locale.ROOT)
@@ -257,26 +266,34 @@ public final class WidgetCatalogueSearch {
     }
 
     private static int validate(List<float[]> vectors, int count, int expected) {
-        if (vectors == null || vectors.size() != count) throw new IllegalArgumentException(
-            "Embedding count"
-        );
+        if (vectors == null || vectors.size() != count) {
+            throw new IllegalArgumentException("Embedding count");
+        }
         int dimensions = expected;
         for (float[] vector : vectors) {
             if (
                 vector == null ||
                 vector.length < MIN_EMBEDDING_DIMENSIONS ||
                 vector.length > MAX_EMBEDDING_DIMENSIONS
-            ) throw new IllegalArgumentException("Embedding dimensions");
-            if (dimensions == UNKNOWN_EMBEDDING_DIMENSIONS) dimensions = vector.length;
-            if (vector.length != dimensions) throw new IllegalArgumentException(
-                "Embedding dimensions"
-            );
+            ) {
+                throw new IllegalArgumentException("Embedding dimensions");
+            }
+            if (dimensions == UNKNOWN_EMBEDDING_DIMENSIONS) {
+                dimensions = vector.length;
+            }
+            if (vector.length != dimensions) {
+                throw new IllegalArgumentException("Embedding dimensions");
+            }
             double norm = 0;
             for (float value : vector) {
-                if (!Float.isFinite(value)) throw new IllegalArgumentException("Embedding value");
+                if (!Float.isFinite(value)) {
+                    throw new IllegalArgumentException("Embedding value");
+                }
                 norm += (double) value * value;
             }
-            if (norm == 0) throw new IllegalArgumentException("Empty embedding");
+            if (norm == 0) {
+                throw new IllegalArgumentException("Empty embedding");
+            }
         }
         return dimensions;
     }

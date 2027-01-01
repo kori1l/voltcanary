@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.UUID;
 
@@ -103,7 +104,7 @@ final class NativeMigrationImpact {
         var removed = impact.putArray("removedFieldIds");
         var added = impact.putArray("addedFieldIds");
         var changed = impact.putArray("changedFieldIds");
-        var before = new java.util.LinkedHashMap<String, JsonNode>();
+        var before = new LinkedHashMap<String, JsonNode>();
         previous
             .schema()
             .fields()
@@ -119,10 +120,11 @@ final class NativeMigrationImpact {
             next.fields().forEach(field -> {
                 String id = field.path("id").asText();
                 JsonNode old = before.remove(id);
-                if (old == null) added.add(id);
-                else if (!VclCanonical.encode(old).equals(VclCanonical.encode(field))) changed.add(
-                    id
-                );
+                if (old == null) {
+                    added.add(id);
+                } else if (!VclCanonical.encode(old).equals(VclCanonical.encode(field))) {
+                    changed.add(id);
+                }
             });
             before.keySet().forEach(removed::add);
             impact.put("keysChanged", !previous.schema().keys().equals(next.keys()));
@@ -156,7 +158,9 @@ final class NativeMigrationImpact {
                         !(VclType.from(field).referenceTarget() instanceof
                             VclReferenceTarget.Dataset reference) ||
                         !reference.datasetId().equals(previous.schema().id())
-                    ) continue;
+                    ) {
+                        continue;
+                    }
                     require(incoming.size() < MAX_INCOMING_REFERENCES, "REFERENCE_CHECK_LIMIT");
                     incoming
                         .addObject()
@@ -217,9 +221,11 @@ final class NativeMigrationImpact {
 
     private static boolean blockedByOwner(JsonNode owners) {
         boolean external = false;
-        for (var owner : owners)
-            for (var dependency : owner.path("dependencies"))
+        for (var owner : owners) {
+            for (var dependency : owner.path("dependencies")) {
                 external |= dependency.path("blocking").booleanValue();
+            }
+        }
         return external;
     }
 
@@ -283,6 +289,8 @@ final class NativeMigrationImpact {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

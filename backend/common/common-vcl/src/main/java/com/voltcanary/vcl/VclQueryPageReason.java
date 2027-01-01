@@ -10,7 +10,9 @@ public enum VclQueryPageReason {
 
     @JsonCreator
     public static VclQueryPageReason fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("QueryPageReason is required");
+        if (value == null) {
+            throw new IllegalArgumentException("QueryPageReason is required");
+        }
         return valueOf(value);
     }
 

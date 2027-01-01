@@ -1,9 +1,9 @@
 package com.voltcanary.ingestion.adapter.http;
 
-import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.events.telemetry.ObservationClock;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;

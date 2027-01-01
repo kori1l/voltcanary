@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -45,7 +46,7 @@ public class VariableRollouts {
         VariableBindings bindings,
         VariableBindingAccess rows,
         VariableRolloutStore store,
-        org.springframework.transaction.PlatformTransactionManager transactionManager
+        PlatformTransactionManager transactionManager
     ) {
         this.variables = variables;
         this.accounts = accounts;
@@ -65,9 +66,9 @@ public class VariableRollouts {
             UUID account = accounts.currentAccount(user).getId();
             variables.lockAccount(account);
             var definition = variables.get(account, type, variable);
-            if (
-                definition.archived() && request.enabled()
-            ) throw DeviceFailure.VARIABLE_ARCHIVED.because("Variable archived");
+            if (definition.archived() && request.enabled()) {
+                throw DeviceFailure.VARIABLE_ARCHIVED.because("Variable archived");
+            }
             if (
                 request.targets() == null ||
                 request.targets().isEmpty() ||
@@ -89,9 +90,9 @@ public class VariableRollouts {
             // Authorize the complete batch before creating any intent.
             request.targets().forEach(target -> {
                 var source = rows.source(account, target.deviceId(), target.sourceId(), false);
-                if (!source.deviceType().equals(type)) throw new InvalidRequestException(
-                    DeviceMessages.ROLLOUT_DEVICE_TYPE_MISMATCH
-                );
+                if (!source.deviceType().equals(type)) {
+                    throw new InvalidRequestException(DeviceMessages.ROLLOUT_DEVICE_TYPE_MISMATCH);
+                }
             });
             return request
                 .targets()
@@ -135,12 +136,9 @@ public class VariableRollouts {
         try {
             return transactions.execute(status -> {
                 VariableRolloutStatus state = store.lockStatus(targetId);
-                if (state == VariableRolloutStatus.APPLIED) return new Result(
-                    targetId,
-                    source,
-                    state,
-                    null
-                );
+                if (state == VariableRolloutStatus.APPLIED) {
+                    return new Result(targetId, source, state, null);
+                }
                 int version = target.expectedVersion();
                 bindings.save(
                     user,

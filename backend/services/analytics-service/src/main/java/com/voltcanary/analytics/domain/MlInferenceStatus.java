@@ -15,7 +15,9 @@ public enum MlInferenceStatus {
 
     @JsonCreator
     public static MlInferenceStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("MlInferenceStatus is required");
+        if (value == null) {
+            throw new IllegalArgumentException("MlInferenceStatus is required");
+        }
         return valueOf(value);
     }
 }

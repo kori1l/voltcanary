@@ -1,9 +1,12 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCompiler;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 /** The diagnostic scheduler remains opt-in; owner adapters can be reused by later worker stages. */
 @Configuration
@@ -37,9 +40,9 @@ public class VclWorkerWiring {
     WorkerWindowAlertDelivery workerWindowAlertDelivery(
         JdbcKeyedStateStore store,
         JdbcRuleDeployments deployments,
-        org.springframework.web.client.RestClient.Builder builder,
-        com.voltcanary.analytics.config.AnalyticsDownstreamProperties downstream,
-        com.voltcanary.common.web.VclWorkerIdentityProperties identity
+        RestClient.Builder builder,
+        AnalyticsDownstreamProperties downstream,
+        VclWorkerIdentityProperties identity
     ) {
         return new WorkerWindowAlertDelivery(store, deployments, builder, downstream, identity);
     }

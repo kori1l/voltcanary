@@ -52,10 +52,7 @@ public final class DeviceGroupWorkflow {
     private final PrimaryReviewBindings journal;
     private final Clock clock;
 
-    ContextSources.Page context(
-        IntentPlans.ModelInput input,
-        OrchestrationPorts.Session session
-    ) {
+    ContextSources.Page context(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
         var catalogue = catalogue(input, session);
         var data = mapper.createObjectNode();
         var context = data.putObject("context");
@@ -99,7 +96,9 @@ public final class DeviceGroupWorkflow {
             plans.request(session.owner(), input.state().planId(), input.token().requestId())
         );
         String id = request.path("selectedReviewId").asText(input.state().focus().reviewId());
-        if (id == null) return Optional.empty();
+        if (id == null) {
+            return Optional.empty();
+        }
         var stored = reviews.find(UUID.fromString(id), session.owner());
         return saved(stored.plan().id(), session).map(draft -> stored);
     }
@@ -113,7 +112,9 @@ public final class DeviceGroupWorkflow {
         if (
             !command.schemaId().equals(DeviceGroupSkill.COMMAND_SCHEMA) ||
             !command.schemaVersion().equals(DeviceGroupSkill.VERSION)
-        ) throw IntentPlans.reject("DEVICE_GROUP_SKILL_VERSION_CHANGED");
+        ) {
+            throw IntentPlans.reject("DEVICE_GROUP_SKILL_VERSION_CHANGED");
+        }
         validator.validateRegistered(DeviceGroupSkill.schema(mapper), command.payload());
         var catalogue = catalogue(input, session);
         var check = checks(session, catalogue);
@@ -168,9 +169,9 @@ public final class DeviceGroupWorkflow {
         List<String> messages
     ) {
         var current = draft(input, session);
-        if (payload.path(DeviceGroupSkill.COLUMNS).isNull()) return current.orElseThrow(
-            DeviceGroupWorkflow::listRequired
-        );
+        if (payload.path(DeviceGroupSkill.COLUMNS).isNull()) {
+            return current.orElseThrow(DeviceGroupWorkflow::listRequired);
+        }
         var columns = new ArrayList<DeviceGroupColumn>();
         payload
             .path(DeviceGroupSkill.COLUMNS)
@@ -187,19 +188,18 @@ public final class DeviceGroupWorkflow {
             .filter(parsed -> !parsed.isEmpty())
             .findFirst()
             .orElseThrow(DeviceGroupWorkflow::listRequired);
-        if (rows.size() > DeviceListParser.MAX_ROWS) throw new DeviceReviewBlocked(
-            DeviceReviewBlocked.Reason.DEVICE_LIST_TOO_LONG,
-            List.of(),
-            String.valueOf(DeviceListParser.MAX_ROWS)
-        );
+        if (rows.size() > DeviceListParser.MAX_ROWS) {
+            throw new DeviceReviewBlocked(
+                DeviceReviewBlocked.Reason.DEVICE_LIST_TOO_LONG,
+                List.of(),
+                String.valueOf(DeviceListParser.MAX_ROWS)
+            );
+        }
         return new DeviceGroupDraft(rows, Map.of(), null);
     }
 
     private static DeviceReviewBlocked listRequired() {
-        return new DeviceReviewBlocked(
-            DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED,
-            List.of()
-        );
+        return new DeviceReviewBlocked(DeviceReviewBlocked.Reason.DEVICE_LIST_REQUIRED, List.of());
     }
 
     private DeviceGroupDraft corrected(
@@ -214,7 +214,9 @@ public final class DeviceGroupWorkflow {
             String column = text(item.path("column"));
             String value = text(item.path("value"));
             if (kind == DeviceGroupEditKind.SET) {
-                if (column == null || value == null) throw correctionRejected();
+                if (column == null || value == null) {
+                    throw correctionRejected();
+                }
                 boolean supplied = messages.stream().anyMatch(message -> message.contains(value));
                 if (!supplied && !catalogueValue(draft, column, value, check)) {
                     throw correctionRejected();
@@ -340,9 +342,9 @@ public final class DeviceGroupWorkflow {
             input.currentMessage().text(),
             Map.of()
         );
-        if (!catalogue.scope().equals(session.owner())) throw IntentPlans.reject(
-            "DEVICE_GROUP_SESSION_CHANGED"
-        );
+        if (!catalogue.scope().equals(session.owner())) {
+            throw IntentPlans.reject("DEVICE_GROUP_SESSION_CHANGED");
+        }
         return catalogue;
     }
 
@@ -350,8 +352,10 @@ public final class DeviceGroupWorkflow {
         OrchestrationPorts.Session session,
         AuthorizedPlanningContext.Prepared catalogue
     ) {
-        return new DeviceGroupCheck(types(catalogue), (name, type) ->
-            !authority.existingDevices(name, type, session.authorization()).isEmpty()
+        return new DeviceGroupCheck(
+            types(catalogue),
+            (name, type) ->
+                !authority.existingDevices(name, type, session.authorization()).isEmpty()
         );
     }
 

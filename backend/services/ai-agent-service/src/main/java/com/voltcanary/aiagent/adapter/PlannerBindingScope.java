@@ -61,7 +61,9 @@ public record PlannerBindingScope(
         JsonNode offeredFacts
     ) {
         var result = input.<ObjectNode>deepCopy();
-        if (type.isEmpty()) return result;
+        if (type.isEmpty()) {
+            return result;
+        }
         var variants = (ArrayNode) result.at("/properties/binding/oneOf");
         for (int i = variants.size() - 1; i >= 0; i--) {
             var variant = variants.get(i);
@@ -69,28 +71,38 @@ public record PlannerBindingScope(
                 !BindingKind.FACT_REF.wireValue().equals(
                     variant.at("/properties/kind/const").asText()
                 )
-            ) continue;
+            ) {
+                continue;
+            }
             var ids = mapper.createArrayNode();
             for (var fact : offeredFacts) {
                 String id = fact.path("factId").asText();
-                if (type.equals(facts.get(id))) ids.add(id);
+                if (type.equals(facts.get(id))) {
+                    ids.add(id);
+                }
             }
-            if (ids.isEmpty()) variants.remove(i);
-            else ((ObjectNode) variant.at("/properties/factId")).set("enum", ids);
+            if (ids.isEmpty()) {
+                variants.remove(i);
+            } else {
+                ((ObjectNode) variant.at("/properties/factId")).set("enum", ids);
+            }
         }
         return result;
     }
 
     public void validate(JsonNode proposal) {
         var producers = new TreeMap<>(stepIntents);
-        for (var step : proposal.path("steps"))
+        for (var step : proposal.path("steps")) {
             producers.put(step.path("stepId").asText(), step.path("intentId").asText());
-        for (var step : proposal.path("steps"))
+        }
+        for (var step : proposal.path("steps")) {
             for (var input : step.path("inputs")) {
                 String intent = step.path("intentId").asText();
                 String field = input.path("field").asText();
                 String expected = inputType(intent, field);
-                if (expected == null) continue;
+                if (expected == null) {
+                    continue;
+                }
                 String kind = input.at("/binding/kind").asText();
                 if (BindingKind.FACT_REF.wireValue().equals(kind)) {
                     validateFact(proposal, input.path("binding"), intent + "." + field, expected);
@@ -104,21 +116,24 @@ public record PlannerBindingScope(
                     );
                 }
             }
+        }
     }
 
     private void validateFact(JsonNode proposal, JsonNode binding, String target, String expected) {
         String actual = facts.get(binding.path("factId").asText());
-        if (!expected.equals(actual)) throw new ModelProposalRejected(
-            proposal,
-            TypeMismatch.FACT_BINDING_TYPE_MISMATCH +
-                ": " +
-                target +
-                " requires " +
-                expected +
-                ", but the selected fact has type " +
-                actual +
-                ". Use compatible factBindingTypes/inputBindingTypes or leave optional routing inputs empty. A selected dashboard review is the work subject, not a device binding."
-        );
+        if (!expected.equals(actual)) {
+            throw new ModelProposalRejected(
+                proposal,
+                TypeMismatch.FACT_BINDING_TYPE_MISMATCH +
+                    ": " +
+                    target +
+                    " requires " +
+                    expected +
+                    ", but the selected fact has type " +
+                    actual +
+                    ". Use compatible factBindingTypes/inputBindingTypes or leave optional routing inputs empty. A selected dashboard review is the work subject, not a device binding."
+            );
+        }
     }
 
     /** An unknown producer is a dependency error, reported by the graph checks with exact step IDs. */
@@ -131,12 +146,18 @@ public record PlannerBindingScope(
     ) {
         String step = binding.path("stepId").asText();
         String producer = producers.get(step);
-        if (producer == null) return;
+        if (producer == null) {
+            return;
+        }
         var declared = outputs.get(producer);
-        if (declared == null) return;
+        if (declared == null) {
+            return;
+        }
         String key = binding.path("outputKey").asText();
         String actual = declared.get(key);
-        if (expected.equals(actual)) return;
+        if (expected.equals(actual)) {
+            return;
+        }
         var compatible = declared
             .entrySet()
             .stream()

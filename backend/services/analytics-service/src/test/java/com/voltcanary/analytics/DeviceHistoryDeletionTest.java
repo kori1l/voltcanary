@@ -6,7 +6,9 @@ import com.voltcanary.analytics.repository.DeviceHistoryRepository;
 import com.voltcanary.analytics.service.DeviceHistoryDeletion;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcDeviceFence;
+import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,7 +37,7 @@ class DeviceHistoryDeletionTest {
         UUID retained = UUID.randomUUID(),
             purged = UUID.randomUUID(),
             untouched = UUID.randomUUID();
-        for (UUID device : java.util.List.of(retained, purged, untouched)) {
+        for (UUID device : List.of(retained, purged, untouched)) {
             jdbc.update(
                 "insert into analytics_jobs(id,device_id,job_type,status,active_key,created_at) values(?,?,'RECALCULATION','PENDING','ACTIVE',CURRENT_TIMESTAMP)",
                 UUID.randomUUID(),
@@ -134,7 +136,7 @@ class DeviceHistoryDeletionTest {
             device
         );
         tx.executeWithoutResult(status -> history.close(device, false));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             tx.executeWithoutResult(status -> history.close(device, true))
         ).isInstanceOf(ApplicationFailure.class);
         tx.executeWithoutResult(status -> assertThat(history.writable(device)).isFalse());

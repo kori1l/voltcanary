@@ -21,10 +21,17 @@ final class DashboardStepGuidance {
         boolean withoutReadings = false;
         for (var device : workflowContext.path("dashboardDevices")) {
             var hasMetrics = device.path("hasMetrics");
-            if (!hasMetrics.isBoolean()) continue;
-            if (hasMetrics.booleanValue()) withReadings = true;
-            else withoutReadings = true;
+            if (!hasMetrics.isBoolean()) {
+                continue;
+            }
+            if (hasMetrics.booleanValue()) {
+                withReadings = true;
+            } else {
+                withoutReadings = true;
+            }
         }
-        return withReadings && withoutReadings ? OWN_PART + "\n" + DEVICE_WITHOUT_READINGS : OWN_PART;
+        return withReadings && withoutReadings
+            ? OWN_PART + "\n" + DEVICE_WITHOUT_READINGS
+            : OWN_PART;
     }
 }

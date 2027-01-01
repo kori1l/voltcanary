@@ -123,7 +123,9 @@ public final class PrimaryDashboardReviews {
         String authorization,
         Object pinnedDraftTarget
     ) {
-        if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        if (prior == null) {
+            throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        }
         Map<String, Object> restore =
             steps == 0 ? Map.of("keepReview", true) : Map.of("restoreSteps", steps);
         plan = replace(
@@ -160,14 +162,13 @@ public final class PrimaryDashboardReviews {
             compiled.intent()
         );
         plan = compositions.compile(plan, context, proposed, authorization);
-        if (plan.actions().size() != 1) throw new DashboardPreparationRejected(plan.explanation());
+        if (plan.actions().size() != 1) {
+            throw new DashboardPreparationRejected(plan.explanation());
+        }
         return plan;
     }
 
-    private static AgentPlan described(
-        AgentPlan plan,
-        DashboardOperationCompiler.Result compiled
-    ) {
+    private static AgentPlan described(AgentPlan plan, DashboardOperationCompiler.Result compiled) {
         var action = plan.actions().getFirst();
         var metadata = new LinkedHashMap<>(action.parameters());
         metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
@@ -202,18 +203,22 @@ public final class PrimaryDashboardReviews {
         if (
             envelope.operations().size() != DashboardReviewPolicy.ACTION_COUNT ||
             !(envelope.operations().getFirst() instanceof
-                    DashboardOperation.RenameDashboard renamed)
-        ) throw IntentPlans.reject("DASHBOARD_NAME_ONLY_EDIT");
+                DashboardOperation.RenameDashboard renamed)
+        ) {
+            throw IntentPlans.reject("DASHBOARD_NAME_ONLY_EDIT");
+        }
         if (
             !draftTarget.current(prior, pinnedDraftTarget, authorization).equals(pinnedDraftTarget)
-        ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        ) {
+            throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        }
         var draft = draftTarget.read(
             String.valueOf(((Map<?, ?>) pinnedDraftTarget).get(DashboardDraftTarget.DASHBOARD_ID)),
             authorization
         );
-        if (!draft.target().equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-            "DASHBOARD_DRAFT_VERSION_CHANGED"
-        );
+        if (!draft.target().equals(pinnedDraftTarget)) {
+            throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        }
         // The owner stores a trimmed dashboard name.
         String name = renamed.name().trim();
         var definition = draft.definition().<ObjectNode>deepCopy().put("name", name);
@@ -249,9 +254,9 @@ public final class PrimaryDashboardReviews {
         Object pinnedDraftTarget
     ) {
         var target = draftTarget.load(prior, authorization);
-        if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-            "DASHBOARD_DRAFT_VERSION_CHANGED"
-        );
+        if (!target.equals(pinnedDraftTarget)) {
+            throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        }
         var prepared = plan.actions().getFirst();
         var values = new LinkedHashMap<>(prepared.parameters());
         values.putAll(target);

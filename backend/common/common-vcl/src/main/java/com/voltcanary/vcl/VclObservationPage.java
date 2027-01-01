@@ -1,10 +1,14 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.events.telemetry.ConfiguredFields;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -40,7 +44,9 @@ public record VclObservationPage(
             eventTimeProvenance != VclJournalTimeProvenance.UNQUALIFIED ||
             negativeEvidenceReady ||
             ruleExecutionReady
-        ) invalid();
+        ) {
+            invalid();
+        }
         observations = observations
             .stream()
             .map(JsonNode::deepCopy)
@@ -60,10 +66,14 @@ public record VclObservationPage(
                 next <= checkpoint ||
                 next > through ||
                 (!ranged && next != checkpoint + CHECKPOINT_INCREMENT)
-            ) invalid();
+            ) {
+                invalid();
+            }
             if (ranged) {
                 var at = Instant.parse(value.path("eventTime").textValue());
-                if (at.isBefore(from) || !at.isBefore(until)) invalid();
+                if (at.isBefore(from) || !at.isBefore(until)) {
+                    invalid();
+                }
             }
             checkpoint = next;
         }
@@ -77,7 +87,9 @@ public record VclObservationPage(
             (hasMore &&
                 truncationReason == VclObservationTruncationReason.PAGE_ROWS &&
                 observations.size() != request.limit())
-        ) invalid();
+        ) {
+            invalid();
+        }
     }
 
     public static VclObservationPage of(
@@ -111,7 +123,9 @@ public record VclObservationPage(
         boolean more,
         VclObservationTruncationReason reason
     ) {
-        if (request.eventFrom() == null) invalid();
+        if (request.eventFrom() == null) {
+            invalid();
+        }
         String next = rows.isEmpty()
             ? request.afterCheckpoint()
             : rows.getLast().path("checkpoint").textValue();
@@ -145,18 +159,20 @@ public record VclObservationPage(
 
     /** Cross-check values against the separately authenticated source schema, not just self-described row types. */
     public void requireSchema(JsonNode definition) {
-        var expected = new java.util.HashMap<String, String>();
+        var expected = new HashMap<String, String>();
         for (var field : definition.path("fields")) {
-            if (
-                expected.putIfAbsent(field.path("id").asText(), fieldIdentity(field)) != null
-            ) invalid();
+            if (expected.putIfAbsent(field.path("id").asText(), fieldIdentity(field)) != null) {
+                invalid();
+            }
         }
         for (var observation : observations) {
-            var actual = new java.util.HashMap<String, String>();
+            var actual = new HashMap<String, String>();
             observation
                 .path("fields")
                 .forEach(field -> actual.put(field.path("fieldId").asText(), fieldIdentity(field)));
-            if (!expected.equals(actual)) invalid();
+            if (!expected.equals(actual)) {
+                invalid();
+            }
         }
     }
 
@@ -173,13 +189,17 @@ public record VclObservationPage(
         byte[] bytes = VclCanonical.encode(VclJson.PLAIN.valueToTree(this)).getBytes(
             StandardCharsets.UTF_8
         );
-        if (bytes.length > MAX_BYTES) invalid();
+        if (bytes.length > MAX_BYTES) {
+            invalid();
+        }
         return bytes;
     }
 
     public static VclObservationPage parse(byte[] bytes) {
         try {
-            if (bytes == null || bytes.length > MAX_BYTES) invalid();
+            if (bytes == null || bytes.length > MAX_BYTES) {
+                invalid();
+            }
             var value = PARSER.readJson(bytes);
             fields(
                 value,
@@ -204,7 +224,9 @@ public record VclObservationPage(
                 !value.path("observations").isArray() ||
                 (!value.path("truncationReason").isNull() &&
                     !value.path("truncationReason").isTextual())
-            ) invalid();
+            ) {
+                invalid();
+            }
             var rows = new ArrayList<JsonNode>();
             value.path("observations").forEach(rows::add);
             return new VclObservationPage(
@@ -270,7 +292,9 @@ public record VclObservationPage(
             value.path("ruleExecutionReady").booleanValue() ||
             !value.path("fields").isArray() ||
             value.path("fields").size() > TelemetryFieldConstraints.MAX_FIELDS
-        ) invalid();
+        ) {
+            invalid();
+        }
         instant(value.path("eventTime"), true);
         instant(value.path("recordedAt"), true);
         instant(value.path("receivedAt"), false);
@@ -299,15 +323,21 @@ public record VclObservationPage(
                     );
                 }
             );
-            if (!ids.add(uuid(field.path("fieldId")))) invalid();
-            if (decimal) UNITS.require(field.path("unit").textValue(), "");
+            if (!ids.add(uuid(field.path("fieldId")))) {
+                invalid();
+            }
+            if (decimal) {
+                UNITS.require(field.path("unit").textValue(), "");
+            }
             if (type == VclSourceFieldType.REF) {
                 var target = field.path("target");
                 fields(target, Set.of("kind", "resourceKind"));
                 try {
                     if (
                         !VclReferenceTarget.SPATIAL_FEATURE.equals(VclReferenceTarget.from(target))
-                    ) invalid();
+                    ) {
+                        invalid();
+                    }
                 } catch (IllegalArgumentException invalidTarget) {
                     invalid();
                 }
@@ -319,9 +349,13 @@ public record VclObservationPage(
                     !VclObservationProfile.MISSING_INPUT_REASON.equals(
                         field.path("reason").textValue()
                     )
-                ) invalid();
+                ) {
+                    invalid();
+                }
             } else {
-                if (!field.path("reason").isNull()) invalid();
+                if (!field.path("reason").isNull()) {
+                    invalid();
+                }
                 validateKnownValue(field, type);
             }
         }
@@ -330,15 +364,15 @@ public record VclObservationPage(
     private static void validateKnownValue(JsonNode field, VclSourceFieldType type) {
         switch (type) {
             case BOOLEAN -> {
-                if (!field.path("value").isBoolean()) invalid();
+                if (!field.path("value").isBoolean()) {
+                    invalid();
+                }
             }
             case DECIMAL -> {
                 String text = field.path("value").textValue();
-                if (
-                    !com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalDecimal(
-                        text
-                    ).equals(text)
-                ) invalid();
+                if (!ConfiguredFields.canonicalDecimal(text).equals(text)) {
+                    invalid();
+                }
             }
             case POINT -> {
                 var point = field.path("value");
@@ -352,31 +386,29 @@ public record VclObservationPage(
                         .decimalValue()
                         .abs()
                         .compareTo(
-                            java.math.BigDecimal.valueOf(
-                                TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES
-                            )
+                            BigDecimal.valueOf(TelemetryFieldConstraints.MAX_LONGITUDE_DEGREES)
                         ) > 0 ||
                     latitude
                         .decimalValue()
                         .abs()
                         .compareTo(
-                            java.math.BigDecimal.valueOf(
-                                TelemetryFieldConstraints.MAX_LATITUDE_DEGREES
-                            )
+                            BigDecimal.valueOf(TelemetryFieldConstraints.MAX_LATITUDE_DEGREES)
                         ) > 0
-                ) invalid();
+                ) {
+                    invalid();
+                }
             }
             case REF -> uuid(field.path("value"));
-            case INSTANT -> com.voltcanary.common.events.telemetry.ConfiguredFields.canonicalInstant(
-                field.path("value").textValue()
-            );
+            case INSTANT -> ConfiguredFields.canonicalInstant(field.path("value").textValue());
             case TEXT -> {
                 String text = field.path("value").textValue();
                 if (
                     text == null ||
                     text.codePointCount(0, text.length()) > MAX_FIELD_TEXT_CODE_POINTS ||
                     !StandardCharsets.UTF_8.newEncoder().canEncode(text)
-                ) invalid();
+                ) {
+                    invalid();
+                }
             }
         }
     }
@@ -418,29 +450,39 @@ public record VclObservationPage(
     }
 
     private static void instant(JsonNode value, boolean microseconds) {
-        if (!value.isTextual()) invalid();
+        if (!value.isTextual()) {
+            invalid();
+        }
         Instant instant = Instant.parse(value.textValue());
-        int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
+        int year = instant.atOffset(ZoneOffset.UTC).getYear();
         if (
             !instant.toString().equals(value.textValue()) ||
             year < TelemetryFieldConstraints.MIN_INSTANT_YEAR ||
             year > TelemetryFieldConstraints.MAX_INSTANT_YEAR ||
             (microseconds &&
                 instant.getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0)
-        ) invalid();
+        ) {
+            invalid();
+        }
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) invalid();
+        if (!value.isTextual()) {
+            invalid();
+        }
         UUID id = UUID.fromString(value.textValue());
-        if (!id.toString().equals(value.textValue())) invalid();
+        if (!id.toString().equals(value.textValue())) {
+            invalid();
+        }
         return id;
     }
 
     private static void fields(JsonNode value, Set<String> expected) {
         var actual = new HashSet<String>();
         value.fieldNames().forEachRemaining(actual::add);
-        if (!value.isObject() || !actual.equals(expected)) invalid();
+        if (!value.isObject() || !actual.equals(expected)) {
+            invalid();
+        }
     }
 
     private static void invalid() {

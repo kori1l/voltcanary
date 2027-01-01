@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -66,10 +68,14 @@ public final class DurableSustained {
         );
         store.register(key, pins, encode(VclSustainedPlan.Cursor.empty(), null));
         var replay = replay(sample.id(), digest);
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         var lease = store.acquire(key, pins, holder);
         replay = replay(sample.id(), digest);
-        if (replay != null) return replay;
+        if (replay != null) {
+            return replay;
+        }
         var before = decode(lease.snapshot().state());
         var openedAt = before.openedAt() == null ? sample.at() : before.openedAt();
         VclSustainedPlan.Cursor cursor;
@@ -118,16 +124,15 @@ public final class DurableSustained {
         JournalPin journal
     ) {
         var rows = history.read(from, through);
-        if (rows.size() > VclDurationWitnessKernel.MAX_INPUTS) throw new VclException(
-            "WITNESS_INPUT_LIMIT",
-            ""
-        );
+        if (rows.size() > VclDurationWitnessKernel.MAX_INPUTS) {
+            throw new VclException("WITNESS_INPUT_LIMIT", "");
+        }
         var episodes = new LinkedHashMap<String, VclDurationWitnessKernel.Episode>();
         var previousEpisodes = new LinkedHashMap<String, VclDurationWitnessKernel.Episode>();
         var cursor = VclSustainedPlan.Cursor.empty();
         var previousCursor = VclSustainedPlan.Cursor.empty();
         boolean seen = false;
-        var ids = new java.util.HashSet<UUID>();
+        var ids = new HashSet<UUID>();
         for (var row : rows
             .stream()
             .sorted(
@@ -147,17 +152,15 @@ public final class DurableSustained {
             if (!trigger.id().equals(row.id())) {
                 var previous = plan.advance(key, previousCursor, point);
                 previousCursor = previous.cursor();
-                if (previous.episode() != null) previousEpisodes.put(
-                    previous.episode().occurrenceDigest(),
-                    previous.episode()
-                );
+                if (previous.episode() != null) {
+                    previousEpisodes.put(previous.episode().occurrenceDigest(), previous.episode());
+                }
             }
             var next = plan.advance(key, cursor, point);
             cursor = next.cursor();
-            if (next.episode() != null) episodes.put(
-                next.episode().occurrenceDigest(),
-                next.episode()
-            );
+            if (next.episode() != null) {
+                episodes.put(next.episode().occurrenceDigest(), next.episode());
+            }
         }
         if (!seen || cursor.pending() == null || !through.equals(cursor.pending().at())) {
             throw new VclException("SUSTAINED_REPLAY_INPUT_CHANGED", "");
@@ -174,12 +177,16 @@ public final class DurableSustained {
         var removed = payload.putArray("removed");
         var outputs = new ArrayList<KeyedStateStore.Output>();
         episodes.forEach((occurrence, episode) -> {
-            if (episode.equals(previousEpisodes.get(occurrence))) return;
+            if (episode.equals(previousEpisodes.get(occurrence))) {
+                return;
+            }
             revisions.add(episodePayload(episode));
             outputs.add(output(episode, journal, trigger.id()));
         });
         previousEpisodes.forEach((occurrence, episode) -> {
-            if (episodes.containsKey(occurrence)) return;
+            if (episodes.containsKey(occurrence)) {
+                return;
+            }
             removed.add(episodePayload(episode));
             var retraction = episodePayload(episode)
                 .put("profile", PROFILE)
@@ -213,11 +220,12 @@ public final class DurableSustained {
 
     private KeyedStateStore.Receipt replay(UUID id, String digest) {
         var receipt = store.inputReceipt(key, pins, KeyedStateStore.InputKind.OBSERVATION, id, 1);
-        if (receipt.isEmpty()) return null;
-        if (!digest.equals(receipt.get().inputDigest())) throw new VclException(
-            "KEY_INPUT_CONFLICT",
-            ""
-        );
+        if (receipt.isEmpty()) {
+            return null;
+        }
+        if (!digest.equals(receipt.get().inputDigest())) {
+            throw new VclException("KEY_INPUT_CONFLICT", "");
+        }
         authorize.run();
         return new KeyedStateStore.Receipt(receipt.get().committedRevision(), true);
     }
@@ -245,9 +253,7 @@ public final class DurableSustained {
         );
     }
 
-    private static com.fasterxml.jackson.databind.node.ObjectNode episodePayload(
-        VclDurationWitnessKernel.Episode episode
-    ) {
+    private static ObjectNode episodePayload(VclDurationWitnessKernel.Episode episode) {
         return JsonNodeFactory.instance
             .objectNode()
             .put("occurrence", episode.occurrenceDigest())
@@ -270,12 +276,15 @@ public final class DurableSustained {
             .put("startedAt", text(cursor.startedAt()))
             .put("emitted", cursor.emitted());
         var point = cursor.pending();
-        if (point == null) value.putNull("pending");
-        else value
-            .putObject("pending")
-            .put("id", point.id().toString())
-            .put("at", point.at().toString())
-            .put("truth", point.truth().name());
+        if (point == null) {
+            value.putNull("pending");
+        } else {
+            value
+                .putObject("pending")
+                .put("id", point.id().toString())
+                .put("at", point.at().toString())
+                .put("truth", point.truth().name());
+        }
         return state(value);
     }
 
@@ -307,7 +316,9 @@ public final class DurableSustained {
                 (start == null) != (startedAt == null) ||
                 (start == null && emitted) ||
                 (start != null && (point == null || !startedAt.isBefore(point.at())))
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             return new Stored(
                 new VclSustainedPlan.Cursor(point, start, startedAt, emitted),
                 instant(value.path("openedAt"))

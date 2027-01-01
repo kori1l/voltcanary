@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.position.PositionFreshness;
 import com.voltcanary.telemetry.domain.PositionPoint;
@@ -56,6 +57,6 @@ class PositionFreshnessContractTest {
                 "{\"freshness\":" + value + "}",
                 PositionEvidence.Latest.class
             )
-        ).isInstanceOf(com.fasterxml.jackson.databind.JsonMappingException.class);
+        ).isInstanceOf(JsonMappingException.class);
     }
 }

@@ -344,7 +344,9 @@ class WorkerObservationOpeningTest {
         doAnswer(call -> {
             if (
                 scenario.candidate() != Candidate.SEEN && scenario.candidate() != Candidate.CONFLICT
-            ) return Optional.empty();
+            ) {
+                return Optional.empty();
+            }
             var receipt = mock(KeyedStateStore.InputReceipt.class);
             UUID input = call.getArgument(3);
             var event = event(scenario, input.equals(event(6)) ? 6 : 7);
@@ -398,7 +400,9 @@ class WorkerObservationOpeningTest {
             .thenAnswer(call -> {
                 transcript.note("schedule", call.getArguments());
                 KeyedStateStore.Transition unchanged = call.getArgument(3);
-                if (scenario.candidate() == Candidate.ALREADY_SCHEDULED) return unchanged;
+                if (scenario.candidate() == Candidate.ALREADY_SCHEDULED) {
+                    return unchanged;
+                }
                 return new KeyedStateStore.Transition(
                     unchanged.inputId(),
                     unchanged.inputRevision(),

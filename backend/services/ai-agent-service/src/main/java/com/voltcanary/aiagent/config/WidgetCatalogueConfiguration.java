@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.springai.SpringAiCapabilityEmbeddings;
 import com.voltcanary.aiagent.service.WidgetCatalogueSearch;
 import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +17,7 @@ public class WidgetCatalogueConfiguration {
     WidgetCatalogueSearch widgetCatalogueSearch(
         ObjectMapper mapper,
         WidgetEmbeddingProperties properties,
-        io.micrometer.observation.ObservationRegistry observations
+        ObservationRegistry observations
     ) {
         return new WidgetCatalogueSearch(
             mapper,

@@ -68,7 +68,9 @@ class SourceCoverageHttpContractTest {
         boolean qualified
     ) throws Exception {
         var body = proof();
-        if (qualified) body.put("eventTimeBasis", "SOURCE_EVENT_TIME_V1");
+        if (qualified) {
+            body.put("eventTimeBasis", "SOURCE_EVENT_TIME_V1");
+        }
         when(owner.attest(any(), any())).thenReturn(
             new SourceCoverageAttestations.Result(
                 UUID.fromString(body.path("proofId").asText()),

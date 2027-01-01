@@ -46,7 +46,9 @@ public enum PredictionStatus {
 
     @JsonCreator
     public static PredictionStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("PredictionStatus is required");
+        if (value == null) {
+            throw new IllegalArgumentException("PredictionStatus is required");
+        }
         return valueOf(value);
     }
 }

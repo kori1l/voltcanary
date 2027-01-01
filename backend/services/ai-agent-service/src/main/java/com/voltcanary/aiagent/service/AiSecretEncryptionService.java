@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,7 +21,7 @@ public class AiSecretEncryptionService {
 
     private final String encryptionKey;
     private final String keyVersion;
-    private final java.util.Map<String, String> previousKeys;
+    private final Map<String, String> previousKeys;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AiSecretEncryptionService(AiAgentProperties properties) {
@@ -28,10 +29,12 @@ public class AiSecretEncryptionService {
         String keyVersion = properties.getSecrets().getKeyVersion();
         this.encryptionKey = encryptionKey == null ? "" : encryptionKey;
         this.keyVersion = keyVersion == null || keyVersion.isBlank() ? "v1" : keyVersion;
-        this.previousKeys = java.util.Map.copyOf(properties.getSecrets().getPreviousKeys());
-        if (previousKeys.containsKey(this.keyVersion)) throw new IllegalArgumentException(
-            "Current encryption key version cannot be a previous key"
-        );
+        this.previousKeys = Map.copyOf(properties.getSecrets().getPreviousKeys());
+        if (previousKeys.containsKey(this.keyVersion)) {
+            throw new IllegalArgumentException(
+                "Current encryption key version cannot be a previous key"
+            );
+        }
     }
 
     public EncryptedSecret encrypt(String plainText) {
@@ -65,9 +68,9 @@ public class AiSecretEncryptionService {
         String selected = keyVersion.equals(storedKeyVersion)
             ? encryptionKey
             : previousKeys.get(storedKeyVersion);
-        if (selected == null || selected.isBlank()) throw new IllegalStateException(
-            "Encryption key version is not configured"
-        );
+        if (selected == null || selected.isBlank()) {
+            throw new IllegalStateException("Encryption key version is not configured");
+        }
         try {
             byte[] payload = Base64.getDecoder().decode(encryptedValue);
             ByteBuffer buffer = ByteBuffer.wrap(payload);

@@ -27,8 +27,12 @@ enum DashboardEditAvailability {
      * creation review is editable before execution, or through the draft that its execution saved.
      */
     static DashboardEditAvailability of(AgentTool tool, ReviewedPlanStatus status) {
-        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) return DRAFT_UPDATE;
-        if (tool != AgentTool.CREATE_DASHBOARD) return UNAVAILABLE;
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            return DRAFT_UPDATE;
+        }
+        if (tool != AgentTool.CREATE_DASHBOARD) {
+            return UNAVAILABLE;
+        }
         return switch (status) {
             case SUCCESS -> DRAFT_UPDATE;
             case READY, SUPERSEDED -> PREVIEW_REFINEMENT;

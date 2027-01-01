@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.port;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.vcl.VclDocument;
 import java.time.Instant;
@@ -15,11 +16,5 @@ public interface NativeImports {
     NativeImport inspectJob(UUID account, UUID actor, UUID id);
     NativeImport advance(UUID account, UUID actor, UUID id, long expectedRevision);
     NativeImport cancel(UUID account, UUID actor, UUID id);
-    com.fasterxml.jackson.databind.JsonNode chunks(
-        UUID account,
-        UUID actor,
-        UUID id,
-        int afterChunk,
-        int limit
-    );
+    JsonNode chunks(UUID account, UUID actor, UUID id, int afterChunk, int limit);
 }

@@ -26,26 +26,45 @@ record HslReviewTarget(Mode mode, String vehicleKey) {
         }
     }
 
-    static Optional<HslReviewTarget> from(Map<String, Object> values, String modeField, String keyField) {
-        if (!(values.get(modeField) instanceof String mode) ||
-            !(values.get(keyField) instanceof String key) || !VALID_KEY.matcher(key).matches()) {
+    static Optional<HslReviewTarget> from(
+        Map<String, Object> values,
+        String modeField,
+        String keyField
+    ) {
+        if (
+            !(values.get(modeField) instanceof String mode) ||
+            !(values.get(keyField) instanceof String key) ||
+            !VALID_KEY.matcher(key).matches()
+        ) {
             return Optional.empty();
         }
         for (var value : Mode.values()) {
-            if (value.wireValue().equals(mode)) return Optional.of(new HslReviewTarget(value, key));
+            if (value.wireValue().equals(mode)) {
+                return Optional.of(new HslReviewTarget(value, key));
+            }
         }
         return Optional.empty();
     }
 
     boolean suppliedIn(String text) {
         return Pattern.compile("(?<![0-9])" + Pattern.quote(vehicleKey) + "(?![0-9])")
-            .matcher(text).find();
+            .matcher(text)
+            .find();
     }
 
     Map<String, Object> ownerLookup() {
-        return Map.of("protocol", "REST", "adapterConfig", Map.of(
-            PROVIDER_FIELD, PROVIDER, "transportMode", mode.wireValue(),
-            "externalVehicleId", vehicleKey
-        ));
+        return Map.of(
+            "protocol",
+            "REST",
+            "adapterConfig",
+            Map.of(
+                PROVIDER_FIELD,
+                PROVIDER,
+                "transportMode",
+                mode.wireValue(),
+                "externalVehicleId",
+                vehicleKey
+            )
+        );
     }
 }

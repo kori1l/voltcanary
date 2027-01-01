@@ -47,7 +47,9 @@ class IntervalFactsTest {
             TO,
             null
         );
-        assertThat(facts).hasSize(3).allMatch(series -> series.count() == 1);
+        assertThat(facts)
+            .hasSize(3)
+            .allMatch(series -> series.count() == 1);
         assertThat(facts).allMatch(series -> series.above() == null);
     }
 

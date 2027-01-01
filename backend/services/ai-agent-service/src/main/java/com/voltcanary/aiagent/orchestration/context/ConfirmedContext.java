@@ -22,7 +22,9 @@ public final class ConfirmedContext {
             if (
                 confirmed.output() != null &&
                 !receipts.output(confirmed.output(), session).equals(confirmed.fact().value())
-            ) throw IntentPlans.reject("RECEIPT_CONTEXT_CHANGED");
+            ) {
+                throw IntentPlans.reject("RECEIPT_CONTEXT_CHANGED");
+            }
         }
         return input.state().facts().stream().map(IntentPlans.Confirmed::fact).toList();
     }
@@ -33,9 +35,9 @@ public final class ConfirmedContext {
     ) {
         boolean includesBase = initial.includesBaseReview(input);
         var base = includesBase ? reviews.read(input, session) : null;
-        if (
-            includesBase && base == null && input.state().focus().reviewId() != null
-        ) throw IntentPlans.reject("MANDATORY_BASE_REVIEW_UNAVAILABLE");
+        if (includesBase && base == null && input.state().focus().reviewId() != null) {
+            throw IntentPlans.reject("MANDATORY_BASE_REVIEW_UNAVAILABLE");
+        }
         return base;
     }
 

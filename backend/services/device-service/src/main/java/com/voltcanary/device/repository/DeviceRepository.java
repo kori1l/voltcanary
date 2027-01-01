@@ -4,25 +4,29 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DeviceRepository extends JpaRepository<Device, UUID> {
-    @org.springframework.data.jpa.repository.Modifying
-    @Query(value = "update usage_device set temporary_demo=false where device_id=:id and temporary_demo", nativeQuery = true)
+    @Modifying
+    @Query(
+        value = "update usage_device set temporary_demo=false where device_id=:id and temporary_demo",
+        nativeQuery = true
+    )
     void preserveHistory(@Param("id") UUID id);
 
     List<Device> findByAccountIdOrderByCreatedAtAsc(UUID accountId);
 
-    @org.springframework.data.jpa.repository.Lock(
-        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
-    )
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select device from Device device where device.accountId=:accountId order by device.id")
     List<Device> lockForLifecycleByAccount(@Param("accountId") UUID accountId);
 
@@ -58,9 +62,7 @@ public interface DeviceRepository extends JpaRepository<Device, UUID> {
         @Param("ids") Collection<UUID> ids
     );
 
-    @org.springframework.data.jpa.repository.Lock(
-        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
-    )
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select device from Device device where device.id=:id and device.accountId=:accountId")
     Optional<Device> lockOwned(@Param("id") UUID id, @Param("accountId") UUID accountId);
 

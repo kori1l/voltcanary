@@ -8,9 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
+import com.voltcanary.analytics.controller.ReviewedRuleCutoversController;
+import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleCutovers;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
@@ -18,10 +22,13 @@ import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
+import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
+import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclJournalCoverage;
@@ -32,22 +39,44 @@ import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationTruncationReason;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclRuleCutoverIntent;
 import com.voltcanary.vcl.VclSourceBindingProfile;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
+import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import com.voltcanary.vcl.VclUnits;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class RuleCompilationSnapshotsTest {
 
@@ -80,7 +109,7 @@ class RuleCompilationSnapshotsTest {
     private int journalPageSize = 1;
     private String unknownSubjectCheckpoint;
     private String journalRecordedAt = "2026-11-05T00:00:03Z";
-    private java.util.function.Consumer<ObjectNode> augmentObservation = row -> {};
+    private Consumer<ObjectNode> augmentObservation = row -> {};
 
     @BeforeEach
     void start() throws Exception {
@@ -188,7 +217,9 @@ class RuleCompilationSnapshotsTest {
                 path.endsWith("/query-asof-manifest") ||
                 path.contains("/coverage/");
             assertEquals(post ? "POST" : "GET", exchange.getRequestMethod());
-            if (post) assertTrue(exchange.getRequestBody().readAllBytes().length > 0);
+            if (post) {
+                assertTrue(exchange.getRequestBody().readAllBytes().length > 0);
+            }
             var response = responses.get(path);
             byte[] body =
                 response == null
@@ -302,11 +333,7 @@ class RuleCompilationSnapshotsTest {
     @Test
     void journalCompilationEnforcesTheSameExactFieldGrant() {
         journalResponse();
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) grant.at(
-                "/definition/sourceBindings/0/fieldIds"
-            )
-        ).remove(1);
+        ((ArrayNode) grant.at("/definition/sourceBindings/0/fieldIds")).remove(1);
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").asText());
         var captured = captureJournal();
@@ -350,7 +377,7 @@ class RuleCompilationSnapshotsTest {
         var first = journalResponse();
         first.put("headCheckpoint", Long.toString(Long.MAX_VALUE));
         var json = document().json();
-        var nodes = (com.fasterxml.jackson.databind.node.ArrayNode) json.at("/spec/nodes");
+        var nodes = (ArrayNode) json.at("/spec/nodes");
         var extra = (ObjectNode) nodes.get(0).deepCopy();
         extra.put("id", "other_source");
         nodes.add(extra);
@@ -411,7 +438,7 @@ class RuleCompilationSnapshotsTest {
         var mappings = definition.putArray("fieldMappings");
         for (var key : List.of("start", "end")) {
             var id = key.equals("start") ? startField : endField;
-            ((com.fasterxml.jackson.databind.node.ArrayNode) definition.path("fields"))
+            ((ArrayNode) definition.path("fields"))
                 .addObject()
                 .put("id", id)
                 .put("label", key)
@@ -423,11 +450,7 @@ class RuleCompilationSnapshotsTest {
                 .put("sourceType", "instant")
                 .put("fieldId", id)
                 .put("vclReady", true);
-            (
-                (com.fasterxml.jackson.databind.node.ArrayNode) grant.at(
-                    "/definition/sourceBindings/0/fieldIds"
-                )
-            ).add(id);
+            ((ArrayNode) grant.at("/definition/sourceBindings/0/fieldIds")).add(id);
         }
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").textValue());
@@ -455,7 +478,7 @@ class RuleCompilationSnapshotsTest {
             .put("epoch", UUID.randomUUID().toString())
             .put("sequence", "5");
         responses.put("/data/source-bindings/" + BINDING + "/coverage/" + proof, coverage);
-        var database = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+        var database = new DriverManagerDataSource(
             "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
             "sa",
             ""
@@ -482,33 +505,27 @@ class RuleCompilationSnapshotsTest {
             .put("proofId", proof.toString())
             .put("from", from.toString())
             .put("boundary", until.toString());
-        var http = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-            new com.voltcanary.analytics.controller.ReviewedRuleCutoversController(service)
-        )
+        var http = MockMvcBuilders.standaloneSetup(new ReviewedRuleCutoversController(service))
             .setMessageConverters(
-                new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
-                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
-                    JSON.copy().findAndRegisterModules()
-                )
+                new ByteArrayHttpMessageConverter(),
+                new MappingJackson2HttpMessageConverter(JSON.copy().findAndRegisterModules())
             )
             .build();
-        var post = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
-            "/analytics/configurable-rules/compilations"
-        )
+        var post = MockMvcRequestBuilders.post("/analytics/configurable-rules/compilations")
             .header("Authorization", AUTH)
             .header("X-User-Id", ACTOR)
-            .contentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            .contentType(MediaType.APPLICATION_JSON);
         var response = http.perform(post.content(request.toString())).andReturn().getResponse();
         assertEquals(200, response.getStatus(), response.getContentAsString());
         var receipt = PARSER.readJson(response.getContentAsByteArray());
         UUID reviewId = UUID.randomUUID();
-        var apply = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+        var apply = MockMvcRequestBuilders.post(
             "/analytics/configurable/rule-cutovers/{reviewId}/apply",
             reviewId
         )
             .header("Authorization", AUTH)
             .header("X-User-Id", ACTOR)
-            .contentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            .contentType(MediaType.APPLICATION_JSON);
         var substituted = ((ObjectNode) receipt.path("checkpoint")).deepCopy();
         substituted.set("document", request.path("document"));
         var invalidApply = http
@@ -520,7 +537,7 @@ class RuleCompilationSnapshotsTest {
             "RULE_APPLY_REQUEST_INVALID",
             PARSER.readJson(invalidApply.getContentAsByteArray()).path("code").asText()
         );
-        var intent = new com.voltcanary.vcl.VclRuleCutoverIntent(
+        var intent = new VclRuleCutoverIntent(
             RULE,
             GRANT,
             null,
@@ -552,7 +569,7 @@ class RuleCompilationSnapshotsTest {
         );
         journalRecordedAt = from.plusSeconds(6).toString();
         augmentObservation = row -> {
-            var values = (com.fasterxml.jackson.databind.node.ArrayNode) row.path("fields");
+            var values = (ArrayNode) row.path("fields");
             unknownField(values, startField, "INSTANT");
             unknownField(values, endField, "INSTANT");
         };
@@ -603,7 +620,7 @@ class RuleCompilationSnapshotsTest {
             .orElseThrow();
         assertEquals(windowReceipt.path("bundleDigest").textValue(), savedWindow.digest());
         assertEquals(
-            3L * com.voltcanary.analytics.vcl.KeyedStateStore.MAX_STATE_BYTES,
+            3L * KeyedStateStore.MAX_STATE_BYTES,
             savedWindow.json().at("/ownerValidation/cost/stateBytes").longValue()
         );
         var interval = windowRule().json();
@@ -640,7 +657,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals(200, intervalResponse.getStatus(), intervalResponse.getContentAsString());
         augmentObservation = row -> {
             int checkpoint = row.path("checkpoint").asInt();
-            var values = (com.fasterxml.jackson.databind.node.ArrayNode) row.path("fields");
+            var values = (ArrayNode) row.path("fields");
             ((ObjectNode) values.get(1)).put("value", checkpoint != 3);
             int[] startOffsets = { 0, 0, 2, 1, 4 };
             instantField(values, startField, from.plusSeconds(startOffsets[checkpoint - 1]));
@@ -661,9 +678,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals("DURATION", workDuration.at("/result/literal/type").textValue());
         assertEquals("4000000", workDuration.at("/result/literal/value").textValue());
         var session = document().json();
-        var sessionNodes = (com.fasterxml.jackson.databind.node.ArrayNode) session.at(
-            "/spec/nodes"
-        );
+        var sessionNodes = (ArrayNode) session.at("/spec/nodes");
         sessionNodes.remove(1);
         ((ObjectNode) sessionNodes.get(1).path("inputs")).put("decisions", "absence");
         var opening = sessionNodes.addObject().put("id", "session").put("method", "window_session");
@@ -712,9 +727,7 @@ class RuleCompilationSnapshotsTest {
                 .textValue()
         );
         var invalidGraph = request.deepCopy();
-        var invalidNodes = (com.fasterxml.jackson.databind.node.ArrayNode) invalidGraph.at(
-            "/document/spec/nodes"
-        );
+        var invalidNodes = (ArrayNode) invalidGraph.at("/document/spec/nodes");
         var otherSession = opening.deepCopy().put("id", "other_session");
         invalidNodes.add(otherSession);
         assertCompilationRejected(http, post, invalidGraph, "GRAPH_UNREACHABLE");
@@ -728,7 +741,7 @@ class RuleCompilationSnapshotsTest {
         UUID zoneField = UUID.randomUUID();
         UUID position = UUID.randomUUID();
         UUID occurrence = UUID.randomUUID();
-        var fields = (com.fasterxml.jackson.databind.node.ArrayNode) definition.path("fields");
+        var fields = (ArrayNode) definition.path("fields");
         fields
             .addObject()
             .put("id", zoneField.toString())
@@ -767,10 +780,10 @@ class RuleCompilationSnapshotsTest {
             .put("version", "direct-occurrence-1")
             .put("subjectKey", "subject")
             .put("occurrenceKey", "occurrence");
-        var grantFields = (com.fasterxml.jackson.databind.node.ArrayNode) grant.at(
-            "/definition/sourceBindings/0/fieldIds"
-        );
-        for (var id : List.of(zoneField, position, occurrence)) grantFields.add(id.toString());
+        var grantFields = (ArrayNode) grant.at("/definition/sourceBindings/0/fieldIds");
+        for (var id : List.of(zoneField, position, occurrence)) {
+            grantFields.add(id.toString());
+        }
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").textValue());
         source.put("definitionDigest", hash(definition));
@@ -792,11 +805,11 @@ class RuleCompilationSnapshotsTest {
             .put("minimumExitObservations", 2)
             .put("accuracyFallback", "APPROVED_FLOOR");
         ((ObjectNode) witness.path("config")).put("minimumDurationUs", "0");
-        var circle = com.voltcanary.vcl.VclCircleRevision.create(
+        var circle = VclCircleRevision.create(
             zone,
             ACCOUNT,
             1,
-            new com.voltcanary.vcl.VclCircleRevision.Definition(24, 60, "100")
+            new VclCircleRevision.Definition(24, 60, "100")
         );
         var circlePath = "/data/spatial-features/" + zone + "/circle?revision=1";
         responses.put(circlePath, JSON.valueToTree(circle));
@@ -813,7 +826,7 @@ class RuleCompilationSnapshotsTest {
             .find(ACCOUNT, zoneBundle)
             .orElseThrow();
         assertTrue(savedZone.payload().contains(circle.digest()));
-        var circleImpact = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+        var circleImpact = MockMvcRequestBuilders.get(
             "/analytics/configurable-rules/circles/{id}/dependencies",
             zone
         )
@@ -831,17 +844,17 @@ class RuleCompilationSnapshotsTest {
         responses.put(
             circlePath,
             JSON.valueToTree(
-                com.voltcanary.vcl.VclCircleRevision.create(
+                VclCircleRevision.create(
                     UUID.randomUUID(),
                     ACCOUNT,
                     1,
-                    new com.voltcanary.vcl.VclCircleRevision.Definition(24, 60, "100")
+                    new VclCircleRevision.Definition(24, 60, "100")
                 )
             )
         );
         var foreignImpact = http
             .perform(
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                MockMvcRequestBuilders.get(
                     "/analytics/configurable-rules/circles/{id}/dependencies",
                     zone
                 )
@@ -855,7 +868,7 @@ class RuleCompilationSnapshotsTest {
         responses.remove(circlePath);
         var unavailableImpact = http
             .perform(
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                MockMvcRequestBuilders.get(
                     "/analytics/configurable-rules/circles/{id}/dependencies",
                     zone
                 )
@@ -882,7 +895,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals(previewed, returned);
         augmentObservation = row -> {
             long checkpoint = row.path("checkpoint").asLong();
-            var values = (com.fasterxml.jackson.databind.node.ArrayNode) row.path("fields");
+            var values = (ArrayNode) row.path("fields");
             ((ObjectNode) values.get(1)).put("value", checkpoint == 3);
             unknownField(values, startField, "INSTANT");
             unknownField(values, endField, "INSTANT");
@@ -941,9 +954,7 @@ class RuleCompilationSnapshotsTest {
         assertEquals("SESSION_NOT_OBSERVED_CLOSED", noVisit.path("reason").textValue());
         assertTrue(noVisit.path("exit").isNull());
         var unsupported = request.deepCopy();
-        var graph = (com.fasterxml.jackson.databind.node.ArrayNode) unsupported.at(
-            "/document/spec/nodes"
-        );
+        var graph = (ArrayNode) unsupported.at("/document/spec/nodes");
         for (var node : graph) {
             if (VclGraphMethod.ZONE_SESSION.matches(node.path("method"))) {
                 ((ObjectNode) node).put("method", "expectation_event");
@@ -959,11 +970,11 @@ class RuleCompilationSnapshotsTest {
         responses.put(
             circlePath,
             JSON.valueToTree(
-                com.voltcanary.vcl.VclCircleRevision.create(
+                VclCircleRevision.create(
                     zone,
                     ACCOUNT,
                     1,
-                    new com.voltcanary.vcl.VclCircleRevision.Definition(24, 60, "200")
+                    new VclCircleRevision.Definition(24, 60, "200")
                 )
             )
         );
@@ -984,7 +995,7 @@ class RuleCompilationSnapshotsTest {
             PARSER.readJson(malformed.getContentAsByteArray()).path("code").textValue()
         );
         assertTrue(paths.isEmpty());
-        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database);
+        var jdbc = new JdbcTemplate(database);
         assertEquals(
             6,
             jdbc.queryForObject("SELECT COUNT(*) FROM vcl_compilation_bundles", Integer.class)
@@ -992,10 +1003,10 @@ class RuleCompilationSnapshotsTest {
     }
 
     private void verifyResumeBoundary(
-        javax.sql.DataSource database,
+        DataSource database,
         ReviewedRuleCutovers service,
         ObjectNode request,
-        com.voltcanary.analytics.vcl.CompilationBundle bundle,
+        CompilationBundle bundle,
         RuleStartCheckpoint checkpoint,
         ObjectNode coverage
     ) {
@@ -1011,7 +1022,7 @@ class RuleCompilationSnapshotsTest {
         code("DEPLOYMENT_RESUME_BOUNDARY_INVALID", () -> activate(deployments, bundle, checkpoint));
         var boundary = new JdbcKeyedStateStore(database)
             .databaseTime()
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            .truncatedTo(ChronoUnit.MICROS);
         var from = boundary.minusSeconds(1);
         UUID proofId = UUID.randomUUID();
         var fresh = coverage
@@ -1042,9 +1053,7 @@ class RuleCompilationSnapshotsTest {
         assertTrue(resumed.resumeFrom().isAfter(boundary));
         assertFalse(resumed.includesSessionObservation(boundary));
         assertFalse(
-            resumed.includesSessionObservation(
-                resumed.resumeFrom().minus(1, java.time.temporal.ChronoUnit.MICROS)
-            )
+            resumed.includesSessionObservation(resumed.resumeFrom().minus(1, ChronoUnit.MICROS))
         );
         assertTrue(resumed.includesSessionObservation(resumed.resumeFrom()));
         assertEquals(
@@ -1055,7 +1064,7 @@ class RuleCompilationSnapshotsTest {
 
     private static RuleDeployment activate(
         JdbcRuleDeployments deployments,
-        com.voltcanary.analytics.vcl.CompilationBundle bundle,
+        CompilationBundle bundle,
         RuleStartCheckpoint checkpoint
     ) {
         var epoch = UUID.randomUUID();
@@ -1171,7 +1180,7 @@ class RuleCompilationSnapshotsTest {
 
     private VclDocument windowRule() {
         var json = document().json();
-        var nodes = (com.fasterxml.jackson.databind.node.ArrayNode) json.at("/spec/nodes");
+        var nodes = (ArrayNode) json.at("/spec/nodes");
         nodes.remove(1);
         ((ObjectNode) nodes.get(1).path("inputs")).put("decisions", "compare");
         UUID measure = UUID.randomUUID();
@@ -1211,7 +1220,7 @@ class RuleCompilationSnapshotsTest {
     void windowBatchAppliesFiltersBeforeCountingJournalInput() {
         journalResponse();
         var json = windowRule().json();
-        var nodes = (com.fasterxml.jackson.databind.node.ArrayNode) json.at("/spec/nodes");
+        var nodes = (ArrayNode) json.at("/spec/nodes");
         ((ObjectNode) nodes.get(2).path("inputs")).put("events", "filtered");
         var filter = nodes.addObject().put("id", "filtered").put("method", "filter");
         filter.putObject("inputs").put("events", "source");
@@ -1347,9 +1356,11 @@ class RuleCompilationSnapshotsTest {
         journalResponse();
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
         var batch = captured.windows().prepareJournalWindowBatch(COMPILER, "aggregate", 15);
-        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var reads = new AtomicInteger();
         afterJournalRead = () -> {
-            if (reads.incrementAndGet() == 2) grant.put("status", "REVOKED").put("epoch", "2");
+            if (reads.incrementAndGet() == 2) {
+                grant.put("status", "REVOKED").put("epoch", "2");
+            }
         };
         code("AUTOMATION_GRANT_INACTIVE", () -> batch.readRetainedInput(100_000));
         assertEquals(2, reads.get());
@@ -1399,14 +1410,14 @@ class RuleCompilationSnapshotsTest {
     @Test
     void preparedJournalWindowStagesAndConsumesADurableTimerAcrossReconstruction() {
         var journal = journalResponse();
-        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+        var source = new DriverManagerDataSource(
             "jdbc:h2:mem:" +
                 UUID.randomUUID() +
                 ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
             "sa",
             ""
         );
-        var migrations = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator();
+        var migrations = new ResourceDatabasePopulator();
         for (String migration : List.of(
             "V034__vcl_compilation_bundles",
             "V035__vcl_keyed_state",
@@ -1429,11 +1440,7 @@ class RuleCompilationSnapshotsTest {
             "V052__vcl_session_timeout_cut",
             "V053__vcl_reviewed_window_corrections"
         )) {
-            migrations.addScript(
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/" + migration + ".sql"
-                )
-            );
+            migrations.addScript(new ClassPathResource("db/migration/" + migration + ".sql"));
         }
         migrations.execute(source);
         var captured = snapshots.captureJournal(AUTH, ACTOR, ACCOUNT, windowRule(), 5);
@@ -1457,38 +1464,33 @@ class RuleCompilationSnapshotsTest {
             COMPILER
         );
         assertTrue(rebuilt.stage(holder, 100_000).replay());
-        var machineReads = org.mockito.Mockito.mock(WorkerSourceCaptureReads.class);
-        org.mockito.Mockito.when(machineReads.capture(ACCOUNT, epoch, BINDING, 1)).thenAnswer(
-            ignored ->
-                com.voltcanary.vcl.VclSourceCaptureDescription.parse(
-                    responses
-                        .get("/data/source-bindings/" + BINDING + "/capture?schemaRevision=1")
-                        .toString()
-                        .getBytes(StandardCharsets.UTF_8)
-                )
+        var machineReads = Mockito.mock(WorkerSourceCaptureReads.class);
+        Mockito.when(machineReads.capture(ACCOUNT, epoch, BINDING, 1)).thenAnswer(ignored ->
+            VclSourceCaptureDescription.parse(
+                responses
+                    .get("/data/source-bindings/" + BINDING + "/capture?schemaRevision=1")
+                    .toString()
+                    .getBytes(StandardCharsets.UTF_8)
+            )
         );
-        org.mockito.Mockito.when(
+        Mockito.when(
             machineReads.observations(
-                org.mockito.ArgumentMatchers.eq(ACCOUNT),
-                org.mockito.ArgumentMatchers.eq(epoch),
-                org.mockito.ArgumentMatchers.eq(BINDING),
-                org.mockito.ArgumentMatchers.eq(1L),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.eq(ACCOUNT),
+                ArgumentMatchers.eq(epoch),
+                ArgumentMatchers.eq(BINDING),
+                ArgumentMatchers.eq(1L),
+                ArgumentMatchers.any()
             )
         ).thenAnswer(call -> observationPage(call.getArgument(4)));
-        var machineGrant = org.mockito.Mockito.mock(WorkerGrantReads.class);
-        org.mockito.Mockito.when(machineGrant.read(ACCOUNT, epoch)).thenAnswer(ignored ->
-            com.voltcanary.vcl.VclAutomationGrantDescription.parse(
-                grant.toString().getBytes(StandardCharsets.UTF_8)
-            )
+        var machineGrant = Mockito.mock(WorkerGrantReads.class);
+        Mockito.when(machineGrant.read(ACCOUNT, epoch)).thenAnswer(ignored ->
+            VclAutomationGrantDescription.parse(grant.toString().getBytes(StandardCharsets.UTF_8))
         );
-        var machinePolicy = org.mockito.Mockito.mock(WorkerPolicyReads.class);
-        org.mockito.Mockito.when(machinePolicy.read(ACCOUNT, epoch, POLICY)).thenAnswer(ignored ->
-            com.voltcanary.vcl.VclEvidencePolicyDescription.parse(
-                policy.toString().getBytes(StandardCharsets.UTF_8)
-            )
+        var machinePolicy = Mockito.mock(WorkerPolicyReads.class);
+        Mockito.when(machinePolicy.read(ACCOUNT, epoch, POLICY)).thenAnswer(ignored ->
+            VclEvidencePolicyDescription.parse(policy.toString().getBytes(StandardCharsets.UTF_8))
         );
-        var machineRegistry = org.mockito.Mockito.mock(JdbcRuleDeployments.class);
+        var machineRegistry = Mockito.mock(JdbcRuleDeployments.class);
         UUID bundleId = UUID.randomUUID();
         String bundleDigest = "a".repeat(64);
         var deployment = new RuleDeployment(
@@ -1502,17 +1504,13 @@ class RuleCompilationSnapshotsTest {
             RuleDeploymentState.ACTIVE,
             1
         );
-        org.mockito.Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(
-            java.util.Optional.of(deployment)
-        );
-        var sealedBundle = org.mockito.Mockito.mock(
-            com.voltcanary.analytics.vcl.CompilationBundle.class
-        );
-        org.mockito.Mockito.when(sealedBundle.digest()).thenReturn(bundleDigest);
+        Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(Optional.of(deployment));
+        var sealedBundle = Mockito.mock(CompilationBundle.class);
+        Mockito.when(sealedBundle.digest()).thenReturn(bundleDigest);
         var bundlePayload = JSON.createObjectNode();
         bundlePayload.set("compilation", JSON.valueToTree(captured.compile(COMPILER)));
-        org.mockito.Mockito.when(sealedBundle.json()).thenReturn(bundlePayload);
-        org.mockito.Mockito.when(machineRegistry.bundle(deployment)).thenReturn(sealedBundle);
+        Mockito.when(sealedBundle.json()).thenReturn(bundlePayload);
+        Mockito.when(machineRegistry.bundle(deployment)).thenReturn(sealedBundle);
         var machine = new WorkerRuleCompilationSnapshots(
             machineRegistry,
             new WorkerSourceCaptureSnapshots(machineReads),
@@ -1541,10 +1539,7 @@ class RuleCompilationSnapshotsTest {
             .consumeDueWindows(AUTH, ACTOR, ACCOUNT, store, COMPILER, holder, 10)
             .getFirst();
         assertEquals(2, result.stateRevision());
-        assertEquals(
-            com.voltcanary.analytics.vcl.KeyedStateStore.OutputKind.MEASURE,
-            result.output().kind()
-        );
+        assertEquals(KeyedStateStore.OutputKind.MEASURE, result.output().kind());
         var payload = PARSER.readJson(
             result.output().payload().payload().getBytes(StandardCharsets.UTF_8)
         );
@@ -1586,14 +1581,14 @@ class RuleCompilationSnapshotsTest {
         journal.put("headCheckpoint", "7");
         var unmatched = batch.durable(store, epoch, "other", window, null);
         unmatched.stage(holder, 100_000);
-        new org.springframework.jdbc.core.JdbcTemplate(source).update(
+        new JdbcTemplate(source).update(
             "UPDATE vcl_keyed_state SET lease_expires_at=? WHERE account_id=? AND key_digest=?",
-            java.time.OffsetDateTime.parse("1970-01-01T00:00:00Z"),
+            OffsetDateTime.parse("1970-01-01T00:00:00Z"),
             ACCOUNT,
             unmatched.key().digest()
         );
         machine.restoreWindow(deployment, store, unmatched.key(), unmatched.pinsDigest(), COMPILER);
-        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        var jdbc = new JdbcTemplate(source);
         jdbc.update(
             "INSERT INTO vcl_compilation_bundles(account_id,bundle_id,bundle_version,payload_digest,canonical_payload) VALUES(?,?,?,?,?)",
             ACCOUNT,
@@ -1615,9 +1610,9 @@ class RuleCompilationSnapshotsTest {
             GRANT,
             ACTOR
         );
-        var workerAdmission = org.mockito.Mockito.mock(WorkerDeploymentAdmission.class);
-        org.mockito.Mockito.when(workerAdmission.candidates(10, 0)).thenReturn(List.of(deployment));
-        org.mockito.Mockito.when(workerAdmission.inspect(deployment)).thenReturn(
+        var workerAdmission = Mockito.mock(WorkerDeploymentAdmission.class);
+        Mockito.when(workerAdmission.candidates(10, 0)).thenReturn(List.of(deployment));
+        Mockito.when(workerAdmission.inspect(deployment)).thenReturn(
             new WorkerDeploymentAdmission.Inspection(deployment, Map.of(), Map.of(), false)
         );
         var worker = new WorkerDueWindows(workerAdmission, machine, store, COMPILER);
@@ -1630,17 +1625,17 @@ class RuleCompilationSnapshotsTest {
         assertEquals("OK", unmatchedDecision.path("status").textValue());
         assertFalse(unmatchedDecision.at("/literal/value").booleanValue());
         UUID missingProof = UUID.randomUUID();
-        org.mockito.Mockito.when(
+        Mockito.when(
             machineReads.coverage(
-                org.mockito.ArgumentMatchers.eq(ACCOUNT),
-                org.mockito.ArgumentMatchers.eq(epoch),
-                org.mockito.ArgumentMatchers.eq(BINDING),
-                org.mockito.ArgumentMatchers.eq(1L),
-                org.mockito.ArgumentMatchers.eq(missingProof),
-                org.mockito.ArgumentMatchers.any()
+                ArgumentMatchers.eq(ACCOUNT),
+                ArgumentMatchers.eq(epoch),
+                ArgumentMatchers.eq(BINDING),
+                ArgumentMatchers.eq(1L),
+                ArgumentMatchers.eq(missingProof),
+                ArgumentMatchers.any()
             )
         ).thenReturn(
-            new com.voltcanary.vcl.VclSourceCoverage(
+            new VclSourceCoverage(
                 missingProof,
                 null,
                 UUID.fromString(this.source.path("snapshotId").asText()),
@@ -1652,9 +1647,9 @@ class RuleCompilationSnapshotsTest {
         );
         var unproven = batch.durable(store, epoch, "unproven", window, missingProof);
         unproven.stage(holder, 100_000);
-        new org.springframework.jdbc.core.JdbcTemplate(source).update(
+        new JdbcTemplate(source).update(
             "UPDATE vcl_keyed_state SET lease_expires_at=? WHERE account_id=? AND key_digest=?",
-            java.time.OffsetDateTime.parse("1970-01-01T00:00:00Z"),
+            OffsetDateTime.parse("1970-01-01T00:00:00Z"),
             ACCOUNT,
             unproven.key().digest()
         );
@@ -1696,8 +1691,8 @@ class RuleCompilationSnapshotsTest {
             RuleDeploymentState.REVOKED,
             2
         );
-        org.mockito.Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(
-            java.util.Optional.of(revokedDeployment)
+        Mockito.when(machineRegistry.find(ACCOUNT, epoch)).thenReturn(
+            Optional.of(revokedDeployment)
         );
         assertTrue(worker.drain(10, 10).isEmpty());
         assertEquals(1, store.dueTimers(ACCOUNT, RULE, epoch, 10).size());
@@ -1745,7 +1740,9 @@ class RuleCompilationSnapshotsTest {
             for (long index = after + 1; index <= through; index++) {
                 var row = observationRow(request, Long.toString(index));
                 var at = Instant.parse(row.path("eventTime").textValue());
-                if (at.isBefore(from) || !at.isBefore(until)) continue;
+                if (at.isBefore(from) || !at.isBefore(until)) {
+                    continue;
+                }
                 if (matches.size() == limit) {
                     return VclObservationPage.ranged(
                         request,
@@ -1762,9 +1759,9 @@ class RuleCompilationSnapshotsTest {
         }
         int count = (int) Math.min(through - after, Math.min(journalPageSize, request.limit()));
         var rows = new ArrayList<JsonNode>(count);
-        for (int index = 1; index <= count; index++) rows.add(
-            observationRow(request, Long.toString(after + index))
-        );
+        for (int index = 1; index <= count; index++) {
+            rows.add(observationRow(request, Long.toString(after + index)));
+        }
         return VclObservationPage.of(
             request,
             rows,
@@ -1818,11 +1815,7 @@ class RuleCompilationSnapshotsTest {
         return row;
     }
 
-    private static void unknownField(
-        com.fasterxml.jackson.databind.node.ArrayNode fields,
-        String id,
-        String type
-    ) {
+    private static void unknownField(ArrayNode fields, String id, String type) {
         fields
             .addObject()
             .put("fieldId", id)
@@ -1832,11 +1825,7 @@ class RuleCompilationSnapshotsTest {
             .putNull("value");
     }
 
-    private static void instantField(
-        com.fasterxml.jackson.databind.node.ArrayNode fields,
-        String id,
-        Instant value
-    ) {
+    private static void instantField(ArrayNode fields, String id, Instant value) {
         fields
             .addObject()
             .put("fieldId", id)
@@ -1847,8 +1836,8 @@ class RuleCompilationSnapshotsTest {
     }
 
     private static void assertCompilationRejected(
-        org.springframework.test.web.servlet.MockMvc http,
-        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder post,
+        MockMvc http,
+        MockHttpServletRequestBuilder post,
         JsonNode request,
         String code
     ) throws Exception {
@@ -1861,7 +1850,7 @@ class RuleCompilationSnapshotsTest {
     }
 
     private static JsonNode rulePreview(
-        org.springframework.test.web.servlet.MockMvc http,
+        MockMvc http,
         String endpoint,
         JsonNode receipt,
         String node,
@@ -1886,12 +1875,10 @@ class RuleCompilationSnapshotsTest {
         }
         var response = http
             .perform(
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
-                    "/analytics/configurable/rule-cutovers/" + endpoint
-                )
+                MockMvcRequestBuilders.post("/analytics/configurable/rule-cutovers/" + endpoint)
                     .header("Authorization", AUTH)
                     .header("X-User-Id", ACTOR)
-                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .content(body.toString())
             )
             .andReturn()
@@ -1933,11 +1920,7 @@ class RuleCompilationSnapshotsTest {
 
     @Test
     void exactFieldMembershipIsRequiredForEveryExposedSourceField() {
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) grant.at(
-                "/definition/sourceBindings/0/fieldIds"
-            )
-        ).remove(1);
+        ((ArrayNode) grant.at("/definition/sourceBindings/0/fieldIds")).remove(1);
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").asText());
         var captured = capture(document());
@@ -2025,7 +2008,7 @@ class RuleCompilationSnapshotsTest {
         UUID snapshot = UUID.randomUUID();
         var dataset = nativeDataset(datasetId);
         var definition = (ObjectNode) dataset.path("definition");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) definition.path("fields"))
+        ((ArrayNode) definition.path("fields"))
             .addObject()
             .put("id", interval.toString())
             .put("label", "Effective")
@@ -2042,11 +2025,7 @@ class RuleCompilationSnapshotsTest {
         String path = "/data/datasets/" + datasetId;
         responses.put(path + "?schemaRevision=1", dataset);
         allowDataset(datasetId);
-        (
-            (com.fasterxml.jackson.databind.node.ArrayNode) grant.at(
-                "/definition/datasets/0/fieldIds"
-            )
-        ).add(interval.toString());
+        ((ArrayNode) grant.at("/definition/datasets/0/fieldIds")).add(interval.toString());
         grant.put("definitionDigest", hash(grant.path("definition")));
         policy.put("grantDefinitionDigest", grant.path("definitionDigest").asText());
         var query = PARSER.parse(
@@ -2102,7 +2081,7 @@ class RuleCompilationSnapshotsTest {
             SUBJECT,
             JSON.createObjectNode().put("type", "TEXT").put("value", "asset")
         );
-        var time = java.time.Instant.parse("2026-11-05T00:00:00Z");
+        var time = Instant.parse("2026-11-05T00:00:00Z");
         assertEquals(outcome, prepared.lookup("reference", event, time));
         dataset.put("dataVersion", 2);
         definition.put("dataVersion", 2);
@@ -2155,7 +2134,7 @@ class RuleCompilationSnapshotsTest {
         responses.put("/data/source-bindings/" + BINDING + "/coverage/" + proof, coverage);
         var document = windowRule().json();
         ((ObjectNode) document.at("/spec/nodes/2/inputs")).put("events", "reference");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) document.at("/spec/nodes")).add(
+        ((ArrayNode) document.at("/spec/nodes")).add(
             withLookup(datasetId).json().at("/spec/nodes/3")
         );
         var request = JSON.createObjectNode();
@@ -2172,15 +2151,13 @@ class RuleCompilationSnapshotsTest {
             .putObject("reference")
             .put("intervalField", interval.toString())
             .set("query", query.json());
-        var database = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+        var database = new DriverManagerDataSource(
             "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
             "sa",
             ""
         );
-        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-            new org.springframework.core.io.ClassPathResource(
-                "db/migration/V034__vcl_compilation_bundles.sql"
-            )
+        new ResourceDatabasePopulator(
+            new ClassPathResource("db/migration/V034__vcl_compilation_bundles.sql")
         ).execute(database);
         var service = ReviewedRuleCutoversFixture.create(
             database,
@@ -2243,7 +2220,7 @@ class RuleCompilationSnapshotsTest {
         var extra = altered.at("/spec/nodes/0").deepCopy();
         ((ObjectNode) extra).put("id", "other");
         ((ObjectNode) extra.path("config")).put("schemaRevision", 2);
-        ((com.fasterxml.jackson.databind.node.ArrayNode) altered.at("/spec/nodes")).add(extra);
+        ((ArrayNode) altered.at("/spec/nodes")).add(extra);
         code("METADATA_SNAPSHOT_CHANGED", () -> capture(PARSER.parse(altered.toString())));
         assertTrue(paths.isEmpty());
     }
@@ -2253,7 +2230,7 @@ class RuleCompilationSnapshotsTest {
     }
 
     private void allowDataset(UUID id) {
-        ((com.fasterxml.jackson.databind.node.ArrayNode) grant.at("/definition/datasets"))
+        ((ArrayNode) grant.at("/definition/datasets"))
             .addObject()
             .put("id", id.toString())
             .put("schemaRevision", 1)
@@ -2297,7 +2274,7 @@ class RuleCompilationSnapshotsTest {
     private VclDocument withLookup(UUID id) {
         var json = document().json();
         ((ObjectNode) json.at("/spec/nodes/1/inputs")).put("events", "reference");
-        var lookup = ((com.fasterxml.jackson.databind.node.ArrayNode) json.at("/spec/nodes"))
+        var lookup = ((ArrayNode) json.at("/spec/nodes"))
             .addObject()
             .put("id", "reference")
             .put("method", "lookup_asof");
@@ -2319,7 +2296,7 @@ class RuleCompilationSnapshotsTest {
         return VclCanonical.sha256(VclCanonical.encode(node));
     }
 
-    private static void code(String expected, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String expected, Executable action) {
         assertEquals(expected, assertThrows(VclException.class, action).code());
     }
 

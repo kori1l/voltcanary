@@ -7,6 +7,7 @@ import com.voltcanary.analytics.domain.MlInferenceStatus;
 import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 public record MlInferenceResponse(
@@ -34,10 +35,10 @@ public record MlInferenceResponse(
     String inputHash
 ) {
     public MlInferenceResponse {
-        java.util.Objects.requireNonNull(modelType, "Inference model type is required");
-        java.util.Objects.requireNonNull(deviceId, "Inference device is required");
-        java.util.Objects.requireNonNull(predictionStatus, "Inference status is required");
-        java.util.Objects.requireNonNull(riskLevel, "Inference risk level is required");
+        Objects.requireNonNull(modelType, "Inference model type is required");
+        Objects.requireNonNull(deviceId, "Inference device is required");
+        Objects.requireNonNull(predictionStatus, "Inference status is required");
+        Objects.requireNonNull(riskLevel, "Inference risk level is required");
     }
 
     public MlInferenceResponse(

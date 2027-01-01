@@ -29,36 +29,38 @@ public final class ConfirmedInputs {
         OrchestrationPorts.Session session
     ) {
         var step = state.step(stepId);
-        for (String dependency : step.dependsOn())
-            if (!(state.step(dependency).status() == StepStatus.SUCCEEDED)) throw reject(
-                "DEPENDENCY_NOT_CONFIRMED"
-            );
+        for (String dependency : step.dependsOn()) {
+            if (!(state.step(dependency).status() == StepStatus.SUCCEEDED)) {
+                throw reject("DEPENDENCY_NOT_CONFIRMED");
+            }
+        }
         var result = new LinkedHashMap<String, JsonNode>();
         for (var input : step.inputs()) {
             JsonNode value;
-            if (input.binding() instanceof BindingLiteral literal) value = literal
-                .value()
-                .deepCopy();
-            else if (input.binding() instanceof BindingFactRef ref) {
+            if (input.binding() instanceof BindingLiteral literal) {
+                value = literal.value().deepCopy();
+            } else if (input.binding() instanceof BindingFactRef ref) {
                 var confirmed = state
                     .facts()
                     .stream()
                     .filter(item -> item.fact().factId().equals(ref.factId()))
                     .findFirst()
                     .orElseThrow(() -> reject("FACT_UNAVAILABLE"));
-                if (confirmed.fact().confirmation() != FactConfirmation.CONFIRMED) throw reject(
-                    "FACT_NOT_CONFIRMED"
-                );
+                if (confirmed.fact().confirmation() != FactConfirmation.CONFIRMED) {
+                    throw reject("FACT_NOT_CONFIRMED");
+                }
                 if (confirmed.output() == null) {
-                    if (!confirmed.fact().origin().confirmsWithoutReceipt()) throw reject(
-                        "FACT_PROVENANCE_INVALID"
-                    );
+                    if (!confirmed.fact().origin().confirmsWithoutReceipt()) {
+                        throw reject("FACT_PROVENANCE_INVALID");
+                    }
                     value = confirmed.fact().value().deepCopy();
-                } else value = receipts.output(confirmed.output(), session);
+                } else {
+                    value = receipts.output(confirmed.output(), session);
+                }
             } else if (input.binding() instanceof BindingStepOutput output) {
-                if (!(state.step(output.stepId()).status() == StepStatus.SUCCEEDED)) throw reject(
-                    "DEPENDENCY_NOT_CONFIRMED"
-                );
+                if (!(state.step(output.stepId()).status() == StepStatus.SUCCEEDED)) {
+                    throw reject("DEPENDENCY_NOT_CONFIRMED");
+                }
                 var binding = state
                     .outputs()
                     .getOrDefault(output.stepId(), List.of())
@@ -67,7 +69,9 @@ public final class ConfirmedInputs {
                     .findFirst()
                     .orElseThrow(() -> reject("OUTPUT_UNAVAILABLE"));
                 value = receipts.output(binding, session);
-            } else throw reject("BINDING_UNSUPPORTED");
+            } else {
+                throw reject("BINDING_UNSUPPORTED");
+            }
             result.put(input.field(), value);
         }
         return Map.copyOf(result);

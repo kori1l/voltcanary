@@ -13,23 +13,37 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.security.WorkspaceAuthorization;
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.dashboard.application.DashboardCatalog;
 import com.voltcanary.dashboard.application.DashboardPublication;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DashboardRecipientKind;
+import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
+import com.voltcanary.dashboard.sharing.DashboardAudienceRepository;
+import com.voltcanary.dashboard.sharing.DashboardSharing;
+import com.voltcanary.dashboard.sharing.DashboardWorkspaceAuthority;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.stream.StreamSupport;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +58,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -52,7 +68,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DashboardPostgresIntegrationTest {
 
     @Test
@@ -257,16 +273,16 @@ class DashboardPostgresIntegrationTest {
     DashboardOwnership ownership;
 
     @MockitoBean
-    com.voltcanary.dashboard.port.DashboardEvidenceReads evidenceReads;
+    DashboardEvidenceReads evidenceReads;
 
     @MockitoBean
-    com.voltcanary.dashboard.port.TemplateDeviceCatalogue templateCatalogue;
+    TemplateDeviceCatalogue templateCatalogue;
 
     @MockitoBean
-    com.voltcanary.dashboard.sharing.DashboardWorkspaceAuthority workspaceAuthority;
+    DashboardWorkspaceAuthority workspaceAuthority;
 
     @Autowired
-    com.voltcanary.dashboard.sharing.DashboardSharing sharing;
+    DashboardSharing sharing;
 
     private final ConcurrentHashMap<String, DashboardActor> actors = new ConcurrentHashMap<>();
     private final Set<String> disabled = ConcurrentHashMap.newKeySet();
@@ -292,7 +308,7 @@ class DashboardPostgresIntegrationTest {
         });
         when(ownership.readableDevices(anyString(), any(), any(DashboardActor.class))).thenAnswer(
             invocation -> {
-                var readable = new java.util.HashSet<UUID>(invocation.getArgument(1));
+                var readable = new HashSet<UUID>(invocation.getArgument(1));
                 readable.removeAll(deniedDevices);
                 return readable;
             }
@@ -305,7 +321,7 @@ class DashboardPostgresIntegrationTest {
         );
         when(evidenceReads.scope(anyString(), any(), any())).thenAnswer(invocation -> {
             DashboardActor actor = invocation.getArgument(1);
-            return new com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot(
+            return new DashboardEvidenceReads.ScopeSnapshot(
                 actor.userId(),
                 actor.accountId(),
                 0,
@@ -314,7 +330,7 @@ class DashboardPostgresIntegrationTest {
                 List.of(),
                 List.of(),
                 false,
-                java.time.Instant.now()
+                Instant.now()
             );
         });
         var emptyRead = mapper
@@ -330,9 +346,7 @@ class DashboardPostgresIntegrationTest {
         String owner = actor(),
             foreign = actor();
         ObjectNode body = body("Query reference");
-        var widgets = (com.fasterxml.jackson.databind.node.ArrayNode) body
-            .path("definition")
-            .path("widgets");
+        var widgets = (ArrayNode) body.path("definition").path("widgets");
         widgets.removeAll();
         widgets
             .addObject()
@@ -350,7 +364,7 @@ class DashboardPostgresIntegrationTest {
             .path("id")
             .asText();
         var catalog = request(get("/dashboard-widget-types"), owner, null, null, null, 200);
-        var supportedTypes = java.util.stream.StreamSupport.stream(catalog.spliterator(), false)
+        var supportedTypes = StreamSupport.stream(catalog.spliterator(), false)
             .filter(node -> node.path("supported").asBoolean())
             .map(node -> node.path("type").asText())
             .toList();
@@ -426,9 +440,7 @@ class DashboardPostgresIntegrationTest {
         String epoch = UUID.randomUUID().toString(),
             measure = UUID.randomUUID().toString();
         ObjectNode input = body("Saved rule result");
-        var widgets = (com.fasterxml.jackson.databind.node.ArrayNode) input
-            .path("definition")
-            .path("widgets");
+        var widgets = (ArrayNode) input.path("definition").path("widgets");
         widgets.removeAll();
         widgets
             .addObject()
@@ -479,22 +491,12 @@ class DashboardPostgresIntegrationTest {
         UUID device = UUID.randomUUID(),
             source = UUID.randomUUID();
         when(templateCatalogue.read(owner, device)).thenReturn(
-            new com.voltcanary.dashboard.port.TemplateDeviceCatalogue.Device(
+            new TemplateDeviceCatalogue.Device(
                 device,
                 "Authorized fridge",
                 "FRIDGE",
-                List.of(
-                    new com.voltcanary.dashboard.port.TemplateDeviceCatalogue.Metric(
-                        "activePowerW",
-                        "W"
-                    )
-                ),
-                List.of(
-                    new com.voltcanary.dashboard.port.TemplateDeviceCatalogue.Source(
-                        source,
-                        "ordinary-source"
-                    )
-                )
+                List.of(new TemplateDeviceCatalogue.Metric("activePowerW", "W")),
+                List.of(new TemplateDeviceCatalogue.Source(source, "ordinary-source"))
             )
         );
         ObjectNode intent = mapper
@@ -541,7 +543,7 @@ class DashboardPostgresIntegrationTest {
         ).isZero();
         when(evidenceReads.scope(eq(owner), any(), any())).thenAnswer(invocation -> {
             DashboardActor actor = invocation.getArgument(1);
-            var equipment = new com.voltcanary.dashboard.port.DashboardEvidenceReads.Device(
+            var equipment = new DashboardEvidenceReads.Device(
                 device,
                 "Authorized fridge",
                 "FRIDGE",
@@ -550,9 +552,9 @@ class DashboardPostgresIntegrationTest {
                 5L,
                 DashboardCadenceSource.SOURCE_CONFIGURATION,
                 DashboardFreshnessPolicy.PERIODIC,
-                java.time.Instant.EPOCH
+                Instant.EPOCH
             );
-            return new com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot(
+            return new DashboardEvidenceReads.ScopeSnapshot(
                 actor.userId(),
                 actor.accountId(),
                 1,
@@ -561,7 +563,7 @@ class DashboardPostgresIntegrationTest {
                 List.of(equipment),
                 List.of(),
                 false,
-                java.time.Instant.now()
+                Instant.now()
             );
         });
         var zeroEvidence = mapper
@@ -580,7 +582,7 @@ class DashboardPostgresIntegrationTest {
             .put("metric", "activePowerW")
             .put("unit", "W")
             .put("value", 0)
-            .put("timestamp", java.time.Instant.now().toString());
+            .put("timestamp", Instant.now().toString());
         when(evidenceReads.telemetry(eq(owner), any(), any())).thenReturn(zeroEvidence);
         String dashboardId = created.path("id").asText();
         var draft = request(
@@ -634,10 +636,8 @@ class DashboardPostgresIntegrationTest {
     void progressiveTransportAndSnapshotDetailsUseOneAuthorizedRevision() throws Exception {
         String owner = actor();
         var body = body("Progressive notes");
-        var widgets = (com.fasterxml.jackson.databind.node.ArrayNode) body
-            .path("definition")
-            .path("widgets");
-        for (String name : List.of("first", "second"))
+        var widgets = (ArrayNode) body.path("definition").path("widgets");
+        for (String name : List.of("first", "second")) {
             widgets
                 .addObject()
                 .put("id", name)
@@ -646,6 +646,7 @@ class DashboardPostgresIntegrationTest {
                 .put("title", name)
                 .putObject("payload")
                 .put("text", "Recorded context " + name);
+        }
         String id = request(post("/dashboards"), owner, body, "progressive-create", null, 201)
             .path("id")
             .asText();
@@ -658,17 +659,11 @@ class DashboardPostgresIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"revision\":1}")
             )
-            .andExpect(
-                org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted()
-            )
+            .andExpect(MockMvcResultMatchers.request().asyncStarted())
             .andReturn();
         async.getAsyncResult(10000);
         var response = mvc
-            .perform(
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(
-                    async
-                )
-            )
+            .perform(MockMvcRequestBuilders.asyncDispatch(async))
             .andReturn()
             .getResponse();
         assertThat(response.getContentType()).startsWith("application/x-ndjson");
@@ -1048,7 +1043,7 @@ class DashboardPostgresIntegrationTest {
             Callable<UUID> operation = () ->
                 catalog.create(actor, authorization, "same-key", body, definition).id();
             var results = executor.invokeAll(List.of(operation, operation, operation, operation));
-            Set<UUID> ids = new java.util.HashSet<>();
+            Set<UUID> ids = new HashSet<>();
             for (var result : results) {
                 ids.add(result.get());
             }
@@ -1163,19 +1158,19 @@ class DashboardPostgresIntegrationTest {
         var ownerActor = actors.get(owner);
         var editorActor = actors.get(editor);
         when(workspaceAuthority.member(workspace, ownerActor.userId())).thenReturn(
-            new com.voltcanary.common.security.WorkspaceAuthorization.Membership(
+            new WorkspaceAuthorization.Membership(
                 workspace,
                 ownerActor.userId(),
-                com.voltcanary.common.security.WorkspaceRole.OWNER,
+                WorkspaceRole.OWNER,
                 1,
                 List.of()
             )
         );
         when(workspaceAuthority.member(workspace, editorActor.userId())).thenReturn(
-            new com.voltcanary.common.security.WorkspaceAuthorization.Membership(
+            new WorkspaceAuthorization.Membership(
                 workspace,
                 editorActor.userId(),
-                com.voltcanary.common.security.WorkspaceRole.MEMBER,
+                WorkspaceRole.MEMBER,
                 1,
                 List.of()
             )
@@ -1185,10 +1180,10 @@ class DashboardPostgresIntegrationTest {
                 eq(workspace),
                 eq(ownerActor.accountId()),
                 any(),
-                any(com.voltcanary.common.security.ResourceAction.class)
+                any(ResourceAction.class)
             )
         ).thenAnswer(i ->
-            new com.voltcanary.common.security.WorkspaceAuthorization.Decision(
+            new WorkspaceAuthorization.Decision(
                 workspace,
                 ownerActor.accountId(),
                 i.getArgument(2),
@@ -1248,13 +1243,10 @@ class DashboardPostgresIntegrationTest {
             ownerActor,
             dashboardId,
             List.of(
-                new com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience(
+                new DashboardAudienceRepository.Audience(
                     editorActor.userId(),
-                    com.voltcanary.dashboard.domain.DashboardRecipientKind.USER,
-                    List.of(
-                        com.voltcanary.dashboard.domain.DashboardCapability.VIEW,
-                        com.voltcanary.dashboard.domain.DashboardCapability.EDIT
-                    )
+                    DashboardRecipientKind.USER,
+                    List.of(DashboardCapability.VIEW, DashboardCapability.EDIT)
                 )
             ),
             1,
@@ -1296,10 +1288,7 @@ class DashboardPostgresIntegrationTest {
         var hiddenView = sharing.viewerDefinition(
             editorActor,
             dashboardId,
-            mapper.treeToValue(
-                hiddenDefinition,
-                com.voltcanary.dashboard.domain.DashboardDefinition.class
-            )
+            mapper.treeToValue(hiddenDefinition, DashboardDefinition.class)
         );
         assertThat(
             mapper.valueToTree(hiddenView).path("widgets").get(0).path("query").has("sourceId")
@@ -1318,13 +1307,13 @@ class DashboardPostgresIntegrationTest {
             ownerActor,
             dashboardId,
             List.of(
-                new com.voltcanary.dashboard.sharing.DashboardAudienceRepository.Audience(
+                new DashboardAudienceRepository.Audience(
                     editorActor.userId(),
-                    com.voltcanary.dashboard.domain.DashboardRecipientKind.USER,
+                    DashboardRecipientKind.USER,
                     List.of(
-                        com.voltcanary.dashboard.domain.DashboardCapability.VIEW,
-                        com.voltcanary.dashboard.domain.DashboardCapability.EDIT,
-                        com.voltcanary.dashboard.domain.DashboardCapability.PUBLISH
+                        DashboardCapability.VIEW,
+                        DashboardCapability.EDIT,
+                        DashboardCapability.PUBLISH
                     )
                 )
             ),
@@ -1406,10 +1395,18 @@ class DashboardPostgresIntegrationTest {
         String ifMatch,
         int expectedStatus
     ) throws Exception {
-        if (authorization != null) request.header("Authorization", authorization);
-        if (key != null) request.header("Idempotency-Key", key);
-        if (ifMatch != null) request.header("If-Match", ifMatch);
-        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body.toString());
+        if (authorization != null) {
+            request.header("Authorization", authorization);
+        }
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        if (ifMatch != null) {
+            request.header("If-Match", ifMatch);
+        }
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(body.toString());
+        }
         var response = mvc.perform(request).andReturn().getResponse();
         assertThat(response.getStatus())
             .withFailMessage(response.getContentAsString())

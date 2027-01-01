@@ -46,9 +46,9 @@ public final class IntentTurnIntake {
     ) {
         validator.validate("turnSubmit", mapper.valueToTree(request));
         new PlanningInputGuard().validate(request.message(), Map.of());
-        if (!request.routing().policyId().equals(policyId)) throw conflict(
-            "ROUTING_POLICY_CHANGED"
-        );
+        if (!request.routing().policyId().equals(policyId)) {
+            throw conflict("ROUTING_POLICY_CHANGED");
+        }
         var seed =
             planId == null
                 ? seed(
@@ -66,7 +66,9 @@ public final class IntentTurnIntake {
             !seed.conversationId().equals(conversation) ||
             !seed.policyId().equals(policyId) ||
             !seed.policyVersion().equals(policyVersion)
-        ) throw conflict("PLAN_POLICY_OR_CONVERSATION_CHANGED");
+        ) {
+            throw conflict("PLAN_POLICY_OR_CONVERSATION_CHANGED");
+        }
         requireEngineOrStoredReplay(seed, session, UUID.fromString(request.requestId()));
         return store.begin(
             session.owner(),
@@ -87,13 +89,17 @@ public final class IntentTurnIntake {
             request.replyToQuestionId() != null &&
             (turn.token.answeredQuestion() == null ||
                 !turn.token.answeredQuestion().questionId().equals(request.replyToQuestionId()))
-        ) throw conflict("QUESTION_CHANGED");
+        ) {
+            throw conflict("QUESTION_CHANGED");
+        }
         if (
             Set.of(PlanStatus.CANCELLED, PlanStatus.EXPIRED, PlanStatus.SUCCEEDED).contains(
                 turn.state.status()
             ) &&
             !turn.state.steps().isEmpty()
-        ) throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
+        ) {
+            throw conflict("TERMINAL_PLAN_REQUIRES_NEW_PLAN");
+        }
         admissions.accepted(
             new AttemptLedger.Turn(
                 turn.session.owner(),
@@ -107,7 +113,9 @@ public final class IntentTurnIntake {
 
     private void requireEngine(IntentPlans.State state) {
         var execution = state.execution();
-        if (execution == null) throw conflict("GRAPH_ENGINE_MIGRATION_REQUIRED");
+        if (execution == null) {
+            throw conflict("GRAPH_ENGINE_MIGRATION_REQUIRED");
+        }
         if (
             !runner.engine().equals(execution.engine()) ||
             !runner.version().equals(execution.definition())
@@ -129,7 +137,9 @@ public final class IntentTurnIntake {
             try {
                 store.request(session.owner(), state.planId(), requestId);
             } catch (IntentPlans.Rejected missing) {
-                if (missing.kind() == FailureKind.NOT_FOUND) throw incompatible;
+                if (missing.kind() == FailureKind.NOT_FOUND) {
+                    throw incompatible;
+                }
                 throw missing;
             }
         }

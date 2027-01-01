@@ -118,7 +118,9 @@ class DatasetReadCountTest {
     void maintenanceWindowsOfAllDevicesAreReadWithOneStatement() throws Exception {
         var account = UUID.randomUUID();
         var devices = devices(DEVICES);
-        for (UUID device : devices) maintenance(account, device);
+        for (UUID device : devices) {
+            maintenance(account, device);
+        }
         var one = devices.subList(0, 1);
         int single = statementsOf(() ->
             timeline.timeline(account, preview(one), validation(one))

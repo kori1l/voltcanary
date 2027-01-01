@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
@@ -15,18 +16,18 @@ import com.voltcanary.aiagent.adapter.JdbcContextHistory;
 import com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.adapter.ScopedReviewContext;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
 import com.voltcanary.aiagent.config.PrimaryRuntimeWiring;
-import com.voltcanary.aiagent.domain.ConversationMessageKind;
-import com.voltcanary.aiagent.domain.DashboardOperation;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.outcome.ComposedDashboard;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
@@ -39,25 +40,28 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardOperationProtocol;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
@@ -81,7 +85,7 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     private volatile ObjectNode draft;
     private volatile String lastRequest = "";
     /** Corrupts the owner's result, to prove that the candidate itself is checked. */
-    private volatile java.util.function.Consumer<ObjectNode> ownerFault = definition -> {};
+    private volatile Consumer<ObjectNode> ownerFault = definition -> {};
 
     PrimaryRuntimeFixture() throws Exception {
         new ResourceDatabasePopulator(
@@ -204,7 +208,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     }
 
     void assertScriptConsumed() {
-        if (scriptFailure != null) throw scriptFailure;
+        if (scriptFailure != null) {
+            throw scriptFailure;
+        }
         assertTrue(script.isEmpty(), "Unused provider replies: " + script.size());
     }
 
@@ -241,7 +247,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
                 engine.policyVersion(),
                 engine.skills()
             );
-        if (scriptFailure != null) throw scriptFailure;
+        if (scriptFailure != null) {
+            throw scriptFailure;
+        }
         return result;
     }
 
@@ -257,10 +265,12 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT
         ) {
             var receipt = receipt(state.reviews().get(step)).actions().get(action.id());
-            if (receipt.result().hasNonNull("dashboardId")) saveDraft(
-                receipt.result().path("dashboardId").asText(),
-                support.mapper.valueToTree(action.parameters().get("definition"))
-            );
+            if (receipt.result().hasNonNull("dashboardId")) {
+                saveDraft(
+                    receipt.result().path("dashboardId").asText(),
+                    support.mapper.valueToTree(action.parameters().get("definition"))
+                );
+            }
         }
         return result;
     }
@@ -275,7 +285,7 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         draft = next;
     }
 
-    void ownerFault(java.util.function.Consumer<ObjectNode> fault) {
+    void ownerFault(Consumer<ObjectNode> fault) {
         ownerFault = fault;
     }
 
@@ -322,8 +332,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         response.putArray("supersedesStepIds");
         response.putArray("supersedesGoalIds");
         var proposedGoals = response.putArray("proposedGoals");
-        for (String goal : goals)
+        for (String goal : goals) {
             proposedGoals.addObject().put("goalId", goal).put("text", "Requested change");
+        }
         var proposed = response
             .putArray("steps")
             .addObject()
@@ -332,7 +343,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         proposed.putArray("dependsOn");
         proposed.putArray("inputs");
         var served = proposed.putArray("goalIds");
-        for (String goal : goals) served.add(goal);
+        for (String goal : goals) {
+            served.add(goal);
+        }
         return response;
     }
 
@@ -340,7 +353,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
     ObjectNode amend(String step, String intent, String replaced, String goal, String... retained) {
         var response = plan(PlannerDecision.AMEND, step, intent, goal);
         response.withArray("supersedesStepIds").add(replaced);
-        for (String old : retained) response.withArray("/steps/0/goalIds").add(old);
+        for (String old : retained) {
+            response.withArray("/steps/0/goalIds").add(old);
+        }
         return response;
     }
 
@@ -424,7 +439,9 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             .putObject("payload")
             .put("protocol", DashboardOperationProtocol.VERSION)
             .putArray("operations");
-        for (var operation : operations) items.add(operation);
+        for (var operation : operations) {
+            items.add(operation);
+        }
         return response;
     }
 
@@ -456,19 +473,24 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         var body = support.mapper.readTree(exchange.getRequestBody());
         lastRequest = body.toString();
         String input = "";
-        for (var message : body.path("messages"))
-            if (message.path("role").asText().equals("user")) input = message
-                .path("content")
-                .isTextual()
-                ? message.path("content").asText()
-                : message.at("/content/0/text").asText();
+        for (var message : body.path("messages")) {
+            if (message.path("role").asText().equals("user")) {
+                input = message.path("content").isTextual()
+                    ? message.path("content").asText()
+                    : message.at("/content/0/text").asText();
+            }
+        }
         JsonNode proposal;
         try {
             var next = script.poll();
-            if (next == null) throw new AssertionError("Unexpected provider call: " + input);
+            if (next == null) {
+                throw new AssertionError("Unexpected provider call: " + input);
+            }
             proposal = next.apply(support.mapper.readTree(input));
         } catch (AssertionError failure) {
-            if (scriptFailure == null) scriptFailure = failure;
+            if (scriptFailure == null) {
+                scriptFailure = failure;
+            }
             exchange.sendResponseHeaders(HttpStatus.BAD_REQUEST.value(), -1);
             exchange.close();
             return;
@@ -497,7 +519,7 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             .createObjectNode()
             .put("status", "READY")
             .put("digest", SkillRegistry.digest(request.toString()));
-        var devices = new java.util.ArrayList<String>();
+        var devices = new ArrayList<String>();
         for (var id : request.path("deviceIds")) {
             devices.add(id.asText());
             var device = response
@@ -510,15 +532,13 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
                 .addObject()
                 .put(
                     "id",
-                    UUID.nameUUIDFromBytes(
-                        id.asText().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                    ).toString()
+                    UUID.nameUUIDFromBytes(id.asText().getBytes(StandardCharsets.UTF_8)).toString()
                 )
                 .put("sourceId", "feed-" + id.asText());
         }
         var panels = support.mapper.convertValue(
             request.path("widgets"),
-            new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {}
+            new TypeReference<List<Map<String, Object>>>() {}
         );
         var definition = ComposedDashboard.definition(
             request.path("name").asText().trim(),

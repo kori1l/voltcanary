@@ -15,6 +15,7 @@ import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.Builder;
@@ -64,27 +65,34 @@ public class DashboardCapabilityResolution {
             );
         }
         var choices = new ArrayList<Choice>();
-        for (UUID id : request.deviceIds())
+        for (UUID id : request.deviceIds()) {
             choices.addAll(dataChoices.of(id, evidence.read(authorization, id), request));
+        }
         var diagnostics = new ArrayList<Diagnostic>();
-        if (request.purpose() == null) diagnostics.addAll(unsupported(choices));
+        if (request.purpose() == null) {
+            diagnostics.addAll(unsupported(choices));
+        }
         choices.removeIf(choice -> choice.views().isEmpty());
-        if (choices.size() > MAX_DATA_CHOICES) throw new DashboardFailure(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "Narrow the selection or requested purpose; more than " +
-                MAX_DATA_CHOICES +
-                " data choices"
-        );
+        if (choices.size() > MAX_DATA_CHOICES) {
+            throw new DashboardFailure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Narrow the selection or requested purpose; more than " +
+                    MAX_DATA_CHOICES +
+                    " data choices"
+            );
+        }
         addAmbiguousSources(diagnostics, choices);
-        if (choices.isEmpty()) diagnostics.add(
-            new Diagnostic(
-                CapabilityDiagnosticCode.NO_KNOWN_CAPABILITY,
-                null,
-                null,
-                List.of(),
-                "No compatible metadata; absence is not a zero reading"
-            )
-        );
+        if (choices.isEmpty()) {
+            diagnostics.add(
+                new Diagnostic(
+                    CapabilityDiagnosticCode.NO_KNOWN_CAPABILITY,
+                    null,
+                    null,
+                    List.of(),
+                    "No compatible metadata; absence is not a zero reading"
+                )
+            );
+        }
         return new Resolution(
             DESCRIPTOR_VERSION,
             DeviceDataChoices.identity(choices.toString()),
@@ -99,7 +107,7 @@ public class DashboardCapabilityResolution {
             request.deviceIds() == null ||
             request.deviceIds().isEmpty() ||
             request.deviceIds().size() > MAX_SELECTED_DEVICES ||
-            request.deviceIds().stream().anyMatch(java.util.Objects::isNull) ||
+            request.deviceIds().stream().anyMatch(Objects::isNull) ||
             Set.copyOf(request.deviceIds()).size() != request.deviceIds().size()
         ) {
             throw new DashboardFailure(
@@ -130,14 +138,16 @@ public class DashboardCapabilityResolution {
     /** One diagnostic for each value that several recorded sources of a device offer. */
     private static void addAmbiguousSources(List<Diagnostic> diagnostics, List<Choice> choices) {
         for (var choice : choices) {
-            if (choice.sourceId() == null) continue;
+            if (choice.sourceId() == null) {
+                continue;
+            }
             var matches = choices
                 .stream()
                 .filter(
                     other ->
                         other.deviceId().equals(choice.deviceId()) &&
                         other.family() == choice.family() &&
-                        (java.util.Objects.equals(choice.key(), other.key()) ||
+                        (Objects.equals(choice.key(), other.key()) ||
                             choice.label().equals(other.label()))
                 )
                 .map(Choice::choiceId)
@@ -149,17 +159,19 @@ public class DashboardCapabilityResolution {
                 .anyMatch(
                     d ->
                         choice.deviceId().equals(d.deviceId()) &&
-                        java.util.Objects.equals(choice.key(), d.key())
+                        Objects.equals(choice.key(), d.key())
                 );
-            if (matches.size() > UNIQUE_DATA_MATCH && !reported) diagnostics.add(
-                new Diagnostic(
-                    CapabilityDiagnosticCode.AMBIGUOUS_SOURCE,
-                    choice.deviceId(),
-                    choice.key(),
-                    matches,
-                    "Choose the recorded source explicitly"
-                )
-            );
+            if (matches.size() > UNIQUE_DATA_MATCH && !reported) {
+                diagnostics.add(
+                    new Diagnostic(
+                        CapabilityDiagnosticCode.AMBIGUOUS_SOURCE,
+                        choice.deviceId(),
+                        choice.key(),
+                        matches,
+                        "Choose the recorded source explicitly"
+                    )
+                );
+            }
         }
     }
 
@@ -170,9 +182,9 @@ public class DashboardCapabilityResolution {
                 new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, "Unsupported widget")
             );
         WidgetDataKind family = manifest.capabilities().dataKind();
-        if (
-            family == WidgetDataKind.DOMAIN_EVIDENCE || family == WidgetDataKind.OPERATOR_TEXT
-        ) return;
+        if (family == WidgetDataKind.DOMAIN_EVIDENCE || family == WidgetDataKind.OPERATOR_TEXT) {
+            return;
+        }
         for (UUID device : devices) {
             var matches = resolution
                 .choices()
@@ -185,9 +197,9 @@ public class DashboardCapabilityResolution {
                             wanted.expectedChoiceId().equals(choice.choiceId())) &&
                         (wanted.source() == null || wanted.source().equals(choice.sourceId())) &&
                         (family == WidgetDataKind.REGISTERED_NUMERIC_METRIC
-                            ? java.util.Objects.equals(wanted.metric(), choice.key()) &&
-                              java.util.Objects.equals(wanted.unit(), choice.unit())
-                            : java.util.Objects.equals(wanted.field(), choice.key()))
+                            ? Objects.equals(wanted.metric(), choice.key()) &&
+                              Objects.equals(wanted.unit(), choice.unit())
+                            : Objects.equals(wanted.field(), choice.key()))
                 )
                 .filter(choice ->
                     choice
@@ -206,8 +218,12 @@ public class DashboardCapabilityResolution {
                 matches.isEmpty() &&
                 family == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
                 awaitsFirstReading(resolution, device) &&
-                devices.stream().anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
-            ) continue;
+                devices
+                    .stream()
+                    .anyMatch(other -> offers(resolution, other, wanted.metric(), wanted.unit()))
+            ) {
+                continue;
+            }
             if (matches.size() != UNIQUE_DATA_MATCH) {
                 throw new DashboardFailure(
                     DashboardFailureCode.VALIDATION_ERROR,
@@ -232,12 +248,7 @@ public class DashboardCapabilityResolution {
             );
     }
 
-    private static boolean offers(
-        Resolution resolution,
-        UUID device,
-        String metric,
-        String unit
-    ) {
+    private static boolean offers(Resolution resolution, UUID device, String metric, String unit) {
         return resolution
             .choices()
             .stream()
@@ -245,8 +256,8 @@ public class DashboardCapabilityResolution {
                 choice ->
                     choice.deviceId().equals(device) &&
                     choice.family().widgetKind() == WidgetDataKind.REGISTERED_NUMERIC_METRIC &&
-                    java.util.Objects.equals(metric, choice.key()) &&
-                    java.util.Objects.equals(unit, choice.unit())
+                    Objects.equals(metric, choice.key()) &&
+                    Objects.equals(unit, choice.unit())
             );
     }
 }

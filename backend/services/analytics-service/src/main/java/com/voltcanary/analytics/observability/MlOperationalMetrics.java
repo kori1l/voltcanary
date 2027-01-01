@@ -10,6 +10,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.EnumSet;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -37,7 +38,7 @@ public class MlOperationalMetrics {
     }
 
     private void registerDatasets(MeterRegistry meterRegistry) {
-        for (MlDatasetStatus status : java.util.EnumSet.of(
+        for (MlDatasetStatus status : EnumSet.of(
             MlDatasetStatus.READY,
             MlDatasetStatus.FAILED,
             MlDatasetStatus.VALIDATING,
@@ -83,7 +84,7 @@ public class MlOperationalMetrics {
     }
 
     private void registerTraining(MeterRegistry meterRegistry) {
-        for (MlTrainingRunStatus status : java.util.EnumSet.of(
+        for (MlTrainingRunStatus status : EnumSet.of(
             MlTrainingRunStatus.QUEUED,
             MlTrainingRunStatus.RUNNING,
             MlTrainingRunStatus.SUCCEEDED,
@@ -122,7 +123,7 @@ public class MlOperationalMetrics {
                 """
             )
         ).register(meterRegistry);
-        for (PredictionFallbackReason reason : java.util.EnumSet.of(
+        for (PredictionFallbackReason reason : EnumSet.of(
             PredictionFallbackReason.ML_UNAVAILABLE_OR_BASELINE_FALLBACK,
             PredictionFallbackReason.CANARY_NOT_INCLUDED,
             PredictionFallbackReason.INCOMPATIBLE_DEVICE_TYPE,

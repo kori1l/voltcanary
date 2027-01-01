@@ -18,12 +18,14 @@ public final class UserRoleJsonDeserializer extends StdDeserializer<UserRole> {
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            UserRole.class,
-            JsonToken.VALUE_STRING,
-            "User role must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                UserRole.class,
+                JsonToken.VALUE_STRING,
+                "User role must be a textual name"
+            );
+        }
         String value = parser.getText();
         try {
             return UserRole.valueOf(value);

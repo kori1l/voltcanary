@@ -47,11 +47,13 @@ class BindingInputChecks {
                     "Retain numeric input " + entry.getValue() + " before activation"
                 );
             }
-            if (edit.enabled() && policy != null) requireUnit(
-                policy,
-                entry.getValue(),
-                contract.inputs().get(entry.getKey()).unit().symbol()
-            );
+            if (edit.enabled() && policy != null) {
+                requireUnit(
+                    policy,
+                    entry.getValue(),
+                    contract.inputs().get(entry.getKey()).unit().symbol()
+                );
+            }
         }
     }
 
@@ -60,8 +62,8 @@ class BindingInputChecks {
             .fields()
             .stream()
             .anyMatch(field -> field.path().equals(path) && field.unit().equals(unit));
-        if (!compatible) throw new InvalidRequestException(
-            DeviceMessages.INPUT_UNIT_DIFFERS_FROM_FIELD
-        );
+        if (!compatible) {
+            throw new InvalidRequestException(DeviceMessages.INPUT_UNIT_DIFFERS_FROM_FIELD);
+        }
     }
 }

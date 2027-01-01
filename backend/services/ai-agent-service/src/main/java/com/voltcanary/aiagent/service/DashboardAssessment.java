@@ -15,8 +15,10 @@ import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /** Optional application assessment; structural verification remains in the existing pure verifier. */
@@ -38,7 +40,9 @@ public final class DashboardAssessment {
         JsonNode definition = mapper.valueToTree(
             plan.actions().getFirst().parameters().get("definition")
         );
-        if (!definition.isObject()) throw IntentPlans.reject("ASSESSMENT_CANDIDATE_MISSING");
+        if (!definition.isObject()) {
+            throw IntentPlans.reject("ASSESSMENT_CANDIDATE_MISSING");
+        }
         String digest = SkillRegistry.digest(definition.toString());
         var candidate = mapper.createObjectNode().put("candidateDigest", digest);
         candidate.set("definition", definition);
@@ -77,22 +81,24 @@ public final class DashboardAssessment {
                 DashboardAssessmentGuide.VERSION
             )
         );
-        if (!accepted) throw new StepPreparationFailure(
-            new AssistantProtocol.Diagnostic(
-                "OUTCOME",
-                "INTENT_OUTCOME_" + report.verdict(),
-                AssistantMessages.REQUEST_COMPLIANCE_CHECK_FAILED.text() +
-                    report
-                        .checks()
-                        .stream()
-                        .filter(check -> check.verdict() != AssessmentVerdict.SATISFIED)
-                        .map(AssistantProtocol.AssessmentCheck::criterion)
-                        .limit(MAX_REPORTED_FAILED_CRITERIA)
-                        .collect(java.util.stream.Collectors.joining("; ")),
-                java.util.List.of(),
-                report.verdict() == AssessmentVerdict.REJECTED
-            )
-        );
+        if (!accepted) {
+            throw new StepPreparationFailure(
+                new AssistantProtocol.Diagnostic(
+                    "OUTCOME",
+                    "INTENT_OUTCOME_" + report.verdict(),
+                    AssistantMessages.REQUEST_COMPLIANCE_CHECK_FAILED.text() +
+                        report
+                            .checks()
+                            .stream()
+                            .filter(check -> check.verdict() != AssessmentVerdict.SATISFIED)
+                            .map(AssistantProtocol.AssessmentCheck::criterion)
+                            .limit(MAX_REPORTED_FAILED_CRITERIA)
+                            .collect(Collectors.joining("; ")),
+                    List.of(),
+                    report.verdict() == AssessmentVerdict.REJECTED
+                )
+            );
+        }
     }
 
     public static void validateEvidence(
@@ -100,9 +106,9 @@ public final class DashboardAssessment {
         String digest,
         JsonNode definition
     ) {
-        if (!digest.equals(report.candidateDigest())) throw IntentPlans.reject(
-            "ASSESSMENT_DIGEST_CHANGED"
-        );
+        if (!digest.equals(report.candidateDigest())) {
+            throw IntentPlans.reject("ASSESSMENT_DIGEST_CHANGED");
+        }
         var keys = new HashSet<String>();
         definition.path("widgets").forEach(widget -> keys.add(widget.path("id").asText()));
         if (
@@ -110,18 +116,21 @@ public final class DashboardAssessment {
                 .checks()
                 .stream()
                 .anyMatch(check -> !keys.containsAll(check.widgetKeys()))
-        ) throw IntentPlans.reject("ASSESSMENT_WIDGET_EVIDENCE_INVALID");
+        ) {
+            throw IntentPlans.reject("ASSESSMENT_WIDGET_EVIDENCE_INVALID");
+        }
         AssessmentVerdict verdict = AssessmentVerdict.SATISFIED;
         for (var check : report.checks()) {
             if (check.verdict() == AssessmentVerdict.REJECTED) {
                 verdict = AssessmentVerdict.REJECTED;
                 break;
             }
-            if (check.verdict() == AssessmentVerdict.UNCERTAIN) verdict =
-                AssessmentVerdict.UNCERTAIN;
+            if (check.verdict() == AssessmentVerdict.UNCERTAIN) {
+                verdict = AssessmentVerdict.UNCERTAIN;
+            }
         }
-        if (report.verdict() != verdict) throw IntentPlans.reject(
-            "ASSESSMENT_VERDICT_INCONSISTENT"
-        );
+        if (report.verdict() != verdict) {
+            throw IntentPlans.reject("ASSESSMENT_VERDICT_INCONSISTENT");
+        }
     }
 }

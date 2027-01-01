@@ -41,7 +41,9 @@ public final class JdbcNativeRowMutations implements NativeRowMutations {
             NativeSharedMutationChecks.writer(access);
             var review = NativeRowReviewRows.locked(connection, account, actor, id);
             NativeSharedMutationChecks.review(access, review);
-            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()

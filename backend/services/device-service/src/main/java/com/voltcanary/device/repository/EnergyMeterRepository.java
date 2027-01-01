@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.CounterEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
+import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -55,14 +57,13 @@ public class EnergyMeterRepository {
         List<UUID> deviceIds
     ) {
         Map<UUID, List<EnergyMeterDefinition>> definitions = new HashMap<>();
-        if (deviceIds.isEmpty()) return definitions;
+        if (deviceIds.isEmpty()) {
+            return definitions;
+        }
         List<Object> args = new ArrayList<>();
         args.add(accountId);
         args.addAll(deviceIds);
-        String placeholders = String.join(
-            ",",
-            java.util.Collections.nCopies(deviceIds.size(), "?")
-        );
+        String placeholders = String.join(",", Collections.nCopies(deviceIds.size(), "?"));
         jdbc.query(
             "SELECT * FROM energy_meter_revisions WHERE account_id=? AND device_id IN (" +
                 placeholders +
@@ -83,7 +84,9 @@ public class EnergyMeterRepository {
                 UUID physical = row.getObject("physical_meter_id", UUID.class);
                 UUID parent = row.getObject("parent_physical_meter_id", UUID.class);
                 List<UUID> edges = parents.computeIfAbsent(physical, ignored -> new ArrayList<>());
-                if (parent != null) edges.add(parent);
+                if (parent != null) {
+                    edges.add(parent);
+                }
             },
             accountId
         );
@@ -115,7 +118,7 @@ public class EnergyMeterRepository {
         String json;
         try {
             json = mapper.writeValueAsString(meter.counterEvents());
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new IllegalArgumentException("Invalid counter metadata", exception);
         }
         jdbc.update(
@@ -180,12 +183,19 @@ public class EnergyMeterRepository {
         Set<UUID> ancestors,
         Set<UUID> done
     ) {
-        if (path.contains(id) || ancestors.size() >= 32 || !parents.containsKey(id)) return false;
+        if (path.contains(id) || ancestors.size() >= 32 || !parents.containsKey(id)) {
+            return false;
+        }
         ancestors.add(id);
-        if (done.contains(id)) return true;
+        if (done.contains(id)) {
+            return true;
+        }
         path.add(id);
-        for (UUID parent : parents.get(id))
-            if (!ancestorClosure(parent, parents, path, ancestors, done)) return false;
+        for (UUID parent : parents.get(id)) {
+            if (!ancestorClosure(parent, parents, path, ancestors, done)) {
+                return false;
+            }
+        }
         path.remove(id);
         done.add(id);
         return true;
@@ -198,7 +208,7 @@ public class EnergyMeterRepository {
                 row.getString("counter_events"),
                 new TypeReference<List<CounterEvent>>() {}
             );
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new SQLException("Invalid stored counter metadata", exception);
         }
         Timestamp until = row.getTimestamp("effective_to");

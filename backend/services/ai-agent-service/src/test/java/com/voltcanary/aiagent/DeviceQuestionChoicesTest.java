@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent;
 
-import com.voltcanary.aiagent.domain.AiAgentFailure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -17,10 +18,10 @@ import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DeviceQuestionChoices;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -81,7 +82,7 @@ class DeviceQuestionChoicesTest {
         var north = UUID.randomUUID();
         var south = UUID.randomUUID();
         device(FIRST, NAME, "Volvo", north);
-        device(SECOND, NAME.toUpperCase(java.util.Locale.ROOT), "Volvo", south);
+        device(SECOND, NAME.toUpperCase(Locale.ROOT), "Volvo", south);
         location(north, "North depot");
         location(south, "South depot");
 
@@ -209,13 +210,15 @@ class DeviceQuestionChoicesTest {
                 OrchestrationPorts.Session session,
                 UUID call
             ) {
-                if (input.token().answeredQuestion() == null) return new AssistantProtocol.StepResponseQuestion(
-                    AssistantProtocol.VERSION,
-                    "step.response",
-                    StepOutcome.QUESTION,
-                    "Two buses match",
-                    question("Source 1", FIRST_REF, "Source 2", SECOND_REF)
-                );
+                if (input.token().answeredQuestion() == null) {
+                    return new AssistantProtocol.StepResponseQuestion(
+                        AssistantProtocol.VERSION,
+                        "step.response",
+                        StepOutcome.QUESTION,
+                        "Two buses match",
+                        question("Source 1", FIRST_REF, "Source 2", SECOND_REF)
+                    );
+                }
                 answered.set(input.token().answeredQuestion());
                 return f.prepared(
                     "CREATE_DASHBOARD",

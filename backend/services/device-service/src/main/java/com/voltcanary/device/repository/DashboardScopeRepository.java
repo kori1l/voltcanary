@@ -6,21 +6,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.common.events.device.DeviceStatus;
-import com.voltcanary.device.domain.DashboardCadencePolicy;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.security.ResourceAuthorizationPolicy;
+import com.voltcanary.device.domain.DashboardCadencePolicy;
+import com.voltcanary.device.domain.DashboardScope;
 import com.voltcanary.device.domain.DashboardScope.Cadence;
 import com.voltcanary.device.domain.DashboardScope.ScopedDevice;
 import com.voltcanary.device.domain.DashboardScope.ScopedLocation;
-import com.voltcanary.device.domain.DashboardScope;
 import com.voltcanary.device.domain.DashboardScopeSelection;
 import com.voltcanary.device.domain.DeviceFailure;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardScopeRepository {
 
     private static final String SCOPED_DEVICES =
-            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+        " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
 
     /** The WHERE clause of one scope and its parameters, in the order of the placeholders. */
     private record Filter(String where, Object[] parameters) {}
@@ -70,7 +73,7 @@ public class DashboardScopeRepository {
         devices
             .stream()
             .map(ScopedDevice::locationId)
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
             .forEach(relevantLocations::add);
         return new DashboardScope(
             count,
@@ -90,8 +93,9 @@ public class DashboardScopeRepository {
         List<Object> parameters = new ArrayList<>(List.of(accountId));
         String where = " WHERE d.account_id=?";
         if (permitted != null) {
-            if (permitted.isEmpty()) where += " AND false";
-            else {
+            if (permitted.isEmpty()) {
+                where += " AND false";
+            } else {
                 where += " AND d.id IN (" + placeholders(permitted.size()) + ")";
                 parameters.addAll(permitted);
             }
@@ -128,13 +132,10 @@ public class DashboardScopeRepository {
             Long.class,
             filter.parameters()
         );
-        if (
-            count >
-            com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
-        ) {
+        if (count > ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION) {
             throw DeviceFailure.DASHBOARD_SCOPE_TOO_LARGE.because(
                 "Scope exceeds " +
-                    com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
+                    ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
                     " devices; choose a narrower binding"
             );
         }
@@ -281,7 +282,7 @@ public class DashboardScopeRepository {
                 .stream()
                 .filter(entry -> entry.policy() == DashboardFreshnessPolicy.PERIODIC)
                 .map(Cadence::seconds)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .min(Long::compareTo)
                 .orElse(null);
             result.put(id, new Cadence(seconds, policy));
@@ -301,7 +302,9 @@ public class DashboardScopeRepository {
                     if (
                         value >= DashboardCadencePolicy.MIN_INTERVAL_SECONDS &&
                         value <= DashboardCadencePolicy.MAX_INTERVAL.toSeconds()
-                    ) return value;
+                    ) {
+                        return value;
+                    }
                 }
             }
             for (String key : DashboardCadencePolicy.MILLIS_FIELDS) {
@@ -310,7 +313,9 @@ public class DashboardScopeRepository {
                     if (
                         value >= DashboardCadencePolicy.MIN_INTERVAL_MILLIS &&
                         value <= DashboardCadencePolicy.MAX_INTERVAL.toMillis()
-                    ) return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
+                    ) {
+                        return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
+                    }
                 }
             }
         } catch (JsonProcessingException ignored) {
@@ -332,6 +337,6 @@ public class DashboardScopeRepository {
     }
 
     private String placeholders(int count) {
-        return String.join(",", java.util.Collections.nCopies(count, "?"));
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 }

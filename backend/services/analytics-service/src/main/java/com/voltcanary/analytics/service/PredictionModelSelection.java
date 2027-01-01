@@ -118,8 +118,12 @@ public class PredictionModelSelection {
     }
 
     private Integer optionalInteger(Object value) {
-        if (value instanceof Number number) return number.intValue();
-        if (value == null || value.toString().isBlank()) return null;
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value == null || value.toString().isBlank()) {
+            return null;
+        }
         return Integer.valueOf(value.toString());
     }
 

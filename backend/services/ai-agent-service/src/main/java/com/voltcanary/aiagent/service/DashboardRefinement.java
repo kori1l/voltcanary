@@ -90,12 +90,16 @@ record DashboardRefinement(
                 goals.userMessageIds()
             )
         );
-        if (report.status() == VerificationStatus.REJECTED) throw rejected(report);
+        if (report.status() == VerificationStatus.REJECTED) {
+            throw rejected(report);
+        }
         // The preview shows a whole new dashboard, so only an edit needs a list of changes.
-        if (previous == null) return new OrchestrationPorts.Refinement(
-            outcome(RefinementOutcomeType.APPLIED, List.of(), goals.allSettled(), Set.of()),
-            null
-        );
+        if (previous == null) {
+            return new OrchestrationPorts.Refinement(
+                outcome(RefinementOutcomeType.APPLIED, List.of(), goals.allSettled(), Set.of()),
+                null
+            );
+        }
         return edited(report, previous, candidate, mask);
     }
 
@@ -130,7 +134,9 @@ record DashboardRefinement(
                 goals.userMessageIds()
             )
         );
-        if (report.status() == VerificationStatus.REJECTED) throw rejected(report);
+        if (report.status() == VerificationStatus.REJECTED) {
+            throw rejected(report);
+        }
         return edited(report, previous, candidate, NAME_CHANGE);
     }
 
@@ -140,17 +146,17 @@ record DashboardRefinement(
         PreparedDefinition candidate,
         DashboardChangeMask mask
     ) {
-        if (
-            report.status() == VerificationStatus.ALREADY_SATISFIED
-        ) return new OrchestrationPorts.Refinement(
-            outcome(
-                RefinementOutcomeType.ALREADY_SATISFIED,
-                List.of(),
-                goals.allSettled(),
-                Set.of()
-            ),
-            AssistantMessages.REFINEMENT_ALREADY_SATISFIED.text()
-        );
+        if (report.status() == VerificationStatus.ALREADY_SATISFIED) {
+            return new OrchestrationPorts.Refinement(
+                outcome(
+                    RefinementOutcomeType.ALREADY_SATISFIED,
+                    List.of(),
+                    goals.allSettled(),
+                    Set.of()
+                ),
+                AssistantMessages.REFINEMENT_ALREADY_SATISFIED.text()
+            );
+        }
         return described(
             RefinementOutcomeType.APPLIED,
             AssistantMessages.REFINEMENT_APPLIED,
@@ -173,7 +179,9 @@ record DashboardRefinement(
         if (
             !candidate.digest().equals(expected.digest()) ||
             !candidate.definition().equals(expected.definition())
-        ) throw IntentPlans.conflict("RESTORED_REVIEW_CHANGED");
+        ) {
+            throw IntentPlans.conflict("RESTORED_REVIEW_CHANGED");
+        }
         var previous = definition(base.plan());
         return described(
             RefinementOutcomeType.RESTORED,
@@ -243,7 +251,9 @@ record DashboardRefinement(
             path.add(failure.breakpoint().wireValue());
         }
         if (failure.widgetId() != null) {
-            if (failure.breakpoint() == null) path.add(WIDGETS_PATH);
+            if (failure.breakpoint() == null) {
+                path.add(WIDGETS_PATH);
+            }
             path.add(failure.widgetId());
         }
         path.addAll(failure.path());
@@ -279,7 +289,9 @@ record DashboardRefinement(
         var parameters = plan.actions().getFirst().parameters();
         if (
             parameters.get(DEFINITION) == null || !(parameters.get(DIGEST) instanceof String digest)
-        ) throw IntentPlans.reject("DASHBOARD_DEFINITION_MISSING");
+        ) {
+            throw IntentPlans.reject("DASHBOARD_DEFINITION_MISSING");
+        }
         return new PreparedDefinition(mapper.valueToTree(parameters.get(DEFINITION)), digest);
     }
 

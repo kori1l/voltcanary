@@ -41,11 +41,13 @@ public class RecoveryMailCipher {
 
     private SecretKeySpec key() {
         try {
-            if (
-                configuredKey == null || configuredKey.isBlank()
-            ) throw new IllegalArgumentException();
+            if (configuredKey == null || configuredKey.isBlank()) {
+                throw new IllegalArgumentException();
+            }
             byte[] material = Base64.getDecoder().decode(configuredKey);
-            if (material.length != AES_KEY_BYTES) throw new IllegalArgumentException();
+            if (material.length != AES_KEY_BYTES) {
+                throw new IllegalArgumentException();
+            }
             return new SecretKeySpec(material, KEY_ALGORITHM);
         } catch (IllegalArgumentException invalid) {
             throw IdentityFailure.RECOVERY_ENCRYPTION_UNAVAILABLE.because(

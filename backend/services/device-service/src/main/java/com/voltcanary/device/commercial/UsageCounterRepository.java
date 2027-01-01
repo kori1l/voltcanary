@@ -35,7 +35,9 @@ class UsageCounterRepository {
                 scope,
                 meter.name()
             ) == 0
-        ) jdbc.update("insert into usage_rate values(?,?,?,1)", bucket, scope, meter.name());
+        ) {
+            jdbc.update("insert into usage_rate values(?,?,?,1)", bucket, scope, meter.name());
+        }
     }
 
     void removeRatesBefore(Instant time) {
@@ -97,12 +99,9 @@ class UsageCounterRepository {
             "select coalesce(sum(" +
             value +
             "),0) from usage_operation where meter=? and phase<>? and recorded_at>=?";
-        if (agreement == null) return count(
-            query,
-            base.name(),
-            Phase.RELEASED.name(),
-            Timestamp.from(since)
-        );
+        if (agreement == null) {
+            return count(query, base.name(), Phase.RELEASED.name(), Timestamp.from(since));
+        }
         return count(
             query + " and agreement_id=?",
             base.name(),
@@ -118,9 +117,9 @@ class UsageCounterRepository {
 
     private static Object[] scoped(UUID agreement, Instant now, Object... args) {
         var scoped = new ArrayList<Object>(List.of(args));
-        if (agreement != null) scoped.addAll(
-            List.of(agreement, Timestamp.from(now), Timestamp.from(now))
-        );
+        if (agreement != null) {
+            scoped.addAll(List.of(agreement, Timestamp.from(now), Timestamp.from(now)));
+        }
         return scoped.toArray();
     }
 

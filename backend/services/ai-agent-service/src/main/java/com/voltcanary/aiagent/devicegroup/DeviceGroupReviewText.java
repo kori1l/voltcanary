@@ -33,7 +33,9 @@ final class DeviceGroupReviewText {
             checked.type()
         );
         String protocol = row.value(DeviceGroupColumn.PROTOCOL);
-        if (protocol.isEmpty()) return text;
+        if (protocol.isEmpty()) {
+            return text;
+        }
         return (
             text +
             " " +

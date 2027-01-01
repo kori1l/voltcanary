@@ -22,7 +22,9 @@ final class DashboardRefinementPrompt {
             context.get("clarificationAnswers") instanceof List<?> answers &&
             !answers.isEmpty() &&
             answers.getLast() instanceof String latest
-        ) return latest;
+        ) {
+            return latest;
+        }
         return original;
     }
 

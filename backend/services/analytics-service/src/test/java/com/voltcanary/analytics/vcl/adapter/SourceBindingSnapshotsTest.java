@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class SourceBindingSnapshotsTest {
 
@@ -81,7 +82,9 @@ class SourceBindingSnapshotsTest {
         assertEquals("/data/source-bindings/" + ID + "?schemaRevision=1", actualPath);
         assertTrue(value.binding(ID, 2).isEmpty());
         assertTrue(value.dataset(ID, 1).isEmpty());
-        for (var resource : VclMetadata.Resource.values()) assertFalse(value.permits(resource, ID));
+        for (var resource : VclMetadata.Resource.values()) {
+            assertFalse(value.permits(resource, ID));
+        }
         code("SOURCE_CAPTURE_UNAVAILABLE", value::requireRuntimeReady);
         assertFalse(value.toString().contains("private"));
     }
@@ -191,7 +194,7 @@ class SourceBindingSnapshotsTest {
         );
     }
 
-    private void code(String code, org.junit.jupiter.api.function.Executable action) {
+    private void code(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 

@@ -13,6 +13,7 @@ import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
 import com.voltcanary.device.variable.domain.VariableRevisionState;
 import com.voltcanary.device.variable.port.VariableStore;
+import jakarta.persistence.EntityManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -34,7 +35,7 @@ public class JdbcVariableStore implements VariableStore {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final ObjectMapper mapper;
-    private final jakarta.persistence.EntityManager entities;
+    private final EntityManager entities;
     private final Clock clock;
 
     public void lockAccount(UUID accountId) {
@@ -108,9 +109,9 @@ public class JdbcVariableStore implements VariableStore {
             id,
             expectedVersion
         );
-        if (
-            changed != VariablePolicy.MATCHED_ROW_COUNT
-        ) throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed; reload");
+        if (changed != VariablePolicy.MATCHED_ROW_COUNT) {
+            throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed; reload");
+        }
     }
 
     public void insertRevision(UUID id, VariableRevision revision, UUID actor) {
@@ -144,7 +145,9 @@ public class JdbcVariableStore implements VariableStore {
 
     public Map<RevisionKey, VariableRevision> revisions(Set<RevisionKey> keys) {
         Map<RevisionKey, VariableRevision> found = new HashMap<>();
-        if (keys.isEmpty()) return found;
+        if (keys.isEmpty()) {
+            return found;
+        }
         named.query(
             "select * from device_variable_revisions where (variable_id,revision) in (:keys)",
             Map.of(
@@ -164,7 +167,9 @@ public class JdbcVariableStore implements VariableStore {
                 );
             }
         );
-        if (found.size() != keys.size()) throw revisionNotFound();
+        if (found.size() != keys.size()) {
+            throw revisionNotFound();
+        }
         return found;
     }
 
@@ -190,9 +195,9 @@ public class JdbcVariableStore implements VariableStore {
             revision,
             VariableRevisionState.DRAFT.name()
         );
-        if (
-            changed != VariablePolicy.MATCHED_ROW_COUNT
-        ) throw DeviceFailure.VARIABLE_REVISION_PUBLISHED.because("Revision already published");
+        if (changed != VariablePolicy.MATCHED_ROW_COUNT) {
+            throw DeviceFailure.VARIABLE_REVISION_PUBLISHED.because("Revision already published");
+        }
     }
 
     public void rename(UUID id, String label) {

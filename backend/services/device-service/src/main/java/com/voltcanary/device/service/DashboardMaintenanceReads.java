@@ -10,11 +10,14 @@ import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.repository.DashboardMaintenanceRepository;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.device.service.DashboardScopeReadService;
+import com.voltcanary.device.settings.InternalServiceProperties;
 import java.time.Duration;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Service;
 
-@org.springframework.stereotype.Service
+@Service
 public class DashboardMaintenanceReads {
 
     private final InternalServiceAuth internal;
@@ -24,15 +27,15 @@ public class DashboardMaintenanceReads {
     private final String serviceToken;
 
     public ObjectNode workspaceRead(
-        java.util.UUID workspace,
+        UUID workspace,
         String authorization,
         DashboardOwnerReadRequest request
     ) {
-        if (
-            request == null || !workspace.equals(request.workspaceId())
-        ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
-            "Explicit workspace context required"
-        );
+        if (request == null || !workspace.equals(request.workspaceId())) {
+            throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
+                "Explicit workspace context required"
+            );
+        }
         return read(serviceToken, authorization, request);
     }
 
@@ -41,7 +44,7 @@ public class DashboardMaintenanceReads {
         AuthenticatedUserResolver users,
         DashboardScopeReadService scopes,
         DashboardMaintenanceRepository repository,
-        com.voltcanary.device.settings.InternalServiceProperties properties
+        InternalServiceProperties properties
     ) {
         this.internal = internal;
         this.users = users;
@@ -53,7 +56,9 @@ public class DashboardMaintenanceReads {
     public ObjectNode read(String token, String authorization, DashboardOwnerReadRequest request) {
         internal.require(token);
         HttpHeaders signedOnly = new HttpHeaders();
-        if (authorization != null) signedOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        if (authorization != null) {
+            signedOnly.set(HttpHeaders.AUTHORIZATION, authorization);
+        }
         var user = users.resolve(signedOnly);
         if (
             request == null ||

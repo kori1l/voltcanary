@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummaryStepsItem;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
@@ -14,10 +13,19 @@ import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.ConfirmedInputs;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
+import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.StreamSupport;
 
 /** Planner chooses scoped references; the server supplies resource identities and current source provenance. */
 public final class PrimaryPlannerProjection {
@@ -31,9 +39,9 @@ public final class PrimaryPlannerProjection {
     private static final int SINGLE_TARGET_BINDING = 1;
     private static final int SINGLE_SELECTED_DEVICE = 1;
     private static final int EMPTY_PARAMETER_COUNT = 0;
-    private static final java.util.Set<String> DASHBOARD_EDITS = java.util.Set.of(
-        com.voltcanary.aiagent.service.DashboardSkillContract.UPDATE,
-        com.voltcanary.aiagent.service.DashboardSkillContract.REFINE
+    private static final Set<String> DASHBOARD_EDITS = Set.of(
+        DashboardSkillContract.UPDATE,
+        DashboardSkillContract.REFINE
     );
     private static final String DEFINITIONS_POINTER = "#/$defs/";
     private static final String CANONICAL_STEP_DEFINITION = "stepProposal";
@@ -101,8 +109,9 @@ public final class PrimaryPlannerProjection {
                 : parsedSummary.goals()
         );
         int index = 0;
-        for (var choice : request.path("resourceChoices"))
+        for (var choice : request.path("resourceChoices")) {
             resources.put("resource" + ++index, choice.deepCopy());
+        }
         this.unresolvedDashboardTarget = resources
             .values()
             .stream()
@@ -117,10 +126,13 @@ public final class PrimaryPlannerProjection {
                 case FACT_REF -> {
                     var ids = mapper.createArrayNode();
                     for (var fact : request.path("facts")) {
-                        if (fact.path("factId").isTextual()) ids.add(fact.path("factId"));
+                        if (fact.path("factId").isTextual()) {
+                            ids.add(fact.path("factId"));
+                        }
                     }
-                    if (ids.isEmpty()) bindings.remove(i);
-                    else {
+                    if (ids.isEmpty()) {
+                        bindings.remove(i);
+                    } else {
                         branch.put(
                             "description",
                             "Bind an existing receipt-backed fact using its exact offered factId; never a device UUID."
@@ -164,7 +176,9 @@ public final class PrimaryPlannerProjection {
                 .put("uniqueItems", true);
             var values = refs.putObject("items").put("type", "string").putArray("enum");
             resources.forEach((ref, choice) -> {
-                if (!bindingFields(choice).isEmpty()) values.add(ref);
+                if (!bindingFields(choice).isEmpty()) {
+                    values.add(ref);
+                }
             });
         }
         restrictInputReferences(projected);
@@ -193,14 +207,20 @@ public final class PrimaryPlannerProjection {
         );
         var occupiedGoalIds = mapper.createArrayNode();
         request.at("/planSummary/goals").forEach(existing -> {
-            if (existing.path("goalId").isTextual()) occupiedGoalIds.add(existing.path("goalId"));
+            if (existing.path("goalId").isTextual()) {
+                occupiedGoalIds.add(existing.path("goalId"));
+            }
         });
-        if (!occupiedGoalIds.isEmpty()) goalId.putObject("not").set("enum", occupiedGoalIds);
+        if (!occupiedGoalIds.isEmpty()) {
+            goalId.putObject("not").set("enum", occupiedGoalIds);
+        }
         ((ObjectNode) goal.path("properties")).remove("sourceMessageId");
         var required = (ArrayNode) goal.path("required");
-        for (int i = required.size() - 1; i >= 0; i--) if (
-            required.get(i).asText().equals("sourceMessageId")
-        ) required.remove(i);
+        for (int i = required.size() - 1; i >= 0; i--) {
+            if (required.get(i).asText().equals("sourceMessageId")) {
+                required.remove(i);
+            }
+        }
         var missing = (ObjectNode) projected.at("/$defs/question/properties/missingFields/items");
         missing.putArray("enum").add("intent").add("target");
         if (editableSubject()) {
@@ -225,20 +245,26 @@ public final class PrimaryPlannerProjection {
                 "description",
                 "Replace only offered supersedableStepIds. Executed history is immutable; add a new step after completed creation."
             );
-            if (allowed.isEmpty()) supersedes.put("maxItems", EMPTY_PARAMETER_COUNT);
-            else ((ObjectNode) supersedes.path("items")).set("enum", allowed);
+            if (allowed.isEmpty()) {
+                supersedes.put("maxItems", EMPTY_PARAMETER_COUNT);
+            } else {
+                ((ObjectNode) supersedes.path("items")).set("enum", allowed);
+            }
             var decisions = (
                 (ObjectNode) projected.at("/$defs/plannerResponse/properties/decision")
             ).putArray("enum");
-            if (request.at("/planSummary/steps").isEmpty()) decisions.add(
-                PlannerDecision.PLAN.name()
-            );
-            else decisions.add(PlannerDecision.AMEND.name()).add(PlannerDecision.CONTINUE.name());
+            if (request.at("/planSummary/steps").isEmpty()) {
+                decisions.add(PlannerDecision.PLAN.name());
+            } else {
+                decisions.add(PlannerDecision.AMEND.name()).add(PlannerDecision.CONTINUE.name());
+            }
             decisions
                 .add(PlannerDecision.ASK.name())
                 .add(PlannerDecision.GREETING.name())
                 .add(PlannerDecision.UNSUPPORTED.name());
-            if (unresolvedDashboardTarget) decisions.add(PlannerDecision.TARGET_UNRESOLVED.name());
+            if (unresolvedDashboardTarget) {
+                decisions.add(PlannerDecision.TARGET_UNRESOLVED.name());
+            }
         }
         this.schema = projected;
     }
@@ -253,10 +279,9 @@ public final class PrimaryPlannerProjection {
             result.set("inputBindingTypes", mapper.valueToTree(bindingScope.inputs()));
             result.set("factBindingTypes", mapper.valueToTree(bindingScope.facts()));
         }
-        if (request.at("/planSummary/steps").isArray()) result.set(
-            "supersedableStepIds",
-            supersedableStepIds()
-        );
+        if (request.at("/planSummary/steps").isArray()) {
+            result.set("supersedableStepIds", supersedableStepIds());
+        }
         var existingPrerequisites = mapper.createArrayNode();
         for (var step : planSummary.steps()) {
             if (
@@ -264,32 +289,45 @@ public final class PrimaryPlannerProjection {
                 step.status() != StepStatus.CANCELLED &&
                 step.status() != StepStatus.FAILED &&
                 step.stepId() != null
-            ) existingPrerequisites.add(step.stepId());
+            ) {
+                existingPrerequisites.add(step.stepId());
+            }
         }
-        if (!existingPrerequisites.isEmpty()) result.set(
-            "existingPrerequisiteStepIds",
-            existingPrerequisites
-        );
+        if (!existingPrerequisites.isEmpty()) {
+            result.set("existingPrerequisiteStepIds", existingPrerequisites);
+        }
         String selectedDevice = selectedDeviceRef();
-        if (selectedDevice != null) result.put("selectedDeviceRef", selectedDevice);
+        if (selectedDevice != null) {
+            result.put("selectedDeviceRef", selectedDevice);
+        }
         var existingGoalIds = mapper.createArrayNode();
         var coverage = mapper.createArrayNode();
         for (var goal : planSummary.goals()) {
-            if (goal.goalId() != null) existingGoalIds.add(goal.goalId());
-            if (goal.disposition() != GoalDisposition.PENDING) continue;
+            if (goal.goalId() != null) {
+                existingGoalIds.add(goal.goalId());
+            }
+            if (goal.disposition() != GoalDisposition.PENDING) {
+                continue;
+            }
             var entry = coverage.addObject().put("goalId", goal.goalId());
             var covering = entry.putArray("coveringStepIds");
             for (var step : planSummary.steps()) {
                 if (
                     step.status() == StepStatus.SUPERSEDED || step.status() == StepStatus.CANCELLED
-                ) continue;
-                if (step.goalIds() != null && step.goalIds().contains(goal.goalId())) covering.add(
-                    step.stepId()
-                );
+                ) {
+                    continue;
+                }
+                if (step.goalIds() != null && step.goalIds().contains(goal.goalId())) {
+                    covering.add(step.stepId());
+                }
             }
         }
-        if (!existingGoalIds.isEmpty()) result.set("existingGoalIds", existingGoalIds);
-        if (!coverage.isEmpty()) result.set("pendingGoalCoverage", coverage);
+        if (!existingGoalIds.isEmpty()) {
+            result.set("existingGoalIds", existingGoalIds);
+        }
+        if (!coverage.isEmpty()) {
+            result.set("pendingGoalCoverage", coverage);
+        }
         var dependencies = new LinkedHashMap<String, List<String>>();
         for (var step : planSummary.steps()) {
             dependencies.put(
@@ -299,15 +337,15 @@ public final class PrimaryPlannerProjection {
         }
         var impacts = mapper.createObjectNode();
         for (var id : dependencies.keySet()) {
-            var affected =
-                com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
-                    java.util.Set.of(id),
-                    dependencies
-                );
+            var affected = IntentPlanGraph.supersessionClosure(Set.of(id), dependencies);
             affected.remove(id);
-            if (!affected.isEmpty()) impacts.set(id, mapper.valueToTree(affected));
+            if (!affected.isEmpty()) {
+                impacts.set(id, mapper.valueToTree(affected));
+            }
         }
-        if (!impacts.isEmpty()) result.set("supersessionImpact", impacts);
+        if (!impacts.isEmpty()) {
+            result.set("supersessionImpact", impacts);
+        }
         long reviewChoices = resources
             .values()
             .stream()
@@ -338,11 +376,12 @@ public final class PrimaryPlannerProjection {
                         .put("kind", "dashboard-review")
                         .set("label", choice.path("label").deepCopy());
                     var subject = result.withObject("/activeSubject");
-                    if (properties.path("requiredIntent").isTextual()) subject.set(
-                        "requiredIntent",
-                        properties.path("requiredIntent").deepCopy()
-                    );
-                    if (recentResult) subject.put("origin", FocusOrigin.RECENT_RESULT.name());
+                    if (properties.path("requiredIntent").isTextual()) {
+                        subject.set("requiredIntent", properties.path("requiredIntent").deepCopy());
+                    }
+                    if (recentResult) {
+                        subject.put("origin", FocusOrigin.RECENT_RESULT.name());
+                    }
                     result
                         .withObject("/activeSubject")
                         .set(
@@ -353,26 +392,30 @@ public final class PrimaryPlannerProjection {
                 properties.remove(List.of("deviceId", "sourceId"));
             }
         }
-        if (result.has("activeSubject")) for (var choice : result.path("resourceChoices")) {
-            if (
-                choice.path("kind").asText().equals("device") &&
-                choice.path("properties") instanceof ObjectNode properties
-            ) properties.put("role", "CONTEXT_RESOURCE");
+        if (result.has("activeSubject")) {
+            for (var choice : result.path("resourceChoices")) {
+                if (
+                    choice.path("kind").asText().equals("device") &&
+                    choice.path("properties") instanceof ObjectNode properties
+                ) {
+                    properties.put("role", "CONTEXT_RESOURCE");
+                }
+            }
         }
-        var unavailable = new java.util.HashSet<String>();
+        var unavailable = new HashSet<String>();
         result
             .at("/activeSubject/unavailableIntents")
             .forEach(intent -> unavailable.add(intent.asText()));
         if (!unavailable.isEmpty()) {
             var catalogue = (ArrayNode) result.path("catalogue");
             for (int i = catalogue.size() - 1; i >= 0; i--) {
-                if (
-                    unavailable.contains(catalogue.get(i).path("intentId").asText())
-                ) catalogue.remove(i);
+                if (unavailable.contains(catalogue.get(i).path("intentId").asText())) {
+                    catalogue.remove(i);
+                }
             }
-            if (result.path("inputBindingTypes") instanceof ObjectNode types) types.remove(
-                unavailable
-            );
+            if (result.path("inputBindingTypes") instanceof ObjectNode types) {
+                types.remove(unavailable);
+            }
         }
         return result;
     }
@@ -380,18 +423,17 @@ public final class PrimaryPlannerProjection {
     private ArrayNode supersedableStepIds() {
         var allowed = mapper.createArrayNode();
         var dependencies = new LinkedHashMap<String, List<String>>();
-        for (var step : planSummary.steps())
+        for (var step : planSummary.steps()) {
             dependencies.put(
                 step.stepId(),
                 step.dependsOn() == null ? List.of() : step.dependsOn()
             );
+        }
         for (var step : planSummary.steps()) {
-            if (step.stepId() == null || step.status() == null || performed(step)) continue;
-            var affected =
-                com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph.supersessionClosure(
-                    java.util.Set.of(step.stepId()),
-                    dependencies
-                );
+            if (step.stepId() == null || step.status() == null || performed(step)) {
+                continue;
+            }
+            var affected = IntentPlanGraph.supersessionClosure(Set.of(step.stepId()), dependencies);
             if (
                 planSummary
                     .steps()
@@ -402,7 +444,9 @@ public final class PrimaryPlannerProjection {
                             dependent.status() != null &&
                             performed(dependent)
                     )
-            ) continue;
+            ) {
+                continue;
+            }
             allowed.add(step.stepId());
         }
         return allowed;
@@ -410,11 +454,17 @@ public final class PrimaryPlannerProjection {
 
     /** Mirrors the canonical graph: a failed step with a successful receipt action is history. */
     private boolean performed(PlanSummaryStepsItem step) {
-        if (step.status().hasImmutableExecution()) return true;
-        if (step.receiptId() == null) return false;
+        if (step.status().hasImmutableExecution()) {
+            return true;
+        }
+        if (step.receiptId() == null) {
+            return false;
+        }
         String receipt = step.receiptId() + ConfirmedInputs.RECEIPT_ACTION_SEPARATOR;
         for (var fact : request.path("facts")) {
-            if (fact.path("receiptId").asText().startsWith(receipt)) return true;
+            if (fact.path("receiptId").asText().startsWith(receipt)) {
+                return true;
+            }
         }
         return false;
     }
@@ -457,10 +507,15 @@ public final class PrimaryPlannerProjection {
     }
 
     private void restrictInputReferences(ObjectNode projected) {
-        var fields = new java.util.TreeSet<String>();
-        for (var intent : request().path("catalogue"))
-            for (var field : intent.path("inputKeys")) fields.add(field.asText());
-        if (fields.isEmpty()) return;
+        var fields = new TreeSet<String>();
+        for (var intent : request().path("catalogue")) {
+            for (var field : intent.path("inputKeys")) {
+                fields.add(field.asText());
+            }
+        }
+        if (fields.isEmpty()) {
+            return;
+        }
         JsonNode original = projected.at("/$defs/input").deepCopy();
         var inputs = mapper.createObjectNode().putArray("oneOf");
         for (String field : fields) {
@@ -473,14 +528,21 @@ public final class PrimaryPlannerProjection {
                         variants.get(i).at("/properties/kind/const"),
                         PlannerBindingKind.RESOURCE_REFS
                     )
-                ) continue;
+                ) {
+                    continue;
+                }
                 var refs = (ObjectNode) variants.get(i).at("/properties/refs");
                 var values = refs.withObject("/items").putArray("enum");
                 resources.forEach((ref, choice) -> {
-                    if (value(choice, field) != null) values.add(ref);
+                    if (value(choice, field) != null) {
+                        values.add(ref);
+                    }
                 });
-                if (values.isEmpty()) variants.remove(i);
-                else if (!field.equals("deviceIds")) refs.put("maxItems", MAX_SCALAR_REFERENCES);
+                if (values.isEmpty()) {
+                    variants.remove(i);
+                } else if (!field.equals("deviceIds")) {
+                    refs.put("maxItems", MAX_SCALAR_REFERENCES);
+                }
             }
             input.withObject("/properties").putObject("binding").set("oneOf", variants);
             inputs.add(input);
@@ -494,23 +556,25 @@ public final class PrimaryPlannerProjection {
     private void restrictStepInputs(ObjectNode projected) {
         var groups = new LinkedHashMap<Map<String, String>, List<String>>();
         for (var intent : request().path("catalogue")) {
-            var fields = new java.util.TreeSet<String>();
+            var fields = new TreeSet<String>();
             intent.path("inputKeys").forEach(field -> fields.add(field.asText()));
             var types = new LinkedHashMap<String, String>();
             fields.forEach(field ->
                 types.put(
                     field,
-                    java.util.Objects.requireNonNullElse(
+                    Objects.requireNonNullElse(
                         bindingScope.inputType(intent.path("intentId").asText(), field),
                         ""
                     )
                 )
             );
             groups
-                .computeIfAbsent(Map.copyOf(types), ignored -> new java.util.ArrayList<>())
+                .computeIfAbsent(Map.copyOf(types), ignored -> new ArrayList<>())
                 .add(intent.path("intentId").asText());
         }
-        if (groups.isEmpty()) return;
+        if (groups.isEmpty()) {
+            return;
+        }
         var definitions = (ObjectNode) projected.path("$defs");
         var original = (ObjectNode) definitions.path(CANONICAL_STEP_DEFINITION);
         var alternatives = mapper.createArrayNode();
@@ -526,14 +590,16 @@ public final class PrimaryPlannerProjection {
                 var allowed = inputs.putObject("items").putArray("oneOf");
                 for (var input : definitions.at("/input/oneOf")) {
                     String field = input.at("/properties/field/const").asText();
-                    if (fields.containsKey(field)) allowed.add(
-                        bindingScope.projectInput(
-                            mapper,
-                            input,
-                            fields.get(field),
-                            request.path("facts")
-                        )
-                    );
+                    if (fields.containsKey(field)) {
+                        allowed.add(
+                            bindingScope.projectInput(
+                                mapper,
+                                input,
+                                fields.get(field),
+                                request.path("facts")
+                            )
+                        );
+                    }
                 }
             }
             alternatives.add(step);
@@ -551,52 +617,61 @@ public final class PrimaryPlannerProjection {
                 .filter(PlannerDecision.TARGET_UNRESOLVED::equals)
                 .isPresent() &&
             !unresolvedDashboardTarget
-        ) throw new ModelProposalRejected(
-            wire,
-            "TARGET_UNRESOLVED requires an owner lookup outcome in the current resource choices."
-        );
+        ) {
+            throw new ModelProposalRejected(
+                wire,
+                "TARGET_UNRESOLVED requires an owner lookup outcome in the current resource choices."
+            );
+        }
         bindingScope.validate(wire);
         var unavailable = request().at("/activeSubject/unavailableIntents");
-        for (var step : wire.path("steps"))
+        for (var step : wire.path("steps")) {
             for (var intent : unavailable) {
-                if (intent.equals(step.path("intentId"))) throw new ModelProposalRejected(
-                    wire,
-                    "PLANNER_INTENT_UNAVAILABLE_FOR_SUBJECT: " +
-                        intent.asText() +
-                        " is unavailable for the selected review. " +
-                        subjectWorkflow()
-                );
+                if (intent.equals(step.path("intentId"))) {
+                    throw new ModelProposalRejected(
+                        wire,
+                        "PLANNER_INTENT_UNAVAILABLE_FOR_SUBJECT: " +
+                            intent.asText() +
+                            " is unavailable for the selected review. " +
+                            subjectWorkflow()
+                    );
+                }
             }
-        for (var step : wire.path("steps")) checkReferences(step.path("inputs"), wire);
+        }
+        for (var step : wire.path("steps")) {
+            checkReferences(step.path("inputs"), wire);
+        }
         requireRequestedDashboard(wire);
-        for (var choice : wire.at("/question/choices"))
+        for (var choice : wire.at("/question/choices")) {
             checkReferences(choice.path("bindings"), wire);
+        }
         for (var step : wire.path("steps")) {
             var intent = step.path("intentId");
-            var entry = java.util.stream.StreamSupport.stream(
-                request.path("catalogue").spliterator(),
-                false
-            )
+            var entry = StreamSupport.stream(request.path("catalogue").spliterator(), false)
                 .filter(item -> intent.equals(item.path("intentId")))
                 .findFirst()
                 .orElse(null);
-            if (entry == null) continue;
+            if (entry == null) {
+                continue;
+            }
             for (var input : step.path("inputs")) {
                 var field = input.path("field");
-                boolean allowed = java.util.stream.StreamSupport.stream(
+                boolean allowed = StreamSupport.stream(
                     entry.path("inputKeys").spliterator(),
                     false
                 ).anyMatch(field::equals);
-                if (!allowed) throw new ModelProposalRejected(
-                    wire,
-                    "PLANNER_PARAMETER_NOT_ALLOWED: " +
-                        "use only the selected intent's catalogue inputKeys " +
-                        entry.path("inputKeys") +
-                        ". Omit unrelated bindings."
-                );
+                if (!allowed) {
+                    throw new ModelProposalRejected(
+                        wire,
+                        "PLANNER_PARAMETER_NOT_ALLOWED: " +
+                            "use only the selected intent's catalogue inputKeys " +
+                            entry.path("inputKeys") +
+                            ". Omit unrelated bindings."
+                    );
+                }
             }
         }
-        var usedGoalIds = new java.util.HashSet<String>();
+        var usedGoalIds = new HashSet<String>();
         request
             .at("/planSummary/goals")
             .forEach(goal -> usedGoalIds.add(goal.path("goalId").asText()));
@@ -626,12 +701,15 @@ public final class PrimaryPlannerProjection {
             selectedEditableSubject() &&
             wire.at("/question/choices").isEmpty()
         ) {
-            for (var field : wire.at("/question/missingFields"))
-                if (field.asText().equals("target")) throw new ModelProposalRejected(
-                    wire,
-                    "SELECTED_SUBJECT_REQUIRES_SKILL_DISPATCH: activeSubject already resolves the work item. " +
-                        "Dispatch its requiredIntent for domain changes/questions; target ambiguity needs actual scoped choices, not a repeated domain-value question."
-                );
+            for (var field : wire.at("/question/missingFields")) {
+                if (field.asText().equals("target")) {
+                    throw new ModelProposalRejected(
+                        wire,
+                        "SELECTED_SUBJECT_REQUIRES_SKILL_DISPATCH: activeSubject already resolves the work item. " +
+                            "Dispatch its requiredIntent for domain changes/questions; target ambiguity needs actual scoped choices, not a repeated domain-value question."
+                    );
+                }
+            }
         }
         if (decision == PlannerDecision.ASK && selectedDeviceIsOnlyTarget(wire)) {
             throw new ModelProposalRejected(
@@ -646,19 +724,22 @@ public final class PrimaryPlannerProjection {
         }
         for (var step : result.path("steps")) {
             var dependencies = ((ObjectNode) step).withArray("dependsOn");
-            var declared = new java.util.HashSet<String>();
+            var declared = new HashSet<String>();
             dependencies.forEach(dependency -> declared.add(dependency.asText()));
             for (var input : step.path("inputs")) {
                 var binding = input.path("binding");
                 if (projectedKind(binding.path("kind"), PlannerBindingKind.STEP_OUTPUT)) {
                     String producer = binding.path("stepId").asText();
-                    if (declared.add(producer)) dependencies.add(producer);
+                    if (declared.add(producer)) {
+                        dependencies.add(producer);
+                    }
                 }
             }
             lowerInputs(step.path("inputs"), wire);
         }
-        for (var choice : result.at("/question/choices"))
+        for (var choice : result.at("/question/choices")) {
             lowerInputs(choice.path("bindings"), wire);
+        }
         return result;
     }
 
@@ -671,25 +752,28 @@ public final class PrimaryPlannerProjection {
             .map(Map.Entry::getKey)
             .findFirst()
             .orElse(null);
-        if (requested == null) return;
+        if (requested == null) {
+            return;
+        }
         for (var step : wire.path("steps")) {
-            if (!DASHBOARD_EDITS.contains(step.path("intentId").asText())) continue;
-            boolean bound = java.util.stream.StreamSupport.stream(
-                step.path("inputs").spliterator(),
-                false
-            ).anyMatch(
+            if (!DASHBOARD_EDITS.contains(step.path("intentId").asText())) {
+                continue;
+            }
+            boolean bound = StreamSupport.stream(step.path("inputs").spliterator(), false).anyMatch(
                 input ->
                     ExplicitDashboardLookup.TARGET_FIELD.equals(input.path("field").asText()) &&
                     requested.equals(input.at("/binding/refs/0").asText())
             );
-            if (!bound) throw new ModelProposalRejected(
-                wire,
-                "REQUESTED_DASHBOARD_NOT_BOUND: the message names " +
-                    requested +
-                    ". Use its requiredIntent and bind " +
-                    ExplicitDashboardLookup.TARGET_FIELD +
-                    " to it with resource_refs."
-            );
+            if (!bound) {
+                throw new ModelProposalRejected(
+                    wire,
+                    "REQUESTED_DASHBOARD_NOT_BOUND: the message names " +
+                        requested +
+                        ". Use its requiredIntent and bind " +
+                        ExplicitDashboardLookup.TARGET_FIELD +
+                        " to it with resource_refs."
+                );
+            }
         }
     }
 
@@ -698,20 +782,30 @@ public final class PrimaryPlannerProjection {
         if (
             question.path("missingFields").size() != SINGLE_TARGET_FIELD ||
             !"target".equals(question.at("/missingFields/0").asText())
-        ) return false;
+        ) {
+            return false;
+        }
         var choices = question.path("choices");
         String device = selectedDeviceRef();
-        if (device == null) return false;
-        if (choices.isEmpty()) return true;
+        if (device == null) {
+            return false;
+        }
+        if (choices.isEmpty()) {
+            return true;
+        }
         if (
             choices.size() != SINGLE_TARGET_CHOICE ||
             choices.at("/0/bindings").size() != SINGLE_TARGET_BINDING
-        ) return false;
+        ) {
+            return false;
+        }
         var binding = choices.at("/0/bindings/0");
         if (
             !binding.path("field").asText().equals("deviceId") &&
             !binding.path("field").asText().equals("deviceIds")
-        ) return false;
+        ) {
+            return false;
+        }
         var ref = binding.at("/binding/refs/0").asText();
         return (
             projectedKind(binding.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS) &&
@@ -733,41 +827,53 @@ public final class PrimaryPlannerProjection {
     }
 
     private void checkReferences(JsonNode inputs, JsonNode wire) {
-        for (var input : inputs)
+        for (var input : inputs) {
             if (projectedKind(input.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS)) {
-                for (var ref : input.at("/binding/refs"))
+                for (var ref : input.at("/binding/refs")) {
                     if (
                         resources.containsKey(ref.asText()) &&
                         value(resources.get(ref.asText()), input.path("field").asText()) == null
-                    ) reject(wire, "RESOURCE_REFERENCE_FIELD_MISMATCH");
+                    ) {
+                        reject(wire, "RESOURCE_REFERENCE_FIELD_MISMATCH");
+                    }
+                }
             }
+        }
     }
 
     /** A canonical proposal rejected by graph validation must be shown in the same wire language on correction. */
     public JsonNode correction(JsonNode rejected) {
         var result = rejected.deepCopy();
-        for (var goal : result.path("proposedGoals"))
-            if (goal instanceof ObjectNode object) object.remove("sourceMessageId");
-        for (var step : result.path("steps")) raiseInputs(step.path("inputs"));
-        for (var choice : result.at("/question/choices")) raiseInputs(choice.path("bindings"));
+        for (var goal : result.path("proposedGoals")) {
+            if (goal instanceof ObjectNode object) {
+                object.remove("sourceMessageId");
+            }
+        }
+        for (var step : result.path("steps")) {
+            raiseInputs(step.path("inputs"));
+        }
+        for (var choice : result.at("/question/choices")) {
+            raiseInputs(choice.path("bindings"));
+        }
         return result;
     }
 
     private void lowerInputs(JsonNode inputs, JsonNode wire) {
         for (var input : inputs) {
-            if (
-                !projectedKind(input.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS)
-            ) continue;
+            if (!projectedKind(input.at("/binding/kind"), PlannerBindingKind.RESOURCE_REFS)) {
+                continue;
+            }
             String field = input.path("field").asText();
             var refs = input.at("/binding/refs");
-            if (!field.equals("deviceIds") && refs.size() != MAX_SCALAR_REFERENCES) reject(
-                wire,
-                "RESOURCE_FIELD_REQUIRES_ONE_REFERENCE"
-            );
+            if (!field.equals("deviceIds") && refs.size() != MAX_SCALAR_REFERENCES) {
+                reject(wire, "RESOURCE_FIELD_REQUIRES_ONE_REFERENCE");
+            }
             var values = mapper.createArrayNode();
             for (var ref : refs) {
                 JsonNode value = value(resources.get(ref.asText()), field);
-                if (value == null) reject(wire, "RESOURCE_REFERENCE_FIELD_MISMATCH");
+                if (value == null) {
+                    reject(wire, "RESOURCE_REFERENCE_FIELD_MISMATCH");
+                }
                 values.add(value);
             }
             var binding = mapper.createObjectNode().put("kind", BindingKind.LITERAL.wireValue());
@@ -778,38 +884,48 @@ public final class PrimaryPlannerProjection {
 
     private void raiseInputs(JsonNode inputs) {
         for (var input : inputs) {
-            if (!projectedKind(input.at("/binding/kind"), PlannerBindingKind.LITERAL)) continue;
+            if (!projectedKind(input.at("/binding/kind"), PlannerBindingKind.LITERAL)) {
+                continue;
+            }
             String field = input.path("field").asText();
             var values = mapper.createArrayNode();
-            if (input.at("/binding/value").isArray()) input
-                .at("/binding/value")
-                .forEach(values::add);
-            else values.add(input.at("/binding/value"));
+            if (input.at("/binding/value").isArray()) {
+                input.at("/binding/value").forEach(values::add);
+            } else {
+                values.add(input.at("/binding/value"));
+            }
             var binding = mapper
                 .createObjectNode()
                 .put("kind", PlannerBindingKind.RESOURCE_REFS.wireValue());
             var refs = binding.putArray("refs");
-            for (var item : values)
+            for (var item : values) {
                 resources.forEach((ref, resource) -> {
-                    if (item.equals(value(resource, field))) refs.add(ref);
+                    if (item.equals(value(resource, field))) {
+                        refs.add(ref);
+                    }
                 });
+            }
             ((ObjectNode) input).set("binding", binding);
         }
     }
 
     private JsonNode value(JsonNode choice, String field) {
-        if (choice == null) return null;
+        if (choice == null) {
+            return null;
+        }
         String kind = choice.path("kind").asText();
-        if (kind.equals("device") && List.of("deviceId", "deviceIds").contains(field)) return choice
-            .path("properties")
-            .get("deviceId");
-        if (kind.equals("source") && field.equals("sourceId")) return choice
-            .path("properties")
-            .get("sourceId");
+        if (kind.equals("device") && List.of("deviceId", "deviceIds").contains(field)) {
+            return choice.path("properties").get("deviceId");
+        }
+        if (kind.equals("source") && field.equals("sourceId")) {
+            return choice.path("properties").get("sourceId");
+        }
         if (
             field.equals(ExplicitDashboardLookup.TARGET_FIELD) &&
             ExplicitDashboardLookup.editable(choice)
-        ) return choice.path("properties").get(field);
+        ) {
+            return choice.path("properties").get(field);
+        }
         return null;
     }
 

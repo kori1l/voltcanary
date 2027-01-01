@@ -29,9 +29,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 
@@ -128,7 +130,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 query.setString(4, NativeGenerationStatus.RETIRED.name());
                 query.setString(5, NativeGenerationStatus.ARCHIVED.name());
                 int parameter = 6;
-                if (afterGeneration != null) query.setObject(parameter++, afterGeneration);
+                if (afterGeneration != null) {
+                    query.setObject(parameter++, afterGeneration);
+                }
                 query.setInt(parameter, limit + NativeHistoryReadLimits.NEXT_PAGE_PROBE_ROWS);
                 query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
@@ -199,7 +203,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
     }
 
     public static boolean ready(DataSource source, NativeDataset dataset) {
-        if (!dataset.schema().history()) return false;
+        if (!dataset.schema().history()) {
+            return false;
+        }
         try (var connection = source.getConnection()) {
             NativeHistoryCatalog.verify(connection, new NativeSqlLayout(dataset));
             NativeHistoryEvidence.verifyPoint(
@@ -412,7 +418,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             NativeHistoryState.verify(connection, pinned, state);
             var rows = select(connection, pinned, state, spec, position.recordId());
             boolean more = rows.size() > spec.path("limit").intValue();
-            if (more) rows.removeLast();
+            if (more) {
+                rows.removeLast();
+            }
             String next = more
                 ? cursors.encode(
                       actor,
@@ -577,17 +585,14 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         boolean ascending = spec.at("/order/0/direction").asText().equals("ASC");
         var fields = new ArrayList<UUID>();
         spec.path("select").forEach(value -> fields.add(UUID.fromString(value.asText())));
-        var columns = new java.util.LinkedHashSet<String>(List.of("record_id", "record_version"));
+        var columns = new LinkedHashSet<String>(List.of("record_id", "record_version"));
         fields.forEach(field -> columns.addAll(NativeRowCodec.columns(dataset, field)));
         String sql =
             state.cte() +
             ", historical_state AS (SELECT h.* FROM chosen c JOIN " +
             state.table() +
             " h ON h.record_id=c.record_id AND h.record_version=c.record_version) SELECT " +
-            columns
-                .stream()
-                .map(NativeSqlLayout::identifier)
-                .collect(java.util.stream.Collectors.joining(",")) +
+            columns.stream().map(NativeSqlLayout::identifier).collect(Collectors.joining(",")) +
             " FROM historical_state WHERE deleted=FALSE AND (" +
             predicate +
             ")" +
@@ -600,15 +605,22 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         try (var query = connection.prepareStatement(sql)) {
             query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
             int parameter = 1;
-            for (Object value : state.parameters()) query.setObject(parameter++, value);
-            for (Object value : builder.parameters()) query.setObject(parameter++, value);
-            if (after != null) query.setObject(parameter++, after);
+            for (Object value : state.parameters()) {
+                query.setObject(parameter++, value);
+            }
+            for (Object value : builder.parameters()) {
+                query.setObject(parameter++, value);
+            }
+            if (after != null) {
+                query.setObject(parameter++, after);
+            }
             query.setInt(parameter, spec.path("limit").intValue() + 1);
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     var row = NativeRowCodec.read(rows, dataset, fields);
-                    if (result.size() < spec.path("limit").intValue()) bytes +=
-                        NativeHistoryCapture.bytes(row) + 1;
+                    if (result.size() < spec.path("limit").intValue()) {
+                        bytes += NativeHistoryCapture.bytes(row) + 1;
+                    }
                     require(bytes <= NativeQuerySnapshots.MAX_BYTES, "HISTORY_BUDGET_EXCEEDED");
                     result.add(row);
                 }
@@ -630,7 +642,9 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
         NativeReadScope access,
         NativeDataset retained
     ) throws SQLException {
-        if (access.policy() == null) return;
+        if (access.policy() == null) {
+            return;
+        }
         var current = NativeRowTransactions.head(
             connection,
             retained.accountId(),
@@ -641,6 +655,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

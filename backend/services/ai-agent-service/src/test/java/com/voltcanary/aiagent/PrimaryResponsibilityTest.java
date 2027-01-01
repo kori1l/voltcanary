@@ -3,7 +3,7 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
@@ -15,11 +15,19 @@ import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.service.PrimaryPlannerChecks;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class PrimaryResponsibilityTest {
@@ -56,15 +64,10 @@ class PrimaryResponsibilityTest {
 
     @Test
     void catalogueMeaningChangesInvalidateThePinnedRegistryDigest() {
-        var packages = new java.util.ArrayList<>(
-            PrimarySkillPackages.build(mapper, validator, List.of())
-        );
+        var packages = new ArrayList<>(PrimarySkillPackages.build(mapper, validator, List.of()));
         var original = packages.getFirst();
         var manifest = original.manifest().deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) manifest).put(
-            "description",
-            "Changed workflow capabilities"
-        );
+        ((ObjectNode) manifest).put("description", "Changed workflow capabilities");
         packages.set(
             0,
             new SkillRegistry.Package(
@@ -85,11 +88,11 @@ class PrimaryResponsibilityTest {
     void acceptedDashboardContinuationAndDomainQuestionsAreRejectedBeforeAnotherStepCall() throws Exception {
         var f = new IntentScenarioSupport();
         var runtime = f.orchestration(
-            new com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Models() {
+            new OrchestrationPorts.Models() {
                 public AssistantProtocol.PlannerResponse plan(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     return f.plan(
                         input,
@@ -106,87 +109,72 @@ class PrimaryResponsibilityTest {
                 }
 
                 public AssistantProtocol.StepResponse step(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     return f.prepared(
                         "CREATE_DASHBOARD",
                         mapper
                             .createObjectNode()
                             .put("name", "Accepted")
-                            .put("deviceId", java.util.UUID.randomUUID().toString())
+                            .put("deviceId", UUID.randomUUID().toString())
                     );
                 }
             }
         );
         var state = f.send(runtime, null, "Create a dashboard");
-        var input = new com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput(
+        var input = new IntentPlans.ModelInput(
             null,
             state,
-            java.util.Map.of(),
-            new com.voltcanary.aiagent.orchestration.plan.IntentPlans.SourceMessage(
-                java.util.UUID.randomUUID(),
-                "Give it the name Workshop"
-            )
+            Map.of(),
+            new IntentPlans.SourceMessage(UUID.randomUUID(), "Give it the name Workshop")
         );
         var continued = mapper.valueToTree(f.continued("d1"));
-        var failure = assertThrows(
-            com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-            () -> com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, continued)
+        var failure = assertThrows(ModelProposalRejected.class, () ->
+            PrimaryPlannerChecks.validate(input, continued)
         );
         assertTrue(failure.diagnostic().contains("PLANNER_ACCEPTED_DASHBOARD_REQUIRES_AMEND"));
         var question = mapper.createObjectNode().put("decision", "ASK");
         question.putObject("question").putArray("missingFields").add("tramName");
         assertTrue(
-            assertThrows(
-                com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-                () -> com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, question)
+            assertThrows(ModelProposalRejected.class, () ->
+                PrimaryPlannerChecks.validate(input, question)
             )
                 .diagnostic()
                 .contains("PLANNER_QUESTION_OUTSIDE_ROUTING_SCOPE")
         );
         question.withObject("/question").putArray("missingFields").add("intent");
-        assertDoesNotThrow(() ->
-            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, question)
-        );
+        assertDoesNotThrow(() -> PrimaryPlannerChecks.validate(input, question));
         var amended = mapper.createObjectNode().put("decision", "AMEND");
-        assertDoesNotThrow(() ->
-            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
-        );
+        assertDoesNotThrow(() -> PrimaryPlannerChecks.validate(input, amended));
         amended.putArray("proposedGoals").addObject().put("goalId", "new-goal");
         var proposed = amended.putArray("steps").addObject().put("stepId", "replacement");
         proposed.putArray("goalIds").add("unknown-goal");
         var original = amended.deepCopy();
-        var missing = assertThrows(
-            com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-            () -> com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
+        var missing = assertThrows(ModelProposalRejected.class, () ->
+            PrimaryPlannerChecks.validate(input, amended)
         );
         assertTrue(missing.diagnostic().contains("replacement"));
         assertTrue(missing.diagnostic().contains("unknown-goal"));
         assertTrue(missing.diagnostic().contains("new-goal"));
         assertEquals(original, amended);
         proposed.putArray("goalIds").add(state.goals().getFirst().goalId()).add("new-goal");
-        assertDoesNotThrow(() ->
-            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
-        );
+        assertDoesNotThrow(() -> PrimaryPlannerChecks.validate(input, amended));
         proposed.putArray("dependsOn").add("invented-device-step");
-        var dependency = assertThrows(
-            com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class,
-            () -> com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
+        var dependency = assertThrows(ModelProposalRejected.class, () ->
+            PrimaryPlannerChecks.validate(input, amended)
         );
         assertTrue(dependency.diagnostic().contains("DEPENDENCY_UNAVAILABLE"));
         assertTrue(dependency.diagnostic().contains("invented-device-step"));
         assertTrue(dependency.diagnostic().contains("d1"));
         assertTrue(dependency.diagnostic().contains("dependsOn=[]"));
         proposed.putArray("dependsOn").add("d1");
-        assertDoesNotThrow(() ->
-            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
-        );
+        assertDoesNotThrow(() -> PrimaryPlannerChecks.validate(input, amended));
         proposed.putArray("dependsOn");
         amended.putArray("supersedesGoalIds").add(state.goals().getFirst().goalId());
-        assertThrows(com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected.class, () ->
-            com.voltcanary.aiagent.service.PrimaryPlannerChecks.validate(input, amended)
+        assertThrows(ModelProposalRejected.class, () ->
+            PrimaryPlannerChecks.validate(input, amended)
         );
         assertEquals(
             ReviewedPlanStatus.READY,
@@ -265,11 +253,11 @@ class PrimaryResponsibilityTest {
     void plannerAcceptsResourceBindingsButRejectsDomainParameters() throws Exception {
         var f = new IntentScenarioSupport();
         var runtime = f.orchestration(
-            new com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Models() {
+            new OrchestrationPorts.Models() {
                 public AssistantProtocol.PlannerResponse plan(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     var response = f.plan(
                         input,
@@ -287,7 +275,7 @@ class PrimaryResponsibilityTest {
                     registry.validatePlanner(json, intents, Set.of());
                     for (String field : List.of("name", "period", "widgetKeys")) {
                         var invalid = json.deepCopy();
-                        ((com.fasterxml.jackson.databind.node.ObjectNode) invalid.at("/steps/0"))
+                        ((ObjectNode) invalid.at("/steps/0"))
                             .putArray("inputs")
                             .addObject()
                             .put("field", field)
@@ -305,16 +293,16 @@ class PrimaryResponsibilityTest {
                 }
 
                 public AssistantProtocol.StepResponse step(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     return f.prepared(
                         "CREATE_DASHBOARD",
                         mapper
                             .createObjectNode()
                             .put("name", "Fixture")
-                            .put("deviceId", java.util.UUID.randomUUID().toString())
+                            .put("deviceId", UUID.randomUUID().toString())
                     );
                 }
             }
@@ -331,7 +319,12 @@ class PrimaryResponsibilityTest {
             // Only an edit may target a dashboard that the user named by its ID.
             assertEquals(
                 entry.intentId().equals(DashboardSkillContract.UPDATE)
-                    ? Set.of("deviceId", "deviceIds", "sourceId", ExplicitDashboardLookup.TARGET_FIELD)
+                    ? Set.of(
+                          "deviceId",
+                          "deviceIds",
+                          "sourceId",
+                          ExplicitDashboardLookup.TARGET_FIELD
+                      )
                     : Set.of("deviceId", "deviceIds", "sourceId"),
                 Set.copyOf(entry.inputKeys())
             );
@@ -391,7 +384,7 @@ class PrimaryResponsibilityTest {
         var dynamic = DashboardSkillContract.schema(
             mapper,
             DashboardSkillContract.REFINE,
-            java.util.Map.of("dashboardDataChoices", List.of())
+            Map.of("dashboardDataChoices", List.of())
         );
         var loaded = request
             .putArray("loadResults")
@@ -442,11 +435,11 @@ class PrimaryResponsibilityTest {
     void amendmentRetainsAcceptedReviewButRejectsDependingOnItsSupersededStep() throws Exception {
         var f = new IntentScenarioSupport();
         var runtime = f.orchestration(
-            new com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Models() {
+            new OrchestrationPorts.Models() {
                 public AssistantProtocol.PlannerResponse plan(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     return f.plan(
                         input,
@@ -463,16 +456,16 @@ class PrimaryResponsibilityTest {
                 }
 
                 public AssistantProtocol.StepResponse step(
-                    com.voltcanary.aiagent.orchestration.plan.IntentPlans.ModelInput input,
-                    com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session session,
-                    java.util.UUID call
+                    IntentPlans.ModelInput input,
+                    OrchestrationPorts.Session session,
+                    UUID call
                 ) {
                     return f.prepared(
                         "CREATE_DASHBOARD",
                         mapper
                             .createObjectNode()
                             .put("name", "Accepted")
-                            .put("deviceId", java.util.UUID.randomUUID().toString())
+                            .put("deviceId", UUID.randomUUID().toString())
                     );
                 }
             }
@@ -511,7 +504,7 @@ class PrimaryResponsibilityTest {
         );
         assertEquals(
             "UNCOVERED_RETAINED_GOAL",
-            assertThrows(com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected.class, () ->
+            assertThrows(IntentPlans.Rejected.class, () ->
                 f.graph.apply(
                     state,
                     dropsOriginalGoal,
@@ -547,18 +540,16 @@ class PrimaryResponsibilityTest {
             if (!dependencies.isEmpty()) {
                 assertEquals(
                     "DEPENDENCY_UNAVAILABLE",
-                    assertThrows(
-                        com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected.class,
-                        () ->
-                            f.graph.apply(
-                                state,
-                                decision,
-                                sources,
-                                sources.iterator().next(),
-                                true,
-                                f.skills.authorized(),
-                                Set.of()
-                            )
+                    assertThrows(IntentPlans.Rejected.class, () ->
+                        f.graph.apply(
+                            state,
+                            decision,
+                            sources,
+                            sources.iterator().next(),
+                            true,
+                            f.skills.authorized(),
+                            Set.of()
+                        )
                     ).getMessage()
                 );
             } else {

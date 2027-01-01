@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupPin;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupSelection;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
@@ -14,35 +16,37 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 /** Prepares exact historical projections against owner-verified sealed manifests. */
 final class RuleLookupPreparation {
 
-    record Prepared(com.voltcanary.vcl.VclCompilation compilation, Map<String, LookupPin> pins) {
+    record Prepared(VclCompilation compilation, Map<String, LookupPin> pins) {
         Prepared {
             pins = Map.copyOf(pins);
         }
     }
 
-    private final com.voltcanary.vcl.VclDocument document;
+    private final VclDocument document;
     private final AutomationGrantSnapshot grant;
     private final NativeDatasetSnapshot datasets;
     private final String scope;
     private final String ownerScope;
     private final Runnable reauthorize;
     private final Runnable reauthorizePrepared;
-    private final java.util.function.BiFunction<java.util.Set<UUID>, String, VclMetadata> metadata;
+    private final BiFunction<Set<UUID>, String, VclMetadata> metadata;
 
     RuleLookupPreparation(
-        com.voltcanary.vcl.VclDocument document,
+        VclDocument document,
         AutomationGrantSnapshot grant,
         NativeDatasetSnapshot datasets,
         String scope,
         String ownerScope,
         Runnable reauthorize,
         Runnable reauthorizePrepared,
-        java.util.function.BiFunction<java.util.Set<UUID>, String, VclMetadata> metadata
+        BiFunction<Set<UUID>, String, VclMetadata> metadata
     ) {
         this.document = document;
         this.grant = grant;
@@ -60,29 +64,29 @@ final class RuleLookupPreparation {
         NativeAsOfOwner.Transport transport,
         Map<String, LookupSelection> selections
     ) {
-        var pins = new java.util.TreeMap<String, LookupPin>();
+        var pins = new TreeMap<String, LookupPin>();
         var preparedDatasets = new HashSet<UUID>();
         long deadline = RuleCompilationSnapshot.referenceReadDeadline();
         reauthorize.run();
         for (var declaration : document.spec().path("nodes")) {
-            if (!VclGraphMethod.LOOKUP_ASOF.matches(declaration.path("method"))) continue;
+            if (!VclGraphMethod.LOOKUP_ASOF.matches(declaration.path("method"))) {
+                continue;
+            }
             String nodeId = declaration.path("id").textValue();
             var selection = selections.get(nodeId);
-            if (selection == null || datasets == null) throw new VclException(
-                "ASOF_SNAPSHOT_REQUIRED",
-                ""
-            );
+            if (selection == null || datasets == null) {
+                throw new VclException("ASOF_SNAPSHOT_REQUIRED", "");
+            }
             var config = declaration.path("config");
             var manifest = manifest(config, selection, owner, transport, deadline);
-            if (
-                pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null
-            ) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+            if (pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null) {
+                throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+            }
             preparedDatasets.add(datasetId(config));
         }
-        if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) throw new VclException(
-            "ASOF_OPERATOR_REQUIRED",
-            ""
-        );
+        if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) {
+            throw new VclException("ASOF_OPERATOR_REQUIRED", "");
+        }
         var compiled = compiler.compile(
             document,
             metadata.apply(preparedDatasets, lookupScope(pins))
@@ -103,10 +107,9 @@ final class RuleLookupPreparation {
         UUID dataset = datasetId(config);
         long revision = target.path("schemaRevision").longValue();
         var query = selection.query().spec();
-        if (!target.equals(query.path("target"))) throw new VclException(
-            "ASOF_PROJECTION_CONFLICT",
-            ""
-        );
+        if (!target.equals(query.path("target"))) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         var keys = new ArrayList<UUID>();
         config
             .path("keyPairs")
@@ -151,7 +154,9 @@ final class RuleLookupPreparation {
             .spec()
             .path("select")
             .forEach(field -> selected.add(UUID.fromString(field.textValue())));
-        if (!expected.equals(selected)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        if (!expected.equals(selected)) {
+            throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        }
         return selected;
     }
 

@@ -6,6 +6,7 @@ import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 public final class ConversationRedaction {
@@ -23,17 +24,16 @@ public final class ConversationRedaction {
     private ConversationRedaction() {}
 
     public static String text(String text) {
-        if (text == null) return null;
+        if (text == null) {
+            return null;
+        }
         return ASSIGNMENT.matcher(TOKEN.matcher(text).replaceAll("[redacted]")).replaceAll(
             "$1[redacted]"
         );
     }
 
     public static boolean marked(String original, String safe) {
-        return (
-            !java.util.Objects.equals(original, safe) ||
-            (safe != null && safe.contains("[redacted]"))
-        );
+        return !Objects.equals(original, safe) || (safe != null && safe.contains("[redacted]"));
     }
 
     public static <T> T value(T value, Class<T> type, ObjectMapper mapper) {
@@ -42,7 +42,9 @@ public final class ConversationRedaction {
     }
 
     private static Object clean(Object value) {
-        if (value instanceof String string) return text(string);
+        if (value instanceof String string) {
+            return text(string);
+        }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> result = new LinkedHashMap<>();
             StableOrder.of(map).forEach((key, item) ->
@@ -53,10 +55,9 @@ public final class ConversationRedaction {
             );
             return result;
         }
-        if (value instanceof List<?> list) return list
-            .stream()
-            .map(ConversationRedaction::clean)
-            .toList();
+        if (value instanceof List<?> list) {
+            return list.stream().map(ConversationRedaction::clean).toList();
+        }
         return value;
     }
 }

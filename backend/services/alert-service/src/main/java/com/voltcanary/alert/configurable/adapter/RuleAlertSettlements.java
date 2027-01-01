@@ -99,7 +99,9 @@ final class RuleAlertSettlements {
         }
         if (
             grant.status() != AutomationGrantStatus.ACTIVE || grant.epoch() != proposal.grantEpoch()
-        ) return false;
+        ) {
+            return false;
+        }
         var now = OwnerDatabaseClock.now(connection);
         return (
             !now.isBefore(grant.expiresAt()) ||

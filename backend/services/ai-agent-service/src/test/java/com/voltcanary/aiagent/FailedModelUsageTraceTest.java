@@ -30,6 +30,7 @@ import com.voltcanary.common.web.Commercial.Recovery;
 import com.voltcanary.common.web.Commercial.Settlement;
 import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.common.web.UsageDenied;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -90,7 +91,9 @@ class FailedModelUsageTraceTest {
             duration,
             details
         ) -> {
-            if (stage.equals("MODEL_CALL") && status == TraceStatus.FAILED) outcomes.add(details);
+            if (stage.equals("MODEL_CALL") && status == TraceStatus.FAILED) {
+                outcomes.add(details);
+            }
         };
         var usage = new AssistantProtocol.Usage(123L, 12L, 45L, 20L, null);
         var exchange = mock(BudgetedModelCalls.SingleExchange.class, CALLS_REAL_METHODS);
@@ -137,7 +140,7 @@ class FailedModelUsageTraceTest {
             new Permit(
                 new Decision(Reason.AVAILABLE, Recovery.CONTINUE, Meter.PROVIDER, 0, null),
                 Phase.RESERVED,
-                java.time.Instant.MAX,
+                Instant.MAX,
                 false
             )
         )

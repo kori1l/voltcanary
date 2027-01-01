@@ -12,12 +12,9 @@ public final class DashboardLookupFixture {
 
     private DashboardLookupFixture() {}
 
-    public static void answer(
-        AuthorizedPlanningContext contexts,
-        ExplicitDashboardLookup lookup
-    ) {
-        when(
-            contexts.dashboardLookup(contains(lookup.dashboardId().toString()), any())
-        ).thenReturn(Optional.of(lookup));
+    public static void answer(AuthorizedPlanningContext contexts, ExplicitDashboardLookup lookup) {
+        when(contexts.dashboardLookup(contains(lookup.dashboardId().toString()), any())).thenReturn(
+            Optional.of(lookup)
+        );
     }
 }

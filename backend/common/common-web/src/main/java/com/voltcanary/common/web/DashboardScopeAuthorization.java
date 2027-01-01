@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -196,7 +197,7 @@ public final class DashboardScopeAuthorization {
         }
     }
 
-    private boolean range(java.time.Instant from, java.time.Instant to) {
+    private boolean range(Instant from, Instant to) {
         return (
             from != null &&
             to != null &&

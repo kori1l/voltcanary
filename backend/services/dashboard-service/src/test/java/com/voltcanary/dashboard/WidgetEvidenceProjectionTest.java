@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
@@ -16,11 +17,14 @@ import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.query.QueryTimeResolver;
 import com.voltcanary.dashboard.query.WidgetEvidenceProjection;
+import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class WidgetEvidenceProjectionTest {
 
@@ -52,8 +56,8 @@ class WidgetEvidenceProjectionTest {
         assertThat(result.at("/devices/0/cadenceSource").asText()).isEqualTo("dashboard_default");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(
+    @ParameterizedTest
+    @CsvSource(
         value = {
             "PERIODIC,OFFLINE,NULL,300,fresh,300,0",
             "PERIODIC,OFFLINE,NULL,301,stale,300,0",
@@ -103,10 +107,12 @@ class WidgetEvidenceProjectionTest {
         );
         var telemetry = source();
         var latest = telemetry.putArray("latest");
-        if (ageSeconds != null) latest
-            .addObject()
-            .put("deviceId", device.toString())
-            .put("measuredAt", asOf.minusSeconds(ageSeconds).toString());
+        if (ageSeconds != null) {
+            latest
+                .addObject()
+                .put("deviceId", device.toString())
+                .put("measuredAt", asOf.minusSeconds(ageSeconds).toString());
+        }
         var result = projection.project(
             widget("fleet-count"),
             config,
@@ -130,7 +136,7 @@ class WidgetEvidenceProjectionTest {
         .build();
     private final WidgetEvidenceProjection projection = new WidgetEvidenceProjection(
         mapper,
-        new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper)
+        new WidgetQueryDecoder(mapper)
     );
     private final UUID device = UUID.randomUUID();
     private final Instant asOf = Instant.parse("2026-10-09T00:00:00Z");
@@ -183,7 +189,7 @@ class WidgetEvidenceProjectionTest {
         return new Widget("fixture", type, 1, "Fixture", null, null, null, null, null);
     }
 
-    private com.fasterxml.jackson.databind.node.ObjectNode source() {
+    private ObjectNode source() {
         var result = mapper
             .createObjectNode()
             .put("evaluatedCount", 1)
@@ -261,9 +267,7 @@ class WidgetEvidenceProjectionTest {
                 .path("total")
                 .asInt()
         ).isZero();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) source.path("risks").get(0))
-            .put("level", "HIGH")
-            .put("score", 0.8);
+        ((ObjectNode) source.path("risks").get(0)).put("level", "HIGH").put("score", 0.8);
         assertThat(
             projection
                 .project(riskWidget, config, frame, scope, Map.of(EvidenceOwner.ANALYTICS, source))
@@ -328,10 +332,7 @@ class WidgetEvidenceProjectionTest {
             Map.of(EvidenceOwner.ANALYTICS, source)
         );
         assertThat(result.path("rows").get(0).path("confidence").asDouble()).isEqualTo(0.8);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) source.path("predictions").get(0)).put(
-            "predictionStatus",
-            "UNAVAILABLE"
-        );
+        ((ObjectNode) source.path("predictions").get(0)).put("predictionStatus", "UNAVAILABLE");
         result = projection.project(
             widget("prediction-evidence"),
             config,

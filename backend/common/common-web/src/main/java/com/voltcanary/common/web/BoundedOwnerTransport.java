@@ -37,11 +37,13 @@ final class BoundedOwnerTransport {
         long deadline,
         Consumer<HttpStatusCode> statusPolicy
     ) {
-        if (System.nanoTime() - deadline >= 0) throw new ConfigurableOwnerReads.Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new ConfigurableOwnerReads.Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         var request = client.method(method).uri(route, arguments).header(header, credential);
-        if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).body(body);
+        }
         return request.exchange((sent, response) -> {
             statusPolicy.accept(response.getStatusCode());
             byte[] payload = readBounded(response.getBody(), deadline);
@@ -58,9 +60,11 @@ final class BoundedOwnerTransport {
         var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[READ_BUFFER_BYTES];
         while (output.size() <= ConfigurableOwnerReads.MAX_RESPONSE_BYTES) {
-            if (System.nanoTime() - deadline >= 0) throw new ConfigurableOwnerReads.Failure(
-                OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-            );
+            if (System.nanoTime() - deadline >= 0) {
+                throw new ConfigurableOwnerReads.Failure(
+                    OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
+                );
+            }
             int count = input.read(
                 buffer,
                 0,
@@ -69,7 +73,9 @@ final class BoundedOwnerTransport {
                     ConfigurableOwnerReads.MAX_RESPONSE_BYTES + OVERSIZE_PROBE_BYTES - output.size()
                 )
             );
-            if (count == END_OF_STREAM) break;
+            if (count == END_OF_STREAM) {
+                break;
+            }
             output.write(buffer, 0, count);
         }
         return output.toByteArray();

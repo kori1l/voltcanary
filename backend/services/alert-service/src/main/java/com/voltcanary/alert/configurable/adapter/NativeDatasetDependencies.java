@@ -8,6 +8,8 @@ import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.alert.configurable.port.DatasetDependencies;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -29,7 +31,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
 
     @Override
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
-        if (revision < MIN_SCHEMA_REVISION) throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        if (revision < MIN_SCHEMA_REVISION) {
+            throw new VclException("SCHEMA_REVISION_CONFLICT", "");
+        }
         var output = JsonNodeFactory.instance
             .objectNode()
             .put("owner", "alerts")
@@ -41,7 +45,7 @@ public class NativeDatasetDependencies implements DatasetDependencies {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             connection.setReadOnly(true);
-            connection.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             var now = GrantSql.now(connection).atOffset(ZoneOffset.UTC);
             try (
                 var query = connection.prepareStatement(
@@ -63,10 +67,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (++scanned > MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         String definition = rows.getString(5);
                         if (
                             definition == null ||
@@ -74,13 +77,10 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                         ) {
                             throw new VclException("GRANT_STATE_CORRUPT", "");
                         }
-                        bytes += definition
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                            .length;
-                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        bytes += definition.getBytes(StandardCharsets.UTF_8).length;
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         var scope = AutomationGrantScope.parse(GrantJson.read(definition));
                         if (
                             scope
@@ -91,7 +91,9 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                                         target.id().equals(dataset) &&
                                         target.schemaRevision() == revision
                                 )
-                        ) continue;
+                        ) {
+                            continue;
+                        }
                         dependencies
                             .addObject()
                             .put("id", rows.getObject(1, UUID.class).toString())
@@ -125,19 +127,17 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                 long bytes = 0;
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        if (++scanned > MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (++scanned > MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         String definition = rows.getString(6);
-                        if (definition == null) throw new VclException("GRANT_STATE_CORRUPT", "");
-                        bytes += definition
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                            .length;
-                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        if (definition == null) {
+                            throw new VclException("GRANT_STATE_CORRUPT", "");
+                        }
+                        bytes += definition.getBytes(StandardCharsets.UTF_8).length;
+                        if (bytes > MAX_SCANNED_DEFINITION_BYTES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         var scope = AutomationGrantScope.parse(GrantJson.read(definition));
                         if (
                             scope
@@ -148,11 +148,12 @@ public class NativeDatasetDependencies implements DatasetDependencies {
                                         target.id().equals(dataset) &&
                                         target.schemaRevision() == revision
                                 )
-                        ) continue;
-                        if (dependencies.size() >= MAX_DEPENDENCIES) throw new VclException(
-                            "DEPENDENCY_SCAN_LIMIT",
-                            ""
-                        );
+                        ) {
+                            continue;
+                        }
+                        if (dependencies.size() >= MAX_DEPENDENCIES) {
+                            throw new VclException("DEPENDENCY_SCAN_LIMIT", "");
+                        }
                         dependencies
                             .addObject()
                             .put("id", rows.getObject(1, UUID.class).toString())

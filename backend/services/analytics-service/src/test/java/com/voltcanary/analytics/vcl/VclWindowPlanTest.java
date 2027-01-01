@@ -62,12 +62,14 @@ class VclWindowPlanTest {
                     var expected = new ArrayList<VclWindowPlan.Window>();
                     for (int grid = -60; grid <= 60; grid++) {
                         long start = 2L + grid * step;
-                        if (start <= event && event < start + size) expected.add(
-                            new VclWindowPlan.Window(
-                                microInstant(start),
-                                microInstant(start + size)
-                            )
-                        );
+                        if (start <= event && event < start + size) {
+                            expected.add(
+                                new VclWindowPlan.Window(
+                                    microInstant(start),
+                                    microInstant(start + size)
+                                )
+                            );
+                        }
                     }
                     var actual = plan.assign(microInstant(event));
                     assertEquals(
@@ -299,7 +301,9 @@ class VclWindowPlanTest {
             .put("kind", kind)
             .put("sizeUs", size)
             .put("alignment", alignment);
-        if (step != null) value.put("stepUs", step);
+        if (step != null) {
+            value.put("stepUs", step);
+        }
         return VclWindowPlan.compile(node(value));
     }
 

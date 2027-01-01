@@ -12,7 +12,9 @@ public enum VclSourceCoverageReason {
 
     @JsonCreator
     public static VclSourceCoverageReason fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Coverage reason is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Coverage reason is required");
+        }
         return valueOf(value);
     }
 }

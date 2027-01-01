@@ -4,30 +4,33 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
+import com.voltcanary.alert.configurable.port.WorkerGrantAuthority;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
+import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
+import com.voltcanary.vcl.VclSourceCoverage;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /** Renews the exact source/dataset grant pins using only scoped, short-lived machine assertions. */
 @Component
-public final class WorkerGrantScopeAuthority
-    implements com.voltcanary.alert.configurable.port.WorkerGrantAuthority
-{
+public final class WorkerGrantScopeAuthority implements WorkerGrantAuthority {
 
     /** The owner checks a digest of these bytes, so application JSON settings must not apply. */
     private static final ObjectMapper CANONICAL_PIN_MAPPER = new ObjectMapper();
-    private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
-        20
-    );
+    private static final Duration OWNER_REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
@@ -46,7 +49,9 @@ public final class WorkerGrantScopeAuthority
     }
 
     public JsonNode validate(VclWorkerAssertion.Scope worker, AutomationGrantScope scope) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
         long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
         var pins = new GrantScopePins(worker.actor(), worker.account());
         try {
@@ -129,7 +134,9 @@ public final class WorkerGrantScopeAuthority
     }
 
     UUID verifyWindowSource(VclWorkerAssertion.Scope worker, WindowAlertProposal proposal) {
-        if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        if (signer == null) {
+            throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
+        }
         UUID binding = proposal.binding();
         long revision = proposal.schemaRevision();
         long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
@@ -139,9 +146,9 @@ public final class WorkerGrantScopeAuthority
             var capture = readCapture(worker, binding, revision, path, deadline);
             var pin = capture.capture().pin();
             requireCapture(worker, proposal, capture);
-            byte[] body = com.voltcanary.vcl.VclCanonical.encode(
-                CANONICAL_PIN_MAPPER.valueToTree(pin)
-            ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] body = VclCanonical.encode(CANONICAL_PIN_MAPPER.valueToTree(pin)).getBytes(
+                StandardCharsets.UTF_8
+            );
             UUID proofId = proposal.uuid("coverageProof");
             var proofPath = "/internal/vcl/source-bindings/" + binding + "/coverage/" + proofId;
             var proofAssertion = signer.sign(
@@ -157,7 +164,7 @@ public final class WorkerGrantScopeAuthority
                 ),
                 VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
             );
-            var proof = com.voltcanary.vcl.VclSourceCoverage.parse(
+            var proof = VclSourceCoverage.parse(
                 reads.workerSourceCoverage(proofAssertion, binding, proofId, body, deadline)
             );
             requireProof(proposal, capture, proof);
@@ -192,18 +199,15 @@ public final class WorkerGrantScopeAuthority
     private static void requireProof(
         WindowAlertProposal proposal,
         VclSourceCaptureDescription capture,
-        com.voltcanary.vcl.VclSourceCoverage proof
+        VclSourceCoverage proof
     ) {
         var pin = capture.capture().pin();
         var coverageEnd = proposal.effectEnd();
         if (proposal.interval()) {
-            var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
+            var contract = VclSourceBindingProfile.intervalFields(
                 capture.source().definition()
             ).orElseThrow(() -> new VclException("ALERT_EVIDENCE_CHANGED", ""));
-            coverageEnd = coverageEnd.plus(
-                contract.maxSpanUs(),
-                java.time.temporal.ChronoUnit.MICROS
-            );
+            coverageEnd = coverageEnd.plus(contract.maxSpanUs(), ChronoUnit.MICROS);
         }
         String expectedProofDigest = proposal.expectedProofDigest();
         if (
@@ -214,10 +218,8 @@ public final class WorkerGrantScopeAuthority
             !capture.capture().inputGeneration().equals(proof.inputGeneration()) ||
             proof.evidence().from().isAfter(proposal.start()) ||
             proof.evidence().until().isBefore(coverageEnd) ||
-            com.voltcanary.vcl.VclObservationReadiness.checkpoint(proof.requiredCheckpoint()) >
-                com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                    capture.capture().headCheckpoint()
-                )
+            VclObservationReadiness.checkpoint(proof.requiredCheckpoint()) >
+                VclObservationReadiness.checkpoint(capture.capture().headCheckpoint())
         ) {
             throw new VclException("ALERT_EVIDENCE_CHANGED", "");
         }
@@ -233,12 +235,8 @@ public final class WorkerGrantScopeAuthority
             !capture.capture().pin().equals(renewed.capture().pin()) ||
             !renewed.capture().journalReady() ||
             !capture.capture().inputGeneration().equals(renewed.capture().inputGeneration()) ||
-            com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                renewed.capture().headCheckpoint()
-            ) <
-                com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                    capture.capture().headCheckpoint()
-                )
+            VclObservationReadiness.checkpoint(renewed.capture().headCheckpoint()) <
+                VclObservationReadiness.checkpoint(capture.capture().headCheckpoint())
         ) {
             throw new VclException("ALERT_EVIDENCE_CHANGED", "");
         }

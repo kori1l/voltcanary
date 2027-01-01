@@ -14,6 +14,7 @@ import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
+import com.voltcanary.common.web.JacksonRestClients;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
@@ -109,7 +110,7 @@ class NotificationProviderAdapterTest {
         server = telegramServer(200, "{\"ok\":true,\"result\":{\"message_id\":42}}", requestBody);
         TelegramNotificationProviderAdapter adapter = new TelegramNotificationProviderAdapter(
             telegramProperties(server),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             new ObjectMapper()
         );
         NotificationDeliveryCommand command = command(
@@ -140,7 +141,7 @@ class NotificationProviderAdapterTest {
         server = telegramServer(429, "{\"ok\":false,\"description\":\"retry later\"}", ignored);
         TelegramNotificationProviderAdapter retryAdapter = new TelegramNotificationProviderAdapter(
             telegramProperties(server),
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+            JacksonRestClients.builder(),
             new ObjectMapper()
         );
 
@@ -152,7 +153,7 @@ class NotificationProviderAdapterTest {
         TelegramNotificationProviderAdapter permanentAdapter =
             new TelegramNotificationProviderAdapter(
                 telegramProperties(server),
-                com.voltcanary.common.web.JacksonRestClients.builder(),
+                JacksonRestClients.builder(),
                 new ObjectMapper()
             );
         NotificationDeliveryResult permanent = permanentAdapter.deliver(

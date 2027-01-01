@@ -48,7 +48,9 @@ public class SimulationRunManager {
             started = true;
             return response;
         } finally {
-            if (!started) usage.release(accountId, runId);
+            if (!started) {
+                usage.release(accountId, runId);
+            }
         }
     }
 

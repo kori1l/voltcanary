@@ -14,6 +14,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /** Focused transitions operations sharing the original state-store transaction boundary. */
 final class JdbcKeyedTransitions {
@@ -41,9 +42,9 @@ final class JdbcKeyedTransitions {
             lease,
             transition,
             new KeyedCommit.JournalWindow(
-                java.util.Optional.ofNullable(deployment),
+                Optional.ofNullable(deployment),
                 openedAt,
-                java.util.Optional.ofNullable(watermark)
+                Optional.ofNullable(watermark)
             )
         );
     }
@@ -96,11 +97,7 @@ final class JdbcKeyedTransitions {
             key,
             lease,
             transition,
-            new KeyedCommit.CoveredAggregate(
-                deployment,
-                java.util.Optional.ofNullable(openedAt),
-                watermark
-            )
+            new KeyedCommit.CoveredAggregate(deployment, Optional.ofNullable(openedAt), watermark)
         );
     }
 
@@ -121,14 +118,18 @@ final class JdbcKeyedTransitions {
             );
         }
         return store.transaction(connection -> {
-            if (deployment != null) RuleDeploymentRows.lockExecutable(
-                connection,
-                deployment,
-                transition.consumedTimer() != null ||
-                    measure != null ||
-                    (sessionOccurrence && transition.expectedRevision() > 0)
-            );
-            if (session) fenceSession(connection, key, transition, context);
+            if (deployment != null) {
+                RuleDeploymentRows.lockExecutable(
+                    connection,
+                    deployment,
+                    transition.consumedTimer() != null ||
+                        measure != null ||
+                        (sessionOccurrence && transition.expectedRevision() > 0)
+                );
+            }
+            if (session) {
+                fenceSession(connection, key, transition, context);
+            }
             boolean deployed =
                 !session &&
                 openedAt != null &&
@@ -152,7 +153,9 @@ final class JdbcKeyedTransitions {
                 transition.inputId(),
                 transition.inputRevision()
             );
-            if (existing.isPresent()) return replayed(existing.get(), transition);
+            if (existing.isPresent()) {
+                return replayed(existing.get(), transition);
+            }
             Instant now = JdbcKeyedStateStore.now(connection);
             JdbcKeyedStateStore.requireLease(row, lease, now);
             JdbcKeyedStateStore.require(
@@ -172,7 +175,9 @@ final class JdbcKeyedTransitions {
                 JdbcKeyedStateStore.recordJournalOpening(connection, key, openedAt);
             }
             JdbcKeyedInbox.insert(connection, key, transition, revision, inputKind);
-            if (measure != null) acknowledge(connection, key, revision, measure, now);
+            if (measure != null) {
+                acknowledge(connection, key, revision, measure, now);
+            }
             if ((deployed || session) && watermark != null) {
                 JdbcKeyedStateStore.require(
                     transition.consumedTimer() != null,
@@ -255,7 +260,7 @@ final class JdbcKeyedTransitions {
                 connection,
                 key,
                 revision,
-                java.util.List.of(measure),
+                List.of(measure),
                 now,
                 OutputKind.MEASURE
             ) == 1,

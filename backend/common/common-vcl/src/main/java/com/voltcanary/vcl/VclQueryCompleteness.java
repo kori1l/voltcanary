@@ -11,7 +11,9 @@ public enum VclQueryCompleteness {
 
     @JsonCreator
     public static VclQueryCompleteness fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("QueryCompleteness is required");
+        if (value == null) {
+            throw new IllegalArgumentException("QueryCompleteness is required");
+        }
         return valueOf(value);
     }
 

@@ -12,7 +12,9 @@ public enum VclJournalState {
 
     @JsonCreator
     public static VclJournalState fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Journal state is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Journal state is required");
+        }
         return valueOf(value);
     }
 }

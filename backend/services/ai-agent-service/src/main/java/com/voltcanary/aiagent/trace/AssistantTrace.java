@@ -3,7 +3,11 @@ package com.voltcanary.aiagent.trace;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.port.TraceStatus;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Synchronous request-local observable spans. No prompts, headers or private reasoning are captured. */
@@ -26,22 +30,25 @@ public final class AssistantTrace {
         return new Step(CURRENT.get(), stage, details);
     }
 
-    public static java.util.Optional<UUID> requestId() {
+    public static Optional<UUID> requestId() {
         var session = CURRENT.get();
-        return session == null ? java.util.Optional.empty()
-            : java.util.Optional.ofNullable(session.correlation.requestId());
+        return session == null
+            ? Optional.empty()
+            : Optional.ofNullable(session.correlation.requestId());
     }
 
     public static void modelAttempt(UUID attempt) {
         var session = CURRENT.get();
-        if (session != null) session.lastModelAttempt = attempt;
+        if (session != null) {
+            session.lastModelAttempt = attempt;
+        }
     }
 
-    public static java.util.Optional<UUID> modelAttemptForAccount(UUID accountId) {
+    public static Optional<UUID> modelAttemptForAccount(UUID accountId) {
         var session = CURRENT.get();
         return session != null && accountId.equals(session.correlation.owner().accountId())
-            ? java.util.Optional.ofNullable(session.lastModelAttempt)
-            : java.util.Optional.empty();
+            ? Optional.ofNullable(session.lastModelAttempt)
+            : Optional.empty();
     }
 
     public static void event(
@@ -54,7 +61,7 @@ public final class AssistantTrace {
         if (session != null) {
             UUID attempt =
                 session.lastModelAttempt != null &&
-                java.util.Set.of(
+                Set.of(
                     "SANITIZATION",
                     "MODEL_RUN",
                     "PROVIDER_USAGE",
@@ -76,7 +83,7 @@ public final class AssistantTrace {
         private UUID attempt = UUID.randomUUID();
         private UUID lastModelAttempt;
         private boolean detailLoss;
-        private final java.util.List<Deferred> deferred = new java.util.ArrayList<>();
+        private final List<Deferred> deferred = new ArrayList<>();
 
         private record Deferred(
             UUID attempt,
@@ -124,7 +131,7 @@ public final class AssistantTrace {
             } catch (RuntimeException unavailable) {
                 if (
                     !required &&
-                    java.util.Set.of(
+                    Set.of(
                         "TURN",
                         "MODEL_CALL",
                         "TOOL_EXECUTION",
@@ -136,8 +143,12 @@ public final class AssistantTrace {
                     deferred.add(
                         new Deferred(id, stage, status, code, duration, StableOrder.copy(details))
                     );
-                } else if (!required) detailLoss = true;
-                if (required) throw unavailable;
+                } else if (!required) {
+                    detailLoss = true;
+                }
+                if (required) {
+                    throw unavailable;
+                }
                 // A failed outcome write must never cause a repeated provider call or domain action.
             }
         }
@@ -180,8 +191,11 @@ public final class AssistantTrace {
                     /* Unfinished start checkpoints remain visible to reconciliation. */
                 }
             }
-            if (previous == null) CURRENT.remove();
-            else CURRENT.set(previous);
+            if (previous == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previous);
+            }
         }
     }
 
@@ -204,7 +218,9 @@ public final class AssistantTrace {
                 references.put("parentAttemptId", previousAttempt);
                 session.write(id, stage, TraceStatus.STARTED, null, null, references, true);
                 session.attempt = id;
-                if ("MODEL_CALL".equals(stage)) session.lastModelAttempt = id;
+                if ("MODEL_CALL".equals(stage)) {
+                    session.lastModelAttempt = id;
+                }
             }
         }
 
@@ -217,7 +233,9 @@ public final class AssistantTrace {
         }
 
         private void finish(TraceStatus status, String code, Map<String, Object> details) {
-            if (finished) return;
+            if (finished) {
+                return;
+            }
             finished = true;
             if (session != null) {
                 var merged = StableOrder.copy(references);
@@ -236,8 +254,12 @@ public final class AssistantTrace {
 
         @Override
         public void close() {
-            if (!finished) finish(TraceStatus.FAILED, "STAGE_INTERRUPTED", Map.of());
-            if (session != null) session.attempt = previousAttempt;
+            if (!finished) {
+                finish(TraceStatus.FAILED, "STAGE_INTERRUPTED", Map.of());
+            }
+            if (session != null) {
+                session.attempt = previousAttempt;
+            }
         }
     }
 }

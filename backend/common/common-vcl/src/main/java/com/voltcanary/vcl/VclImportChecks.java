@@ -1,6 +1,9 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -41,7 +44,9 @@ final class VclImportChecks {
             "UNIQUE_TARGET_KEY_REQUIRED",
             "/spec/keyFields"
         );
-        for (var key : keys) VclExpressionTypes.field(fields, key, "/spec/keyFields");
+        for (var key : keys) {
+            VclExpressionTypes.field(fields, key, "/spec/keyFields");
+        }
         if (mode.isAtomic()) {
             VclException.require(
                 spec.at("/limits/maxRows").asLong() <= VclImportProfile.MAX_ATOMIC_ROWS,
@@ -50,11 +55,13 @@ final class VclImportChecks {
             );
         }
         for (var column : spec.path("columns")) {
-            if (format == VclImportFormat.CSV) VclException.require(
-                VclType.Kind.valueOf(column.path("sourceType").asText()) == VclType.Kind.TEXT,
-                "SOURCE_TYPE_MISMATCH",
-                "/spec/columns"
-            );
+            if (format == VclImportFormat.CSV) {
+                VclException.require(
+                    VclType.Kind.valueOf(column.path("sourceType").asText()) == VclType.Kind.TEXT,
+                    "SOURCE_TYPE_MISMATCH",
+                    "/spec/columns"
+                );
+            }
             var target = VclExpressionTypes.field(
                 fields,
                 column.path("targetFieldId").asText(),
@@ -103,8 +110,9 @@ final class VclImportChecks {
             path
         );
         VclType current = source;
-        for (var conversion : column.path("conversions"))
+        for (var conversion : column.path("conversions")) {
             current = conversion(current, conversion, path);
+        }
         target.compatible(current, path);
         VclException.require(
             VclImportEmptyValue.parse(column.path("emptyValue").textValue(), path) !=
@@ -131,8 +139,8 @@ final class VclImportChecks {
                     VclImportInstantFormat.LOCAL_DATE_TIME
             ) {
                 try {
-                    java.time.ZoneId.of(config.path("timezone").asText());
-                } catch (java.time.DateTimeException invalid) {
+                    ZoneId.of(config.path("timezone").asText());
+                } catch (DateTimeException invalid) {
                     throw new VclException("TIMEZONE_INVALID", path);
                 }
             }
@@ -180,7 +188,7 @@ final class VclImportChecks {
             input.compatible(field, path);
             VclException.require(
                 VclCompiler.strings(dataset.path("keyFieldIds")).equals(
-                    java.util.List.of(config.path("keyFieldId").asText())
+                    List.of(config.path("keyFieldId").asText())
                 ),
                 "REF_AMBIGUOUS",
                 path

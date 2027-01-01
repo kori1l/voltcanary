@@ -3,7 +3,11 @@ package com.voltcanary.analytics.dto;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record AlertRuleSnapshot(
@@ -20,21 +24,19 @@ public record AlertRuleSnapshot(
     Integer deduplicationWindowSeconds,
     int version,
     String thresholdUnit,
-    java.util.Map<String, Object> config,
-    java.time.Instant updatedAt
+    Map<String, Object> config,
+    Instant updatedAt
 ) {
-    public java.time.Duration openingDelay() {
+    public Duration openingDelay() {
         return config != null &&
-            config.get(
-                com.voltcanary.common.events.analytics.ThresholdWindowEvent.OPENING_DELAY_SECONDS
-            ) instanceof Number seconds
-            ? java.time.Duration.ofSeconds(seconds.longValue())
-            : java.time.Duration.ZERO;
+            config.get(ThresholdWindowEvent.OPENING_DELAY_SECONDS) instanceof Number seconds
+            ? Duration.ofSeconds(seconds.longValue())
+            : Duration.ZERO;
     }
 
     public boolean autoRecovery() {
-        return config != null && Boolean.TRUE.equals(
-            config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY)
+        return (
+            config != null && Boolean.TRUE.equals(config.get(ThresholdWindowEvent.AUTO_RECOVERY))
         );
     }
 
@@ -66,7 +68,7 @@ public record AlertRuleSnapshot(
             deduplicationWindowSeconds,
             version,
             null,
-            java.util.Map.of(),
+            Map.of(),
             null
         );
     }

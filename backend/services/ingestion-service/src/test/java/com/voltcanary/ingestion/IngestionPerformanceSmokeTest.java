@@ -6,6 +6,7 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.ingestion.kafka.TelemetryEventPublisher;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
@@ -39,8 +40,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 )
 class IngestionPerformanceSmokeTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    com.voltcanary.common.web.CommercialClient commercial;
+    @MockitoBean
+    CommercialClient commercial;
 
     @Autowired
     private TestRestTemplate restTemplate;

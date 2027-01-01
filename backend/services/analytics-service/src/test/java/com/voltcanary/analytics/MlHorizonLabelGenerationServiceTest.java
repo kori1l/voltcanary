@@ -31,6 +31,7 @@ import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -109,10 +110,10 @@ class MlHorizonLabelGenerationServiceTest {
             row(datasetVersionId, positiveDevice, base),
             row(datasetVersionId, maintenanceDevice, base),
             row(datasetVersionId, normalDevice, base),
-            row(datasetVersionId, normalDevice, base.plus(8, java.time.temporal.ChronoUnit.DAYS)),
+            row(datasetVersionId, normalDevice, base.plus(8, ChronoUnit.DAYS)),
             row(datasetVersionId, unresolvedDevice, base),
             row(datasetVersionId, shortHistoryDevice, base),
-            row(datasetVersionId, recentDevice, base.plus(18, java.time.temporal.ChronoUnit.DAYS))
+            row(datasetVersionId, recentDevice, base.plus(18, ChronoUnit.DAYS))
         );
         UUID failureOutcomeId = UUID.randomUUID();
         UUID unresolvedOutcomeId = UUID.randomUUID();
@@ -131,14 +132,14 @@ class MlHorizonLabelGenerationServiceTest {
                     accountId,
                     positiveDevice,
                     failureOutcomeId,
-                    base.plus(2, java.time.temporal.ChronoUnit.DAYS),
+                    base.plus(2, ChronoUnit.DAYS),
                     "CONFIRMED_FAILURE"
                 ),
                 outcome(
                     accountId,
                     unresolvedDevice,
                     unresolvedOutcomeId,
-                    base.plus(1, java.time.temporal.ChronoUnit.DAYS),
+                    base.plus(1, ChronoUnit.DAYS),
                     "UNRESOLVED_ANOMALY"
                 )
             )

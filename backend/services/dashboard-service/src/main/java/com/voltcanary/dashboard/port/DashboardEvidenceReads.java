@@ -1,35 +1,42 @@
 package com.voltcanary.dashboard.port;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer;
+import com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer;
+import com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
 import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.domain.TelemetryProjection;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /** Explicit owner read ports; no arbitrary endpoint, SQL or write operation. */
 public interface DashboardEvidenceReads {
     default JsonNode nativeRows(String authorization, JsonNode document) {
-        throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        throw new DashboardFailure(
             DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Table owner is unavailable"
         );
     }
 
     default JsonNode ruleMeasure(String authorization, DashboardActor actor, JsonNode selection) {
-        throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        throw new DashboardFailure(
             DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Analytics owner is unavailable"
         );
@@ -44,16 +51,10 @@ public interface DashboardEvidenceReads {
         UUID locationId,
         DeviceStatus registrationStatus,
         Long cadenceSeconds,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardCadenceSourceJsonDeserializer.class
-        )
-        @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-            using = com.voltcanary.common.web.DashboardCadenceSourceJsonSerializer.class
-        )
+        @JsonDeserialize(using = DashboardCadenceSourceJsonDeserializer.class)
+        @JsonSerialize(using = DashboardCadenceSourceJsonSerializer.class)
         DashboardCadenceSource cadenceSource,
-        @com.fasterxml.jackson.databind.annotation.JsonDeserialize(
-            using = com.voltcanary.common.web.DashboardFreshnessPolicyJsonDeserializer.class
-        )
+        @JsonDeserialize(using = DashboardFreshnessPolicyJsonDeserializer.class)
         DashboardFreshnessPolicy sourcePolicy,
         Instant updatedAt,
         List<EnergyMeterDefinition> energyMeters
@@ -140,7 +141,7 @@ public interface DashboardEvidenceReads {
         UUID workspaceId,
         Set<TelemetryProjection> projections,
         String sourceId,
-        java.util.Map<UUID, String> vehicleSources
+        Map<UUID, String> vehicleSources
     ) {
         public ReadRequest(
             List<UUID> deviceIds,
@@ -302,7 +303,7 @@ public interface DashboardEvidenceReads {
     JsonNode telemetry(String authorization, DashboardActor actor, ReadRequest request);
 
     default JsonNode positions(String authorization, DashboardActor actor, ReadRequest request) {
-        throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        throw new DashboardFailure(
             DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Position evidence unavailable"
         );
@@ -324,14 +325,14 @@ public interface DashboardEvidenceReads {
     }
 
     default JsonNode cost(String authorization, DashboardActor actor, ReadRequest request) {
-        throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        throw new DashboardFailure(
             DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Tariff evidence unavailable"
         );
     }
 
     default JsonNode operations(String authorization, DashboardActor actor, ReadRequest request) {
-        throw new com.voltcanary.dashboard.domain.DashboardFailure(
+        throw new DashboardFailure(
             DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Operational evidence unavailable"
         );

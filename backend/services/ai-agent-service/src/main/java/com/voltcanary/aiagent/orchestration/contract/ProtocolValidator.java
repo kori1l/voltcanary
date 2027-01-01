@@ -4,12 +4,17 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.springframework.stereotype.Component;
 
 /** Canonical local validation is mandatory even for providers advertising strict output. */
@@ -22,8 +27,7 @@ public final class ProtocolValidator {
     private final JsonSchemaFactory factory = JsonSchemaFactory.getInstance(
         SpecVersion.VersionFlag.V202012
     );
-    private final ConcurrentHashMap<String, com.networknt.schema.JsonSchema> validators =
-        new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JsonSchema> validators = new ConcurrentHashMap<>();
 
     public ProtocolValidator(ObjectMapper mapper) {
         this.mapper = mapper.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -32,18 +36,18 @@ public final class ProtocolValidator {
                 "/assistant-v2/ai-assistant-protocol.schema.json"
             )
         ) {
-            if (stream == null) throw new IllegalStateException(
-                "Canonical assistant protocol missing"
-            );
+            if (stream == null) {
+                throw new IllegalStateException("Canonical assistant protocol missing");
+            }
             canonical = this.mapper.readTree(stream);
             try (
                 var collaboration = getClass().getResourceAsStream(
                     "/assistant-v2/ai-assistant-collaboration.schema.json"
                 )
             ) {
-                if (collaboration == null) throw new IllegalStateException(
-                    "Collaboration protocol missing"
-                );
+                if (collaboration == null) {
+                    throw new IllegalStateException("Collaboration protocol missing");
+                }
                 var definitions = (ObjectNode) canonical.path("$defs");
                 this.mapper
                     .readTree(collaboration)
@@ -63,21 +67,25 @@ public final class ProtocolValidator {
     private void namespaceCollaboration(JsonNode node) {
         if (node instanceof ObjectNode object && object.has("$ref")) {
             String reference = object.path("$ref").asText();
-            if (!reference.startsWith("#/$defs/")) throw new IllegalArgumentException(
-                "EXTERNAL_COLLABORATION_SCHEMA_REFERENCE"
-            );
+            if (!reference.startsWith("#/$defs/")) {
+                throw new IllegalArgumentException("EXTERNAL_COLLABORATION_SCHEMA_REFERENCE");
+            }
             object.put("$ref", "#/$defs/collab." + reference.substring("#/$defs/".length()));
         }
-        if (node.isContainerNode()) node.forEach(this::namespaceCollaboration);
+        if (node.isContainerNode()) {
+            node.forEach(this::namespaceCollaboration);
+        }
     }
 
     public JsonNode parse(String json) {
-        if (json == null || json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) fail(
-            "PAYLOAD_SIZE"
-        );
+        if (json == null || json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            fail("PAYLOAD_SIZE");
+        }
         try (var parser = mapper.createParser(json)) {
             JsonNode node = mapper.readTree(parser);
-            if (node == null || parser.nextToken() != null) fail("INVALID_JSON");
+            if (node == null || parser.nextToken() != null) {
+                fail("INVALID_JSON");
+            }
             bounded(node, 0);
             return node;
         } catch (IOException failure) {
@@ -92,7 +100,9 @@ public final class ProtocolValidator {
     public void validate(String definition, JsonNode document) {
         bounded(document, 0);
         var schema = validators.computeIfAbsent(definition, key -> compile(projection(key)));
-        if (!schema.validate(document).isEmpty()) fail("CONTRACT_INVALID:" + definition);
+        if (!schema.validate(document).isEmpty()) {
+            fail("CONTRACT_INVALID:" + definition);
+        }
     }
 
     /** Schema-owned locations only: no offending values or provider output in diagnostics. */
@@ -105,7 +115,7 @@ public final class ProtocolValidator {
             .distinct()
             .sorted()
             .limit(8)
-            .collect(java.util.stream.Collectors.joining("; "));
+            .collect(Collectors.joining("; "));
     }
 
     public <T> T read(String definition, JsonNode document, Class<T> type) {
@@ -119,9 +129,9 @@ public final class ProtocolValidator {
 
     /** Only the selected response contract and its transitive definitions go to the provider. */
     public ObjectNode projection(String definition) {
-        if (!canonical.path("$defs").has(definition)) throw new IllegalArgumentException(
-            "UNKNOWN_SCHEMA"
-        );
+        if (!canonical.path("$defs").has(definition)) {
+            throw new IllegalArgumentException("UNKNOWN_SCHEMA");
+        }
         var result = mapper.createObjectNode();
         result.put("$schema", canonical.path("$schema").asText());
         result.put("$ref", "#/$defs/" + definition);
@@ -133,19 +143,21 @@ public final class ProtocolValidator {
     public void validateRegistered(JsonNode schema, JsonNode document) {
         bounded(document, 0);
         var errors = compile(schema).validate(document);
-        if (!errors.isEmpty()) throw new RegisteredViolation(
-            errors
-                .stream()
-                .map(error -> error.getType() + ":" + error.getSchemaLocation())
-                .distinct()
-                .sorted(
-                    java.util.Comparator.comparingInt((String location) ->
-                        location.contains("/$defs/stepResponse/oneOf/") ? 1 : 0
-                    ).thenComparing(java.util.Comparator.naturalOrder())
-                )
-                .limit(8)
-                .collect(java.util.stream.Collectors.joining("; "))
-        );
+        if (!errors.isEmpty()) {
+            throw new RegisteredViolation(
+                errors
+                    .stream()
+                    .map(error -> error.getType() + ":" + error.getSchemaLocation())
+                    .distinct()
+                    .sorted(
+                        Comparator.comparingInt((String location) ->
+                            location.contains("/$defs/stepResponse/oneOf/") ? 1 : 0
+                        ).thenComparing(Comparator.naturalOrder())
+                    )
+                    .limit(8)
+                    .collect(Collectors.joining("; "))
+            );
+        }
     }
 
     public void validateOperationDocument(
@@ -161,10 +173,7 @@ public final class ProtocolValidator {
             if (operations != null && operations.isArray() && variants.isArray()) {
                 for (int index = 0; index < operations.size(); index++) {
                     var operation = operations.get(index);
-                    var matching = java.util.stream.StreamSupport.stream(
-                        variants.spliterator(),
-                        false
-                    )
+                    var matching = StreamSupport.stream(variants.spliterator(), false)
                         .filter(
                             variant ->
                                 variant.at("/properties/op/enum/0").isTextual() &&
@@ -182,21 +191,21 @@ public final class ProtocolValidator {
                                     !variant.path("additionalProperties").booleanValue()
                             )
                     ) {
-                        var fields = new java.util.HashSet<String>();
+                        var fields = new HashSet<String>();
                         matching.forEach(variant ->
                             variant.path("properties").fieldNames().forEachRemaining(fields::add)
                         );
                         var actualFields = operation.fieldNames();
                         while (actualFields.hasNext()) {
-                            if (
-                                !fields.contains(actualFields.next())
-                            ) throw new RegisteredViolation(
-                                "operations[" +
-                                    index +
-                                    "]." +
-                                    operation.path("op").asText() +
-                                    ": additionalProperties:#/additionalProperties"
-                            );
+                            if (!fields.contains(actualFields.next())) {
+                                throw new RegisteredViolation(
+                                    "operations[" +
+                                        index +
+                                        "]." +
+                                        operation.path("op").asText() +
+                                        ": additionalProperties:#/additionalProperties"
+                                );
+                            }
                         }
                     }
                     RegisteredViolation closest = null;
@@ -214,14 +223,16 @@ public final class ProtocolValidator {
                             }
                         }
                     }
-                    if (closest != null) throw new RegisteredViolation(
-                        "operations[" +
-                            index +
-                            "]." +
-                            operation.path("op").asText() +
-                            ": " +
-                            closest.locations()
-                    );
+                    if (closest != null) {
+                        throw new RegisteredViolation(
+                            "operations[" +
+                                index +
+                                "]." +
+                                operation.path("op").asText() +
+                                ": " +
+                                closest.locations()
+                        );
+                    }
                 }
             }
             throw invalid;
@@ -242,7 +253,7 @@ public final class ProtocolValidator {
         }
     }
 
-    private com.networknt.schema.JsonSchema compile(JsonNode schema) {
+    private JsonSchema compile(JsonNode schema) {
         return factory.getSchema(
             schema,
             SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build()
@@ -250,27 +261,36 @@ public final class ProtocolValidator {
     }
 
     private void collect(String name, ObjectNode definitions) {
-        if (definitions.has(name)) return;
+        if (definitions.has(name)) {
+            return;
+        }
         JsonNode value = canonical.path("$defs").get(name);
-        if (value == null) fail("UNKNOWN_SCHEMA");
+        if (value == null) {
+            fail("UNKNOWN_SCHEMA");
+        }
         definitions.set(name, value.deepCopy());
         references(value, definitions);
     }
 
     private void references(JsonNode node, ObjectNode definitions) {
-        if (node.has("$ref")) collect(
-            node.path("$ref").asText().substring("#/$defs/".length()),
-            definitions
-        );
-        if (node.isContainerNode()) node.forEach(child -> references(child, definitions));
+        if (node.has("$ref")) {
+            collect(node.path("$ref").asText().substring("#/$defs/".length()), definitions);
+        }
+        if (node.isContainerNode()) {
+            node.forEach(child -> references(child, definitions));
+        }
     }
 
     private static void bounded(JsonNode value, int depth) {
-        if (value == null || depth > 32) fail("PAYLOAD_DEPTH");
-        if (
-            depth == 0 && value.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES
-        ) fail("PAYLOAD_SIZE");
-        if (value.isContainerNode()) value.forEach(child -> bounded(child, depth + 1));
+        if (value == null || depth > 32) {
+            fail("PAYLOAD_DEPTH");
+        }
+        if (depth == 0 && value.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            fail("PAYLOAD_SIZE");
+        }
+        if (value.isContainerNode()) {
+            value.forEach(child -> bounded(child, depth + 1));
+        }
     }
 
     private static void fail(String code) {

@@ -10,6 +10,7 @@ import com.voltcanary.vcl.VclCanonical;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Focused leases operations sharing the original state-store transaction boundary. */
@@ -23,9 +24,9 @@ final class JdbcKeyedLeases {
 
     public Snapshot register(Key key, String pinsDigest, State initial) {
         // Validate the immutable pin using the same public value contract as worker leases.
-        if (
-            pinsDigest == null || !pinsDigest.matches("[0-9a-f]{64}")
-        ) throw new IllegalArgumentException("Invalid execution digest");
+        if (pinsDigest == null || !pinsDigest.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid execution digest");
+        }
         String registration = VclCanonical.sha256(
             VERSION + "\n" + key.digest() + "\n" + pinsDigest + "\n" + initial.digest()
         );
@@ -54,7 +55,9 @@ final class JdbcKeyedLeases {
                 return new Snapshot(0, initial);
             }
         } catch (SQLException error) {
-            if (!"23505".equals(error.getSQLState())) throw JdbcKeyedStateStore.unavailable(error);
+            if (!"23505".equals(error.getSQLState())) {
+                throw JdbcKeyedStateStore.unavailable(error);
+            }
         }
         try (var connection = store.connection()) {
             var row = store.load(connection, key, false);
@@ -79,7 +82,7 @@ final class JdbcKeyedLeases {
     }
 
     public Lease acquire(Key key, String pinsDigest, UUID holderId) {
-        java.util.Objects.requireNonNull(holderId);
+        Objects.requireNonNull(holderId);
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             JdbcKeyedStateStore.require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");

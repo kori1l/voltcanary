@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -29,7 +31,9 @@ public class NativeDatasetSnapshots {
     public record Target(UUID id, long revision) {
         public Target {
             Objects.requireNonNull(id);
-            if (revision < 1) throw new IllegalArgumentException("Invalid schema revision");
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid schema revision");
+            }
         }
     }
 
@@ -77,7 +81,9 @@ public class NativeDatasetSnapshots {
     }
 
     private VclDatasetDescription describe(String authorization, Target target, long deadline) {
-        if (System.nanoTime() - deadline >= 0) throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        if (System.nanoTime() - deadline >= 0) {
+            throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+        }
         try {
             return client
                 .get()
@@ -89,25 +95,30 @@ public class NativeDatasetSnapshots {
                 .header("Authorization", authorization)
                 .exchange((request, response) -> {
                     int status = response.getStatusCode().value();
-                    if (status == 401 || status == 403) throw new VclException(
-                        "OWNER_ACCESS_REVOKED",
-                        ""
-                    );
-                    if (status == 404) throw new VclException("DATASET_UNAVAILABLE", "");
-                    if (status != 200) throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
+                    if (status == 401 || status == 403) {
+                        throw new VclException("OWNER_ACCESS_REVOKED", "");
+                    }
+                    if (status == 404) {
+                        throw new VclException("DATASET_UNAVAILABLE", "");
+                    }
+                    if (status != 200) {
+                        throw new VclException("DATASET_OWNER_UNAVAILABLE", "");
+                    }
                     byte[] bytes = readBounded(response.getBody(), deadline);
                     return description(target, bytes);
                 });
         } catch (VclException failure) {
             if (
-                java.util.Set.of(
+                Set.of(
                     "OWNER_ACCESS_REVOKED",
                     "DATASET_UNAVAILABLE",
                     "DATASET_OWNER_UNAVAILABLE",
                     "OWNER_SNAPSHOT_INVALID",
                     "OWNER_SNAPSHOT_EXPIRED"
                 ).contains(failure.code())
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         } catch (RuntimeException failure) {
             // Do not expose upstream response bodies, URLs, labels, credentials or codec diagnostics.
@@ -118,7 +129,7 @@ public class NativeDatasetSnapshots {
     /** Accepts only a complete description whose digest matches its own definition. */
     private VclDatasetDescription description(Target target, byte[] bytes) throws IOException {
         var json = parser.readJson(bytes);
-        var fields = new java.util.HashSet<String>();
+        var fields = new HashSet<String>();
         json.fieldNames().forEachRemaining(fields::add);
         if (
             !fields.equals(
@@ -162,7 +173,7 @@ public class NativeDatasetSnapshots {
         var schema = PlainJson.MAPPER.createObjectNode()
             .put("language", "VCL/1")
             .put("kind", VclDocument.Kind.COLLECTION.name());
-        var definition = (com.fasterxml.jackson.databind.node.ObjectNode) value.definition();
+        var definition = (ObjectNode) value.definition();
         definition.remove(List.of("generation", "dataVersion", "systemFields"));
         schema.set("spec", definition);
         if (
@@ -179,16 +190,17 @@ public class NativeDatasetSnapshots {
         var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         while (output.size() <= VclParser.MAX_BYTES) {
-            if (System.nanoTime() - deadline >= 0) throw new VclException(
-                "OWNER_SNAPSHOT_EXPIRED",
-                ""
-            );
+            if (System.nanoTime() - deadline >= 0) {
+                throw new VclException("OWNER_SNAPSHOT_EXPIRED", "");
+            }
             int count = input.read(
                 buffer,
                 0,
                 Math.min(buffer.length, VclParser.MAX_BYTES + 1 - output.size())
             );
-            if (count == -1) break;
+            if (count == -1) {
+                break;
+            }
             output.write(buffer, 0, count);
         }
         return output.toByteArray();

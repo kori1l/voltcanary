@@ -191,19 +191,21 @@ class TelemetryBatchReadsTest {
 
     private void store(UUID device, String metric, int count, String source) {
         List<TelemetryMeasurement> values = new ArrayList<>();
-        for (int index = 0; index < count; index++) values.add(
-            new TelemetryMeasurement(
-                device,
-                source,
-                FROM.plusSeconds(index),
-                metric,
-                index / 3.0,
-                "unit-" + metric,
-                QualityFlag.OK,
-                FROM,
-                FROM
-            )
-        );
+        for (int index = 0; index < count; index++) {
+            values.add(
+                new TelemetryMeasurement(
+                    device,
+                    source,
+                    FROM.plusSeconds(index),
+                    metric,
+                    index / 3.0,
+                    "unit-" + metric,
+                    QualityFlag.OK,
+                    FROM,
+                    FROM
+                )
+            );
+        }
         measurements.insertAll(null, values);
     }
 }

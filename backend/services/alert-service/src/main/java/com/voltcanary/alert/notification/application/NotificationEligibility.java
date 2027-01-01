@@ -29,7 +29,9 @@ class NotificationEligibility {
         NotificationChannel channel,
         AlertNotificationRequest request
     ) {
-        if (attempt.isTestDelivery()) return true;
+        if (attempt.isTestDelivery()) {
+            return true;
+        }
         return (
             !channel.getUpdatedAt().isAfter(attempt.getCreatedAt()) &&
             (request.eventType() != NotificationEventType.ALERT_RECOVERED ||
@@ -45,7 +47,9 @@ class NotificationEligibility {
         NotificationAttempt attempt,
         AlertNotificationRequest request
     ) {
-        if (attempt.isTestDelivery() || request.deviceId() == null) return Optional.empty();
+        if (attempt.isTestDelivery() || request.deviceId() == null) {
+            return Optional.empty();
+        }
         try {
             if (!commercial.demonstration(attempt.getAccountId(), request.deviceId())) {
                 return Optional.empty();
@@ -66,7 +70,9 @@ class NotificationEligibility {
     }
 
     boolean allowsRecipient(NotificationChannel channel, AlertNotificationRequest request) {
-        if (!AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) return true;
+        if (!AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType())) {
+            return true;
+        }
         return (
             request.ruleId() != null &&
             channel.getAccountId().equals(request.accountId()) &&

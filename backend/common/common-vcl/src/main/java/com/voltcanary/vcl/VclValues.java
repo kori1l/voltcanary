@@ -1,17 +1,22 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 final class VclValues {
 
-    private static final java.util.Set<String> UUID_FIELDS = java.util.Set.of(
+    private static final Set<String> UUID_FIELDS = Set.of(
         "datasetId",
         "sourceDatasetId",
         "ruleId",
@@ -43,7 +48,7 @@ final class VclValues {
         "adapterContractId",
         "recordIdFieldId"
     );
-    private static final java.util.Set<String> UUID_ARRAYS = java.util.Set.of(
+    private static final Set<String> UUID_ARRAYS = Set.of(
         "select",
         "keyFields",
         "keyFieldIds",
@@ -65,42 +70,43 @@ final class VclValues {
     private static void normalize(JsonNode node, String path, boolean externalMutation) {
         boolean sourceKey =
             externalMutation && (path.startsWith("/key/") || path.startsWith("/spec/key/"));
-        if (node.isObject() && node.has("type") && node.has("value")) literal(
-            (ObjectNode) node,
-            path,
-            sourceKey
-        );
+        if (node.isObject() && node.has("type") && node.has("value")) {
+            literal((ObjectNode) node, path, sourceKey);
+        }
         if (node.isObject()) {
             var object = (ObjectNode) node;
-            for (String key : UUID_FIELDS)
-                if (node.path(key).isTextual()) canonicalUuid(object, key);
-            if (node.has("id") && (node.has("type") || node.has("fields"))) canonicalUuid(
-                object,
-                "id"
-            );
+            for (String key : UUID_FIELDS) {
+                if (node.path(key).isTextual()) {
+                    canonicalUuid(object, key);
+                }
+            }
+            if (node.has("id") && (node.has("type") || node.has("fields"))) {
+                canonicalUuid(object, "id");
+            }
             for (String key : UUID_ARRAYS) {
-                if (!node.path(key).isArray()) continue;
-                var array = (com.fasterxml.jackson.databind.node.ArrayNode) node.path(key);
+                if (!node.path(key).isArray()) {
+                    continue;
+                }
+                var array = (ArrayNode) node.path(key);
                 for (int i = 0; i < array.size(); i++) {
                     if (array.get(i).isTextual() && uuid(array.get(i).asText())) {
                         array.set(
                             i,
-                            com.fasterxml.jackson.databind.node.TextNode.valueOf(
-                                array.get(i).asText().toLowerCase(java.util.Locale.ROOT)
-                            )
+                            TextNode.valueOf(array.get(i).asText().toLowerCase(Locale.ROOT))
                         );
                     }
                 }
             }
         }
-        if (node.isObject()) node.fields().forEachRemaining(e ->
-            normalize(e.getValue(), path + "/" + e.getKey(), externalMutation)
-        );
-        else if (node.isArray()) for (int i = 0; i < node.size(); i++) normalize(
-            node.get(i),
-            path + "/" + i,
-            externalMutation
-        );
+        if (node.isObject()) {
+            node.fields().forEachRemaining(e ->
+                normalize(e.getValue(), path + "/" + e.getKey(), externalMutation)
+            );
+        } else if (node.isArray()) {
+            for (int i = 0; i < node.size(); i++) {
+                normalize(node.get(i), path + "/" + i, externalMutation);
+            }
+        }
     }
 
     private static boolean uuid(String value) {
@@ -110,10 +116,9 @@ final class VclValues {
     }
 
     private static void canonicalUuid(ObjectNode node, String key) {
-        if (node.path(key).isTextual() && uuid(node.path(key).asText())) node.put(
-            key,
-            node.path(key).asText().toLowerCase(java.util.Locale.ROOT)
-        );
+        if (node.path(key).isTextual() && uuid(node.path(key).asText())) {
+            node.put(key, node.path(key).asText().toLowerCase(Locale.ROOT));
+        }
     }
 
     private static void literal(ObjectNode node, String path, boolean sourceKey) {
@@ -133,10 +138,12 @@ final class VclValues {
                     );
                 }
                 case TEXT -> {
-                    if (!sourceKey) node.put(
-                        "value",
-                        Normalizer.normalize(node.path("value").asText(), Normalizer.Form.NFC)
-                    );
+                    if (!sourceKey) {
+                        node.put(
+                            "value",
+                            Normalizer.normalize(node.path("value").asText(), Normalizer.Form.NFC)
+                        );
+                    }
                 }
                 case DATE -> {
                     var value = LocalDate.parse(node.path("value").asText());
@@ -170,7 +177,7 @@ final class VclValues {
             }
         } catch (NumberFormatException error) {
             throw new VclException("NUMBER_RANGE", path);
-        } catch (java.time.DateTimeException error) {
+        } catch (DateTimeException error) {
             throw new VclException("DATE_RANGE", path);
         }
     }
@@ -184,7 +191,7 @@ final class VclValues {
                 path
             );
             return value.toInstant();
-        } catch (java.time.DateTimeException error) {
+        } catch (DateTimeException error) {
             throw new VclException("INSTANT_RANGE", path);
         }
     }

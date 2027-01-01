@@ -2,6 +2,7 @@ package com.voltcanary.alert.repository;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxEntry;
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -9,15 +10,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AlertAnalyticsEventInboxRepository
     extends JpaRepository<AlertAnalyticsEventInboxEntry, UUID>, ManagedRows
 {
-    @org.springframework.data.jpa.repository.Lock(
-        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
-    )
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select entry from AlertAnalyticsEventInboxEntry entry where entry.id=:id")
     Optional<AlertAnalyticsEventInboxEntry> lockById(@Param("id") UUID id);
 

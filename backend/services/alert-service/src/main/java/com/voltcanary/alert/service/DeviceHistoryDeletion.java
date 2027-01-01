@@ -23,6 +23,8 @@ public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
     public void close(UUID device, boolean purge) {
         history.closeFence(device);
         history.disable(device);
-        if (purge) history.purge(device);
+        if (purge) {
+            history.purge(device);
+        }
     }
 }

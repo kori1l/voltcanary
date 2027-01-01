@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.domain.NativeImportProgress;
 import com.voltcanary.device.configurable.domain.NativeImportProgressState;
 import com.voltcanary.device.configurable.domain.NativeImportReviewState;
@@ -105,10 +106,7 @@ class NativeImportStorageContractTest {
         assertEquals(progress, mapper.treeToValue(json, NativeImportProgress.class));
         for (String invalid : List.of("\"PREPARED\"", "\"EXPIRED\"", "0", "true", "null")) {
             var malformed = json.deepCopy();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) malformed).set(
-                "status",
-                mapper.readTree(invalid)
-            );
+            ((ObjectNode) malformed).set("status", mapper.readTree(invalid));
             assertThrows(JsonMappingException.class, () ->
                 mapper.treeToValue(malformed, NativeImportProgress.class)
             );

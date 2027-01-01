@@ -16,20 +16,31 @@ import com.voltcanary.analytics.ml.MlInferenceBaseline;
 import com.voltcanary.analytics.ml.MlInferenceModelPreference;
 import com.voltcanary.analytics.ml.MlInferenceRecentWindow;
 import com.voltcanary.analytics.ml.MlInferenceResponse;
+import com.voltcanary.analytics.repository.DashboardAnalyticsRepository;
+import com.voltcanary.analytics.service.AlertRuleClient;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
+import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
+import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.DashboardOwnerReadRequest;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,15 +60,15 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.jpa.hibernate.ddl-auto=none",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class AnalyticsPostgresIntegrationTest extends SignedUserTest {
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void authenticateUserReads() {
         TelemetryClientStubs.answerBatches(telemetryClient);
         when(alertRuleClient.effectiveRules(any(), any())).thenReturn(List.of());
         restTemplate.getRestTemplate().setInterceptors(
-            java.util.List.of((request, body, execution) -> {
+            List.of((request, body, execution) -> {
                 if (
                     request.getURI().getPath().startsWith("/analytics/") &&
                     !request.getHeaders().containsHeader("Authorization")
@@ -65,8 +76,8 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
                     request
                         .getHeaders()
                         .setBearerAuth(
-                            com.voltcanary.common.test.SignedUserTokens.create(
-                                java.util.UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                            SignedUserTokens.create(
+                                UUID.fromString("11111111-1111-1111-1111-111111111111"),
                                 "actor@example.invalid",
                                 "USER"
                             )
@@ -98,13 +109,13 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
     private MlClient mlClient;
 
     @MockitoBean
-    private com.voltcanary.analytics.service.AlertRuleClient alertRuleClient;
+    private AlertRuleClient alertRuleClient;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private JdbcTemplate jdbc;
 
     @Autowired
-    private com.voltcanary.analytics.repository.DashboardAnalyticsRepository dashboardReads;
+    private DashboardAnalyticsRepository dashboardReads;
 
     @Test
     void dashboardReadsStoredEvidenceWithoutInferenceOrJobsAndQualifiesAccount() {
@@ -121,7 +132,7 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
             account,
             0,
             "LOW",
-            java.sql.Timestamp.from(asOf.minusSeconds(1))
+            Timestamp.from(asOf.minusSeconds(1))
         );
         jdbc.update(
             "insert into risk_scores(id,device_id,account_id,score,level,calculated_at) values(?,?,?,?,?,?)",
@@ -130,7 +141,7 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
             UUID.randomUUID(),
             99,
             "HIGH",
-            java.sql.Timestamp.from(asOf)
+            Timestamp.from(asOf)
         );
         jdbc.update(
             "insert into prediction_results(id,device_id,account_id,model_name,prediction_json,created_at,shadow_prediction) values(?,?,?,?,?,?,false)",
@@ -143,21 +154,21 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
                 "\",\"modelId\":\"" +
                 policyModel +
                 "\",\"sourceToken\":\"must-not-leak\"}",
-            java.sql.Timestamp.from(asOf)
+            Timestamp.from(asOf)
         );
-        var frame = new com.voltcanary.common.web.DashboardOwnerReadRequest.TimeFrame(
+        var frame = new DashboardOwnerReadRequest.TimeFrame(
             asOf.minusSeconds(86400),
             asOf,
             asOf,
             null,
             null
         );
-        var request = new com.voltcanary.common.web.DashboardOwnerReadRequest(
+        var request = new DashboardOwnerReadRequest(
             user,
             account,
             List.of(device),
             frame,
-            java.util.Set.of(),
+            Set.of(),
             List.of(device),
             20,
             0,
@@ -176,7 +187,7 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
         assertThat(
             jdbc.queryForObject("select count(*) from analytics_jobs", Long.class)
         ).isEqualTo(before);
-        org.mockito.Mockito.verifyNoInteractions(mlClient, telemetryClient);
+        Mockito.verifyNoInteractions(mlClient, telemetryClient);
         assertThat(
             restTemplate
                 .postForEntity("/internal/dashboard/analytics", request, String.class)
@@ -189,16 +200,7 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
     void recalculatePersistsPredictionResultInPostgres() {
         UUID deviceId = UUID.randomUUID();
         when(telemetryClient.metrics(eq(deviceId), any(), any())).thenReturn(
-            List.of(
-                new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(
-                    "activePowerW",
-                    "W",
-                    "number",
-                    0,
-                    10000,
-                    "Power"
-                )
-            )
+            List.of(new TelemetryMetricResponse("activePowerW", "W", "number", 0, 10000, "Power"))
         );
         Instant start = Instant.parse("2026-05-13T00:00:00Z");
         when(
@@ -223,10 +225,10 @@ class AnalyticsPostgresIntegrationTest extends SignedUserTest {
                 eq(deviceId),
                 any(Instant.class),
                 any(),
-                org.mockito.ArgumentMatchers.<List<MlExcludedInterval>>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceBaseline>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceRecentWindow>any(),
-                org.mockito.ArgumentMatchers.<MlInferenceModelPreference>any()
+                ArgumentMatchers.<List<MlExcludedInterval>>any(),
+                ArgumentMatchers.<MlInferenceBaseline>any(),
+                ArgumentMatchers.<MlInferenceRecentWindow>any(),
+                ArgumentMatchers.<MlInferenceModelPreference>any()
             )
         ).thenReturn(
             new MlInferenceResponse(

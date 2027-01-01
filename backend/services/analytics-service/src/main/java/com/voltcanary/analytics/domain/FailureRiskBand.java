@@ -11,7 +11,9 @@ public enum FailureRiskBand {
 
     @JsonCreator
     public static FailureRiskBand fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Failure risk band is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Failure risk band is required");
+        }
         return valueOf(value);
     }
 }

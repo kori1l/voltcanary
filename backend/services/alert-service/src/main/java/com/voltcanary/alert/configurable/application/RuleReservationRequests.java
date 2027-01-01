@@ -4,6 +4,7 @@ import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -22,7 +23,7 @@ public final class RuleReservationRequests {
 
     public static Reservation parse(byte[] bytes) {
         var json = PARSER.readJson(bytes);
-        var fields = new java.util.HashSet<String>();
+        var fields = new HashSet<String>();
         json.fieldNames().forEachRemaining(fields::add);
         if (
             !fields.equals(Set.of("kind", "outputKeys", "idempotencyKey")) ||
@@ -30,9 +31,9 @@ public final class RuleReservationRequests {
         ) {
             throw new VclException("REQUEST_FIELDS_INVALID", "");
         }
-        if (
-            !json.path("outputKeys").isArray() || json.path("outputKeys").size() > 64
-        ) throw new VclException("OUTPUT_KEYS_INVALID", "/outputKeys");
+        if (!json.path("outputKeys").isArray() || json.path("outputKeys").size() > 64) {
+            throw new VclException("OUTPUT_KEYS_INVALID", "/outputKeys");
+        }
         var keys = new ArrayList<String>();
         for (var value : json.path("outputKeys")) {
             if (

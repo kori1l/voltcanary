@@ -3,6 +3,7 @@ package com.voltcanary.dashboard;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.voltcanary.common.business.EnergyTariff;
 import com.voltcanary.common.business.OperatingSchedule;
@@ -247,10 +248,7 @@ class DashboardBusinessReadsTest {
                 "facts",
                 mapper.valueToTree(List.of(completed, gap, crossing, incomplete, aborted))
             );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) input.path("operations").get(0)).set(
-            "schedules",
-            mapper.createArrayNode()
-        );
+        ((ObjectNode) input.path("operations").get(0)).set("schedules", mapper.createArrayNode());
         var calls = new ArrayList<ReadRequest>();
         var output = new DashboardBusinessReads(mapper, Clock.systemUTC())
             .operations(request(), input, r -> {

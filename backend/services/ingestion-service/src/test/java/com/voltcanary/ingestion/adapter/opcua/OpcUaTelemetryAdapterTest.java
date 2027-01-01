@@ -12,6 +12,8 @@ import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TransportType;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
 
 class OpcUaTelemetryAdapterTest {
@@ -26,16 +29,28 @@ class OpcUaTelemetryAdapterTest {
     @Test
     void integerMappingChecksRawRangeBeforeScalingWithoutRoundingOrSaturation() {
         var mapper = new OpcUaValueMapper();
-        var scaled = new OpcUaNodeMapping("voltageV", "i=1", null, null, OpcValue.UINT16, 0.1, 0, "V");
-        assertThat(mapper.map(scaled, 2301)).isEqualTo(new java.math.BigDecimal("230.1"));
+        var scaled = new OpcUaNodeMapping(
+            "voltageV",
+            "i=1",
+            null,
+            null,
+            OpcValue.UINT16,
+            0.1,
+            0,
+            "V"
+        );
+        assertThat(mapper.map(scaled, 2301)).isEqualTo(new BigDecimal("230.1"));
         for (Number invalid : List.of(-1, 65536, 1.5)) {
-            assertThatThrownBy(() -> mapper.map(scaled, invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> mapper.map(scaled, invalid)).isInstanceOf(
+                IllegalArgumentException.class
+            );
         }
         var wide = new OpcUaNodeMapping("count", "i=2", null, null, OpcValue.UINT64, 1, 0, null);
-        var maximum = new java.math.BigInteger("18446744073709551615");
+        var maximum = new BigInteger("18446744073709551615");
         assertThat(mapper.map(wide, maximum)).isEqualTo(maximum);
-        assertThatThrownBy(() -> mapper.map(wide, maximum.add(java.math.BigInteger.ONE)))
-            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> mapper.map(wide, maximum.add(BigInteger.ONE))).isInstanceOf(
+            IllegalArgumentException.class
+        );
     }
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
@@ -76,8 +91,18 @@ class OpcUaTelemetryAdapterTest {
                     )
                 )
             ),
-            Map.of("username", "env:OPCUA_USER", "password", "env:OPCUA_PASSWORD",
-                "applicationCertificate", "app", "applicationPrivateKey", "key", "trustList", "server")
+            Map.of(
+                "username",
+                "env:OPCUA_USER",
+                "password",
+                "env:OPCUA_PASSWORD",
+                "applicationCertificate",
+                "app",
+                "applicationPrivateKey",
+                "key",
+                "trustList",
+                "server"
+            )
         );
 
         adapter(client).startSubscription(config, sink);
@@ -99,13 +124,15 @@ class OpcUaTelemetryAdapterTest {
         assertThat(message.occurredAt()).isEqualTo(Instant.parse("2026-01-01T00:00:05Z"));
         assertThat(message.receivedAt()).isEqualTo(NOW);
         assertThat(message.origin().clock()).isEqualTo(ObservationClock.SOURCE);
-        client.handler.onValue(new OpcUaNodeValue(client.config.nodes().getFirst(), 2301, null, NOW));
+        client.handler.onValue(
+            new OpcUaNodeValue(client.config.nodes().getFirst(), 2301, null, NOW)
+        );
         var missing = sink.messages.getLast();
         assertThat(missing.origin().clock()).isEqualTo(ObservationClock.RECEIPT);
         assertThat(missing.occurredAt()).isEqualTo(missing.receivedAt());
         assertThat((Double) message.metrics().get("voltageV")).isCloseTo(
             230.1,
-            org.assertj.core.data.Offset.offset(0.0001)
+            Offset.offset(0.0001)
         );
         assertThat(message.origin().adapterType()).isEqualTo(AdapterType.GENERIC_OPC_UA);
         assertThat(message.origin().metadata()).containsEntry("endpointHost", "plc-1.internal");

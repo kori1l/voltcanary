@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.common.security.WorkspaceRole;
 import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.workspace.*;
 import java.util.*;
@@ -25,13 +26,7 @@ class WorkspaceResourceAccessTest {
 
     void active() {
         when(membership.require(workspace, user)).thenReturn(
-            new Membership(
-                workspace,
-                user,
-                com.voltcanary.common.security.WorkspaceRole.MEMBER,
-                1,
-                List.of(team)
-            )
+            new Membership(workspace, user, WorkspaceRole.MEMBER, 1, List.of(team))
         );
         when(repository.version(workspace, account, false)).thenReturn(1L);
         when(repository.activeActor(user)).thenReturn(true);
@@ -69,13 +64,7 @@ class WorkspaceResourceAccessTest {
             access.resolve(workspace, account, user, ResourceAction.INCIDENT_RESOLVE).deviceIds()
         ).isEmpty();
         when(membership.require(workspace, user)).thenReturn(
-            new Membership(
-                workspace,
-                user,
-                com.voltcanary.common.security.WorkspaceRole.OWNER,
-                2,
-                List.of()
-            )
+            new Membership(workspace, user, WorkspaceRole.OWNER, 2, List.of())
         );
         assertThat(
             access.resolve(workspace, account, user, ResourceAction.TELEMETRY_READ).deviceIds()

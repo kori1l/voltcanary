@@ -2,6 +2,7 @@ package com.voltcanary.dashboard.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.events.telemetry.TelemetryFieldType;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -11,9 +12,11 @@ import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +29,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
 
     private static final int MAX_RECORDED_FIELD_METADATA = 400;
     private static final int MAX_FIELD_KEY_CHARACTERS = 100;
-    private static final java.util.regex.Pattern FIELD_KEY = java.util.regex.Pattern.compile(
+    private static final Pattern FIELD_KEY = Pattern.compile(
         "[A-Za-z][A-Za-z0-9_.]{0," + (MAX_FIELD_KEY_CHARACTERS - 1) + "}"
     );
 
@@ -41,7 +44,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.timeout());
         factory.setReadTimeout(properties.timeout());
-        telemetry = com.voltcanary.common.web.JacksonRestClients.builder()
+        telemetry = JacksonRestClients.builder()
             .baseUrl(properties.telemetryBaseUrl().toString())
             .requestFactory(factory)
             .build();
@@ -51,10 +54,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
     public Device read(String authorization, UUID deviceId) {
         var device = catalogue.read(authorization, deviceId);
         JsonNode response = get("/telemetry/devices/" + deviceId + "/fields", authorization);
-        if (response == null || !response.isArray()) throw new DashboardFailure(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Recorded field metadata is unavailable"
-        );
+        if (response == null || !response.isArray()) {
+            throw new DashboardFailure(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Recorded field metadata is unavailable"
+            );
+        }
         if (response.size() > MAX_RECORDED_FIELD_METADATA) {
             throw new DashboardFailure(
                 DashboardFailureCode.LIMIT_EXCEEDED,
@@ -86,7 +91,7 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                             : null
                     )
                 );
-            } catch (java.time.format.DateTimeParseException invalid) {
+            } catch (DateTimeParseException invalid) {
                 throw new DashboardFailure(
                     DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Recorded field timestamp is invalid"
@@ -95,12 +100,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
         }
         var sources = new ArrayList<Source>();
         for (var source : device.sources()) {
-            if (
-                source.sourceId() == null || source.sourceId().isBlank()
-            ) throw new DashboardFailure(
-                DashboardFailureCode.INVALID_READ_RESPONSE,
-                "Recorded source identity is unavailable"
-            );
+            if (source.sourceId() == null || source.sourceId().isBlank()) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
+                    "Recorded source identity is unavailable"
+                );
+            }
             CapabilitySourceFreshness freshness = CapabilitySourceFreshness.UNKNOWN;
             if (device.type().equals(DeviceTypeCodes.VEHICLE)) {
                 JsonNode latest = get(
@@ -108,10 +113,12 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
                     authorization,
                     source.sourceId()
                 );
-                if (latest == null) throw new DashboardFailure(
-                    DashboardFailureCode.INVALID_READ_RESPONSE,
-                    "Source availability response is unavailable"
-                );
+                if (latest == null) {
+                    throw new DashboardFailure(
+                        DashboardFailureCode.INVALID_READ_RESPONSE,
+                        "Source availability response is unavailable"
+                    );
+                }
                 freshness = sourceFreshness(latest);
             }
             sources.add(new Source(source.id(), source.sourceId(), freshness));
@@ -146,9 +153,13 @@ public class HttpDashboardCapabilityEvidence implements DashboardCapabilityEvide
     }
 
     private CapabilitySourceFreshness sourceFreshness(JsonNode latest) {
-        if (!latest.isObject()) throw invalidFreshness();
+        if (!latest.isObject()) {
+            throw invalidFreshness();
+        }
         JsonNode value = latest.get("freshness");
-        if (value == null || value.isNull()) return CapabilitySourceFreshness.UNKNOWN;
+        if (value == null || value.isNull()) {
+            return CapabilitySourceFreshness.UNKNOWN;
+        }
         if (value.isTextual()) {
             try {
                 return CapabilitySourceFreshness.fromWire(value.textValue());

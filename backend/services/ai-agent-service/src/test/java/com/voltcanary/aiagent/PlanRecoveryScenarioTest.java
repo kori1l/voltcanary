@@ -14,8 +14,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
 import com.voltcanary.aiagent.adapter.JdbcPlanStore;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.settings.ConversationProperties;
-import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.controller.IntentPlanRecoveryController;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
@@ -23,8 +21,8 @@ import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
-import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -40,6 +38,8 @@ import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
 import com.voltcanary.aiagent.settings.AiTaskProperties;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -388,7 +388,9 @@ class PlanRecoveryScenarioTest {
             var store = spy(f.store);
             // A stopped process cannot record an outcome, including from an error handler.
             doAnswer(call -> {
-                if (stopped.get()) throw new ProcessStopped();
+                if (stopped.get()) {
+                    throw new ProcessStopped();
+                }
                 return call.callRealMethod();
             })
                 .when(store)
@@ -396,8 +398,9 @@ class PlanRecoveryScenarioTest {
             ExistingOrchestrationReceipts receipts = spy(f.receipts);
             doAnswer(call -> {
                 stopped.set(true);
-                if (receiptStored) call.callRealMethod();
-                else {
+                if (receiptStored) {
+                    call.callRealMethod();
+                } else {
                     var saved = f.reviews.find(
                         state.reviews().get(STEP).reviewId(),
                         f.session.owner()
@@ -520,9 +523,9 @@ class PlanRecoveryScenarioTest {
             assertThat(displayed.orchestration().path("pendingQuestion")).isEqualTo(
                 f.mapper.valueToTree(direct.pendingQuestion())
             );
-            if (direct.plan() != null) assertThat(direct.plan().status()).isEqualTo(
-                direct.status()
-            );
+            if (direct.plan() != null) {
+                assertThat(direct.plan().status()).isEqualTo(direct.status());
+            }
         }
     }
 }

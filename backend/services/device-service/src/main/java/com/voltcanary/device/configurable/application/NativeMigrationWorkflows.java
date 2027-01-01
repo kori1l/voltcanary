@@ -21,21 +21,19 @@ public class NativeMigrationWorkflows {
     public JsonNode reserve(AuthenticatedUser actor, UUID dataset, byte[] body) {
         var request = NativeReviewRequests.closed(body, Set.of("idempotencyKey", "fieldKeys"));
         var fields = request.path("fieldKeys");
-        if (!fields.isArray() || fields.size() > 64) throw new VclException(
-            "FIELD_KEYS_INVALID",
-            ""
-        );
+        if (!fields.isArray() || fields.size() > 64) {
+            throw new VclException("FIELD_KEYS_INVALID", "");
+        }
         var keys = new ArrayList<String>();
         for (var field : fields) {
-            if (
-                !field.isTextual() || !field.asText().matches("[A-Za-z][A-Za-z0-9_]{0,63}")
-            ) throw new VclException("FIELD_KEYS_INVALID", "");
+            if (!field.isTextual() || !field.asText().matches("[A-Za-z][A-Za-z0-9_]{0,63}")) {
+                throw new VclException("FIELD_KEYS_INVALID", "");
+            }
             keys.add(field.asText());
         }
-        if (new HashSet<>(keys).size() != keys.size()) throw new VclException(
-            "FIELD_KEYS_INVALID",
-            ""
-        );
+        if (new HashSet<>(keys).size() != keys.size()) {
+            throw new VclException("FIELD_KEYS_INVALID", "");
+        }
         return migrations.reserve(
             rows.account(actor),
             actor.id(),

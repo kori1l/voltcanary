@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.util.HashSet;
 import java.util.UUID;
 
 /** Dashboard profile for one bounded, owner-authorized VCL table page. */
@@ -12,7 +13,9 @@ public final class NativeDashboardRows {
     private NativeDashboardRows() {}
 
     public static UUID validate(JsonNode document) {
-        if (document == null || !NativeQueryDocument.isQuery(document)) throw invalid();
+        if (document == null || !NativeQueryDocument.isQuery(document)) {
+            throw invalid();
+        }
         var spec = document.path("spec");
         var target = spec.path("target");
         var limit = spec.path("limit");
@@ -31,14 +34,16 @@ public final class NativeDashboardRows {
             !revision.isIntegralNumber() ||
             !revision.canConvertToLong() ||
             revision.longValue() < 1
-        ) throw invalid();
+        ) {
+            throw invalid();
+        }
         try {
             var dataset = UUID.fromString(target.path("datasetId").asText());
-            var fields = new java.util.HashSet<UUID>();
+            var fields = new HashSet<UUID>();
             for (var field : selection) {
-                if (
-                    !field.isTextual() || !fields.add(UUID.fromString(field.textValue()))
-                ) throw invalid();
+                if (!field.isTextual() || !fields.add(UUID.fromString(field.textValue()))) {
+                    throw invalid();
+                }
             }
             return dataset;
         } catch (IllegalArgumentException failure) {

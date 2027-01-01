@@ -14,11 +14,13 @@ import com.voltcanary.analytics.repository.AnomalyRepository;
 import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.RecommendationRepository;
 import com.voltcanary.analytics.repository.RiskScoreRepository;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,13 +56,17 @@ public class AnalyticsResultStore {
         RiskScore risk,
         List<PredictionResult> newPredictions,
         List<Recommendation> newRecommendations,
-        List<com.voltcanary.common.events.analytics.ThresholdWindowEvent> windows
+        List<ThresholdWindowEvent> windows
     ) {
-        if (!deletions.writable(deviceId)) return Outcome.DEVICE_DELETED;
+        if (!deletions.writable(deviceId)) {
+            return Outcome.DEVICE_DELETED;
+        }
         AnalyticsJob actual = null;
         if (expected != null) {
             actual = jobs.lockById(expected.getId()).orElse(null);
-            if (actual == null) return Outcome.JOB_LEASE_LOST;
+            if (actual == null) {
+                return Outcome.JOB_LEASE_LOST;
+            }
             rows.reload(actual);
             if (
                 actual.getStatus() != AnalyticsJobStatus.RUNNING ||
@@ -68,7 +74,9 @@ public class AnalyticsResultStore {
                 !Objects.equals(actual.getLockedAt(), expected.getLockedAt()) ||
                 actual.getLockedAt() == null ||
                 actual.getLockedAt().isBefore(clock.instant().minus(AnalyticsJobLease.TTL))
-            ) return Outcome.JOB_LEASE_LOST;
+            ) {
+                return Outcome.JOB_LEASE_LOST;
+            }
         }
         double previousRisk = risks
             .findFirstByDeviceIdOrderByCalculatedAtDesc(deviceId)
@@ -83,11 +91,17 @@ public class AnalyticsResultStore {
         rows.save(risk);
         rows.insertAll(newPredictions);
         rows.insertAll(newRecommendations);
-        var managed = windows.stream().map(window -> window.ruleId().toString())
-            .collect(java.util.stream.Collectors.toSet());
-        newAnomalies.stream().filter(anomaly -> !managed.contains(anomaly.getRuleId()))
+        var managed = windows
+            .stream()
+            .map(window -> window.ruleId().toString())
+            .collect(Collectors.toSet());
+        newAnomalies
+            .stream()
+            .filter(anomaly -> !managed.contains(anomaly.getRuleId()))
             .forEach(outbox::enqueueAnomaly);
-        windows.stream().filter(window -> !window.observations().isEmpty())
+        windows
+            .stream()
+            .filter(window -> !window.observations().isEmpty())
             .forEach(outbox::enqueueThresholdWindow);
         outbox.enqueueRiskScore(risk, previousRisk);
         if (actual != null) {

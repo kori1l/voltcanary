@@ -1,5 +1,9 @@
 package com.voltcanary.device.configurable.domain;
 
+import com.voltcanary.vcl.VclImportMode;
+import com.voltcanary.vcl.VclImportProfile;
+import java.time.Duration;
+
 /** Admission, advertised capabilities and persisted import plans use the same budgets. */
 public final class NativeImportLimits {
 
@@ -22,7 +26,7 @@ public final class NativeImportLimits {
     public static final int MAX_REFERENCE_LOOKUP_ROUNDS = 4;
     public static final int MAX_ACTIVE_IMPORTS = 100;
     public static final int MAX_ACTIVE_ARTIFACTS = 100;
-    public static final java.time.Duration ARTIFACT_TTL = java.time.Duration.ofMinutes(30);
+    public static final Duration ARTIFACT_TTL = Duration.ofMinutes(30);
     public static final int MAX_CHUNK_PAGE_SIZE = 20;
     public static final int BEFORE_FIRST_CHUNK = -1;
     public static final int MAX_PLAN_STRING_LENGTH = 1_048_576;
@@ -32,11 +36,9 @@ public final class NativeImportLimits {
     public static final int OVERFLOW_PROBE_ROWS = 1;
     public static final int REPLACEMENT_SCAN_ROWS = MAX_REPLACEMENT_ROWS + OVERFLOW_PROBE_ROWS;
 
-    public static int maxRows(com.voltcanary.vcl.VclImportMode mode) {
+    public static int maxRows(VclImportMode mode) {
         return switch (mode) {
-            case
-                ATOMIC_INSERT,
-                ATOMIC_UPSERT -> com.voltcanary.vcl.VclImportProfile.MAX_ATOMIC_ROWS;
+            case ATOMIC_INSERT, ATOMIC_UPSERT -> VclImportProfile.MAX_ATOMIC_ROWS;
             case STAGED_REPLACE -> MAX_REPLACEMENT_ROWS;
             case CHUNKED_UPSERT -> MAX_CHUNKED_ROWS;
         };

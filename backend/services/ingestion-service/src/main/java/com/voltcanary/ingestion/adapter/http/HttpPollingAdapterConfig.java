@@ -1,7 +1,7 @@
 package com.voltcanary.ingestion.adapter.http;
 
-import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.common.business.source.ConnectorProfile.Method;
+import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -30,10 +30,14 @@ record HttpPollingAdapterConfig(
             );
         }
         Map<String, Object> config = sourceRuntimeConfig.adapterConfig();
-        Method method = Method.valueOf(string(config, "method", Method.GET.name()).toUpperCase(Locale.ROOT));
+        Method method = Method.valueOf(
+            string(config, "method", Method.GET.name()).toUpperCase(Locale.ROOT)
+        );
         String requestBody = string(config, "requestBody", "");
-        if ((!requestBody.isEmpty() && method != Method.POST) ||
-            requestBody.getBytes(StandardCharsets.UTF_8).length > MAX_REQUEST_BYTES) {
+        if (
+            (!requestBody.isEmpty() && method != Method.POST) ||
+            requestBody.getBytes(StandardCharsets.UTF_8).length > MAX_REQUEST_BYTES
+        ) {
             throw new IllegalArgumentException("requestBody");
         }
         String endpoint = string(config, "url", null);

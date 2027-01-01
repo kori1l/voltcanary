@@ -2,13 +2,14 @@ package com.voltcanary.alert.configurable.domain;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
 import java.util.Set;
 
 /** Reviewed metadata only: private references do not authorize evidence values, sharing or delivery. */
 public record EvidencePolicyDefinition(int retentionDays, int maxObservationReferences) {
     public static final String MODE = "PRIVATE_REFERENCES";
-    public static final String PROFILE = com.voltcanary.vcl.VclEvidencePolicyDescription.PROFILE;
+    public static final String PROFILE = VclEvidencePolicyDescription.PROFILE;
 
     public EvidencePolicyDefinition {
         if (
@@ -30,7 +31,9 @@ public record EvidencePolicyDefinition(int retentionDays, int maxObservationRefe
             !MODE.equals(value.path("mode").textValue()) ||
             !integer(value.path("retentionDays")) ||
             !integer(value.path("maxObservationReferences"))
-        ) throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
+        ) {
+            throw new VclException("EVIDENCE_POLICY_LIMIT_INVALID", "/definition");
+        }
         return new EvidencePolicyDefinition(
             value.path("retentionDays").intValue(),
             value.path("maxObservationReferences").intValue()

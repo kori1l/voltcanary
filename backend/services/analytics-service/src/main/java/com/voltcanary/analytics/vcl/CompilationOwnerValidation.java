@@ -5,8 +5,12 @@ import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclMetadata;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclScalarMethod;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +50,9 @@ public record CompilationOwnerValidation(
         public ResourcePin {
             Objects.requireNonNull(kind);
             Objects.requireNonNull(id);
-            if (revision < 1) throw new IllegalArgumentException("Invalid resource revision");
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid resource revision");
+            }
             digest(snapshotDigest);
         }
     }
@@ -78,29 +84,29 @@ public record CompilationOwnerValidation(
         public ExecutionPins {
             Objects.requireNonNull(grantId);
             bindingGenerations = Map.copyOf(bindingGenerations);
-            if (
-                bindingGenerations.isEmpty() || bindingGenerations.size() > 64
-            ) throw new IllegalArgumentException("Invalid input generations");
+            if (bindingGenerations.isEmpty() || bindingGenerations.size() > 64) {
+                throw new IllegalArgumentException("Invalid input generations");
+            }
             Objects.requireNonNull(startBoundary);
             var boundary = Instant.parse(startBoundary);
-            int year = boundary.atOffset(java.time.ZoneOffset.UTC).getYear();
-            if (
-                year < 1 || year > 9999 || boundary.getNano() % 1000 != 0
-            ) throw new IllegalArgumentException("Invalid start boundary");
+            int year = boundary.atOffset(ZoneOffset.UTC).getYear();
+            if (year < 1 || year > 9999 || boundary.getNano() % 1000 != 0) {
+                throw new IllegalArgumentException("Invalid start boundary");
+            }
             startBoundary = boundary.toString();
             digest(keyDefinitionDigest);
             digest(snapshotSetDigest);
             resourceRevisions = resourceRevisions
                 .stream()
                 .sorted(
-                    java.util.Comparator.comparing((ResourcePin pin) ->
-                        pin.kind().name()
-                    ).thenComparing(pin -> pin.id().toString())
+                    Comparator.comparing((ResourcePin pin) -> pin.kind().name()).thenComparing(
+                        pin -> pin.id().toString()
+                    )
                 )
                 .toList();
-            if (
-                resourceRevisions.isEmpty() || resourceRevisions.size() > 128
-            ) throw new IllegalArgumentException("Invalid resource pins");
+            if (resourceRevisions.isEmpty() || resourceRevisions.size() > 128) {
+                throw new IllegalArgumentException("Invalid resource pins");
+            }
             Objects.requireNonNull(spatialKernelVersion);
             operatorVersions = Map.copyOf(operatorVersions);
             if (
@@ -135,16 +141,14 @@ public record CompilationOwnerValidation(
         dependencies = dependencies
             .stream()
             .sorted(
-                java.util.Comparator.comparing((DependencyCheck check) ->
-                    check.dependency().kind().name()
-                )
+                Comparator.comparing((DependencyCheck check) -> check.dependency().kind().name())
                     .thenComparing(check -> check.dependency().id().toString())
                     .thenComparingLong(check -> check.dependency().revision())
             )
             .toList();
-        if (dependencies.size() > 128) throw new IllegalArgumentException(
-            "Too many owner dependencies"
-        );
+        if (dependencies.size() > 128) {
+            throw new IllegalArgumentException("Too many owner dependencies");
+        }
         Objects.requireNonNull(execution);
         Objects.requireNonNull(cost);
     }
@@ -154,8 +158,9 @@ public record CompilationOwnerValidation(
         require(accessScopeDigest.equals(compilation.accessScopeDigest()), "OWNER_SCOPE_CHANGED");
         require(execution.grantId().equals(grantId), "EXECUTION_GRANT_CHANGED");
         var resources = new HashSet<String>();
-        for (var pin : execution.resourceRevisions())
+        for (var pin : execution.resourceRevisions()) {
             require(resources.add(pin.kind() + ":" + pin.id()), "RESOURCE_PIN_DUPLICATE");
+        }
         require(
             execution
                 .resourceRevisions()
@@ -187,7 +192,7 @@ public record CompilationOwnerValidation(
             .toList();
         if (!startPins.isEmpty()) {
             var start = startPins.getFirst();
-            var ruleId = new com.voltcanary.vcl.VclParser()
+            var ruleId = new VclParser()
                 .parse(compilation.canonicalDocument())
                 .spec()
                 .path("ruleId")
@@ -232,10 +237,12 @@ public record CompilationOwnerValidation(
                 );
             }
             spatialPins(node.config(), resources);
-            if (node.method() == VclGraphMethod.READ_STREAM) bindings.add(
-                UUID.fromString(node.config().path("bindingId").asText())
-            );
-            if (node.method() == VclGraphMethod.LOOKUP_ASOF) verifyLookupIndex(node);
+            if (node.method() == VclGraphMethod.READ_STREAM) {
+                bindings.add(UUID.fromString(node.config().path("bindingId").asText()));
+            }
+            if (node.method() == VclGraphMethod.LOOKUP_ASOF) {
+                verifyLookupIndex(node);
+            }
         }
         require(methods.equals(execution.operatorVersions().keySet()), "OPERATOR_VERSIONS_CHANGED");
         require(
@@ -254,8 +261,7 @@ public record CompilationOwnerValidation(
                 .anyMatch(
                     check ->
                         check.dependency().id().equals(id) &&
-                        check.dependency().kind() ==
-                            com.voltcanary.vcl.VclMetadata.Resource.DATASET &&
+                        check.dependency().kind() == VclMetadata.Resource.DATASET &&
                         check.dependency().revision() == revision &&
                         check.indexReadiness() == IndexReadiness.READY
                 ),
@@ -263,10 +269,7 @@ public record CompilationOwnerValidation(
         );
     }
 
-    private static void spatialPins(
-        com.fasterxml.jackson.databind.JsonNode node,
-        java.util.Set<String> resources
-    ) {
+    private static void spatialPins(JsonNode node, Set<String> resources) {
         if (
             VclExpressionOperation.CALL.matches(node.path("op")) &&
             VclScalarMethod.INSIDE.matches(node.path("method"))
@@ -285,12 +288,14 @@ public record CompilationOwnerValidation(
     }
 
     private static void digest(String value) {
-        if (value == null || !value.matches("[0-9a-f]{64}")) throw new IllegalArgumentException(
-            "Invalid manifest digest"
-        );
+        if (value == null || !value.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid manifest digest");
+        }
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

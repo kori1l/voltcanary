@@ -74,7 +74,9 @@ public class MlDatasetCandidateWindows {
         var request = search.request();
         var window = new TimeWindow(request.from(), request.to(), "User selected window.");
         drafts.add(candidateDraft(search, MlCandidateWindowKind.USER_SELECTED, window, selected));
-        if (!search.metrics().isEmpty()) addAlternatives(drafts, search, candidateLimit);
+        if (!search.metrics().isEmpty()) {
+            addAlternatives(drafts, search, candidateLimit);
+        }
         double bestScore = drafts
             .stream()
             .filter(draft -> draft.status() != MlWorkbenchStatus.BLOCKED)

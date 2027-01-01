@@ -42,11 +42,9 @@ final class EnergyReadingIndex {
     ) {
         var key = new Stream(device, window.definition().sourceId(), metric);
         PreparedReadings samples = streams.get(key);
-        if (samples == null) samples = calculator.prepare(
-            List.of(),
-            method(metric),
-            key.sourceId()
-        );
+        if (samples == null) {
+            samples = calculator.prepare(List.of(), method(metric), key.sourceId());
+        }
         Instant start = readFrom.isAfter(window.from()) ? readFrom : window.from();
         boolean inclusiveEnd = window.to() == null || readTo.isBefore(window.to());
         Instant end = inclusiveEnd ? readTo : window.to();

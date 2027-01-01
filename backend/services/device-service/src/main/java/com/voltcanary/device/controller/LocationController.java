@@ -1,7 +1,6 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.common.security.OrganizationCapability;
-
 import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.dto.LocationResponse;
 import com.voltcanary.device.security.AuthenticatedUser;

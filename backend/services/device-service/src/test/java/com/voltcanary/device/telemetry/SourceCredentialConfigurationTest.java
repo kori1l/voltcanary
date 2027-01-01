@@ -26,10 +26,18 @@ class SourceCredentialConfigurationTest {
     @Test
     void refusesInlineValuesEvenWhenTheHeaderNamesADeclaredKey() {
         var profile = request(Map.of("credentialHeaders", Map.of("Authorization", "sensor")));
-        var inline = new DataSourceRequest(profile.sourceType(), profile.protocol(), profile.externalId(),
-            profile.mapping(), profile.adapterConfig(), Map.of("sensor", "fixture-secret"), null);
+        var inline = new DataSourceRequest(
+            profile.sourceType(),
+            profile.protocol(),
+            profile.externalId(),
+            profile.mapping(),
+            profile.adapterConfig(),
+            Map.of("sensor", "fixture-secret"),
+            null
+        );
         assertThatThrownBy(() -> SourceCredentialConfiguration.nonSecretAdapterConfig(inline))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining("fixture-secret");
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageNotContaining("fixture-secret");
     }
 
     @Test

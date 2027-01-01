@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourcePin;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
@@ -15,6 +16,7 @@ import com.voltcanary.vcl.VclJournalTimeProvenance;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCoverage;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -134,7 +136,9 @@ public final class RuleCompilationSnapshot {
         Instant until
     ) {
         var journal = journals.get(new SourceBindingSnapshots.Target(binding, revision));
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         metadata()
             .binding(binding, revision)
             .orElseThrow(() -> new VclException("SOURCE_BINDING_UNAVAILABLE", ""));
@@ -166,7 +170,9 @@ public final class RuleCompilationSnapshot {
 
     void verifyCompilationStart(RuleCompilationSnapshots.PreparedStart prepared) {
         verifySourceStartCheckpoint(prepared.checkpoint().source());
-        if (prepared.lookups() != null) prepared.lookups().verifyManifests();
+        if (prepared.lookups() != null) {
+            prepared.lookups().verifyManifests();
+        }
     }
 
     public record LookupSelection(VclDocument query, UUID intervalField) {}
@@ -176,7 +182,7 @@ public final class RuleCompilationSnapshot {
     record CorrectionCatchup(UUID generation, long scannedHead, long lastRelevant) {}
 
     static long referenceReadDeadline() {
-        return System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+        return System.nanoTime() + Duration.ofSeconds(20).toNanos();
     }
 
     /**
@@ -223,7 +229,9 @@ public final class RuleCompilationSnapshot {
      */
     public VclCompilation compileWithReadySources(VclCompiler compiler) {
         var compilation = compile(compiler);
-        if (journals.isEmpty()) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journals.isEmpty()) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         for (var journal : journals.values()) {
             journal.requireRuntimeReady();
         }
@@ -267,7 +275,7 @@ public final class RuleCompilationSnapshot {
         reauthorize(false);
     }
 
-    void verifyBundleOwners(com.voltcanary.analytics.vcl.CompilationBundle bundle) {
+    void verifyBundleOwners(CompilationBundle bundle) {
         reauthorize();
         bundle.verifyReviewedOwnerPins(grantPin, policyPin);
     }
@@ -279,15 +287,20 @@ public final class RuleCompilationSnapshot {
         ) {
             throw new VclException("ACCESS_SCOPE_CHANGED", "");
         }
-        if (sealedLookups && datasets != null) datasets.reauthorizeSealedSchema();
-        for (var journal : journals.values()) {
-            if (!ownerScope.equals(journal.accessScopeDigest())) throw new VclException(
-                "ACCESS_SCOPE_CHANGED",
-                ""
-            );
+        if (sealedLookups && datasets != null) {
+            datasets.reauthorizeSealedSchema();
         }
-        if (!grantPin.equals(grant.pin())) throw new VclException("AUTOMATION_GRANT_CHANGED", "");
-        if (!policyPin.equals(policy.pin())) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        for (var journal : journals.values()) {
+            if (!ownerScope.equals(journal.accessScopeDigest())) {
+                throw new VclException("ACCESS_SCOPE_CHANGED", "");
+            }
+        }
+        if (!grantPin.equals(grant.pin())) {
+            throw new VclException("AUTOMATION_GRANT_CHANGED", "");
+        }
+        if (!policyPin.equals(policy.pin())) {
+            throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        }
     }
 
     @Override

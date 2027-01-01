@@ -7,6 +7,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
 import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -34,19 +37,25 @@ final class NativeQuerySql {
         if (op == VclExpressionOperation.CONST) {
             var literal = expression.path("literal");
             var literalKind = VclType.Kind.valueOf(literal.path("type").textValue());
-            if (literalKind == VclType.Kind.BOOLEAN) return literal.path("value").asBoolean()
-                ? "TRUE"
-                : "FALSE";
-            if (literalKind == VclType.Kind.NULL) return "NULL";
+            if (literalKind == VclType.Kind.BOOLEAN) {
+                return literal.path("value").asBoolean() ? "TRUE" : "FALSE";
+            }
+            if (literalKind == VclType.Kind.NULL) {
+                return "NULL";
+            }
             throw unsupported();
         }
         if (op == VclExpressionOperation.FIELD) {
             UUID field = UUID.fromString(expression.path("fieldId").asText());
-            if (dataset.schema().type(field).kind() != VclType.Kind.BOOLEAN) throw unsupported();
+            if (dataset.schema().type(field).kind() != VclType.Kind.BOOLEAN) {
+                throw unsupported();
+            }
             return field(field);
         }
         VclScalarMethod method = VclScalarMethod.parse(expression.path("method"), "");
-        if (!NativeQueryProfile.METHODS.contains(method)) throw unsupported();
+        if (!NativeQueryProfile.METHODS.contains(method)) {
+            throw unsupported();
+        }
         var args = expression.path("args");
         return switch (method) {
             case AND, OR -> "(" +
@@ -59,7 +68,9 @@ final class NativeQuerySql {
                 if (
                     VclExpressionOperation.fromWire(args.get(0).path("op").textValue()) ==
                     VclExpressionOperation.CALL
-                ) throw unsupported();
+                ) {
+                    throw unsupported();
+                }
                 yield "TRUE"; // Only known native values/null, never an unevaluated call that could fail.
             }
             case IS_NULL -> "(" + value(args.get(0)) + " IS NULL)";
@@ -87,25 +98,28 @@ final class NativeQuerySql {
     }
 
     private String value(JsonNode expression) {
-        if (VclExpressionOperation.FIELD.matches(expression.path("op"))) return field(
-            UUID.fromString(expression.path("fieldId").asText())
-        );
-        if (!VclExpressionOperation.CONST.matches(expression.path("op"))) throw unsupported();
+        if (VclExpressionOperation.FIELD.matches(expression.path("op"))) {
+            return field(UUID.fromString(expression.path("fieldId").asText()));
+        }
+        if (!VclExpressionOperation.CONST.matches(expression.path("op"))) {
+            throw unsupported();
+        }
         var literal = expression.path("literal");
         VclType.Kind kind = VclType.Kind.valueOf(literal.path("type").textValue());
-        if (kind == VclType.Kind.NULL) return "NULL";
+        if (kind == VclType.Kind.NULL) {
+            return "NULL";
+        }
         Object value = switch (kind) {
             case BOOLEAN -> literal.path("value").booleanValue();
             case INT64, DURATION -> Long.parseLong(literal.path("value").asText());
-            case DECIMAL -> new java.math.BigDecimal(literal.path("value").asText());
-            case DATE -> java.time.LocalDate.parse(literal.path("value").asText());
-            case INSTANT -> java.time.OffsetDateTime.parse(literal.path("value").asText());
+            case DECIMAL -> new BigDecimal(literal.path("value").asText());
+            case DATE -> LocalDate.parse(literal.path("value").asText());
+            case INSTANT -> OffsetDateTime.parse(literal.path("value").asText());
             case TEXT, ENUM -> {
                 String text = literal.path("value").asText();
-                if (text.indexOf(NUL_CHARACTER) >= 0) throw new VclException(
-                    "NATIVE_TEXT_UNSUPPORTED",
-                    ""
-                );
+                if (text.indexOf(NUL_CHARACTER) >= 0) {
+                    throw new VclException("NATIVE_TEXT_UNSUPPORTED", "");
+                }
                 yield text;
             }
             default -> throw unsupported();
@@ -115,10 +129,16 @@ final class NativeQuerySql {
     }
 
     private String field(UUID id) {
-        if (id.equals(dataset.recordIdFieldId())) return "record_id";
+        if (id.equals(dataset.recordIdFieldId())) {
+            return "record_id";
+        }
         var type = dataset.schema().type(id);
-        if (!NativeQueryProfile.supportsField(type.kind())) throw unsupported();
-        if (!dataset.schema().indexes().contains(id)) throw new VclException("INDEX_REQUIRED", "");
+        if (!NativeQueryProfile.supportsField(type.kind())) {
+            throw unsupported();
+        }
+        if (!dataset.schema().indexes().contains(id)) {
+            throw new VclException("INDEX_REQUIRED", "");
+        }
         return NativeSqlLayout.identifier(NativeSqlLayout.column(id));
     }
 

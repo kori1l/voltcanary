@@ -48,7 +48,9 @@ class ReadingPreparation {
         }
         processing.validateInputs(admitted.source(), reading.metrics(), admitted.processing());
         rateLimiter.check(reading, admitted.source());
-        if (!reading.metrics().isEmpty()) validator.validate(reading, processed);
+        if (!reading.metrics().isEmpty()) {
+            validator.validate(reading, processed);
+        }
         return reading;
     }
 }

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
+import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
@@ -116,7 +117,9 @@ public class JdbcDashboardStorage implements DashboardStorage {
             Boolean.class,
             id
         );
-        if (!Boolean.TRUE.equals(shared)) return draft(id);
+        if (!Boolean.TRUE.equals(shared)) {
+            return draft(id);
+        }
         var found = jdbc.query(
             "SELECT * FROM dashboard_author_drafts WHERE dashboard_id=? AND author_user_id=?",
             (row, index) ->
@@ -131,15 +134,19 @@ public class JdbcDashboardStorage implements DashboardStorage {
             id,
             author
         );
-        if (!found.isEmpty()) return found.getFirst();
+        if (!found.isEmpty()) {
+            return found.getFirst();
+        }
         Dashboard dashboard = findAny(id).orElseThrow();
         if (
             dashboard.publishedRevision() == UNPUBLISHED_REVISION &&
             !author.equals(dashboard.ownerUserId())
-        ) throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            DashboardFailureCode.CONFLICT,
-            "Initial publication is required before another author's draft"
-        );
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.CONFLICT,
+                "Initial publication is required before another author's draft"
+            );
+        }
         DashboardDefinition definition =
             dashboard.publishedRevision() > UNPUBLISHED_REVISION
                 ? revision(id, dashboard.publishedRevision()).orElseThrow().definition()
@@ -168,11 +175,11 @@ public class JdbcDashboardStorage implements DashboardStorage {
         List<Object> args = new ArrayList<>(List.of(actor.userId(), actor.accountId()));
         if (actor.organizationWorkspaceId() != null) {
             sql = """
-                SELECT d.* FROM dashboards d
-                WHERE d.account_id=? AND d.deleted_at IS NULL
-                AND EXISTS (SELECT 1 FROM dashboard_workspaces w WHERE w.dashboard_id=d.id
-                            AND w.workspace_id=? AND w.organization_owned)
-                """;
+            SELECT d.* FROM dashboards d
+            WHERE d.account_id=? AND d.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM dashboard_workspaces w WHERE w.dashboard_id=d.id
+                        AND w.workspace_id=? AND w.organization_owned)
+            """;
             args = new ArrayList<>(List.of(actor.accountId(), actor.organizationWorkspaceId()));
         }
         if (status.status().isPresent()) {
@@ -448,7 +455,13 @@ public class JdbcDashboardStorage implements DashboardStorage {
     }
 
     @Override
-    public void audit(DashboardActor actor, UUID id, int revision, DashboardLifecycleAction action, Instant at) {
+    public void audit(
+        DashboardActor actor,
+        UUID id,
+        int revision,
+        DashboardLifecycleAction action,
+        Instant at
+    ) {
         jdbc.update(
             """
             INSERT INTO dashboard_lifecycle_audit(id,dashboard_id,actor_user_id,account_id,revision,action,occurred_at)

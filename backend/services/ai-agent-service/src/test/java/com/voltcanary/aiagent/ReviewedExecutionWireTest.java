@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -43,7 +44,7 @@ class ReviewedExecutionWireTest {
              "tool":"CREATE_DEVICE","status":"SUCCESS","result":{"deviceId":"device-1"},"error":null}]}
             """
         );
-        com.fasterxml.jackson.databind.JsonNode actual = mapper.valueToTree(receipt);
+        JsonNode actual = mapper.valueToTree(receipt);
         assertThat(actual).isEqualTo(expected);
         assertThat(mapper.treeToValue(expected, ExecutePlanResponse.class)).isEqualTo(receipt);
     }

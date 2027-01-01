@@ -7,11 +7,14 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 
 /** Dispatches a read-only assessment for a name confirmed through the typed question protocol. */
@@ -32,14 +35,16 @@ public final class NameConsultation {
         String stepId,
         ConsultationWorker.Authority authority,
         ConsultationWorker.Route route,
-        java.util.function.Function<ConsultationContracts, ConsultationWorker> worker,
+        Function<ConsultationContracts, ConsultationWorker> worker,
         ProtocolValidator validator,
         boolean nameRequested,
         ConsultationWorker.ContextReader reader,
         boolean explicitName
     ) {
         var name = input.resolvedInputs().get("name");
-        if (nameRequested ? name != null : name == null || !name.isTextual()) return false;
+        if (nameRequested ? name != null : name == null || !name.isTextual()) {
+            return false;
+        }
         var root = input.token();
         var snapshot = store.read(root.owner(), root.planId());
         String pathPrefix = pathPrefix(stepId);
@@ -50,7 +55,9 @@ public final class NameConsultation {
             !nameRequested &&
             slot == null &&
             "CREATE_DASHBOARD".equals(input.state().step(stepId).intentId());
-        if (slot == null && !nameRequested && !selectedName) return false;
+        if (slot == null && !nameRequested && !selectedName) {
+            return false;
+        }
         if (slot == null) {
             UUID id = stable(root.requestId() + ":name:" + stepId);
             slot = new Requirements.Slot(
@@ -90,12 +97,14 @@ public final class NameConsultation {
             );
             existing = admitted.consultations().tasks().get(taskId);
         }
-        if (Consultations.TERMINAL.contains(existing.status())) return false;
+        if (Consultations.TERMINAL.contains(existing.status())) {
+            return false;
+        }
         var result = worker
             .apply(contracts)
             .runSubtree(root, taskId, existing.revision(), authority, route, reader);
         var task = result.consultations().tasks().get(taskId);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "CONSULTATION",
             TraceStatus.OBSERVED,
             task.status().name(),
@@ -131,7 +140,7 @@ public final class NameConsultation {
                       confirmed.equals(value.value().path("value"))
             )
             .max(
-                java.util.Comparator.comparing(value ->
+                Comparator.comparing(value ->
                     requirements
                         .events()
                         .stream()
@@ -221,16 +230,18 @@ public final class NameConsultation {
                   List.of(slot),
                   Set.of(root.messageId())
               );
-        if (selectedName != null) withSlot = changes.amend(
-            withSlot,
-            withSlot.revision(),
-            root.requestId(),
-            root.messageId(),
-            Map.of(
-                slot.id(),
-                mapper.createObjectNode().put("type", "TEXT").put("value", selectedName)
-            )
-        );
+        if (selectedName != null) {
+            withSlot = changes.amend(
+                withSlot,
+                withSlot.revision(),
+                root.requestId(),
+                root.messageId(),
+                Map.of(
+                    slot.id(),
+                    mapper.createObjectNode().put("type", "TEXT").put("value", selectedName)
+                )
+            );
+        }
         var admittedRequirements = withSlot;
         var request = new Consultations.Request(
             root.planId(),

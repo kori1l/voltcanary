@@ -21,6 +21,8 @@ public class DeviceHistoryDeletion implements DeviceHistoryCleanup {
         history.closeFence(device);
         registry.cancel(device);
         history.disable(device);
-        if (purge) history.purge(device);
+        if (purge) {
+            history.purge(device);
+        }
     }
 }

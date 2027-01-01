@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLiteral;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Input;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
@@ -12,7 +13,6 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.port.TraceStatus;
-import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
@@ -58,11 +58,15 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         String stepId,
         OrchestrationPorts.Session session
     ) {
-        if (proposed.choices() == null || proposed.choices().isEmpty()) return proposed;
+        if (proposed.choices() == null || proposed.choices().isEmpty()) {
+            return proposed;
+        }
         var question = resolved(proposed, token, stepId);
         var targets = question.choices().stream().map(DeviceQuestionChoices::target).toList();
         var ids = targets.stream().filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) return question;
+        if (ids.isEmpty()) {
+            return question;
+        }
         Map<UUID, String> labels;
         try {
             labels = labels(ids, session.authorization());
@@ -80,9 +84,7 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         for (int index = 0; index < targets.size(); index++) {
             var choice = question.choices().get(index);
             var label = targets.get(index) == null ? null : labels.get(targets.get(index));
-            choices.add(
-                label == null ? choice : new QuestionChoicesItem(label, choice.bindings())
-            );
+            choices.add(label == null ? choice : new QuestionChoicesItem(label, choice.bindings()));
         }
         return new Question(question.text(), question.missingFields(), List.copyOf(choices));
     }
@@ -94,7 +96,9 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
             .flatMap(choice -> choice.bindings().stream())
             .anyMatch(input -> DEVICE_FIELDS.contains(input.field()));
         // Planner choices were already lowered to real IDs; only a step has its own references.
-        if (stepId == null || !devicesOffered) return question;
+        if (stepId == null || !devicesOffered) {
+            return question;
+        }
         var references = contexts
             .load(token.planId(), token.requestId(), stepId)
             .stream()
@@ -128,12 +132,16 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         if (
             !DEVICE_FIELDS.contains(input.field()) ||
             !(input.binding() instanceof BindingLiteral literal)
-        ) return input;
+        ) {
+            return input;
+        }
         JsonNode value = literal.value();
-        if (!value.isArray()) return new Input(
-            input.field(),
-            new BindingLiteral(literal.kind(), resolved(value, references))
-        );
+        if (!value.isArray()) {
+            return new Input(
+                input.field(),
+                new BindingLiteral(literal.kind(), resolved(value, references))
+            );
+        }
         var values = JsonNodeFactory.instance.arrayNode();
         value.forEach(item -> values.add(resolved(item, references)));
         return new Input(input.field(), new BindingLiteral(literal.kind(), values));
@@ -146,14 +154,19 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
 
     /** The device a choice stands for, or null when it means anything more than one device. */
     private static UUID target(QuestionChoicesItem choice) {
-        if (choice.bindings().size() != SINGLE_BINDING) return null;
+        if (choice.bindings().size() != SINGLE_BINDING) {
+            return null;
+        }
         var input = choice.bindings().getFirst();
-        if (!(input.binding() instanceof BindingLiteral literal)) return null;
+        if (!(input.binding() instanceof BindingLiteral literal)) {
+            return null;
+        }
         JsonNode value = literal.value();
-        if (
-            DEVICES_FIELD.equals(input.field()) && value.size() == SINGLE_DEVICE
-        ) value = value.get(0);
-        else if (!DEVICE_FIELD.equals(input.field())) return null;
+        if (DEVICES_FIELD.equals(input.field()) && value.size() == SINGLE_DEVICE) {
+            value = value.get(0);
+        } else if (!DEVICE_FIELD.equals(input.field())) {
+            return null;
+        }
         try {
             return UUID.fromString(value.asText());
         } catch (IllegalArgumentException notADevice) {
@@ -166,7 +179,9 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         for (var id : ids) {
             var device = devices.device(id, authorization);
             String name = device.path("name").asText().strip();
-            if (name.isEmpty()) continue;
+            if (name.isEmpty()) {
+                continue;
+            }
             found.add(new Device(id, name, model(device), location(device)));
         }
         var labels = new LinkedHashMap<UUID, String>();
@@ -181,11 +196,11 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
             )
             .values()
             .forEach(namesakes -> {
-                if (namesakes.size() == UNIQUE_NAME_COUNT) labels.put(
-                    namesakes.getFirst().id(),
-                    limited(namesakes.getFirst().name(), "")
-                );
-                else labels.putAll(distinguished(namesakes, authorization));
+                if (namesakes.size() == UNIQUE_NAME_COUNT) {
+                    labels.put(namesakes.getFirst().id(), limited(namesakes.getFirst().name(), ""));
+                } else {
+                    labels.putAll(distinguished(namesakes, authorization));
+                }
             });
         return labels;
     }
@@ -202,7 +217,7 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
             .filter(fact -> fact.values().stream().distinct().count() > UNIQUE_NAME_COUNT)
             .toList();
         var details = new LinkedHashMap<UUID, String>();
-        for (var device : namesakes)
+        for (var device : namesakes) {
             details.put(
                 device.id(),
                 facts
@@ -211,6 +226,7 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
                     .filter(value -> !value.isEmpty())
                     .collect(Collectors.joining(DETAIL_SEPARATOR))
             );
+        }
         var repeated = details
             .values()
             .stream()
@@ -237,14 +253,18 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
 
     /** The distinguishing part survives; a long name is shortened instead. */
     private static String limited(String name, String detail) {
-        if (name.length() + detail.length() <= MAX_LABEL_CHARACTERS) return name + detail;
+        if (name.length() + detail.length() <= MAX_LABEL_CHARACTERS) {
+            return name + detail;
+        }
         int room = Math.max(0, MAX_LABEL_CHARACTERS - detail.length());
         String label = name.substring(0, Math.min(name.length(), room)) + detail;
         return label.substring(label.length() - Math.min(label.length(), MAX_LABEL_CHARACTERS));
     }
 
     private String locationName(UUID locationId, String authorization) {
-        if (locationId == null) return "";
+        if (locationId == null) {
+            return "";
+        }
         try {
             return devices.location(locationId, authorization).path("name").asText().strip();
         } catch (ApplicationFailure unavailable) {

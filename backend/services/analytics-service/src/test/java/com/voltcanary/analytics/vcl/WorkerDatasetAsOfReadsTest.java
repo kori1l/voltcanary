@@ -3,7 +3,9 @@ package com.voltcanary.analytics.vcl;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
@@ -15,6 +17,7 @@ import com.voltcanary.analytics.vcl.adapter.WorkerSourceCaptureReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
+import com.voltcanary.common.test.OwnerMigrationChain;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclDatasetDescription;
@@ -23,11 +26,13 @@ import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,7 +51,7 @@ class WorkerDatasetAsOfReadsTest {
             "sa",
             ""
         );
-        com.voltcanary.common.test.OwnerMigrationChain.apply(database, "vcl_");
+        OwnerMigrationChain.apply(database, "vcl_");
         var account = UUID.randomUUID();
         var actor = UUID.randomUUID();
         var bundle = BundleFixtures.bundle(account, UUID.randomUUID(), "worker-asof");
@@ -123,7 +128,7 @@ class WorkerDatasetAsOfReadsTest {
             outcome.toString().getBytes(StandardCharsets.UTF_8)
         );
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var verifier = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var revoke = new AtomicBoolean();
         var driftManifest = new AtomicBoolean();
@@ -145,7 +150,9 @@ class WorkerDatasetAsOfReadsTest {
             );
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());
-            if (revoke.get()) registry.revoke(account, active.epoch());
+            if (revoke.get()) {
+                registry.revoke(account, active.epoch());
+            }
             var answerNode = (ObjectNode) (
                 operation == VclWorkerOperation.DATASET_ASOF_MANIFEST ? manifest : outcome
             ).deepCopy();
@@ -196,10 +203,7 @@ class WorkerDatasetAsOfReadsTest {
                 expectedManifest,
                 worker.inspect(account, active.epoch(), query, interval, keyFields, deadline)
             );
-            var eventFields = new java.util.HashMap<
-                UUID,
-                com.fasterxml.jackson.databind.JsonNode
-            >();
+            var eventFields = new HashMap<UUID, JsonNode>();
             for (var pair : config.path("keyPairs")) {
                 eventFields.put(
                     UUID.fromString(pair.path("eventFieldId").asText()),
@@ -225,7 +229,7 @@ class WorkerDatasetAsOfReadsTest {
             );
             assertEquals(2, calls.get());
             var changed = (ObjectNode) queryJson.deepCopy();
-            ((com.fasterxml.jackson.databind.node.ArrayNode) changed.at("/spec/select")).remove(0);
+            ((ArrayNode) changed.at("/spec/select")).remove(0);
             var drifted = new VclParser().parse(changed.toString());
             assertEquals(
                 "WORKER_DATASET_NOT_PINNED",

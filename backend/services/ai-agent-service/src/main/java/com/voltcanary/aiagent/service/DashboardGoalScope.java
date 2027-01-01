@@ -78,7 +78,9 @@ record DashboardGoalScope(
     /** Goals served by operations that name none: the only open goal, or every live one. */
     Set<String> implied() {
         var open = openIds();
-        if (!open.isEmpty()) return open;
+        if (!open.isEmpty()) {
+            return open;
+        }
         return goals
             .stream()
             .filter(goal -> goal.disposition() != GoalDisposition.SUPERSEDED)

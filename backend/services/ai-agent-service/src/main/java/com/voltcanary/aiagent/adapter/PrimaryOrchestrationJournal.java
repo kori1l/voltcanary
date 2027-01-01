@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.TurnSubmit;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -12,9 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Owner-scoped mappings; saved reviews and transcript remain the only user-visible history. */
 @RequiredArgsConstructor
-public final class PrimaryOrchestrationJournal
-    implements com.voltcanary.aiagent.port.PrimaryReviewBindings
-{
+public final class PrimaryOrchestrationJournal implements PrimaryReviewBindings {
 
     private static final int BOUND_REVIEW_ROWS = 1;
 
@@ -50,8 +51,12 @@ public final class PrimaryOrchestrationJournal
             owner.userId(),
             owner.accountId()
         );
-        if (rows.isEmpty()) return Optional.empty();
-        if (!"TURN".equals(rows.getFirst()[2])) throw IntentPlans.conflict("REQUEST_ID_CONFLICT");
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!"TURN".equals(rows.getFirst()[2])) {
+            throw IntentPlans.conflict("REQUEST_ID_CONFLICT");
+        }
         UUID plan = (UUID) rows.getFirst()[0];
         try {
             return Optional.of(
@@ -61,7 +66,7 @@ public final class PrimaryOrchestrationJournal
                     (Long) rows.getFirst()[1]
                 )
             );
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw IntentPlans.reject("SAVED_TURN_INVALID");
         }
     }
@@ -98,7 +103,7 @@ public final class PrimaryOrchestrationJournal
         );
     }
 
-    public java.util.List<UUID> history(Scope owner, UUID plan) {
+    public List<UUID> history(Scope owner, UUID plan) {
         plans.read(owner, plan);
         return jdbc.query(
             "select b.review_id from ai_orchestration_review_bindings b join ai_reviewed_plans r on r.id=b.review_id where b.plan_id=? and r.user_id=? and r.account_id=? order by r.created_at limit 30",

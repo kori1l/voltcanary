@@ -86,10 +86,12 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
             body == null ||
             body.length == 0 ||
             body.length > ConfigurableOwnerReads.MAX_READ_REQUEST_BYTES
-        ) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,
@@ -170,9 +172,9 @@ final class DatasetOwnerClient extends OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,

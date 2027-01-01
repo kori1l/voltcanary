@@ -9,10 +9,14 @@ import com.voltcanary.aiagent.orchestration.contract.ModelAttemptStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelAttemptOutcome;
+import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -67,9 +71,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
     @Override
     public void open(Turn turn, RoutingPolicy policy) {
         new ProtocolValidator(mapper).validate("routingPolicy", mapper.valueToTree(policy));
-        if (!policy.turnLimits().currency().equals(policy.planLimits().currency())) throw new Stop(
-            "CURRENCY_MISMATCH"
-        );
+        if (!policy.turnLimits().currency().equals(policy.planLimits().currency())) {
+            throw new Stop("CURRENCY_MISMATCH");
+        }
         transactions.executeWithoutResult(transaction -> {
             var visible = jdbc.query(
                 "select id from ai_conversations where id=? and user_id=? and account_id=? and expires_at>? for update",
@@ -79,7 +83,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                 turn.owner().accountId(),
                 now()
             );
-            if (visible.isEmpty()) throw new Stop("CONVERSATION_UNAVAILABLE");
+            if (visible.isEmpty()) {
+                throw new Stop("CONVERSATION_UNAVAILABLE");
+            }
             var existing = jdbc.query(
                 "select plan_id from ai_model_budget_plans where plan_id=?",
                 (row, index) -> row.getObject(1, UUID.class),
@@ -110,7 +116,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                 !identity.get("policy_id").equals(policy.policyId()) ||
                 !identity.get("policy_version").equals(policy.policyVersion()) ||
                 !identity.get("limits_json").equals(json(policy.planLimits()))
-            ) throw new Stop("POLICY_CONFLICT");
+            ) {
+                throw new Stop("POLICY_CONFLICT");
+            }
             var turns = jdbc.query(
                 "select policy_json from ai_model_budget_turns where plan_id=? and turn_id=?",
                 (row, index) -> row.getString(1),
@@ -126,7 +134,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                     json(policy.turnLimits()),
                     new Timestamp(Math.addExact(clock.millis(), policy.turnLimits().maxElapsedMs()))
                 );
-            } else if (!turns.getFirst().equals(json(policy))) throw new Stop("POLICY_CONFLICT");
+            } else if (!turns.getFirst().equals(json(policy))) {
+                throw new Stop("POLICY_CONFLICT");
+            }
         });
     }
 
@@ -149,13 +159,17 @@ public class JdbcAttemptLedger implements AttemptLedger {
     public long remainingTimeMillis(Turn turn) {
         return transactions.execute(transaction -> {
             var balances = balances(turn);
-            if (balances.getFirst().cancelled()) throw new Stop("CANCELLED");
+            if (balances.getFirst().cancelled()) {
+                throw new Stop("CANCELLED");
+            }
             long remaining = balances
                 .stream()
                 .mapToLong(balance -> balance.deadline() - clock.millis())
                 .min()
                 .orElse(NO_REMAINING_TIME_MILLIS);
-            if (remaining <= NO_REMAINING_TIME_MILLIS) throw new Stop("TIME_BUDGET_EXHAUSTED");
+            if (remaining <= NO_REMAINING_TIME_MILLIS) {
+                throw new Stop("TIME_BUDGET_EXHAUSTED");
+            }
             return remaining;
         });
     }
@@ -170,7 +184,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                     if (
                         !turn.turnId().equals(row.getObject(1, UUID.class)) ||
                         !row.getString(2).equals(json(attempt))
-                    ) throw new Stop("CALL_ID_CONFLICT");
+                    ) {
+                        throw new Stop("CALL_ID_CONFLICT");
+                    }
                     return new Receipt(
                         false,
                         ModelAttemptStatus.valueOf(row.getString(3)),
@@ -180,7 +196,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                 turn.planId(),
                 attempt.callId()
             );
-            if (!prior.isEmpty()) return prior.getFirst();
+            if (!prior.isEmpty()) {
+                return prior.getFirst();
+            }
             var policy = read(
                 jdbc.queryForObject(
                     "select policy_json from ai_model_budget_turns where plan_id=? and turn_id=?",
@@ -193,14 +211,18 @@ public class JdbcAttemptLedger implements AttemptLedger {
             if (
                 !policy.policyId().equals(attempt.policyId()) ||
                 !policy.policyVersion().equals(attempt.policyVersion())
-            ) throw new Stop("POLICY_CONFLICT");
+            ) {
+                throw new Stop("POLICY_CONFLICT");
+            }
             long input = attempt.route().size().inputTokens();
             long output = attempt.route().size().outputTokens();
             long cost = attempt.route().costMicros();
-            if (
-                input < MIN_TOKEN_COUNT || output < MIN_TOKEN_COUNT || cost < MIN_COST_MICROS
-            ) throw new Stop("RESERVATION_INVALID");
-            for (var balance : balances) check(balance, input, output, cost);
+            if (input < MIN_TOKEN_COUNT || output < MIN_TOKEN_COUNT || cost < MIN_COST_MICROS) {
+                throw new Stop("RESERVATION_INVALID");
+            }
+            for (var balance : balances) {
+                check(balance, input, output, cost);
+            }
             jdbc.update(
                 """
                 insert into ai_model_budget_attempts(plan_id,turn_id,call_id,attempt_json,request_digest,status,
@@ -230,7 +252,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
         Usage usage,
         String response
     ) {
-        ModelAttemptStatus status = java.util.Objects.requireNonNull(outcome, "outcome").status();
+        ModelAttemptStatus status = Objects.requireNonNull(outcome, "outcome").status();
         transactions.executeWithoutResult(transaction -> {
             var balances = balances(turn);
             var row = jdbc.queryForMap(
@@ -243,12 +265,11 @@ public class JdbcAttemptLedger implements AttemptLedger {
             if (priorStatus != ModelAttemptStatus.STARTED) {
                 if (
                     priorStatus == status &&
-                    java.util.Objects.equals(row.get("response_json"), response) &&
-                    java.util.Objects.equals(
-                        row.get("usage_json"),
-                        usage == null ? null : json(usage)
-                    )
-                ) return;
+                    Objects.equals(row.get("response_json"), response) &&
+                    Objects.equals(row.get("usage_json"), usage == null ? null : json(usage))
+                ) {
+                    return;
+                }
                 throw new Stop("CALL_ALREADY_FINISHED");
             }
             if (
@@ -268,14 +289,13 @@ public class JdbcAttemptLedger implements AttemptLedger {
                     usage.inputTokens() < MIN_TOKEN_COUNT ||
                     usage.outputTokens() < MIN_TOKEN_COUNT ||
                     usage.costMicros() < MIN_COST_MICROS
-                ) throw new Stop("USAGE_INVALID");
+                ) {
+                    throw new Stop("USAGE_INVALID");
+                }
                 var attempt = read((String) row.get("attempt_json"), Attempt.class);
                 if (
                     attempt.route().price() == null ||
-                    !com.voltcanary.aiagent.orchestration.routing.ModelRouting.reconcile(
-                        attempt.route().price(),
-                        usage
-                    ).equals(usage)
+                    !ModelRouting.reconcile(attempt.route().price(), usage).equals(usage)
                 ) {
                     throw new Stop("USAGE_PRICE_MISMATCH");
                 }
@@ -283,7 +303,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
                 if (
                     attempt.route().price() != null &&
                     !attempt.route().price().reasoningIncludedInOutput()
-                ) output = Math.addExact(output, usage.reasoningTokens());
+                ) {
+                    output = Math.addExact(output, usage.reasoningTokens());
+                }
                 charge(
                     turn,
                     UNCHANGED_CALL_COUNT,
@@ -331,7 +353,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
             turn.owner().accountId(),
             now()
         );
-        if (conversations.isEmpty()) throw new Stop("BUDGET_UNAVAILABLE");
+        if (conversations.isEmpty()) {
+            throw new Stop("BUDGET_UNAVAILABLE");
+        }
         var rows = jdbc.query(
             """
             select p.plan_id from ai_model_budget_plans p
@@ -344,7 +368,9 @@ public class JdbcAttemptLedger implements AttemptLedger {
             turn.owner().userId(),
             turn.owner().accountId()
         );
-        if (rows.isEmpty()) throw new Stop("BUDGET_UNAVAILABLE");
+        if (rows.isEmpty()) {
+            throw new Stop("BUDGET_UNAVAILABLE");
+        }
     }
 
     private List<Balance> balances(Turn turn) {
@@ -361,7 +387,7 @@ public class JdbcAttemptLedger implements AttemptLedger {
         return List.of(balance(plan), balance(current));
     }
 
-    private Balance balance(java.util.Map<String, Object> row) {
+    private Balance balance(Map<String, Object> row) {
         return new Balance(
             read((String) row.get("limits_json"), Limits.class),
             ((Number) row.get("calls")).longValue(),
@@ -376,19 +402,25 @@ public class JdbcAttemptLedger implements AttemptLedger {
     private static long instant(Object timestamp) {
         return timestamp instanceof Timestamp value
             ? value.toInstant().toEpochMilli()
-            : ((java.time.OffsetDateTime) timestamp).toInstant().toEpochMilli();
+            : ((OffsetDateTime) timestamp).toInstant().toEpochMilli();
     }
 
     private void check(Balance balance, long input, long output, long cost) {
         var limits = balance.limits();
-        if (balance.cancelled()) throw new Stop("CANCELLED");
-        if (clock.millis() >= balance.deadline()) throw new Stop("TIME_BUDGET_EXHAUSTED");
+        if (balance.cancelled()) {
+            throw new Stop("CANCELLED");
+        }
+        if (clock.millis() >= balance.deadline()) {
+            throw new Stop("TIME_BUDGET_EXHAUSTED");
+        }
         if (
             balance.calls() >= limits.maxCalls() ||
             input > limits.maxInputTokens() - balance.input() ||
             output > limits.maxOutputTokens() - balance.output() ||
             cost > limits.maxCostMicros() - balance.cost()
-        ) throw new Stop("BUDGET_EXHAUSTED");
+        ) {
+            throw new Stop("BUDGET_EXHAUSTED");
+        }
     }
 
     private void charge(Turn turn, long calls, long input, long output, long cost) {

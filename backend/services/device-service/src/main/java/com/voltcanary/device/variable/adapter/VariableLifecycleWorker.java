@@ -28,13 +28,17 @@ public class VariableLifecycleWorker {
 
     @Scheduled(fixedDelay = RECONCILE_INTERVAL_MS, initialDelay = RECONCILE_INTERVAL_MS)
     public void runOnce() {
-        for (Pending rollout : queries.pendingRollouts(SCAN_BATCH_ROWS)) resume(rollout);
+        for (Pending rollout : queries.pendingRollouts(SCAN_BATCH_ROWS)) {
+            resume(rollout);
+        }
         var inherited = queries.defaultsAfter(defaultCursor, SCAN_BATCH_ROWS);
         for (Inherited variable : inherited) {
             defaultCursor = variable.variable().toString();
             reconcile(variable);
         }
-        if (inherited.isEmpty()) defaultCursor = VariablePolicy.BEFORE_FIRST_DEVICE_CURSOR;
+        if (inherited.isEmpty()) {
+            defaultCursor = VariablePolicy.BEFORE_FIRST_DEVICE_CURSOR;
+        }
     }
 
     private void resume(Pending rollout) {

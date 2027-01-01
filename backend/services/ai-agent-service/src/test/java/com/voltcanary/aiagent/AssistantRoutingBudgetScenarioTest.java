@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.JdbcAttemptLedger;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Candidate;
@@ -29,15 +31,19 @@ import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -78,12 +84,7 @@ class AssistantRoutingBudgetScenarioTest {
             new ClassPathResource("db/migration/V007__assistant_model_attempt_budgets.sql")
         ).execute(ds);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
-        var ledger = new JdbcAttemptLedger(
-            jdbc,
-            tx,
-            mapper,
-            java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)
-        );
+        var ledger = new JdbcAttemptLedger(jdbc, tx, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
         UUID owner = UUID.randomUUID();
         UUID conversation = UUID.randomUUID();
         jdbc.update(
@@ -185,13 +186,11 @@ class AssistantRoutingBudgetScenarioTest {
                 NOW
             )
         );
-        var unsupportedDocument =
-            (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(policy);
-        (
-            (com.fasterxml.jackson.databind.node.ObjectNode) unsupportedDocument.at(
-                "/profiles/0/candidates/1"
-            )
-        ).put("outputMode", "STRICT_JSON");
+        var unsupportedDocument = (ObjectNode) mapper.valueToTree(policy);
+        ((ObjectNode) unsupportedDocument.at("/profiles/0/candidates/1")).put(
+            "outputMode",
+            "STRICT_JSON"
+        );
         var unsupportedMode = validator.read(
             "routingPolicy",
             unsupportedDocument,
@@ -276,12 +275,7 @@ class AssistantRoutingBudgetScenarioTest {
         );
         assertEquals(40, charged);
         // A new ledger instance simulates process restart. Duplicate delivery never re-enters the provider.
-        var restarted = new JdbcAttemptLedger(
-            jdbc,
-            tx,
-            mapper,
-            java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)
-        );
+        var restarted = new JdbcAttemptLedger(jdbc, tx, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
         restarted.open(turn, policy);
         var receipt = restarted.reserve(turn, attempt);
         assertFalse(receipt.newlyReserved());
@@ -324,24 +318,30 @@ class AssistantRoutingBudgetScenarioTest {
 
         // Competing repairs share the one remaining call at both levels.
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var futures = new ArrayList<java.util.concurrent.Future<Boolean>>();
-            for (int i = 0; i < 2; i++) futures.add(
-                pool.submit(() -> {
-                    try {
-                        return restarted
-                            .reserve(
-                                turn,
-                                attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
-                            )
-                            .newlyReserved();
-                    } catch (ModelRouting.Stop exhausted) {
-                        assertEquals("BUDGET_EXHAUSTED", exhausted.getMessage());
-                        return false;
-                    }
-                })
-            );
+            var futures = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(
+                    pool.submit(() -> {
+                        try {
+                            return restarted
+                                .reserve(
+                                    turn,
+                                    attempt(route, policy, UUID.randomUUID(), ModelCallPhase.REPAIR)
+                                )
+                                .newlyReserved();
+                        } catch (ModelRouting.Stop exhausted) {
+                            assertEquals("BUDGET_EXHAUSTED", exhausted.getMessage());
+                            return false;
+                        }
+                    })
+                );
+            }
             int accepted = 0;
-            for (var future : futures) if (future.get()) accepted++;
+            for (var future : futures) {
+                if (future.get()) {
+                    accepted++;
+                }
+            }
             assertEquals(1, accepted);
         }
         assertThrows(ModelRouting.Stop.class, () ->
@@ -399,7 +399,7 @@ class AssistantRoutingBudgetScenarioTest {
                 uncertainCorrelation,
                 (body, selected, timeout) -> {
                     network.incrementAndGet();
-                    throw new java.io.IOException("timeout");
+                    throw new IOException("timeout");
                 },
                 ignored -> {}
             )
@@ -470,7 +470,7 @@ class AssistantRoutingBudgetScenarioTest {
             jdbc,
             tx,
             mapper,
-            java.time.Clock.fixed(NOW.plusSeconds(61), java.time.ZoneOffset.UTC)
+            Clock.fixed(NOW.plusSeconds(61), ZoneOffset.UTC)
         );
         assertThrows(ModelRouting.Stop.class, () ->
             elapsed.reserve(turn, attempt(route, policy, UUID.randomUUID(), ModelCallPhase.STEP))
@@ -510,13 +510,8 @@ class AssistantRoutingBudgetScenarioTest {
                 ignored -> {}
             )
         );
-        var lowInputDocument = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(
-            policy
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) lowInputDocument.path("turnLimits")).put(
-            "maxInputTokens",
-            1
-        );
+        var lowInputDocument = (ObjectNode) mapper.valueToTree(policy);
+        ((ObjectNode) lowInputDocument.path("turnLimits")).put("maxInputTokens", 1);
         var lowInput = validator.read("routingPolicy", lowInputDocument, RoutingPolicy.class);
         var inputLimited = new AttemptLedger.Turn(
             turn.owner(),
@@ -549,22 +544,18 @@ class AssistantRoutingBudgetScenarioTest {
             coordinatedTurn.turnId(),
             UUID.randomUUID()
         );
-        com.fasterxml.jackson.databind.node.ObjectNode planner;
-        com.fasterxml.jackson.databind.node.ObjectNode manifest;
+        ObjectNode planner;
+        ObjectNode manifest;
         try (
             var stream = getClass().getResourceAsStream(
                 "/assistant-v2/ai-assistant-protocol.examples.json"
             )
         ) {
             var examples = mapper.readTree(stream).path("cases");
-            planner = (com.fasterxml.jackson.databind.node.ObjectNode) examples
-                .get(1)
-                .path("document");
-            manifest = (com.fasterxml.jackson.databind.node.ObjectNode) examples
-                .get(7)
-                .path("document");
+            planner = (ObjectNode) examples.get(1).path("document");
+            manifest = (ObjectNode) examples.get(7).path("document");
         }
-        ((com.fasterxml.jackson.databind.node.ObjectNode) manifest.path("instructions")).put(
+        ((ObjectNode) manifest.path("instructions")).put(
             "digest",
             SkillRegistry.digest(manifest.at("/instructions/text").asText())
         );
@@ -597,7 +588,7 @@ class AssistantRoutingBudgetScenarioTest {
             fixtureRegistry,
             restarted,
             recorder,
-            java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)
+            Clock.fixed(NOW, ZoneOffset.UTC)
         );
         planner.set(
             "catalogue",
@@ -611,11 +602,7 @@ class AssistantRoutingBudgetScenarioTest {
             64
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
-            public String serialize(
-                com.fasterxml.jackson.databind.JsonNode request,
-                com.fasterxml.jackson.databind.JsonNode schema,
-                ModelOutputMode mode
-            ) {
+            public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
                 return mapper
                     .createObjectNode()
                     .setAll(Map.of("request", request, "responseSchema", schema))
@@ -666,7 +653,7 @@ class AssistantRoutingBudgetScenarioTest {
         );
         assertEquals(beforeDuplicate, network.get());
 
-        var accessChecks = new java.util.concurrent.atomic.AtomicInteger();
+        var accessChecks = new AtomicInteger();
         var deniedCall = UUID.randomUUID();
         var denied = assertThrows(ModelRouting.Stop.class, () ->
             coordinator.call(

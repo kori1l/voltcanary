@@ -73,7 +73,9 @@ final class OperationCycleEvidence {
         BigDecimal consumption = BigDecimal.ZERO;
         ArrayNode cycles = item.putArray("cycles");
         for (var fact : facts) {
-            if (fact.kind() != OperationalFactKind.CYCLE) continue;
+            if (fact.kind() != OperationalFactKind.CYCLE) {
+                continue;
+            }
             if (fact.completeness() == OperationalFactCompleteness.ABORTED) {
                 aborted++;
                 continue;
@@ -83,10 +85,12 @@ final class OperationCycleEvidence {
                 continue;
             }
             completed++;
-            if (++energyReads > MAX_CYCLE_ENERGY_READS) throw new DashboardFailure(
-                DashboardFailureCode.LIMIT_EXCEEDED,
-                "Choose at most " + MAX_CYCLE_ENERGY_READS + " confirmed cycles per read"
-            );
+            if (++energyReads > MAX_CYCLE_ENERGY_READS) {
+                throw new DashboardFailure(
+                    DashboardFailureCode.LIMIT_EXCEEDED,
+                    "Choose at most " + MAX_CYCLE_ENERGY_READS + " confirmed cycles per read"
+                );
+            }
             JsonNode period = energy.apply(EnergyIntervals.ofDevice(request, fact)).path("period");
             cycles
                 .addObject()
@@ -105,15 +109,18 @@ final class OperationCycleEvidence {
             .put("abortedCycles", aborted)
             .put("incompleteCycles", incomplete)
             .put("qualifiedCycles", qualified);
-        if (qualified > 0) item.put(
-            "energyPerCycleKWh",
-            consumption.divide(
-                BigDecimal.valueOf(qualified),
-                ENERGY_PER_CYCLE_SCALE,
-                RoundingMode.HALF_EVEN
-            )
-        );
-        else item.putNull("energyPerCycleKWh");
+        if (qualified > 0) {
+            item.put(
+                "energyPerCycleKWh",
+                consumption.divide(
+                    BigDecimal.valueOf(qualified),
+                    ENERGY_PER_CYCLE_SCALE,
+                    RoundingMode.HALF_EVEN
+                )
+            );
+        } else {
+            item.putNull("energyPerCycleKWh");
+        }
         item.put("cycleCoverage", DashboardCoverage.of(qualified, completed).name());
         return energyReads;
     }
@@ -129,8 +136,8 @@ final class OperationCycleEvidence {
 
     /** Two periods are comparable only when both are complete and observed for the same time. */
     void compare(JsonNode operations, JsonNode baseline) {
-        for (var current : operations)
-            for (var previous : baseline)
+        for (var current : operations) {
+            for (var previous : baseline) {
                 if (current.path("deviceId").equals(previous.path("deviceId"))) {
                     var uptime = current.path("uptime");
                     var previousUptime = previous.path("uptime");
@@ -153,6 +160,8 @@ final class OperationCycleEvidence {
                         )
                     );
                 }
+            }
+        }
     }
 
     private static boolean complete(JsonNode current, JsonNode previous, String coverage) {

@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Pure policy: no natural-language routing and no provider-name rankings. */
 public final class ModelRouting {
@@ -116,7 +117,9 @@ public final class ModelRouting {
             serializedBody == null ||
             outputIncludingReasoning < MIN_OUTPUT_RESERVE_TOKENS ||
             framingAllowance < MIN_FRAMING_ALLOWANCE_TOKENS
-        ) throw new Stop("REQUEST_SIZE_INVALID");
+        ) {
+            throw new Stop("REQUEST_SIZE_INVALID");
+        }
         long bytes = serializedBody.getBytes(StandardCharsets.UTF_8).length;
         return new Size(
             Math.addExact(bytes, framingAllowance),
@@ -155,7 +158,7 @@ public final class ModelRouting {
         String profileId,
         String intent,
         ModelCallPhase phase,
-        java.util.function.Function<Candidate, Size> sizes,
+        Function<Candidate, Size> sizes,
         Availability availability,
         long affordableMicros,
         String previousModel,
@@ -178,10 +181,12 @@ public final class ModelRouting {
             if (
                 policy.mode() == ModelRoutingMode.PINNED &&
                 !candidate.modelConfigId().equals(policy.pinnedModelConfigId())
-            ) continue;
-            if (
-                !availability.authorized(candidate.providerId(), candidate.modelConfigId())
-            ) continue;
+            ) {
+                continue;
+            }
+            if (!availability.authorized(candidate.providerId(), candidate.modelConfigId())) {
+                continue;
+            }
             if (
                 policy.mode() == ModelRoutingMode.AUTO &&
                 !availability.qualified(
@@ -199,7 +204,9 @@ public final class ModelRouting {
                 previousModel != null &&
                 !previousModel.equals(candidate.modelConfigId()) &&
                 (policy.mode() == ModelRoutingMode.PINNED || !profile.allowEscalation())
-            ) continue;
+            ) {
+                continue;
+            }
             if (
                 !availability
                     .outputModes(candidate.modelConfigId())
@@ -220,23 +227,23 @@ public final class ModelRouting {
             PriceSnapshot price = availability.price(candidate.priceSnapshotId());
             boolean priced = usable(price, candidate, policy.turnLimits().currency(), now);
             long cost;
-            if (priced) cost = cost(
-                price,
-                size.inputTokens(),
-                NO_CACHED_INPUT_TOKENS,
-                size.outputTokens(),
-                NO_REASONING_TOKENS
-            );
-            else if (
-                policy.unknownPriceBehavior() == UnknownPriceBehavior.RESERVED_UPPER_BOUND
-            ) cost = policy.unknownCostUpperBoundMicros();
-            else {
+            if (priced) {
+                cost = cost(
+                    price,
+                    size.inputTokens(),
+                    NO_CACHED_INPUT_TOKENS,
+                    size.outputTokens(),
+                    NO_REASONING_TOKENS
+                );
+            } else if (policy.unknownPriceBehavior() == UnknownPriceBehavior.RESERVED_UPPER_BOUND) {
+                cost = policy.unknownCostUpperBoundMicros();
+            } else {
                 failure = "PRICE_UNAVAILABLE";
                 continue;
             }
-            if (
-                !policy.turnLimits().currency().equals(policy.planLimits().currency())
-            ) throw new Stop("CURRENCY_MISMATCH");
+            if (!policy.turnLimits().currency().equals(policy.planLimits().currency())) {
+                throw new Stop("CURRENCY_MISMATCH");
+            }
             if (
                 cost > affordableMicros ||
                 cost > policy.turnLimits().maxCostMicros() ||
@@ -295,7 +302,9 @@ public final class ModelRouting {
             output < MIN_TOKEN_USAGE ||
             reasoning < MIN_TOKEN_USAGE ||
             (price.reasoningIncludedInOutput() && reasoning > output)
-        ) throw new Stop("USAGE_INVALID");
+        ) {
+            throw new Stop("USAGE_INVALID");
+        }
         var rates = price.rates();
         long billableOutput = price.reasoningIncludedInOutput()
             ? output
@@ -317,7 +326,9 @@ public final class ModelRouting {
             usage.outputTokens() == null ||
             usage.cachedInputTokens() == null ||
             usage.reasoningTokens() == null
-        ) return null;
+        ) {
+            return null;
+        }
         long cost = cost(
             price,
             usage.inputTokens(),

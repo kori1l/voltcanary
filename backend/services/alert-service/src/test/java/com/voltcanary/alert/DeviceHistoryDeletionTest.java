@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.voltcanary.alert.repository.DeviceHistoryRepository;
 import com.voltcanary.alert.service.DeviceHistoryDeletion;
 import com.voltcanary.common.web.JdbcDeviceFence;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class DeviceHistoryDeletionTest {
         UUID retained = UUID.randomUUID(),
             purged = UUID.randomUUID(),
             untouched = UUID.randomUUID();
-        for (UUID device : java.util.List.of(retained, purged, untouched)) {
+        for (UUID device : List.of(retained, purged, untouched)) {
             jdbc.update(
                 "insert into alert_analytics_event_inbox(id,source_name,event_id,event_type,payload_json,status,next_attempt_at,created_at,updated_at) values(?,?,?,'ANOMALY_DETECTED',?,'FAILED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 UUID.randomUUID(),

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
@@ -22,7 +23,7 @@ class DefinitionValidationTest {
     void screensAreAdditiveAndRequireExactlyOneOwnerForEveryWidget() throws Exception {
         DashboardDefinition legacy = definition(mapper.createObjectNode());
         JsonNode tree = mapper.valueToTree(legacy);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) tree).remove("screens");
+        ((ObjectNode) tree).remove("screens");
         assertEquals(List.of(), mapper.treeToValue(tree, DashboardDefinition.class).screens());
         var valid = new DashboardDefinition(
             1,

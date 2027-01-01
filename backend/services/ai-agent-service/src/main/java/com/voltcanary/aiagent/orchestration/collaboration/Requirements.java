@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.JsonIntegerRange;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,7 +104,9 @@ public final class Requirements {
                 label.length() > 300 ||
                 bindings.isEmpty() ||
                 bindings.size() > 16
-            ) throw invalid("INVALID_REQUIREMENT_CHOICE");
+            ) {
+                throw invalid("INVALID_REQUIREMENT_CHOICE");
+            }
             bindings = copy(bindings);
         }
 
@@ -214,7 +217,7 @@ public final class Requirements {
     }
 
     static Map<UUID, JsonNode> copy(Map<UUID, JsonNode> values) {
-        var copied = new java.util.LinkedHashMap<UUID, JsonNode>();
+        var copied = new LinkedHashMap<UUID, JsonNode>();
         values.forEach((key, value) -> copied.put(key, value.deepCopy()));
         return Map.copyOf(copied);
     }

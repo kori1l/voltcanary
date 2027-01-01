@@ -3,6 +3,7 @@ package com.voltcanary.device.configurable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.device.configurable.adapter.JdbcNativeDatasetCatalog;
@@ -22,8 +23,10 @@ import com.voltcanary.vcl.VclQueryPageReason;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Map;
@@ -38,13 +41,10 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
     private static final int WARMUP = 100;
     private static final int SAMPLES = 500;
     private static final String KEY = "row-001000";
-    private static final java.lang.management.ThreadMXBean THREAD_CLOCK =
-        ManagementFactory.getThreadMXBean();
+    private static final ThreadMXBean THREAD_CLOCK = ManagementFactory.getThreadMXBean();
 
     @Test
-    void pairedOwnerReads()
-        throws SQLException, com.fasterxml.jackson.core.JsonProcessingException
-    {
+    void pairedOwnerReads() throws SQLException, JsonProcessingException {
         var fixture = scalarFixture();
         var layout = new NativeSqlLayout(fixture.dataset());
         String table = NativeSqlLayout.identifier(layout.table());
@@ -343,7 +343,7 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
                     assertTrue(
                         clock
                             .instant()
-                            .isBefore(rows.getObject(3, java.time.OffsetDateTime.class).toInstant())
+                            .isBefore(rows.getObject(3, OffsetDateTime.class).toInstant())
                     );
                 }
             }
@@ -511,7 +511,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
             }
             var rows = new ArrayList<NativeRow>();
             try (var query = connection.prepareStatement(select)) {
-                if (lookup) query.setString(1, KEY);
+                if (lookup) {
+                    query.setString(1, KEY);
+                }
                 query.setInt(lookup ? 2 : 1, limit + 1);
                 try (var selected = query.executeQuery()) {
                     while (selected.next()) {
@@ -529,7 +531,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
                 }
             }
             boolean more = rows.size() > limit;
-            if (more) rows.removeLast();
+            if (more) {
+                rows.removeLast();
+            }
             String cursor = more
                 ? cursors.encode(
                       fixture.actor(),
@@ -579,10 +583,9 @@ class NativeDensePostgresBenchmark extends NativeRowsPostgresTest {
         Object... arguments
     ) throws SQLException {
         try (var statement = connection.prepareStatement(sql)) {
-            for (int index = 0; index < arguments.length; index++) statement.setObject(
-                index + 1,
-                arguments[index]
-            );
+            for (int index = 0; index < arguments.length; index++) {
+                statement.setObject(index + 1, arguments[index]);
+            }
             assertEquals(1, statement.executeUpdate());
         }
     }

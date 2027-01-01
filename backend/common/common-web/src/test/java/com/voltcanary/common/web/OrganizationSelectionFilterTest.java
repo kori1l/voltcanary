@@ -30,11 +30,13 @@ class OrganizationSelectionFilterTest {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
             filter.doFilter(request, new MockHttpServletResponse(), (req, res) ->
-                assertThat(OrganizationSelection.agentCorrelation()).isNull());
+                assertThat(OrganizationSelection.agentCorrelation()).isNull()
+            );
             request.addHeader(OrganizationSelection.AGENT_PROOF, proof);
             var response = new MockHttpServletResponse();
             filter.doFilter(request, response, (req, res) ->
-                assertThat(OrganizationSelection.agentCorrelation()).isEqualTo(correlation));
+                assertThat(OrganizationSelection.agentCorrelation()).isEqualTo(correlation)
+            );
             assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
             assertThat(OrganizationSelection.agentCorrelation()).isEqualTo(correlation);
         } finally {
@@ -44,7 +46,10 @@ class OrganizationSelectionFilterTest {
 
     @Test
     void conflictingWorkspaceOrForgedAgentNeverReachesTheHandler() throws Exception {
-        var request = new MockHttpServletRequest("GET", "/workspaces/" + UUID.randomUUID() + "/devices/query");
+        var request = new MockHttpServletRequest(
+            "GET",
+            "/workspaces/" + UUID.randomUUID() + "/devices/query"
+        );
         request.addHeader(OrganizationSelection.HEADER, workspace.toString());
         deny(request);
         request.setRequestURI("/devices");
@@ -54,7 +59,9 @@ class OrganizationSelectionFilterTest {
 
     private void deny(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
-        filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+        filter.doFilter(request, response, (req, res) -> {
+            throw new AssertionError();
+        });
         assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
     }
 }

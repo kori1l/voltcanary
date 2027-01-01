@@ -75,7 +75,9 @@ class DeviceDeletionQueuePostgresTest {
         var blocked = new HashSet<>(failing);
         doAnswer(call -> {
             UUID device = call.getArgument(0);
-            if (blocked.contains(device)) throw new DataIntegrityViolationException("blocked");
+            if (blocked.contains(device)) {
+                throw new DataIntegrityViolationException("blocked");
+            }
             registry.complete(device);
             return null;
         })

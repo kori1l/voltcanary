@@ -48,7 +48,9 @@ record SessionAbsenceOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
             null,
             KeyedStateStore.State.parse(VclCanonical.encode(measure))
         );
-        if (effect.intent() == null) return new SessionAbsenceOutputs(output, null);
+        if (effect.intent() == null) {
+            return new SessionAbsenceOutputs(output, null);
+        }
         UUID alertId = SessionAbsenceSchedule.id(pins, "alert:" + purpose);
         return new SessionAbsenceOutputs(
             output,
@@ -74,7 +76,9 @@ record SessionAbsenceOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
             .put("closingCheckpoint", recipe.checkpoint())
             .put("status", absence.status().name())
             .put("reason", absence.reason());
-        if (recipe.previous() != null) measure.put("supersedes", recipe.previous().toString());
+        if (recipe.previous() != null) {
+            measure.put("supersedes", recipe.previous().toString());
+        }
         measure.set("literal", absence.literal());
         if (cut.correctionRequired() != null) {
             measure.put("lateObservation", cut.correctionRequired().toString());
@@ -85,7 +89,9 @@ record SessionAbsenceOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
             measure.put("proof", replay.coverage().proofId().toString());
         }
         String coverageDigest = replay.coverageDigest();
-        if (coverageDigest != null) measure.put("coverageDigest", coverageDigest);
+        if (coverageDigest != null) {
+            measure.put("coverageDigest", coverageDigest);
+        }
         describe(replay.result(), measure);
         return measure;
     }
@@ -130,7 +136,9 @@ record SessionAbsenceOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
             absence.status() == ScalarValue.Status.OK;
         boolean matched = covered && absence.literal().path("value").booleanValue();
         boolean retraction = covered && !matched && basis != null && witnessed(replay.result());
-        if (!matched && !retraction) return new Effect(null, false, basis);
+        if (!matched && !retraction) {
+            return new Effect(null, false, basis);
+        }
         var intent = session
             .snapshot()
             .sessions()
@@ -174,7 +182,9 @@ record SessionAbsenceOutputs(KeyedStateStore.Output measure, KeyedStateStore.Out
         KeyedStateStore.DueTimer due,
         SessionAbsenceSchedule.Recipe recipe
     ) {
-        if (recipe.previous() == null) return null;
+        if (recipe.previous() == null) {
+            return null;
+        }
         var prior = store.inspectOutput(due.key(), due.pinsDigest(), recipe.previous()).output();
         var measure = new VclParser().readJson(
             prior.payload().payload().getBytes(StandardCharsets.UTF_8)

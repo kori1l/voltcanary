@@ -1,6 +1,7 @@
 package com.voltcanary.device.dto;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import java.util.Map;
 import java.util.UUID;
 
 public record InternalDataSourceResponse(
@@ -13,7 +14,7 @@ public record InternalDataSourceResponse(
     SourceStatus status,
     String tokenPrefix,
     String tokenHash,
-    java.util.Map<String, Object> mapping,
+    Map<String, Object> mapping,
     long configVersion
 ) {
     public InternalDataSourceResponse(
@@ -37,7 +38,7 @@ public record InternalDataSourceResponse(
             status,
             tokenPrefix,
             tokenHash,
-            java.util.Map.of(),
+            Map.of(),
             0L
         );
     }

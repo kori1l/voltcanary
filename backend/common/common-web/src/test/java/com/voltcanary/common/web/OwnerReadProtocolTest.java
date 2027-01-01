@@ -56,7 +56,9 @@ class OwnerReadProtocolTest {
 
     @AfterEach
     void stopOwner() {
-        if (server != null) server.stop(0);
+        if (server != null) {
+            server.stop(0);
+        }
     }
 
     @Test

@@ -149,7 +149,9 @@ class VclSpatialKernelTest {
             context(snapshot, Set.of(FEATURE))
         );
         assertEquals(expected, truth(result));
-        if (expected.equals("U")) assertEquals(List.of(FEATURE), result.evidence());
+        if (expected.equals("U")) {
+            assertEquals(List.of(FEATURE), result.evidence());
+        }
     }
 
     @Test
@@ -410,7 +412,9 @@ class VclSpatialKernelTest {
     }
 
     private static String truth(ScalarValue result) {
-        if (result.status() == ScalarValue.Status.UNKNOWN) return "U";
+        if (result.status() == ScalarValue.Status.UNKNOWN) {
+            return "U";
+        }
         assertEquals(ScalarValue.Status.OK, result.status(), result.reason());
         return result.literal().path("value").asBoolean() ? "T" : "F";
     }

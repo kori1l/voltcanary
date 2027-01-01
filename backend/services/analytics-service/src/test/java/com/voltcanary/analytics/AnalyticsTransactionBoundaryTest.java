@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.voltcanary.analytics.domain.RiskLevel;
-import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
-
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
+import com.voltcanary.analytics.domain.RiskLevel;
+import com.voltcanary.analytics.domain.RiskScore;
 import com.voltcanary.analytics.service.AnalyticsJobService;
 import com.voltcanary.analytics.service.AnalyticsJobState;
 import com.voltcanary.analytics.service.AnalyticsResultStore;
 import com.voltcanary.analytics.service.DeviceMetadataClient;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -137,7 +137,7 @@ class AnalyticsTransactionBoundaryTest {
             Timestamp.from(now)
         );
         var claim = state.start(id, null);
-        var risk = new com.voltcanary.analytics.domain.RiskScore();
+        var risk = new RiskScore();
         risk.setId(UUID.randomUUID());
         risk.setDeviceId(device);
         risk.setScore(0);
@@ -146,8 +146,13 @@ class AnalyticsTransactionBoundaryTest {
         risk.setWindowStart(now.minusSeconds(60));
         risk.setWindowEnd(now);
         risk.setInputHash("transaction-test");
-        var window = new ThresholdWindowEvent(UUID.randomUUID(), device, UUID.randomUUID(), 1,
-            List.of(new ThresholdWindowEvent.Observation(now, true)));
+        var window = new ThresholdWindowEvent(
+            UUID.randomUUID(),
+            device,
+            UUID.randomUUID(),
+            1,
+            List.of(new ThresholdWindowEvent.Observation(now, true))
+        );
         assertThat(
             results.save(
                 device,
@@ -162,10 +167,14 @@ class AnalyticsTransactionBoundaryTest {
                 List.of(window)
             )
         ).isEqualTo(AnalyticsResultStore.Outcome.SAVED);
-        assertThat(jdbc.queryForObject(
-            "select payload_json from analytics_event_outbox where topic=? and message_key=?",
-            String.class, ThresholdWindowEvent.TOPIC, device.toString()
-        )).contains(window.eventId().toString(), window.ruleId().toString());
+        assertThat(
+            jdbc.queryForObject(
+                "select payload_json from analytics_event_outbox where topic=? and message_key=?",
+                String.class,
+                ThresholdWindowEvent.TOPIC,
+                device.toString()
+            )
+        ).contains(window.eventId().toString(), window.ruleId().toString());
         assertThat(
             jdbc.queryForObject("select status from analytics_jobs where id=?", String.class, id)
         ).isEqualTo("COMPLETED");

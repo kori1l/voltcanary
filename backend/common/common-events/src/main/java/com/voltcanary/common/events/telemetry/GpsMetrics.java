@@ -33,9 +33,9 @@ public final class GpsMetrics {
     }
 
     public static boolean valid(Map<String, Object> metrics) {
-        if (
-            !TransportContext.validMetrics(metrics) || !ConfiguredFields.valid(metrics)
-        ) return false;
+        if (!TransportContext.validMetrics(metrics) || !ConfiguredFields.valid(metrics)) {
+            return false;
+        }
         if (!hasPosition(metrics)) {
             return true;
         }

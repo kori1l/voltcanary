@@ -61,7 +61,16 @@ public class AnalyticsComputation {
         var primary = stats.isEmpty() ? baselineCalculator.calculate(List.of()) : stats.getFirst();
         var primaryChart = input.charts().isEmpty() ? null : input.charts().getFirst();
         if (allValues.isEmpty() && input.excludedSamples() > 0) {
-            return new Computed(List.of(), List.of(), List.of(), null, primary, primaryChart, List.of(), true);
+            return new Computed(
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                primary,
+                primaryChart,
+                List.of(),
+                true
+            );
         }
         var baselines = new ArrayList<DeviceBaseline>();
         var featureSets = new ArrayList<FeatureSet>();
@@ -128,13 +137,21 @@ public class AnalyticsComputation {
         Map<String, BaselineStats> statsByMetric
     ) {
         var anomalies = new ArrayList<Anomaly>();
-        var exceeded = windows.stream()
-            .filter(window -> !window.observations().isEmpty() && window.observations().getLast().exceeded())
+        var exceeded = windows
+            .stream()
+            .filter(
+                window ->
+                    !window.observations().isEmpty() && window.observations().getLast().exceeded()
+            )
             .map(ThresholdWindowEvent::ruleId)
             .collect(Collectors.toSet());
         for (var rule : input.rules()) {
-            if (rule.autoRecovery() && !exceeded.contains(rule.id())) continue;
-            if (rule.metric() == null || rule.metric().isBlank()) continue;
+            if (rule.autoRecovery() && !exceeded.contains(rule.id())) {
+                continue;
+            }
+            if (rule.metric() == null || rule.metric().isBlank()) {
+                continue;
+            }
             var chart = input.chartByMetric().get(rule.metric());
             var baseline = statsByMetric.computeIfAbsent(rule.metric(), metric ->
                 baselineCalculator.calculate(values(chart))

@@ -14,7 +14,9 @@ public class DeviceDeletionFinalization {
 
     @Transactional
     public void complete(UUID device) {
-        if (deletions.lockForCompletion(device)) deletions.purgeRegistry(device);
+        if (deletions.lockForCompletion(device)) {
+            deletions.purgeRegistry(device);
+        }
         deletions.complete(device);
     }
 }

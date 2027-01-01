@@ -9,8 +9,10 @@ import com.voltcanary.telemetry.domain.MetricCatalog;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -232,7 +234,7 @@ public class DashboardTelemetryRepository {
             Timestamp.from(from),
             Timestamp.from(to),
             Timestamp.from(from),
-            java.time.Duration.between(from, to).toNanos() / 1_000_000_000.0
+            Duration.between(from, to).toNanos() / 1_000_000_000.0
         );
         ArrayNode states = booleanStates(request, selection);
         if (!states.isEmpty() && states.size() <= MAX_BOOLEAN_STATES) {
@@ -248,7 +250,9 @@ public class DashboardTelemetryRepository {
         DashboardOwnerReadRequest.Series selection
     ) {
         ArrayNode states = mapper.createArrayNode();
-        if (catalog.find(selection.metric()).isPresent()) return states;
+        if (catalog.find(selection.metric()).isPresent()) {
+            return states;
+        }
         jdbc.query(
             "SELECT recorded_at,metric_value FROM telemetry.measurements WHERE device_id=? AND metric_name=?" +
                 " AND (account_id=? OR account_id IS NULL) AND unit='boolean' AND recorded_at>=? AND recorded_at<?" +
@@ -270,8 +274,11 @@ public class DashboardTelemetryRepository {
 
     private void number(ObjectNode node, ResultSet row, String column) throws SQLException {
         double value = row.getDouble(column);
-        if (row.wasNull() || !Double.isFinite(value)) node.putNull(column);
-        else node.put(column, value);
+        if (row.wasNull() || !Double.isFinite(value)) {
+            node.putNull(column);
+        } else {
+            node.put(column, value);
+        }
     }
 
     private void time(
@@ -281,11 +288,14 @@ public class DashboardTelemetryRepository {
         String field
     ) throws SQLException {
         Timestamp value = row.getTimestamp(column);
-        if (value == null) node.putNull(field);
-        else node.put(field, value.toInstant().toString());
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value.toInstant().toString());
+        }
     }
 
     private String placeholders(int count) {
-        return String.join(",", java.util.Collections.nCopies(count, "?"));
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 }

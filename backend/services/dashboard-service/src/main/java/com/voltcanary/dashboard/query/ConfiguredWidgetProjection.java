@@ -12,12 +12,11 @@ final class ConfiguredWidgetProjection {
 
     static ObjectNode project(ObjectMapper mapper, Widget widget, JsonNode evidence) {
         var data = mapper.createObjectNode();
-        if (widget.kind() == WidgetType.CONFIGURED_RECORDS) NativeDashboardRows.project(
-            data,
-            evidence,
-            widget.query()
-        );
-        else DashboardRuleMeasure.parse(widget.query()).project(data, evidence);
+        if (widget.kind() == WidgetType.CONFIGURED_RECORDS) {
+            NativeDashboardRows.project(data, evidence, widget.query());
+        } else {
+            DashboardRuleMeasure.parse(widget.query()).project(data, evidence);
+        }
         return data;
     }
 }

@@ -67,11 +67,15 @@ public class UsageLedger {
         BooleanSupplier accountActive
     ) {
         Reason reason = null;
-        if (stopped) reason = Reason.STOPPED;
-        else if (a == null) reason = Reason.UNASSIGNED;
-        else if (!now.isBefore(a.until())) reason = Reason.EXPIRED;
-        else if (a.state() == State.SUSPENDED || !accountActive.getAsBoolean()) reason =
-            Reason.SUSPENDED;
+        if (stopped) {
+            reason = Reason.STOPPED;
+        } else if (a == null) {
+            reason = Reason.UNASSIGNED;
+        } else if (!now.isBefore(a.until())) {
+            reason = Reason.EXPIRED;
+        } else if (a.state() == State.SUSPENDED || !accountActive.getAsBoolean()) {
+            reason = Reason.SUSPENDED;
+        }
         return reason == null
             ? null
             : new Decision(reason, Recovery.CONTACT_OPERATOR, null, 0, null);
@@ -83,12 +87,16 @@ public class UsageLedger {
         var now = clock.instant();
         var a = agreements.at(account, now);
         var denied = blocked(account, a, now, stopped);
-        if (denied != null) return new Allowance(
-            a == null ? null : a.plan(),
-            a == null ? null : a.period(now.isBefore(a.until()) ? now : a.until().minusNanos(1)),
-            denied,
-            Map.of()
-        );
+        if (denied != null) {
+            return new Allowance(
+                a == null ? null : a.plan(),
+                a == null
+                    ? null
+                    : a.period(now.isBefore(a.until()) ? now : a.until().minusNanos(1)),
+                denied,
+                Map.of()
+            );
+        }
         var left = new EnumMap<Meter, Long>(Meter.class);
         Decision decision = new Decision(
             Reason.AVAILABLE,
@@ -100,7 +108,9 @@ public class UsageLedger {
         for (var meter : Meter.values()) {
             var b = balances.balance(a, meter, now);
             left.put(meter, b.left());
-            if (decision.allowed() && b.left() == 0) decision = b.check(meter, 1);
+            if (decision.allowed() && b.left() == 0) {
+                decision = b.check(meter, 1);
+            }
         }
         return new Allowance(a.plan(), a.period(now), decision, left);
     }
@@ -155,11 +165,15 @@ public class UsageLedger {
                               )
                             : reserve(run.request());
                 } catch (ApplicationFailure conflict) {
-                    if (conflict.code() != DeviceFailure.USAGE_CONFLICT) throw conflict;
+                    if (conflict.code() != DeviceFailure.USAGE_CONFLICT) {
+                        throw conflict;
+                    }
                     permit = Permit.denied(CommercialClient.conflict(Meter.SIMULATOR).decision());
                 }
                 // A new reservation uses a slot, so later answers need a new count.
-                if (known == null) balances.clear();
+                if (known == null) {
+                    balances.clear();
+                }
             }
             permits.add(new SimulatorPermit(run.account(), run.operation(), permit));
         }
@@ -172,11 +186,15 @@ public class UsageLedger {
         Instant now,
         Supplier<UsageBalances.Balance> balance
     ) {
-        if (!prior.request().equals(request)) conflict();
+        if (!prior.request().equals(request)) {
+            conflict();
+        }
         if (
             prior.phase() == Phase.RELEASED ||
             (prior.phase() == Phase.RESERVED && !now.isBefore(prior.deadline()))
-        ) conflict();
+        ) {
+            conflict();
+        }
         return new Permit(
             balance.get().check(request.meter(), 0),
             prior.phase(),
@@ -203,16 +221,20 @@ public class UsageLedger {
         Instant now = clock.instant();
         Allocation a = agreements.at(request.account(), now);
         Decision denied = blocked(request.account(), a, now, stopped);
-        if (denied != null) return Permit.denied(denied);
+        if (denied != null) {
+            return Permit.denied(denied);
+        }
         Meter meter = request.meter();
         if (!balances.rate(meter)) {
             var prior = operations.find(request.account(), request.operation());
-            if (prior != null) return replay(request, prior, now, () ->
-                balances.balance(a, meter, now)
-            );
+            if (prior != null) {
+                return replay(request, prior, now, () -> balances.balance(a, meter, now));
+            }
         }
         var decision = balances.balance(a, meter, now).check(meter, request.units());
-        if (!decision.allowed()) return Permit.denied(decision);
+        if (!decision.allowed()) {
+            return Permit.denied(decision);
+        }
         return switch (meter) {
             case INGRESS, OUTBOUND -> count(a, meter, decision, now);
             case DEVICE -> record(request, a, decision, reservation(a, now), now);
@@ -240,14 +262,13 @@ public class UsageLedger {
     private Permit count(Allocation a, Meter meter, Decision decision, Instant now) {
         counters.increment(a.agreement(), meter, now);
         counters.increment(UsageCounterRepository.GLOBAL, meter, now);
-        if (meter != Meter.INGRESS) return new Permit(
-            decision,
-            Phase.COMMITTED,
-            decision.resetAt(),
-            false
-        );
+        if (meter != Meter.INGRESS) {
+            return new Permit(decision, Phase.COMMITTED, decision.resetAt(), false);
+        }
         var days = balances.balance(a, Meter.RETENTION_DAYS, now);
-        if (days.left() == 0) return Permit.denied(days.check(Meter.RETENTION_DAYS, 1));
+        if (days.left() == 0) {
+            return Permit.denied(days.check(Meter.RETENTION_DAYS, 1));
+        }
         return new Permit(
             decision,
             Phase.COMMITTED,
@@ -272,14 +293,18 @@ public class UsageLedger {
                 default -> 1L;
             };
             var limit = balances.balance(a, cap, now).check(cap, amount);
-            if (!limit.allowed()) return limit;
+            if (!limit.allowed()) {
+                return limit;
+            }
         }
         return null;
     }
 
     private Permit simulate(Request request, Allocation a, Decision decision, Instant now) {
         var seconds = balances.balance(a, Meter.SIMULATOR_SECONDS, now);
-        if (seconds.left() == 0) return Permit.denied(seconds.check(Meter.SIMULATOR_SECONDS, 1));
+        if (seconds.left() == 0) {
+            return Permit.denied(seconds.check(Meter.SIMULATOR_SECONDS, 1));
+        }
         Instant deadline = now.plusSeconds(seconds.left());
         return record(
             request,
@@ -329,12 +354,18 @@ public class UsageLedger {
                 nonnegative(result.micros())
         );
         var op = operations.find(result.account(), result.operation());
-        if (op == null) conflict();
+        if (op == null) {
+            conflict();
+        }
         if (
             Objects.equals(op.result(), result) ||
             (op.request().meter() == Meter.DEVICE && op.phase() == Phase.COMMITTED)
-        ) return;
-        if (op.phase() != Phase.RESERVED && op.phase() != Phase.UNCERTAIN) conflict();
+        ) {
+            return;
+        }
+        if (op.phase() != Phase.RESERVED && op.phase() != Phase.UNCERTAIN) {
+            conflict();
+        }
         var phase = switch (op.request().meter()) {
             case DEVICE -> op.remaining() == op.request().units()
                 ? Phase.RELEASED
@@ -350,7 +381,9 @@ public class UsageLedger {
             op.request().meter() == Meter.PROVIDER &&
             balances.used(null, Meter.COST_MICROS, clock.instant()) >=
                 policy.getProviderWarningMicros()
-        ) log.warn("Commercial provider spend threshold reached for UTC day");
+        ) {
+            log.warn("Commercial provider spend threshold reached for UTC day");
+        }
     }
 
     private boolean nonnegative(Long value) {

@@ -48,8 +48,12 @@ final class RuleWindowPreparation {
         long membershipBudget,
         boolean ranged
     ) {
-        if (membershipBudget <= 0) throw new VclException("WINDOW_MEMBERSHIP_BUDGET_INVALID", "");
-        if (snapshot.journals.isEmpty()) throw new VclException("WINDOW_JOURNAL_REQUIRED", "");
+        if (membershipBudget <= 0) {
+            throw new VclException("WINDOW_MEMBERSHIP_BUDGET_INVALID", "");
+        }
+        if (snapshot.journals.isEmpty()) {
+            throw new VclException("WINDOW_JOURNAL_REQUIRED", "");
+        }
         var node = compilation
             .graph()
             .stream()
@@ -68,12 +72,13 @@ final class RuleWindowPreparation {
             config.path("schemaRevision").longValue()
         );
         var journal = snapshot.journals.get(target);
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         long rows = journal.retainedObservationCount();
-        if (!ranged && rows > VclWindowAggregateKernel.MAX_INPUTS) throw new VclException(
-            "WINDOW_BATCH_INPUT_LIMIT",
-            ""
-        );
+        if (!ranged && rows > VclWindowAggregateKernel.MAX_INPUTS) {
+            throw new VclException("WINDOW_BATCH_INPUT_LIMIT", "");
+        }
 
         var plan = VclWindowAggregateKernel.Plan.compile(
             compilation,
@@ -81,10 +86,9 @@ final class RuleWindowPreparation {
             snapshot.decimalPolicy()
         );
         long memberships = ranged ? membershipBudget : rows * plan.windows().maximumFanout();
-        if (memberships > membershipBudget) throw new VclException(
-            "WINDOW_MEMBERSHIP_BUDGET_EXCEEDED",
-            ""
-        );
+        if (memberships > membershipBudget) {
+            throw new VclException("WINDOW_MEMBERSHIP_BUDGET_EXCEEDED", "");
+        }
         var owner = prepared == null ? snapshot.metadata() : prepared.metadata();
         owner.reauthorizeInputs();
         return new RuleJournalWindowBatch(

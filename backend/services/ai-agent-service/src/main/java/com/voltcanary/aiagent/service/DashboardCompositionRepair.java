@@ -15,7 +15,9 @@ final class DashboardCompositionRepair {
     }
 
     static boolean required(LlmPlanDraft draft, Map<String, Object> input) {
-        if (draft.actions() == null) return false;
+        if (draft.actions() == null) {
+            return false;
+        }
         if (DashboardOperationProtocol.VERSION.equals(input.get("dashboardPlanningProtocol"))) {
             return draft
                 .actions()

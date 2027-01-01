@@ -5,7 +5,11 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
+import com.voltcanary.telemetry.dto.TelemetryMetricResponse;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -50,26 +54,26 @@ public class DashboardEvidenceReads {
         return read(serviceToken, authorization, request);
     }
 
-    public java.util.List<com.voltcanary.telemetry.dto.TelemetryMetricResponse> metrics(
+    public List<TelemetryMetricResponse> metrics(
         String authorization,
         UUID user,
         UUID workspace,
         UUID device,
         UUID account,
-        java.time.Instant from,
-        java.time.Instant to
+        Instant from,
+        Instant to
     ) {
         var request = new DashboardOwnerReadRequest(
             user,
             account,
-            java.util.List.of(device),
+            List.of(device),
             new DashboardOwnerReadRequest.TimeFrame(from, to, clock.instant(), null, null),
-            java.util.Set.of(),
-            java.util.List.of(),
+            Set.of(),
+            List.of(),
             1,
             0,
             "ACTIVE",
-            java.util.List.of(),
+            List.of(),
             workspace
         );
         if (!access.authorize(serviceToken, authorization, request).contains(device)) {

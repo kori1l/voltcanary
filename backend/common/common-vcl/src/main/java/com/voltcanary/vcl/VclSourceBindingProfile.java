@@ -49,7 +49,9 @@ public final class VclSourceBindingProfile {
     }
 
     public static OptionalLong sampleHoldUs(JsonNode ownerDefinition) {
-        if (!ownerDefinition.has(SAMPLE_HOLD)) return OptionalLong.empty();
+        if (!ownerDefinition.has(SAMPLE_HOLD)) {
+            return OptionalLong.empty();
+        }
         var contract = ownerDefinition.path(SAMPLE_HOLD);
         String duration = contract.path("maxHoldUs").textValue();
         if (
@@ -73,7 +75,9 @@ public final class VclSourceBindingProfile {
     public record OccurrenceFields(UUID subject, UUID occurrence) {}
 
     public static Optional<OccurrenceRouting> occurrenceRouting(JsonNode configuration) {
-        if (!configuration.has(OCCURRENCE_ROUTING)) return Optional.empty();
+        if (!configuration.has(OCCURRENCE_ROUTING)) {
+            return Optional.empty();
+        }
         var contract = configuration.path(OCCURRENCE_ROUTING);
         String subject = contract.path("subjectKey").textValue();
         String occurrence = contract.path("occurrenceKey").textValue();
@@ -110,7 +114,9 @@ public final class VclSourceBindingProfile {
     }
 
     public static Optional<IntervalReport> intervalReport(JsonNode configuration) {
-        if (!configuration.has(INTERVAL_REPORT)) return Optional.empty();
+        if (!configuration.has(INTERVAL_REPORT)) {
+            return Optional.empty();
+        }
         var contract = configuration.path(INTERVAL_REPORT);
         String start = contract.path("startKey").textValue();
         String end = contract.path("endKey").textValue();
@@ -128,9 +134,9 @@ public final class VclSourceBindingProfile {
             throw new IllegalArgumentException("Invalid interval report contract");
         }
         long span = Long.parseLong(duration);
-        if (span > MAX_INTERVAL_SPAN_US) throw new IllegalArgumentException(
-            "Invalid interval report duration"
-        );
+        if (span > MAX_INTERVAL_SPAN_US) {
+            throw new IllegalArgumentException("Invalid interval report duration");
+        }
         return Optional.of(new IntervalReport(start, end, span));
     }
 
@@ -169,7 +175,9 @@ public final class VclSourceBindingProfile {
                 !key.equals(mapping.path("sourceKey").textValue()) ||
                 !mapping.path("vclReady").asBoolean() ||
                 !sourceType.wireValue().equals(mapping.path("sourceType").textValue())
-            ) continue;
+            ) {
+                continue;
+            }
             String id = mapping.path("fieldId").textValue();
             for (var field : definition.path("fields")) {
                 if (

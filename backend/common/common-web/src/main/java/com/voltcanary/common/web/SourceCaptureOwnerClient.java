@@ -77,9 +77,9 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,
@@ -115,7 +115,9 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         byte[] body,
         long deadline
     ) {
-        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        if (proof == null) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
         return workerSourcePost(
             assertion,
             id,
@@ -155,10 +157,12 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
             body == null ||
             body.length == 0 ||
             body.length > MAX_CONTROL_REQUEST_BYTES
-        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,
@@ -194,7 +198,9 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
         byte[] body,
         long deadline
     ) {
-        if (proof == null) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        if (proof == null) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
         return sourceObservationRead(
             authorization,
             id,
@@ -215,16 +221,20 @@ final class SourceCaptureOwnerClient extends OwnerRevisionClient {
             authorization == null ||
             !authorization.startsWith(BEARER_PREFIX) ||
             authorization.substring(BEARER_PREFIX.length()).isBlank()
-        ) throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
+        }
         if (
             id == null ||
             body == null ||
             body.length == 0 ||
             body.length > MAX_CONTROL_REQUEST_BYTES
-        ) throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        ) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.POST,

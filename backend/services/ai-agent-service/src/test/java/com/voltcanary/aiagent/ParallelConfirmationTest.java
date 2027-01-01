@@ -82,7 +82,9 @@ class ParallelConfirmationTest {
         var confirmations = STEPS.stream()
             .map(step -> CompletableFuture.runAsync(() -> confirm(assistant, step), threads))
             .toList();
-        for (var confirmation : confirmations) confirmation.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        for (var confirmation : confirmations) {
+            confirmation.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
 
         var saved = f.store.read(f.session.owner(), waiting.planId());
         assertThat(saved.status()).isEqualTo(PlanStatus.SUCCEEDED);
@@ -107,7 +109,9 @@ class ParallelConfirmationTest {
         doAnswer(call -> {
             together.await(WAIT_SECONDS, TimeUnit.SECONDS);
             IntentPlans.Review review = call.getArgument(0);
-            if (review.reviewId().equals(failing)) throw new IllegalStateException("lost reply");
+            if (review.reviewId().equals(failing)) {
+                throw new IllegalStateException("lost reply");
+            }
             return f.receipts.execute(review, call.getArgument(1));
         })
             .when(receipts)
@@ -116,7 +120,9 @@ class ParallelConfirmationTest {
         var confirmations = STEPS.stream()
             .map(step -> CompletableFuture.runAsync(() -> confirm(assistant, step), threads))
             .toList();
-        for (var confirmation : confirmations) confirmation.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        for (var confirmation : confirmations) {
+            confirmation.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
 
         var saved = f.store.read(f.session.owner(), waiting.planId());
         assertThat(saved.step(STEPS.getFirst()).status()).isEqualTo(StepStatus.UNKNOWN);
@@ -131,7 +137,9 @@ class ParallelConfirmationTest {
         var release = new CountDownLatch(1);
         doAnswer(call -> {
             running.countDown();
-            if (!release.await(WAIT_SECONDS, TimeUnit.SECONDS)) throw new IllegalStateException();
+            if (!release.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException();
+            }
             return f.receipts.execute(call.getArgument(0), call.getArgument(1));
         })
             .when(receipts)
@@ -157,9 +165,7 @@ class ParallelConfirmationTest {
         confirmation.get(WAIT_SECONDS, TimeUnit.SECONDS);
         var saved = f.store.read(f.session.owner(), waiting.planId());
         assertThat(saved.step(STEPS.getFirst()).status()).isEqualTo(StepStatus.SUCCEEDED);
-        assertThat(saved.step(STEPS.getLast()).status()).isEqualTo(
-            StepStatus.WAITING_CONFIRMATION
-        );
+        assertThat(saved.step(STEPS.getLast()).status()).isEqualTo(StepStatus.WAITING_CONFIRMATION);
         assertThat(f.mutations.get(AgentTool.CREATE_DEVICE)).hasValue(1);
     }
 
@@ -223,7 +229,9 @@ class ParallelConfirmationTest {
             OrchestrationPorts.Session session,
             UUID call
         ) {
-            if (!input.state().steps().isEmpty()) return f.continued(STEPS.getLast());
+            if (!input.state().steps().isEmpty()) {
+                return f.continued(STEPS.getLast());
+            }
             return f.plan(
                 input,
                 STEPS.stream()

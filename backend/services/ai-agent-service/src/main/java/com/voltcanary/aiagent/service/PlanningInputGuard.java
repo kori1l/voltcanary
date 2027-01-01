@@ -36,9 +36,9 @@ public class PlanningInputGuard {
 
     /** Only the dashboard owner's fetched widget descriptors, never client-supplied context. */
     public void inspectWidgetCatalogue(Object value) {
-        if (!(value instanceof Collection<?> widgets) || widgets.size() > 64) reject(
-            "Widget catalogue exceeds type limit"
-        );
+        if (!(value instanceof Collection<?> widgets) || widgets.size() > 64) {
+            reject("Widget catalogue exceeds type limit");
+        }
         inspect(value, 0, new int[] { 0, 0 }, WIDGET_CATALOGUE);
     }
 
@@ -50,14 +50,18 @@ public class PlanningInputGuard {
             return;
         }
         if (value instanceof Number number) {
-            if (!Double.isFinite(number.doubleValue())) reject("Assistant numbers must be finite");
+            if (!Double.isFinite(number.doubleValue())) {
+                reject("Assistant numbers must be finite");
+            }
         } else if (value instanceof String text) {
             budget[1] += text.length();
             if (
                 text.length() > 8000 ||
                 budget[1] > limits.characters() ||
                 SECRET_VALUE.matcher(text).find()
-            ) reject("Remove credentials or oversized text from assistant input");
+            ) {
+                reject("Remove credentials or oversized text from assistant input");
+            }
         } else if (value instanceof Map<?, ?> map) {
             for (var entry : map.entrySet()) {
                 if (
@@ -70,7 +74,9 @@ public class PlanningInputGuard {
                 inspect(entry.getValue(), depth + 1, budget, limits);
             }
         } else if (value instanceof Collection<?> collection) {
-            for (Object child : collection) inspect(child, depth + 1, budget, limits);
+            for (Object child : collection) {
+                inspect(child, depth + 1, budget, limits);
+            }
         } else {
             reject("Unsupported assistant input type");
         }

@@ -4,6 +4,8 @@ import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlModelOrigin;
 import com.voltcanary.analytics.domain.MlModelStatus;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,8 +39,6 @@ public record MlModelVersionDto(
     public MlModelVersionDto {
         compatibleDeviceTypes = List.copyOf(compatibleDeviceTypes);
         supportedMetrics = List.copyOf(supportedMetrics);
-        evaluationMetrics = java.util.Collections.unmodifiableMap(
-            new java.util.LinkedHashMap<>(evaluationMetrics)
-        );
+        evaluationMetrics = Collections.unmodifiableMap(new LinkedHashMap<>(evaluationMetrics));
     }
 }

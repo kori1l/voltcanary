@@ -8,6 +8,7 @@ import com.voltcanary.telemetry.dto.IntervalEvidence.Point;
 import com.voltcanary.telemetry.dto.IntervalEvidence.Series;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +32,7 @@ final class IntervalFacts {
             groups
                 .computeIfAbsent(
                     new Key(value.sourceId(), Objects.requireNonNullElse(value.unit(), "")),
-                    ignored -> new java.util.ArrayList<>()
+                    ignored -> new ArrayList<>()
                 )
                 .add(value);
         }
@@ -49,20 +50,25 @@ final class IntervalFacts {
         Instant to,
         Double threshold
     ) {
-        var values = all.stream().filter(value -> value.quality() == QualityFlag.OK).toList();
+        var values = all
+            .stream()
+            .filter(value -> value.quality() == QualityFlag.OK)
+            .toList();
         long rejected = all.size() - values.size();
-        if (values.isEmpty()) return new Series(
-            key.source(),
-            key.unit(),
-            0,
-            rejected,
-            null,
-            null,
-            null,
-            null,
-            new Gap(from, to),
-            null
-        );
+        if (values.isEmpty()) {
+            return new Series(
+                key.source(),
+                key.unit(),
+                0,
+                rejected,
+                null,
+                null,
+                null,
+                null,
+                new Gap(from, to),
+                null
+            );
+        }
         var byValue = Comparator.comparingDouble(TelemetryMeasurement::metricValue);
         return new Series(
             key.source(),
@@ -83,7 +89,9 @@ final class IntervalFacts {
         for (int index = 1; index <= values.size(); index++) {
             var next = index == values.size() ? to : values.get(index).recordedAt();
             var gap = new Gap(values.get(index - 1).recordedAt(), next);
-            if (length(gap).compareTo(length(longest)) > 0) longest = gap;
+            if (length(gap).compareTo(length(longest)) > 0) {
+                longest = gap;
+            }
         }
         return longest;
     }
@@ -93,7 +101,9 @@ final class IntervalFacts {
     }
 
     private static Exceedance above(List<TelemetryMeasurement> values, Double threshold) {
-        if (threshold == null) return null;
+        if (threshold == null) {
+            return null;
+        }
         var exceeding = values
             .stream()
             .filter(value -> value.metricValue() > threshold)

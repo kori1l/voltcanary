@@ -122,16 +122,22 @@ public class CreationTaskPlanning {
             ),
             context(user, message, values, authorization, dashboard)
         );
-        if (draft.savedReview() != null) return draft.savedReview();
+        if (draft.savedReview() != null) {
+            return draft.savedReview();
+        }
         var context = draft.context();
         var plan = dashboard
             ? DashboardSourceChoiceRequired.availableOptions(draft.plan(), context)
             : compiledDevice(draft.plan(), context);
         plan = withDuplicateNameReview(plan, authorization);
-        if (plan.actions().size() > MAX_PLAN_ACTIONS) throw AiAgentFailure.PLAN_TOO_LARGE.because(
-            "At most " + MAX_PLAN_ACTIONS + " actions per plan"
-        );
-        for (var action : plan.actions()) guard.inspect(action.parameters());
+        if (plan.actions().size() > MAX_PLAN_ACTIONS) {
+            throw AiAgentFailure.PLAN_TOO_LARGE.because(
+                "At most " + MAX_PLAN_ACTIONS + " actions per plan"
+            );
+        }
+        for (var action : plan.actions()) {
+            guard.inspect(action.parameters());
+        }
         AssistantTrace.event(
             "VALIDATION",
             TraceStatus.SUCCEEDED,
@@ -151,7 +157,9 @@ public class CreationTaskPlanning {
     }
 
     private boolean dashboard(String message, Map<String, Object> input) {
-        if (PlanningTaskKind.DASHBOARD.selected(input)) return true;
+        if (PlanningTaskKind.DASHBOARD.selected(input)) {
+            return true;
+        }
         boolean device =
             (input != null && input.containsKey("originalDeviceRequest")) ||
             DeviceTaskContext.requested(message);
@@ -164,10 +172,14 @@ public class CreationTaskPlanning {
         boolean dashboard
     ) {
         var values = StableOrder.<String, Object>copy(input == null ? Map.of() : input);
-        if (!dashboard) return StableOrder.copy(DeviceTaskContext.prepare(message, values));
+        if (!dashboard) {
+            return StableOrder.copy(DeviceTaskContext.prepare(message, values));
+        }
         values.putIfAbsent("originalDashboardRequest", message);
         String explicitName = DashboardTaskName.explicit(message, values);
-        if (explicitName != null) values.put("name", explicitName);
+        if (explicitName != null) {
+            values.put("name", explicitName);
+        }
         return values;
     }
 
@@ -179,7 +191,9 @@ public class CreationTaskPlanning {
         boolean dashboard
     ) {
         var context = contexts.prepare(user, authorization, message, values);
-        if (!dashboard) return context;
+        if (!dashboard) {
+            return context;
+        }
         try (var capabilities = AssistantTrace.start("CAPABILITIES", Map.of())) {
             context = dashboardContext.enrich(context, values, authorization);
             capabilities.success(Map.of());
@@ -204,7 +218,9 @@ public class CreationTaskPlanning {
         if (
             plan.actions().size() != 1 ||
             plan.actions().getFirst().tool() != AgentTool.CREATE_DEVICE
-        ) return plan;
+        ) {
+            return plan;
+        }
         String name = plan.actions().getFirst().parameters().get("name").toString();
         return devices.duplicateReview(plan, contexts.hasDeviceName(name, authorization));
     }
@@ -212,14 +228,22 @@ public class CreationTaskPlanning {
     /** Only resources used by the review keep their references; frozen sources get a current one. */
     private static List<ResourceRef> usedReferences(AgentPlan plan, List<ResourceRef> offered) {
         var refs = new ArrayList<>(offered);
-        for (var action : plan.actions())
+        for (var action : plan.actions()) {
             if (
                 action.tool() == AgentTool.CREATE_DASHBOARD &&
                 action.parameters().get("sourceBindings") instanceof Collection<?> bindings
-            ) for (var item : bindings)
-                if (item instanceof Map<?, ?> binding) addSource(refs, binding);
+            ) {
+                for (var item : bindings) {
+                    if (item instanceof Map<?, ?> binding) {
+                        addSource(refs, binding);
+                    }
+                }
+            }
+        }
         var mentioned = new HashSet<String>();
-        for (var action : plan.actions()) collect(action.parameters(), mentioned);
+        for (var action : plan.actions()) {
+            collect(action.parameters(), mentioned);
+        }
         return withoutDescriptors(refs)
             .stream()
             .filter(
@@ -240,7 +264,9 @@ public class CreationTaskPlanning {
                     ref ->
                         ref.kind() == PlanningResourceKind.SOURCE && ref.resourceId().equals(source)
                 )
-        ) return;
+        ) {
+            return;
+        }
         refs.add(
             new ResourceRef(
                 UUID.randomUUID().toString(),
@@ -259,12 +285,12 @@ public class CreationTaskPlanning {
     }
 
     private static void collect(Object value, Set<String> strings) {
-        if (value instanceof String text) strings.add(text);
-        else if (value instanceof Map<?, ?> map) map.values().forEach(item ->
-            collect(item, strings)
-        );
-        else if (value instanceof Collection<?> values) values.forEach(item ->
-            collect(item, strings)
-        );
+        if (value instanceof String text) {
+            strings.add(text);
+        } else if (value instanceof Map<?, ?> map) {
+            map.values().forEach(item -> collect(item, strings));
+        } else if (value instanceof Collection<?> values) {
+            values.forEach(item -> collect(item, strings));
+        }
     }
 }

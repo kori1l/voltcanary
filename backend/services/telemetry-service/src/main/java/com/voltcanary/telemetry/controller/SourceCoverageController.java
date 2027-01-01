@@ -1,13 +1,17 @@
 package com.voltcanary.telemetry.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.telemetry.config.ObservationOwnerProperties;
 import com.voltcanary.telemetry.observation.ObservationCaptureUnavailable;
 import com.voltcanary.telemetry.observation.SourceCoverageAttestations;
 import com.voltcanary.telemetry.observation.SourceCoverageStatement;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclObservationReadiness;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,7 +35,9 @@ public class SourceCoverageController {
         @RequestBody byte[] body
     ) {
         String expected = properties.getCoverageAttestorToken();
-        if (expected.equals(properties.getServiceToken())) unauthorized();
+        if (expected.equals(properties.getServiceToken())) {
+            unauthorized();
+        }
         requireToken(expected, token);
         SourceCoverageStatement statement;
         try {
@@ -46,7 +52,7 @@ public class SourceCoverageController {
             return coverage.attest(statement.pin(), statement.proof());
         } catch (ObservationCaptureUnavailable unavailable) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, unavailable.code().name());
-        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+        } catch (DuplicateKeyException conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SOURCE_COVERAGE_CONFLICT");
         }
     }
@@ -71,20 +77,25 @@ public class SourceCoverageController {
     }
 
     @PostMapping("/find")
-    public com.fasterxml.jackson.databind.JsonNode find(
+    public JsonNode find(
         @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
         @RequestBody byte[] body
     ) {
         requireToken(properties.getServiceToken(), token);
-        var id = coverage.findQualified(com.voltcanary.vcl.VclCoverageSearch.parse(body));
-        var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
-        if (id == null) result.putNull("proofId");
-        else result.put("proofId", id.toString());
+        var id = coverage.findQualified(VclCoverageSearch.parse(body));
+        var result = JsonNodeFactory.instance.objectNode();
+        if (id == null) {
+            result.putNull("proofId");
+        } else {
+            result.put("proofId", id.toString());
+        }
         return result;
     }
 
     private static void requireToken(String expected, String actual) {
-        if (!InternalServiceToken.matches(expected, actual)) unauthorized();
+        if (!InternalServiceToken.matches(expected, actual)) {
+            unauthorized();
+        }
     }
 
     private static void unauthorized() {

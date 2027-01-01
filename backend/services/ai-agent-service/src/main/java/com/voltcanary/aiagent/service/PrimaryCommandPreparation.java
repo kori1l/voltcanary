@@ -64,9 +64,9 @@ public final class PrimaryCommandPreparation {
         var session = submission.session();
         var prior = submission.prior();
         String intent = submission.skill().intentId();
-        if (
-            submission.context() == null || !submission.context().scope().equals(session.owner())
-        ) throw IntentPlans.reject("WORKFLOW_CONTEXT_MISSING");
+        if (submission.context() == null || !submission.context().scope().equals(session.owner())) {
+            throw IntentPlans.reject("WORKFLOW_CONTEXT_MISSING");
+        }
         authority.revalidate(submission.context().refs(), session.authorization());
         var tool = intent.equals(DashboardSkillContract.REFINE)
             ? AgentTool.CREATE_DASHBOARD
@@ -109,27 +109,27 @@ public final class PrimaryCommandPreparation {
         } else if (tool == AgentTool.CREATE_DATA_SOURCE) {
             requireSourceIntegration(context, admitted.payload());
             context = payloads.admitSource(submission, context, admitted.payload());
-        } else if (tool != AgentTool.CREATE_DEVICE) context = withPayloadReferences(
-            submission,
-            context,
-            admitted.payload()
-        );
-        if (DashboardSkillContract.supports(intent)) candidateCheck.accept(
-            plan,
-            context,
-            refinement
-        );
+        } else if (tool != AgentTool.CREATE_DEVICE) {
+            context = withPayloadReferences(submission, context, admitted.payload());
+        }
+        if (DashboardSkillContract.supports(intent)) {
+            candidateCheck.accept(plan, context, refinement);
+        }
         authority.revalidate(context.refs(), session.authorization());
         if (
             tool == AgentTool.UPDATE_DASHBOARD_DRAFT &&
             !draftTarget
                 .current(prior, pinnedDraftTarget, session.authorization())
                 .equals(pinnedDraftTarget)
-        ) throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        ) {
+            throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
+        }
         // A dashboard named by ID has no earlier review to keep, so its unchanged definition is saved.
         if (prior != null && refinement != null && refinement.outcome().type().keepsBase()) {
             var kept = retained(submission);
-            if (kept.isPresent()) return prepared(kept.get(), submission.skill(), refinement);
+            if (kept.isPresent()) {
+                return prepared(kept.get(), submission.skill(), refinement);
+            }
         }
         return save(
             submission,
@@ -154,8 +154,8 @@ public final class PrimaryCommandPreparation {
                 ? Optional.of(current)
                 : Optional.empty();
             case SUPERSEDED -> current.expiresAt().isAfter(clock.instant()) &&
-                journal.rebind(id, plan, submission.step()) &&
-                reviews.reinstate(current, owner)
+            journal.rebind(id, plan, submission.step()) &&
+            reviews.reinstate(current, owner)
                 ? Optional.of(current)
                 : Optional.empty();
             // The step that executed it keeps the binding; this one only cites the receipt.
@@ -175,7 +175,9 @@ public final class PrimaryCommandPreparation {
             List.of(action),
             clock.instant()
         );
-        if (selected == null) return plan;
+        if (selected == null) {
+            return plan;
+        }
         return new AgentPlan(
             plan.id(),
             plan.userId(),
@@ -203,7 +205,9 @@ public final class PrimaryCommandPreparation {
             !(context.context().get("deviceSetupCapabilities") instanceof List<?> installed) ||
             !installed.contains(HslReviewTarget.PROVIDER) ||
             !HslReviewTarget.PROVIDER.equals(payload.get("provider"))
-        ) throw IntentPlans.reject("SOURCE_INTEGRATION_UNAVAILABLE");
+        ) {
+            throw IntentPlans.reject("SOURCE_INTEGRATION_UNAVAILABLE");
+        }
     }
 
     /** Resources named only in the payload are checked and kept with the review. */
@@ -218,9 +222,9 @@ public final class PrimaryCommandPreparation {
             submission.input().currentMessage().text(),
             payload
         );
-        if (!context.scope().equals(validated.scope())) throw IntentPlans.reject(
-            "CONTEXT_SCOPE_CHANGED"
-        );
+        if (!context.scope().equals(validated.scope())) {
+            throw IntentPlans.reject("CONTEXT_SCOPE_CHANGED");
+        }
         var refs = new ArrayList<>(context.refs());
         validated
             .refs()
@@ -255,11 +259,12 @@ public final class PrimaryCommandPreparation {
             metadata.put(HslReviewTarget.CREATE_MODE_FIELD, target.mode().wireValue());
             metadata.put(HslReviewTarget.CREATE_KEY_FIELD, target.vehicleKey());
         });
-        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) metadata.put(
-            "dashboardDraftTarget",
-            pinnedDraftTarget
-        );
-        if (prior != null) metadata.put("v2ParentReviewId", prior.plan().id().toString());
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            metadata.put("dashboardDraftTarget", pinnedDraftTarget);
+        }
+        if (prior != null) {
+            metadata.put("v2ParentReviewId", prior.plan().id().toString());
+        }
         return Map.copyOf(metadata);
     }
 

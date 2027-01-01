@@ -3,6 +3,7 @@ package com.voltcanary.identity.service;
 import com.voltcanary.identity.repository.RecoveryMailRepository;
 import com.voltcanary.identity.repository.RecoveryMailRepository.Lease;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,7 @@ public class RecoveryMailQueue {
 
     private static final int CLAIM_BATCH_SIZE = 1;
 
-    private static final java.time.Duration PROCESSING_LEASE_TTL = java.time.Duration.ofMinutes(2);
+    private static final Duration PROCESSING_LEASE_TTL = Duration.ofMinutes(2);
     private static final long INITIAL_RETRY_DELAY_SECONDS = 5L;
     private static final long MAX_RETRY_DELAY_SECONDS = 300;
     private static final int MAX_RETRY_EXPONENT = 6;
@@ -49,7 +50,9 @@ public class RecoveryMailQueue {
         Instant now = clock.instant();
         messages.deleteExpired(now);
         var due = messages.lockDue(now, now.minus(PROCESSING_LEASE_TTL), CLAIM_BATCH_SIZE);
-        if (due.isEmpty()) return null;
+        if (due.isEmpty()) {
+            return null;
+        }
         var message = due.getFirst();
         var claim = new Claim(
             message.id(),

@@ -3,6 +3,8 @@ package com.voltcanary.device.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.web.OrganizationAudit.Action;
+import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
@@ -21,8 +23,6 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import com.voltcanary.common.web.OrganizationAudit.Action;
-import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -56,8 +56,14 @@ public class LocationService {
         location.setUpdatedAt(now);
 
         Location saved = locationRepository.save(location);
-        auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
-            previous, Snapshot.related(saved.getParentId()));
+        auditService.change(
+            user,
+            saved.getAccountId(),
+            saved.getId(),
+            Action.LOCATION_CHANGED,
+            previous,
+            Snapshot.related(saved.getParentId())
+        );
         auditService.record(user, account.getId(), AuditedAction.LOCATION_CREATED, saved.getId());
         eventPublisher.publish(
             RegistryResource.LOCATION,
@@ -102,8 +108,14 @@ public class LocationService {
         applyRequest(user, location, request);
         location.setUpdatedAt(clock.instant());
         Location saved = locationRepository.save(location);
-        auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
-            previous, Snapshot.related(saved.getParentId()));
+        auditService.change(
+            user,
+            saved.getAccountId(),
+            saved.getId(),
+            Action.LOCATION_CHANGED,
+            previous,
+            Snapshot.related(saved.getParentId())
+        );
         auditService.record(
             user,
             saved.getAccountId(),
@@ -124,8 +136,14 @@ public class LocationService {
     @Transactional
     public void delete(AuthenticatedUser user, UUID id) {
         Location location = findOwned(user, id);
-        auditService.change(user, location.getAccountId(), id, Action.LOCATION_CHANGED,
-            Snapshot.related(location.getParentId()), null);
+        auditService.change(
+            user,
+            location.getAccountId(),
+            id,
+            Action.LOCATION_CHANGED,
+            Snapshot.related(location.getParentId()),
+            null
+        );
         locationRepository.delete(location);
         auditService.record(
             user,

@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepState
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -51,7 +52,7 @@ public final class RequirementPlanEdits {
         ) {
             throw conflict("ROOT_QUESTION_ALREADY_PENDING");
         }
-        var invalidated = new java.util.ArrayList<UUID>();
+        var invalidated = new ArrayList<UUID>();
         var reviews = new HashMap<>(current.reviews());
         var outputs = new HashMap<>(current.outputs());
         var focus = current.focus();
@@ -110,7 +111,9 @@ public final class RequirementPlanEdits {
     }
 
     private static Focus withoutReview(Focus focus, UUID review) {
-        if (focus == null || !Objects.equals(focus.reviewId(), review.toString())) return focus;
+        if (focus == null || !Objects.equals(focus.reviewId(), review.toString())) {
+            return focus;
+        }
         return new Focus(
             focus.deviceRef(),
             focus.dashboardRef(),
@@ -142,7 +145,9 @@ public final class RequirementPlanEdits {
             !slot.path().startsWith(prefix) ||
             !slot.path().endsWith("/name") ||
             !"text-v1".equals(slot.schemaId())
-        ) throw conflict("REQUIREMENT_STEP_CHANGED");
+        ) {
+            throw conflict("REQUIREMENT_STEP_CHANGED");
+        }
         var name = slot.value().path("value");
         int limit = "CREATE_DASHBOARD".equals(step.intentId())
             ? MAX_DASHBOARD_NAME_CHARACTERS
@@ -150,7 +155,7 @@ public final class RequirementPlanEdits {
         if (!name.isTextual() || name.textValue().isBlank() || name.textValue().length() > limit) {
             throw Requirements.invalid("REQUIREMENT_NAME_INVALID");
         }
-        var inputs = new java.util.ArrayList<>(
+        var inputs = new ArrayList<>(
             step
                 .inputs()
                 .stream()

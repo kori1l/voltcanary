@@ -89,7 +89,9 @@ public final class NativeReviewRequests {
     }
 
     public static void reconciliation(byte[] body) {
-        if (body != null && body.length != 0) closed(body, Set.of());
+        if (body != null && body.length != 0) {
+            closed(body, Set.of());
+        }
     }
 
     public static String key(JsonNode value) {
@@ -107,12 +109,16 @@ public final class NativeReviewRequests {
     public static JsonNode closed(byte[] body, Set<String> fields) {
         var json = PARSER.readJson(body);
         require(json.isObject() && json.size() == fields.size(), "REQUEST_FIELDS_INVALID");
-        for (String field : fields) require(json.has(field), "REQUEST_FIELDS_INVALID");
+        for (String field : fields) {
+            require(json.has(field), "REQUEST_FIELDS_INVALID");
+        }
         return json;
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     private NativeReviewRequests() {}

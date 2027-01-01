@@ -8,9 +8,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -77,7 +79,7 @@ class CompilationBundleValidationTest {
     void bundleRejectsRecompilationWithDifferentUnitRegistry() {
         var bundle = BundleFixtures.bundle(UUID.randomUUID(), UUID.randomUUID(), "test");
         var fresh = BundleFixtures.compilation("test");
-        var changed = new com.voltcanary.vcl.VclCompilation(
+        var changed = new VclCompilation(
             fresh.kind(),
             fresh.canonicalDocument(),
             fresh.documentDigest(),
@@ -113,14 +115,9 @@ class CompilationBundleValidationTest {
         var old = dependencies.getFirst();
         dependencies.set(
             0,
-            new com.voltcanary.vcl.VclCompilation.Dependency(
-                old.kind(),
-                old.id(),
-                old.revision(),
-                "0".repeat(64)
-            )
+            new VclCompilation.Dependency(old.kind(), old.id(), old.revision(), "0".repeat(64))
         );
-        var changed = new com.voltcanary.vcl.VclCompilation(
+        var changed = new VclCompilation(
             fresh.kind(),
             fresh.canonicalDocument(),
             fresh.documentDigest(),
@@ -180,7 +177,7 @@ class CompilationBundleValidationTest {
             original.digest()
         );
         var pins = bundle.ownerValidation().execution();
-        var boundary = java.time.Instant.parse(pins.startBoundary());
+        var boundary = Instant.parse(pins.startBoundary());
         bundle.verifyStartInputs(boundary, pins.bindingGenerations());
         assertEquals(
             "BUNDLE_START_INPUTS_CHANGED",
@@ -230,20 +227,13 @@ class CompilationBundleValidationTest {
         var account = UUID.randomUUID();
         var id = UUID.randomUUID();
         var bundle = BundleFixtures.bundle(account, id, "private-label");
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        var changed = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
-            bundle.payload()
-        );
+        var mapper = new ObjectMapper();
+        var changed = (ObjectNode) mapper.readTree(bundle.payload());
         changed.remove("ownerValidation");
         changed.put("sql", "private-label");
-        String payload = com.voltcanary.vcl.VclCanonical.encode(changed);
+        String payload = VclCanonical.encode(changed);
         var error = assertThrows(VclException.class, () ->
-            CompilationBundle.restore(
-                account,
-                id,
-                payload,
-                com.voltcanary.vcl.VclCanonical.sha256(payload)
-            )
+            CompilationBundle.restore(account, id, payload, VclCanonical.sha256(payload))
         );
         assertEquals("BUNDLE_INTEGRITY", error.code());
         assertFalse(error.getMessage().contains("private-label"));
@@ -255,7 +245,7 @@ class CompilationBundleValidationTest {
                     account,
                     id,
                     noncanonical,
-                    com.voltcanary.vcl.VclCanonical.sha256(noncanonical)
+                    VclCanonical.sha256(noncanonical)
                 )
             ).code()
         );
@@ -266,24 +256,15 @@ class CompilationBundleValidationTest {
         var account = UUID.randomUUID();
         var id = UUID.randomUUID();
         var bundle = BundleFixtures.bundle(account, id, "test");
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
         for (String field : List.of("authorized", "ready")) {
             var changed = mapper.readTree(bundle.payload());
-            (
-                (com.fasterxml.jackson.databind.node.ObjectNode) changed.at(
-                    "/ownerValidation/dependencies/0"
-                )
-            ).put(field, false);
-            String payload = com.voltcanary.vcl.VclCanonical.encode(changed);
+            ((ObjectNode) changed.at("/ownerValidation/dependencies/0")).put(field, false);
+            String payload = VclCanonical.encode(changed);
             assertEquals(
                 "BUNDLE_INTEGRITY",
                 assertThrows(VclException.class, () ->
-                    CompilationBundle.restore(
-                        account,
-                        id,
-                        payload,
-                        com.voltcanary.vcl.VclCanonical.sha256(payload)
-                    )
+                    CompilationBundle.restore(account, id, payload, VclCanonical.sha256(payload))
                 ).code()
             );
         }
@@ -574,7 +555,7 @@ class CompilationBundleValidationTest {
             .filter(dependency -> dependency.kind() == VclMetadata.Resource.DATASET)
             .findFirst()
             .orElseThrow();
-        var otherRevision = new com.voltcanary.vcl.VclCompilation.Dependency(
+        var otherRevision = new VclCompilation.Dependency(
             dataset.kind(),
             dataset.id(),
             dataset.revision() + 1,
@@ -582,7 +563,7 @@ class CompilationBundleValidationTest {
         );
         var dependencies = new ArrayList<>(original.dependencies());
         dependencies.add(otherRevision);
-        var compilation = new com.voltcanary.vcl.VclCompilation(
+        var compilation = new VclCompilation(
             original.kind(),
             original.canonicalDocument(),
             original.documentDigest(),
@@ -668,7 +649,7 @@ class CompilationBundleValidationTest {
 
     private static DynamicTest reject(
         String code,
-        com.voltcanary.vcl.VclCompilation compilation,
+        VclCompilation compilation,
         CompilationOwnerValidation validation
     ) {
         return DynamicTest.dynamicTest(code, () ->

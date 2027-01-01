@@ -229,10 +229,12 @@ public class RuleEvaluationService {
             );
         }
         AlertRuleConditionType condition = request.conditionType();
-        if (condition == null) throw new ApplicationFailure(
-            AnalyticsFailure.RULE_EVALUATION_INVALID,
-            "conditionType is required"
-        );
+        if (condition == null) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.RULE_EVALUATION_INVALID,
+                "conditionType is required"
+            );
+        }
         if (
             (condition == AlertRuleConditionType.ABOVE_THRESHOLD ||
                 condition == AlertRuleConditionType.BELOW_THRESHOLD) &&
@@ -333,7 +335,9 @@ public class RuleEvaluationService {
     }
 
     private String title(AlertRuleType ruleType) {
-        if (ruleType == null) return "Rule matched";
+        if (ruleType == null) {
+            return "Rule matched";
+        }
         return switch (ruleType) {
             case POWER_SPIKE -> "Power spike detected";
             case CONSUMPTION_GROWTH -> "Consumption growth detected";

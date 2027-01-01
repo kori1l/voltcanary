@@ -13,7 +13,9 @@ import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -88,7 +90,7 @@ class WorkerDeploymentAdmissionTest {
         var bundle = mock(CompilationBundle.class);
         when(bundle.digest()).thenReturn(digest);
         when(bundle.json()).thenReturn(
-            new com.voltcanary.vcl.VclParser().readJson(
+            new VclParser().readJson(
                 (
                     "{\"compilation\":{\"graph\":[" +
                     "{\"method\":\"read_stream\",\"config\":{\"bindingId\":\"" +
@@ -97,7 +99,7 @@ class WorkerDeploymentAdmissionTest {
                     "{\"method\":\"emit_alert\",\"config\":{\"evidencePolicyId\":\"" +
                     policy +
                     "\"}}]}}"
-                ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                ).getBytes(StandardCharsets.UTF_8)
             )
         );
         when(deployments.bundle(active)).thenReturn(bundle);

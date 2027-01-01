@@ -13,6 +13,7 @@ import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.dashboard.adapter.HttpDashboardOwnership;
 import com.voltcanary.dashboard.config.DashboardHttpProperties;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
+import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 
 class HttpDashboardOwnershipTest {
 
@@ -157,11 +159,9 @@ class HttpDashboardOwnershipTest {
     @Test
     void queryActorUsesReadOnlyActiveScopeAndNeverBootstrapsAccounts() {
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-        var reads = org.mockito.Mockito.mock(
-            com.voltcanary.dashboard.port.DashboardEvidenceReads.class
-        );
-        org.mockito.Mockito.when(reads.activeActor(authorization, user)).thenReturn(
-            new com.voltcanary.dashboard.domain.DashboardActor(user, account)
+        var reads = Mockito.mock(DashboardEvidenceReads.class);
+        Mockito.when(reads.activeActor(authorization, user)).thenReturn(
+            new DashboardActor(user, account)
         );
         var readOnly = new HttpDashboardOwnership(
             new DashboardHttpProperties(base, base, Duration.ofSeconds(1)),
@@ -176,10 +176,7 @@ class HttpDashboardOwnershipTest {
         assertFailure(DashboardFailureCode.ACTOR_INACTIVE, () ->
             readOnly.resolveReadOnly(authorization)
         );
-        org.mockito.Mockito.verify(reads, org.mockito.Mockito.times(1)).activeActor(
-            authorization,
-            user
-        );
+        Mockito.verify(reads, Mockito.times(1)).activeActor(authorization, user);
     }
 
     @ParameterizedTest

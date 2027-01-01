@@ -2,6 +2,12 @@ package com.voltcanary.aiagent.orchestration.routing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts;
+import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt;
+import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
+import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
+import com.voltcanary.aiagent.orchestration.contract.AssessmentSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
@@ -12,7 +18,10 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -259,7 +268,9 @@ public final class RoutedModelCalls {
                         .path("supersedesGoalIds")
                         .equals(correction.proposal().path("supersedesGoalIds")) &&
                     !proposal.path("supersedesGoalIds").isEmpty()
-                ) throw new ModelRouting.Stop("TECHNICAL_REPAIR_CANNOT_SUPERSEDE_GOALS");
+                ) {
+                    throw new ModelRouting.Stop("TECHNICAL_REPAIR_CANNOT_SUPERSEDE_GOALS");
+                }
                 applicationCheck.accept(proposal);
             },
             () -> verifyAccess.accept(prepared)
@@ -281,15 +292,17 @@ public final class RoutedModelCalls {
         Set<String> authorizedIntents,
         Set<String> capabilities
     ) {
-        if (selection.phase() != ModelCallPhase.PLANNER) throw new ModelRouting.Stop(
-            "PHASE_MISMATCH"
-        );
+        if (selection.phase() != ModelCallPhase.PLANNER) {
+            throw new ModelRouting.Stop("PHASE_MISMATCH");
+        }
         validator.validate("plannerRequest", request);
         if (
             !mapper
                 .valueToTree(registry.catalogue(authorizedIntents, capabilities))
                 .equals(request.path("catalogue"))
-        ) throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("CATALOGUE_MISMATCH");
+        }
         return new Contract(
             "",
             "catalogue-v1",
@@ -309,19 +322,23 @@ public final class RoutedModelCalls {
             !Set.of(ModelCallPhase.STEP, ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(
                 selection.phase()
             )
-        ) throw new ModelRouting.Stop("PHASE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("PHASE_MISMATCH");
+        }
         var manifest = registry.validateStepRequest(request, authorizedIntents, capabilities);
-        if (!manifest.modelProfileId().equals(selection.profileId())) throw new ModelRouting.Stop(
-            "PROFILE_MISMATCH"
-        );
+        if (!manifest.modelProfileId().equals(selection.profileId())) {
+            throw new ModelRouting.Stop("PROFILE_MISMATCH");
+        }
         String intent = manifest.intentId();
-        if (selection.phase() == ModelCallPhase.VERIFY) return new Contract(
-            intent,
-            manifest.skillVersion(),
-            "assessmentResponse",
-            validator.projection("assessmentResponse"),
-            response -> validateAssessment(request, response)
-        );
+        if (selection.phase() == ModelCallPhase.VERIFY) {
+            return new Contract(
+                intent,
+                manifest.skillVersion(),
+                "assessmentResponse",
+                validator.projection("assessmentResponse"),
+                response -> validateAssessment(request, response)
+            );
+        }
         return new Contract(
             intent,
             manifest.skillVersion(),
@@ -332,21 +349,22 @@ public final class RoutedModelCalls {
     }
 
     private void validateAssessment(JsonNode request, JsonNode response) {
-        var candidates = new java.util.ArrayList<JsonNode>();
-        for (var loaded : request.path("loadResults"))
-            if (loaded.path("loaderId").asText().equals("verification.candidate")) candidates.add(
-                loaded.path("data")
-            );
+        var candidates = new ArrayList<JsonNode>();
+        for (var loaded : request.path("loadResults")) {
+            if (loaded.path("loaderId").asText().equals("verification.candidate")) {
+                candidates.add(loaded.path("data"));
+            }
+        }
         if (
             candidates.size() != INDEPENDENT_CONSULTATION_CANDIDATES ||
             !response.path("candidateDigest").equals(candidates.getFirst().path("candidateDigest"))
-        ) throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
-        String violation =
-            com.voltcanary.aiagent.orchestration.contract.AssessmentSources.violation(
-                request,
-                response
-            );
-        if (violation != null) throw new ModelRouting.Stop(violation);
+        ) {
+            throw new ModelRouting.Stop("ASSESSMENT_CANDIDATE_CHANGED");
+        }
+        String violation = AssessmentSources.violation(request, response);
+        if (violation != null) {
+            throw new ModelRouting.Stop(violation);
+        }
     }
 
     /** Consultation exchanges use the original plan/turn reservation and the same single-exchange transport. */
@@ -354,12 +372,12 @@ public final class RoutedModelCalls {
         AttemptLedger.Turn turn,
         JsonNode policyDocument,
         Selection selection,
-        com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts contracts,
-        com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task task,
-        com.voltcanary.aiagent.orchestration.collaboration.Requirements.Snapshot requirements,
-        java.util.Map<UUID, JsonNode> inputs,
-        java.util.List<JsonNode> childResults,
-        java.util.List<JsonNode> loaderResults,
+        ConsultationContracts contracts,
+        Consultations.Task task,
+        Requirements.Snapshot requirements,
+        Map<UUID, JsonNode> inputs,
+        List<JsonNode> childResults,
+        List<JsonNode> loaderResults,
         Set<UUID> authorizedEvidence,
         ModelRouting.Availability availability,
         AssistantTraceRecorder.Correlation correlation,
@@ -375,33 +393,22 @@ public final class RoutedModelCalls {
         }
         var policy = validator.read("routingPolicy", policyDocument, RoutingPolicy.class);
         var role = contracts.role(task.request());
-        var request = com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt.request(
-            mapper,
-            task,
-            role,
-            requirements,
-            inputs
-        );
-        ((com.fasterxml.jackson.databind.node.ObjectNode) request).set(
-            "capabilities",
-            contracts.capabilities(role)
-        );
-        if (!childResults.isEmpty()) ((com.fasterxml.jackson.databind.node.ObjectNode) request).set(
-            "childResults",
-            mapper.valueToTree(childResults)
-        );
-        if (!loaderResults.isEmpty()) (
-            (com.fasterxml.jackson.databind.node.ObjectNode) request
-        ).set("loaderResults", mapper.valueToTree(loaderResults));
+        var request = ConsultationPrompt.request(mapper, task, role, requirements, inputs);
+        ((ObjectNode) request).set("capabilities", contracts.capabilities(role));
+        if (!childResults.isEmpty()) {
+            ((ObjectNode) request).set("childResults", mapper.valueToTree(childResults));
+        }
+        if (!loaderResults.isEmpty()) {
+            ((ObjectNode) request).set("loaderResults", mapper.valueToTree(loaderResults));
+        }
         validator.parse(request.toString());
-        var schema =
-            com.voltcanary.aiagent.orchestration.collaboration.ConsultationPrompt.responseSchema(
-                validator,
-                role,
-                task,
-                requirements,
-                authorizedEvidence
-            );
+        var schema = ConsultationPrompt.responseSchema(
+            validator,
+            role,
+            task,
+            requirements,
+            authorizedEvidence
+        );
         ledger.open(turn, policy);
         var bodies = new HashMap<String, String>();
         var route = ModelRouting.select(
@@ -457,8 +464,12 @@ public final class RoutedModelCalls {
         ModelProposalRejected correction,
         JsonNode request
     ) {
-        if (phase == ModelCallPhase.VERIFY) return ModelAttemptPurpose.OUTCOME_ASSESSMENT;
-        if (correction != null) return ModelAttemptPurpose.FORMAT_CORRECTION;
+        if (phase == ModelCallPhase.VERIFY) {
+            return ModelAttemptPurpose.OUTCOME_ASSESSMENT;
+        }
+        if (correction != null) {
+            return ModelAttemptPurpose.FORMAT_CORRECTION;
+        }
         if (phase == ModelCallPhase.REPAIR) {
             return "OUTCOME".equals(request.at("/repair/category").asText())
                 ? ModelAttemptPurpose.OUTCOME_RECOVERY

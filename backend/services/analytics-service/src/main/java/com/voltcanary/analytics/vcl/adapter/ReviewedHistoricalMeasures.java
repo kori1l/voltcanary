@@ -193,10 +193,9 @@ final class ReviewedHistoricalMeasures {
             )
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
         var bundle = compilationReads.bundle(deployment.account(), deployment.bundle());
-        if (!deployment.bundleDigest().equals(bundle.digest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        if (!deployment.bundleDigest().equals(bundle.digest())) {
+            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
+        }
         var document = compilationReads.document(bundle);
         var checkpoint = snapshots.restoreStartCheckpoint(
             authorization,

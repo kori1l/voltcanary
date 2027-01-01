@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
@@ -9,7 +10,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,11 +24,7 @@ final class IntervalWindowSchedule {
     private static final int PREFIX_STEPS = 16;
 
     record Route(UUID binding, UUID eventId, String eventDigest, Runnable reauthorize) {
-        static Route from(
-            UUID binding,
-            com.fasterxml.jackson.databind.JsonNode event,
-            Runnable reauthorize
-        ) {
+        static Route from(UUID binding, JsonNode event, Runnable reauthorize) {
             return new Route(
                 binding,
                 UUID.fromString(event.path("inputEventId").textValue()),
@@ -68,26 +67,32 @@ final class IntervalWindowSchedule {
                 .put("start", window.startInclusive().toString())
                 .put("end", window.endExclusive().toString())
                 .put("dueAt", dueAt.toString());
-            if (subjectLiteral != null) value.put("subject", subjectLiteral);
-            if (prefixIndex != 0) value.put("prefix", Integer.toString(prefixIndex));
-            if (earlyMeasure != null) value.put("earlyMeasure", earlyMeasure.toString());
-            if (minimumCheckpoint != 0) value.put(
-                "minimumCheckpoint",
-                Long.toString(minimumCheckpoint)
-            );
-            if (previousFinal != null) value.put("previousFinal", previousFinal.toString());
+            if (subjectLiteral != null) {
+                value.put("subject", subjectLiteral);
+            }
+            if (prefixIndex != 0) {
+                value.put("prefix", Integer.toString(prefixIndex));
+            }
+            if (earlyMeasure != null) {
+                value.put("earlyMeasure", earlyMeasure.toString());
+            }
+            if (minimumCheckpoint != 0) {
+                value.put("minimumCheckpoint", Long.toString(minimumCheckpoint));
+            }
+            if (previousFinal != null) {
+                value.put("previousFinal", previousFinal.toString());
+            }
             return KeyedStateStore.State.parse(VclCanonical.encode(value));
         }
 
         Instant measuredThrough() {
-            if (prefixIndex == 0) return window.endExclusive();
-            long micros = java.time.temporal.ChronoUnit.MICROS.between(
-                window.startInclusive(),
-                window.endExclusive()
-            );
+            if (prefixIndex == 0) {
+                return window.endExclusive();
+            }
+            long micros = ChronoUnit.MICROS.between(window.startInclusive(), window.endExclusive());
             return window
                 .startInclusive()
-                .plus((micros * prefixIndex) / PREFIX_STEPS, java.time.temporal.ChronoUnit.MICROS);
+                .plus((micros * prefixIndex) / PREFIX_STEPS, ChronoUnit.MICROS);
         }
 
         Recipe next(UUID matchedMeasure) {
@@ -131,7 +136,7 @@ final class IntervalWindowSchedule {
         );
     }
 
-    static boolean terminalMeasure(com.fasterxml.jackson.databind.JsonNode result) {
+    static boolean terminalMeasure(JsonNode result) {
         return (
             MEASURE.equals(result.path("profile").textValue()) &&
             (result.path("finalized").booleanValue() ||
@@ -209,10 +214,7 @@ final class IntervalWindowSchedule {
     }
 
     static KeyedStateStore.Timer timer(String pins, Recipe recipe) {
-        var offset = java.time.Duration.between(
-            recipe.measuredThrough(),
-            recipe.window().endExclusive()
-        );
+        var offset = Duration.between(recipe.measuredThrough(), recipe.window().endExclusive());
         var purpose =
             recipe.previousFinal() != null
                 ? "correct:" + recipe.previousFinal()
@@ -270,14 +272,20 @@ final class IntervalWindowSchedule {
         String pins
     ) {
         var observed = store.inspect(key, pins);
-        if (recipe(observed.state()).minimumCheckpoint() >= checkpoint) return;
+        if (recipe(observed.state()).minimumCheckpoint() >= checkpoint) {
+            return;
+        }
         var lease = store.acquire(key, pins, holder);
         var current = recipe(lease.snapshot().state());
-        if (current.minimumCheckpoint() >= checkpoint) return;
+        if (current.minimumCheckpoint() >= checkpoint) {
+            return;
+        }
         UUID previous = current.previousFinal();
         if (lease.snapshot().revision() > 0 && lease.timers().isEmpty()) {
             var latest = store.latestSessionMeasure(key, lease).orElse(null);
-            if (latest == null) return;
+            if (latest == null) {
+                return;
+            }
             var result = PARSER.readJson(
                 latest.output().payload().payload().getBytes(StandardCharsets.UTF_8)
             );
@@ -285,7 +293,9 @@ final class IntervalWindowSchedule {
                 !terminalMeasure(result) ||
                 checkpoint <=
                     VclObservationReadiness.checkpoint(result.path("checkpoint").textValue())
-            ) return;
+            ) {
+                return;
+            }
             previous = latest.output().id();
         }
         var next = current.advance(checkpoint, previous);
@@ -401,7 +411,9 @@ final class IntervalWindowSchedule {
             );
         }
         var saved = store.inspectOutput(sourceKey, pins, outputId);
-        if (!saved.output().equals(output)) throw new VclException("WINDOW_ROUTE_CHANGED", "");
+        if (!saved.output().equals(output)) {
+            throw new VclException("WINDOW_ROUTE_CHANGED", "");
+        }
         route.reauthorize().run();
         store.consumeWindowRoute(
             sourceKey,

@@ -12,11 +12,16 @@ import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.PendingAlert;
 import com.voltcanary.vcl.VclException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 /** Focused delivery operations sharing the original state-store transaction boundary. */
 final class JdbcKeyedDelivery {
@@ -27,10 +32,10 @@ final class JdbcKeyedDelivery {
         this.store = store;
     }
 
-    public java.util.List<OutputStatus> pendingOutputs(Key key, String pinsDigest, int limit) {
-        if (limit < 1 || limit > 128) throw new IllegalArgumentException(
-            "Invalid outbox read limit"
-        );
+    public List<OutputStatus> pendingOutputs(Key key, String pinsDigest, int limit) {
+        if (limit < 1 || limit > 128) {
+            throw new IllegalArgumentException("Invalid outbox read limit");
+        }
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             JdbcKeyedStateStore.require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");
@@ -39,7 +44,7 @@ final class JdbcKeyedDelivery {
     }
 
     public OutputStatus inspectOutput(Key key, String pinsDigest, UUID outputId) {
-        java.util.Objects.requireNonNull(outputId);
+        Objects.requireNonNull(outputId);
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             JdbcKeyedStateStore.require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");
@@ -52,17 +57,18 @@ final class JdbcKeyedDelivery {
         });
     }
 
-    public int acknowledge(Key key, Lease lease, java.util.List<Acknowledgement> acknowledgements) {
+    public int acknowledge(Key key, Lease lease, List<Acknowledgement> acknowledgements) {
         JdbcKeyedStateStore.require(key.digest().equals(lease.keyDigest()), "KEY_LEASE_CHANGED");
-        if (
-            acknowledgements == null || acknowledgements.size() > 128
-        ) throw new IllegalArgumentException("Invalid acknowledgement budget");
-        var snapshot = java.util.List.copyOf(acknowledgements);
-        var ids = new java.util.HashSet<UUID>();
-        for (var ack : snapshot)
-            if (!ids.add(ack.outputId())) throw new IllegalArgumentException(
-                "Duplicate acknowledgement"
-            );
+        if (acknowledgements == null || acknowledgements.size() > 128) {
+            throw new IllegalArgumentException("Invalid acknowledgement budget");
+        }
+        var snapshot = List.copyOf(acknowledgements);
+        var ids = new HashSet<UUID>();
+        for (var ack : snapshot) {
+            if (!ids.add(ack.outputId())) {
+                throw new IllegalArgumentException("Duplicate acknowledgement");
+            }
+        }
         return store.transaction(connection -> {
             var row = store.load(connection, key, true);
             Instant now = JdbcKeyedStateStore.now(connection);
@@ -80,10 +86,10 @@ final class JdbcKeyedDelivery {
         });
     }
 
-    java.util.List<PendingAlert> pendingAlerts(int limit, int offset) {
-        if (
-            limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000
-        ) throw new IllegalArgumentException("Invalid alert page");
+    List<PendingAlert> pendingAlerts(int limit, int offset) {
+        if (limit < 1 || limit > 128 || offset < 0 || offset > 1_000_000) {
+            throw new IllegalArgumentException("Invalid alert page");
+        }
         try (
             var connection = store.connection();
             var query = JdbcKeyedStateStore.prepare(
@@ -106,7 +112,7 @@ final class JdbcKeyedDelivery {
             query.setInt(1, limit);
             query.setInt(2, offset);
             try (var rows = query.executeQuery()) {
-                var result = new java.util.ArrayList<PendingAlert>();
+                var result = new ArrayList<PendingAlert>();
                 while (rows.next()) {
                     var key = new Key(
                         rows.getObject(1, UUID.class),
@@ -121,7 +127,7 @@ final class JdbcKeyedDelivery {
                     );
                     result.add(new PendingAlert(key, rows.getObject(7, UUID.class)));
                 }
-                return java.util.List.copyOf(result);
+                return List.copyOf(result);
             }
         } catch (SQLException error) {
             throw JdbcKeyedStateStore.unavailable(error);
@@ -131,7 +137,7 @@ final class JdbcKeyedDelivery {
     void deliverAlert(
         PendingAlert pending,
         RuleDeployment deployment,
-        java.util.function.BiFunction<Output, Output, Acknowledgement> send
+        BiFunction<Output, Output, Acknowledgement> send
     ) {
         var key = pending.key();
         JdbcKeyedStateStore.require(
@@ -162,7 +168,9 @@ final class JdbcKeyedDelivery {
                 saved.output().kind() == OutputKind.ALERT_PROPOSAL,
                 "KEY_OUTPUT_CHANGED"
             );
-            if (saved.receiptId() != null) return null;
+            if (saved.receiptId() != null) {
+                return null;
+            }
             requireFirstUndelivered(connection, key, saved.stateRevision());
             var measure = proposedMeasure(connection, key, revision, saved);
             var acknowledgement = send.apply(saved.output(), measure.output());
@@ -176,7 +184,7 @@ final class JdbcKeyedDelivery {
                     connection,
                     key,
                     revision,
-                    java.util.List.of(acknowledgement),
+                    List.of(acknowledgement),
                     JdbcKeyedStateStore.now(connection),
                     OutputKind.ALERT_PROPOSAL
                 ) == 1,
@@ -218,7 +226,7 @@ final class JdbcKeyedDelivery {
         OutputStatus saved
     ) throws SQLException {
         var payload = ALERT_PARSER.readJson(
-            saved.output().payload().payload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            saved.output().payload().payload().getBytes(StandardCharsets.UTF_8)
         );
         UUID measureId = UUID.fromString(payload.path("measure").textValue());
         var measure = JdbcKeyedOutbox.find(connection, key, revision, measureId).orElseThrow(() ->

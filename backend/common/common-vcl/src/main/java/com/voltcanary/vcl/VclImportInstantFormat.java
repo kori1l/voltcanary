@@ -30,9 +30,9 @@ public enum VclImportInstantFormat {
     @JsonCreator
     public static VclImportInstantFormat fromWire(String value) {
         var method = value == null ? null : BY_WIRE.get(value);
-        if (method == null) throw new IllegalArgumentException(
-            "Unsupported import timestamp format"
-        );
+        if (method == null) {
+            throw new IllegalArgumentException("Unsupported import timestamp format");
+        }
         return method;
     }
 
@@ -41,7 +41,9 @@ public enum VclImportInstantFormat {
     }
 
     public static VclImportInstantFormat parse(JsonNode value, String path) {
-        if (value == null || !value.isTextual()) throw new VclException("FORMAT_INVALID", path);
+        if (value == null || !value.isTextual()) {
+            throw new VclException("FORMAT_INVALID", path);
+        }
         try {
             return fromWire(value.textValue());
         } catch (IllegalArgumentException failure) {

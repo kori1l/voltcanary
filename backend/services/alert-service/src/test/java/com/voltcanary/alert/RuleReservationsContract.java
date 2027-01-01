@@ -10,9 +10,12 @@ import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.configurable.port.RuleReservationStore;
 import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -81,18 +84,20 @@ abstract class RuleReservationsContract extends SignedUserTest {
                     } else if (owner.status().equals("UNAVAILABLE")) {
                         status = 503;
                         bytes = "private upstream database detail".getBytes(StandardCharsets.UTF_8);
-                    } else bytes = OWNER_WIRE_OVERRIDES.containsKey(actor)
-                        ? OWNER_WIRE_OVERRIDES.get(actor).getBytes(StandardCharsets.UTF_8)
-                        : MAPPER.writeValueAsBytes(
-                              Map.of(
-                                  "userId",
-                                  actor,
-                                  "accountId",
-                                  owner.accountId(),
-                                  "status",
-                                  owner.status()
-                              )
-                          );
+                    } else {
+                        bytes = OWNER_WIRE_OVERRIDES.containsKey(actor)
+                            ? OWNER_WIRE_OVERRIDES.get(actor).getBytes(StandardCharsets.UTF_8)
+                            : MAPPER.writeValueAsBytes(
+                                  Map.of(
+                                      "userId",
+                                      actor,
+                                      "accountId",
+                                      owner.accountId(),
+                                      "status",
+                                      owner.status()
+                                  )
+                              );
+                    }
                 }
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);
@@ -101,7 +106,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
                 }
             });
             OWNER.start();
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new ExceptionInInitializerError(failure);
         }
     }
@@ -176,9 +181,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
         UUID actor = actor();
         String key = UUID.randomUUID().toString();
         var first = reserve(actor, key, List.of()).getBody();
-        OffsetDateTime expired = OffsetDateTime.now(java.time.ZoneOffset.UTC)
-            .minusDays(1)
-            .withNano(0);
+        OffsetDateTime expired = OffsetDateTime.now(ZoneOffset.UTC).minusDays(1).withNano(0);
         jdbc.update(
             "UPDATE cfg_rule_review_reservation SET expires_at=? WHERE id=?",
             expired,
@@ -189,10 +192,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
         assertEquals(first.path("reviewId"), replay.path("reviewId"));
         assertEquals(first.path("ruleId"), replay.path("ruleId"));
         assertEquals(first.path("receiptId"), replay.path("receiptId"));
-        assertEquals(
-            expired.toInstant(),
-            java.time.Instant.parse(replay.path("expiresAt").asText())
-        );
+        assertEquals(expired.toInstant(), Instant.parse(replay.path("expiresAt").asText()));
     }
 
     @Test
@@ -228,12 +228,9 @@ abstract class RuleReservationsContract extends SignedUserTest {
     void quotaIsSerializedAndExpiredReservationsReleaseOutstandingCapacity() throws Exception {
         UUID actor = actor();
         UUID account = OWNERS.get(actor).accountId();
-        for (int index = 0; index < 100; index++) store.reserve(
-            account,
-            actor,
-            List.of(),
-            "quota-" + index
-        );
+        for (int index = 0; index < 100; index++) {
+            store.reserve(account, actor, List.of(), "quota-" + index);
+        }
         assertEquals(
             HttpStatus.TOO_MANY_REQUESTS,
             reserve(actor, "overflow", List.of()).getStatusCode()
@@ -355,7 +352,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
     ) {
         try {
             return reserve(actor, key, outputs);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new IllegalStateException(failure);
         }
     }
@@ -364,7 +361,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
         UUID actor,
         String key,
         List<String> outputs
-    ) throws java.io.IOException {
+    ) throws IOException {
         return call(
             actor,
             HttpMethod.POST,

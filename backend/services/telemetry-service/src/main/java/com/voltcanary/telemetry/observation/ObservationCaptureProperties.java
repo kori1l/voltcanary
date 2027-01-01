@@ -1,7 +1,9 @@
 package com.voltcanary.telemetry.observation;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -29,23 +31,23 @@ public class ObservationCaptureProperties {
     private long observationLimit = DEFAULT_OBSERVATION_LIMIT;
 
     public void setBindingIds(Set<UUID> value) {
-        if (value == null || value.size() > MAX_BINDINGS) throw new IllegalArgumentException(
-            "Invalid observation binding limit"
-        );
+        if (value == null || value.size() > MAX_BINDINGS) {
+            throw new IllegalArgumentException("Invalid observation binding limit");
+        }
         bindingIds = Set.copyOf(value);
     }
 
     public void setPendingLimit(int value) {
-        if (
-            value < MIN_PENDING_LIMIT || value > MAX_PENDING_LIMIT
-        ) throw new IllegalArgumentException("Invalid pending limit");
+        if (value < MIN_PENDING_LIMIT || value > MAX_PENDING_LIMIT) {
+            throw new IllegalArgumentException("Invalid pending limit");
+        }
         pendingLimit = value;
     }
 
     public void setObservationLimit(long value) {
-        if (
-            value < MIN_OBSERVATION_LIMIT || value > MAX_OBSERVATION_LIMIT
-        ) throw new IllegalArgumentException("Invalid observation limit");
+        if (value < MIN_OBSERVATION_LIMIT || value > MAX_OBSERVATION_LIMIT) {
+            throw new IllegalArgumentException("Invalid observation limit");
+        }
         observationLimit = value;
     }
 
@@ -58,10 +60,9 @@ public class ObservationCaptureProperties {
             .stream()
             .map(UUID::toString)
             .sorted()
-            .collect(java.util.stream.Collectors.joining(","));
+            .collect(Collectors.joining(","));
         return (
-            SCHEMA_GROUP_PREFIX +
-            UUID.nameUUIDFromBytes(selection.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            SCHEMA_GROUP_PREFIX + UUID.nameUUIDFromBytes(selection.getBytes(StandardCharsets.UTF_8))
         );
     }
 }

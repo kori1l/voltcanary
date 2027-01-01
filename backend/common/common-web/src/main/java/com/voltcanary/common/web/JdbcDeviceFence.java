@@ -2,6 +2,8 @@ package com.voltcanary.common.web;
 
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -15,7 +17,7 @@ public final class JdbcDeviceFence {
         this.jdbc = jdbc;
         h2 = Boolean.TRUE.equals(
             jdbc.execute(
-                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                (ConnectionCallback<Boolean>) connection ->
                     DatabaseDriver.fromProductName(
                         connection.getMetaData().getDatabaseProductName()
                     ) == DatabaseDriver.H2
@@ -34,7 +36,7 @@ public final class JdbcDeviceFence {
                         "WHEN NOT MATCHED THEN INSERT(device_id,closed) VALUES(incoming.id,false)",
                     deviceId
                 );
-            } catch (org.springframework.dao.DuplicateKeyException concurrentInsert) {
+            } catch (DuplicateKeyException concurrentInsert) {
                 // H2 MERGE can race on an absent row. Its statement failure does not abort
                 // the transaction; lock the committed winner below without resetting closed.
             }

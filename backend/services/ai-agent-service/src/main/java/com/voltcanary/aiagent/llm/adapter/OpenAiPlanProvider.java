@@ -3,12 +3,18 @@ package com.voltcanary.aiagent.llm.adapter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanProvider;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +70,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
         try {
             String text = callResponsesApi(message, context == null ? Map.of() : context);
             JsonNode root = objectMapper.readTree(extractJson(text));
-            com.voltcanary.aiagent.trace.AssistantTrace.event(
+            AssistantTrace.event(
                 "CANDIDATE",
                 TraceStatus.OBSERVED,
                 null,
@@ -91,7 +97,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
                 )
             );
         } catch (Exception ex) {
-            com.voltcanary.aiagent.trace.AssistantTrace.event(
+            AssistantTrace.event(
                 "PARSING",
                 TraceStatus.FAILED,
                 "LEGACY_PROVIDER_FAILURE",
@@ -107,28 +113,22 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
 
     private String callResponsesApi(String message, Map<String, Object> context) throws Exception {
         var settings = properties.getOpenai();
-        var provider = new com.voltcanary.aiagent.domain.AiModelProvider();
-        provider.setProviderType(com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI);
+        var provider = new AiModelProvider();
+        provider.setProviderType(AiModelProviderType.OPENAI);
         provider.setBaseUrl(settings.getBaseUrl());
-        var config = new com.voltcanary.aiagent.domain.AiModelConfig();
+        var config = new AiModelConfig();
         config.setModelId(settings.getModel());
         config.setMaxOutputTokens(1800);
         config.setTimeoutMs(settings.getTimeoutMs());
-        var selected = new com.voltcanary.aiagent.llm.AiResolvedModel(
-            provider,
-            config,
-            settings.getApiKey()
-        );
+        var selected = new AiResolvedModel(provider, config, settings.getApiKey());
         try (
-            var trace = com.voltcanary.aiagent.trace.AssistantTrace.start(
+            var trace = AssistantTrace.start(
                 "MODEL_CALL",
                 Map.of("provider", "openai", "model", settings.getModel())
             )
         ) {
             try {
-                var result = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(
-                    objectMapper
-                ).call(
+                var result = new SpringAiExchange(objectMapper).call(
                     selected,
                     SYSTEM_PROMPT,
                     objectMapper.writeValueAsString(Map.of("message", message, "context", context)),
@@ -136,7 +136,9 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
                     false,
                     settings.getTimeoutMs()
                 );
-                if (result.failure() != null) throw new IllegalArgumentException(result.failure());
+                if (result.failure() != null) {
+                    throw new IllegalArgumentException(result.failure());
+                }
                 trace.success(Map.of());
                 return result.text();
             } catch (Exception failure) {

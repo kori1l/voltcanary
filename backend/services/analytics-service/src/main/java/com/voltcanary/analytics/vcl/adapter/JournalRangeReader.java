@@ -24,13 +24,17 @@ final class JournalRangeReader {
         long remaining = byteBudget;
         for (var start = from; start.isBefore(until); ) {
             var end = start.plus(VclCoverageSearch.MAX_INTERVAL);
-            if (end.isAfter(until)) end = until;
+            if (end.isAfter(until)) {
+                end = until;
+            }
             String after = journal.generationStartCheckpoint();
             VclObservationPage page;
             do {
                 page = journal.readPage(after, PAGE_SIZE, start, end);
                 remaining -= page.bytes().length;
-                if (remaining < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+                if (remaining < 0) {
+                    throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+                }
                 page.observations().forEach(row);
                 after = page.nextCheckpoint();
             } while (page.hasMore());

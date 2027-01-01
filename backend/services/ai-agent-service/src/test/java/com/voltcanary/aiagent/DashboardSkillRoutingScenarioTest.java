@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DashboardSkillRoutingScenarioTest {
@@ -61,21 +64,21 @@ class DashboardSkillRoutingScenarioTest {
                                     )
                         )
                 );
-                if (n > 1) assertNotNull(input.state().focus().reviewId());
+                if (n > 1) {
+                    assertNotNull(input.state().focus().reviewId());
+                }
                 var goal = new AssistantProtocol.GoalProposal(
                     "g" + n,
                     input.currentMessage().messageId().toString(),
                     input.currentMessage().text()
                 );
-                var goals = java.util.stream.IntStream.rangeClosed(1, n)
+                var goals = IntStream.rangeClosed(1, n)
                     .mapToObj(i -> "g" + i)
                     .toList();
                 return new AssistantProtocol.PlannerResponse(
                     "assistant-v2",
                     "planner.response",
-                    n == 1
-                        ? com.voltcanary.aiagent.orchestration.contract.PlannerDecision.PLAN
-                        : com.voltcanary.aiagent.orchestration.contract.PlannerDecision.AMEND,
+                    n == 1 ? PlannerDecision.PLAN : PlannerDecision.AMEND,
                     "Route only",
                     null,
                     n == 1 ? List.of() : List.of("d" + (n - 1)),
@@ -112,7 +115,9 @@ class DashboardSkillRoutingScenarioTest {
                     step.intentId()
                 );
                 assertEquals("2", step.skillVersion());
-                if (n == 3) throw new IllegalArgumentException("FIXTURE_INVALID_MOVE");
+                if (n == 3) {
+                    throw new IllegalArgumentException("FIXTURE_INVALID_MOVE");
+                }
                 var payload = f.mapper
                     .createObjectNode()
                     .put("protocol", "dashboard-operations-v1");
@@ -133,29 +138,31 @@ class DashboardSkillRoutingScenarioTest {
                                   "DashboardSkillRoutingScenarioTest.sample5"
                               )
                     );
-                if (n == 1) payload
-                    .withArray("operations")
-                    .addObject()
-                    .put("op", "add_note")
-                    .put("id", "note")
-                    .put(
-                        "title",
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "DashboardSkillRoutingScenarioTest.sample6"
+                if (n == 1) {
+                    payload
+                        .withArray("operations")
+                        .addObject()
+                        .put("op", "add_note")
+                        .put("id", "note")
+                        .put(
+                            "title",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "DashboardSkillRoutingScenarioTest.sample6"
+                            )
                         )
-                    )
-                    .put(
-                        "text",
-                        LanguageFixtures.text(
-                            "ai-agent-service-ru-fixtures",
-                            "DashboardSkillRoutingScenarioTest.sample7"
-                        )
-                    );
+                        .put(
+                            "text",
+                            LanguageFixtures.text(
+                                "ai-agent-service-ru-fixtures",
+                                "DashboardSkillRoutingScenarioTest.sample7"
+                            )
+                        );
+                }
                 return new AssistantProtocol.StepResponsePrepared(
                     "assistant-v2",
                     "step.response",
-                    com.voltcanary.aiagent.orchestration.contract.StepOutcome.PREPARED,
+                    StepOutcome.PREPARED,
                     "Review",
                     new AssistantProtocol.Command(step.intentId() + ":command:2", "2", payload)
                 );

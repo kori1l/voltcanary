@@ -229,15 +229,25 @@ public final class VariableEvaluator {
             return left == VariableUnit.NONE ? right : left;
         }
         if (op == VariableOperation.MULTIPLY) {
-            if (left == VariableUnit.NONE || left == VariableUnit.RATIO) return right;
-            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) return left;
+            if (left == VariableUnit.NONE || left == VariableUnit.RATIO) {
+                return right;
+            }
+            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) {
+                return left;
+            }
             if (
                 (left == VariableUnit.VOLT && right == VariableUnit.AMPERE) ||
                 (left == VariableUnit.AMPERE && right == VariableUnit.VOLT)
-            ) return VariableUnit.WATT;
+            ) {
+                return VariableUnit.WATT;
+            }
         } else {
-            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) return left;
-            if (compatible(left, right)) return VariableUnit.RATIO;
+            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) {
+                return left;
+            }
+            if (compatible(left, right)) {
+                return VariableUnit.RATIO;
+            }
         }
         throw new EvaluationFailure(VariableEvaluationStatus.UNSUPPORTED_UNIT_COMBINATION);
     }
@@ -255,6 +265,8 @@ public final class VariableEvaluator {
     }
 
     private void require(boolean condition, VariableEvaluationStatus diagnostic) {
-        if (!condition) throw new EvaluationFailure(diagnostic);
+        if (!condition) {
+            throw new EvaluationFailure(diagnostic);
+        }
     }
 }

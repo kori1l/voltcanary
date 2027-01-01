@@ -9,9 +9,9 @@ public enum SimulationProtocol {
 
     @JsonCreator
     public static SimulationProtocol fromWire(JsonNode value) {
-        if (value == null || !value.isTextual()) throw new IllegalArgumentException(
-            "Simulation protocol must be a textual name"
-        );
+        if (value == null || !value.isTextual()) {
+            throw new IllegalArgumentException("Simulation protocol must be a textual name");
+        }
         return valueOf(value.textValue());
     }
 }

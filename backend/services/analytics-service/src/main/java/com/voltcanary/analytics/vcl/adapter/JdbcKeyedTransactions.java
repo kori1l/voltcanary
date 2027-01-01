@@ -9,6 +9,7 @@ import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Row;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.Work;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -119,7 +120,7 @@ final class JdbcKeyedTransactions {
         }
     }
 
-    static void bindKey(java.sql.PreparedStatement statement, Key key) throws SQLException {
+    static void bindKey(PreparedStatement statement, Key key) throws SQLException {
         statement.setObject(1, key.accountId());
         statement.setString(2, key.digest());
     }
@@ -141,17 +142,14 @@ final class JdbcKeyedTransactions {
             var statement = prepare(connection, query);
             ResultSet rows = statement.executeQuery()
         ) {
-            if (!rows.next() || rows.getObject(1) == null) throw new SQLException(
-                "Execution database clock unavailable"
-            );
+            if (!rows.next() || rows.getObject(1) == null) {
+                throw new SQLException("Execution database clock unavailable");
+            }
             return rows.getObject(1, OffsetDateTime.class).toInstant();
         }
     }
 
-    static java.sql.PreparedStatement prepare(
-        Connection connection,
-        String sql
-    ) throws SQLException {
+    static PreparedStatement prepare(Connection connection, String sql) throws SQLException {
         var statement = connection.prepareStatement(sql);
         try {
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
@@ -163,7 +161,9 @@ final class JdbcKeyedTransactions {
     }
 
     static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     static VclException unavailable(SQLException cause) {

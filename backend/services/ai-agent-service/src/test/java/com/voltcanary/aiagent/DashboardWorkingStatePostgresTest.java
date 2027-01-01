@@ -12,10 +12,12 @@ import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -41,7 +43,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.ai.secrets.encryption-key=change_me_32_bytes_minimum_local_dev_key",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class DashboardWorkingStatePostgresTest {
 
     @Container
@@ -138,23 +140,29 @@ class DashboardWorkingStatePostgresTest {
         var base = accepted.finish(null, false, null);
         tasks.finish(base, completed(first, base));
         List<Callable<Boolean>> contenders = new ArrayList<>();
-        for (int index = 0; index < 8; index++) contenders.add(() -> {
-            try {
-                tasks.accept(
-                    base,
-                    turn(base, UUID.randomUUID(), Instant.now().plusSeconds(900)),
-                    1L,
-                    false
-                );
-                return true;
-            } catch (ApplicationFailure conflict) {
-                assertThat(conflict.kind()).isEqualTo(FailureKind.CONFLICT);
-                return false;
-            }
-        });
+        for (int index = 0; index < 8; index++) {
+            contenders.add(() -> {
+                try {
+                    tasks.accept(
+                        base,
+                        turn(base, UUID.randomUUID(), Instant.now().plusSeconds(900)),
+                        1L,
+                        false
+                    );
+                    return true;
+                } catch (ApplicationFailure conflict) {
+                    assertThat(conflict.kind()).isEqualTo(FailureKind.CONFLICT);
+                    return false;
+                }
+            });
+        }
         try (var executor = Executors.newFixedThreadPool(4)) {
             int winners = 0;
-            for (var result : executor.invokeAll(contenders)) if (result.get()) winners++;
+            for (var result : executor.invokeAll(contenders)) {
+                if (result.get()) {
+                    winners++;
+                }
+            }
             assertThat(winners).isEqualTo(1);
         }
         assertThat(
@@ -299,7 +307,7 @@ class DashboardWorkingStatePostgresTest {
         );
         jdbc.update(
             "update ai_dashboard_tasks set retain_until=? where branch_id=?",
-            java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
+            Timestamp.from(Instant.now().minusSeconds(1)),
             done.branchId()
         );
         ((JdbcDashboardTasks) tasks).recoverInterrupted();
@@ -399,7 +407,7 @@ class DashboardWorkingStatePostgresTest {
                 null,
                 null,
                 null,
-                java.util.Map.of(),
+                Map.of(),
                 new DashboardTaskState.SelectionOrigin(
                     UUID.randomUUID(),
                     UUID.randomUUID(),

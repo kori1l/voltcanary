@@ -9,7 +9,9 @@ public final class AlertRuleReference {
     private AlertRuleReference() {}
 
     public static Optional<UUID> storedId(String reference) {
-        if (reference == null) return Optional.empty();
+        if (reference == null) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(UUID.fromString(reference));
         } catch (IllegalArgumentException catalogName) {

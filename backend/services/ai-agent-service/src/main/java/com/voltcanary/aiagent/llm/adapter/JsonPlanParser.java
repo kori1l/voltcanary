@@ -3,9 +3,12 @@ package com.voltcanary.aiagent.llm.adapter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +26,7 @@ public class JsonPlanParser {
 
     public LlmPlanDraft parse(String provider, String model, String text) throws Exception {
         try (
-            var parsing = com.voltcanary.aiagent.trace.AssistantTrace.start(
+            var parsing = AssistantTrace.start(
                 "PARSING",
                 Map.of("provider", provider, "model", model)
             )
@@ -47,14 +50,14 @@ public class JsonPlanParser {
         String model,
         String text
     ) throws Exception {
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "PROVIDER_RESPONSE",
             TraceStatus.RECEIVED,
             null,
             Map.of("provider", provider, "model", model)
         );
         JsonNode root = objectMapper.readTree(extractJson(text));
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "CANDIDATE",
             TraceStatus.OBSERVED,
             null,
@@ -85,21 +88,17 @@ public class JsonPlanParser {
                 )
             );
         }
-        if (
-            root.path("clarification").path("suggestedValues") instanceof
-                com.fasterxml.jackson.databind.node.ObjectNode suggestions
-        ) {
+        if (root.path("clarification").path("suggestedValues") instanceof ObjectNode suggestions) {
             var empty = new ArrayList<String>();
             suggestions.fields().forEachRemaining(entry -> {
-                if (entry.getValue().isNull()) empty.add(entry.getKey());
+                if (entry.getValue().isNull()) {
+                    empty.add(entry.getKey());
+                }
             });
             suggestions.remove(empty);
         }
         var question = root.hasNonNull("clarification")
-            ? objectMapper.treeToValue(
-                  root.get("clarification"),
-                  com.voltcanary.aiagent.model.PlanningQuestion.class
-              )
+            ? objectMapper.treeToValue(root.get("clarification"), PlanningQuestion.class)
             : null;
         return new LlmPlanDraft(
             provider,

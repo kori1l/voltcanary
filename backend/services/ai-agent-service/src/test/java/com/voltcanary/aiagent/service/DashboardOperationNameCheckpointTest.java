@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -105,7 +106,7 @@ class DashboardOperationNameCheckpointTest {
             mock(DeviceCreationCompiler.class),
             compiler,
             new PlanningInputGuard(),
-            new com.fasterxml.jackson.databind.ObjectMapper()
+            new ObjectMapper()
         );
         var names = new ArrayList<String>();
         var result = planning.prepare(

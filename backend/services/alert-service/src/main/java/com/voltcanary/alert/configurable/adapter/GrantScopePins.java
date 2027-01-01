@@ -38,13 +38,15 @@ final class GrantScopePins {
             !account.equals(value.accountId()) ||
             !target.id().equals(value.id()) ||
             value.schemaRevision() != target.schemaRevision()
-        ) throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-        if (
-            !value.sourceActive() || value.schemaRevision() != value.currentSchemaRevision()
-        ) throw new VclException("GRANT_SCOPE_CHANGED", "");
-        if (
-            ownerScope != null && !ownerScope.equals(value.accessScopeDigest())
-        ) throw new VclException("GRANT_SCOPE_CHANGED", "");
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
+        if (!value.sourceActive() || value.schemaRevision() != value.currentSchemaRevision()) {
+            throw new VclException("GRANT_SCOPE_CHANGED", "");
+        }
+        if (ownerScope != null && !ownerScope.equals(value.accessScopeDigest())) {
+            throw new VclException("GRANT_SCOPE_CHANGED", "");
+        }
         ownerScope = value.accessScopeDigest();
         requireFields(target, fields(value.definition()));
         pins.addObject()
@@ -65,7 +67,9 @@ final class GrantScopePins {
             !target.id().equals(value.id()) ||
             target.schemaRevision() != value.schemaRevision() ||
             !value.accessScopeDigest().equals(ownerScope)
-        ) throw new VclException("GRANT_SCOPE_CHANGED", "");
+        ) {
+            throw new VclException("GRANT_SCOPE_CHANGED", "");
+        }
         var allowed = fields(value.definition());
         allowed.add(
             UUID.fromString(value.definition().at("/systemFields/recordIdFieldId").asText())
@@ -93,9 +97,8 @@ final class GrantScopePins {
     }
 
     private static void requireFields(AutomationGrantScope.Resource target, Set<UUID> allowed) {
-        if (!allowed.containsAll(target.fieldIds())) throw new VclException(
-            "GRANT_FIELD_UNAVAILABLE",
-            ""
-        );
+        if (!allowed.containsAll(target.fieldIds())) {
+            throw new VclException("GRANT_FIELD_UNAVAILABLE", "");
+        }
     }
 }

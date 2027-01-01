@@ -11,19 +11,28 @@ import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreview;
 import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreviewRequest;
 import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
+import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
+import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
+import com.voltcanary.analytics.vcl.VclSessionAbsenceKernel;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -101,17 +110,13 @@ final class ReviewedRuleCompilation {
         var plan = snapshot
             .sessions()
             .prepareSessionAbsence(compiler, request.node(), null, geometry, request.circle());
-        if ((plan.zoneReplay() != null) != (geometry != null)) throw new VclException(
-            "SESSION_PREVIEW_INVALID",
-            ""
-        );
+        if ((plan.zoneReplay() != null) != (geometry != null)) {
+            throw new VclException("SESSION_PREVIEW_INVALID", "");
+        }
         var key = sessionKey(request, document, bundle.id());
-        var window = new com.voltcanary.analytics.vcl.VclWindowPlan.Window(
-            request.from(),
-            request.until()
-        );
+        var window = new VclWindowPlan.Window(request.from(), request.until());
         var facts = snapshot.sessions().sessionPreviewFacts(plan, key, window, request.proof());
-        var result = new com.voltcanary.analytics.vcl.VclSessionAbsenceKernel().preview(
+        var result = new VclSessionAbsenceKernel().preview(
             plan,
             key,
             facts.cut(),
@@ -128,7 +133,7 @@ final class ReviewedRuleCompilation {
             throw new VclException("SPATIAL_REVISION_CHANGED", "");
         }
         if (
-            !java.util.Objects.equals(
+            !Objects.equals(
                 facts.proof(),
                 snapshot.sessions().sessionPreviewProof(plan, window, request.proof())
             )
@@ -176,7 +181,7 @@ final class ReviewedRuleCompilation {
 
     private static SessionPreview sessionPreview(
         RuleSessionPreparation.SessionAbsenceInput facts,
-        com.voltcanary.analytics.vcl.VclSessionAbsenceKernel.Result result
+        VclSessionAbsenceKernel.Result result
     ) {
         var verdict = result.absence();
         var witness = result.witness();
@@ -197,39 +202,39 @@ final class ReviewedRuleCompilation {
         );
     }
 
-    com.voltcanary.analytics.vcl.SpatialFeatureSnapshot previewGeometry(
+    SpatialFeatureSnapshot previewGeometry(
         String authorization,
         CompilationBundle bundle,
         RuleCompilationSnapshot snapshot,
         UUID id
     ) {
-        if (id == null) return null;
+        if (id == null) {
+            return null;
+        }
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
             if (
                 !ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) ||
                 !id.toString().equals(pin.path("id").textValue())
-            ) continue;
+            ) {
+                continue;
+            }
             var revision = circle(
                 authorization,
                 bundle.accountId(),
                 id,
                 pin.path("revision").longValue()
             );
-            if (!revision.digest().equals(pin.path("snapshotDigest").textValue())) break;
+            if (!revision.digest().equals(pin.path("snapshotDigest").textValue())) {
+                break;
+            }
             var shape = revision.geometry();
-            var geometry = new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot.Circle(
+            var geometry = new SpatialFeatureSnapshot.Circle(
                 id,
                 revision.revision(),
-                new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot.Point(
-                    shape.longitude(),
-                    shape.latitude()
-                ),
-                new java.math.BigDecimal(shape.radiusMetres())
+                new SpatialFeatureSnapshot.Point(shape.longitude(), shape.latitude()),
+                new BigDecimal(shape.radiusMetres())
             );
-            return new com.voltcanary.analytics.vcl.SpatialFeatureSnapshot(
-                snapshot.sessionScope(),
-                Map.of(id, geometry)
-            );
+            return new SpatialFeatureSnapshot(snapshot.sessionScope(), Map.of(id, geometry));
         }
         throw new VclException("SPATIAL_REVISION_CHANGED", "");
     }
@@ -262,11 +267,7 @@ final class ReviewedRuleCompilation {
                 readSet.path("schemaRevision").longValue(),
                 UUID.fromString(readSet.path("proofId").textValue())
             );
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.format.DateTimeParseException invalid
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeParseException invalid) {
             throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
         }
         var document = parser.parse(request.path("document").toString());
@@ -276,7 +277,7 @@ final class ReviewedRuleCompilation {
             actor,
             account,
             document,
-            com.voltcanary.analytics.vcl.VclDurationWitnessKernel.MAX_INPUTS
+            VclDurationWitnessKernel.MAX_INPUTS
         );
         var prepared = snapshots.prepareCompilationStart(
             snapshot,
@@ -311,18 +312,20 @@ final class ReviewedRuleCompilation {
         return new CompilationReceipt(stored.id(), stored.digest(), prepared.checkpoint());
     }
 
-    List<com.voltcanary.vcl.VclCircleRevision> compilationCircles(
+    List<VclCircleRevision> compilationCircles(
         String authorization,
         UUID account,
         JsonNode readSet
     ) {
-        if (!readSet.has("circles")) return List.of();
+        if (!readSet.has("circles")) {
+            return List.of();
+        }
         var entries = readSet.path("circles");
         if (!entries.isArray() || entries.isEmpty() || entries.size() > 16) {
             throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
         }
-        var ids = new java.util.HashSet<UUID>();
-        var circles = new java.util.ArrayList<com.voltcanary.vcl.VclCircleRevision>();
+        var ids = new HashSet<UUID>();
+        var circles = new ArrayList<VclCircleRevision>();
         for (var entry : entries) {
             if (
                 !entry.isObject() ||
@@ -340,7 +343,9 @@ final class ReviewedRuleCompilation {
             } catch (IllegalArgumentException invalid) {
                 throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
             }
-            if (!ids.add(id)) throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
+            if (!ids.add(id)) {
+                throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
+            }
             circles.add(circle(authorization, account, id, entry.path("revision").longValue()));
         }
         return List.copyOf(circles);
@@ -349,7 +354,7 @@ final class ReviewedRuleCompilation {
     void verifyCompilationCircles(
         String authorization,
         UUID account,
-        List<com.voltcanary.vcl.VclCircleRevision> circles
+        List<VclCircleRevision> circles
     ) {
         for (var expected : circles) {
             if (
@@ -362,7 +367,9 @@ final class ReviewedRuleCompilation {
 
     void verifyBundleCircles(String authorization, CompilationBundle bundle) {
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
-            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) continue;
+            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) {
+                continue;
+            }
             var current = circle(
                 authorization,
                 bundle.accountId(),
@@ -375,23 +382,17 @@ final class ReviewedRuleCompilation {
         }
     }
 
-    com.voltcanary.vcl.VclCircleRevision circle(
-        String authorization,
-        UUID account,
-        UUID id,
-        long revision
-    ) {
+    VclCircleRevision circle(String authorization, UUID account, UUID id, long revision) {
         var circle = ownedCircle(authorization, id, revision);
-        if (!account.equals(circle.accountId())) throw new VclException(
-            "SPATIAL_REVISION_CHANGED",
-            ""
-        );
+        if (!account.equals(circle.accountId())) {
+            throw new VclException("SPATIAL_REVISION_CHANGED", "");
+        }
         return circle;
     }
 
-    com.voltcanary.vcl.VclCircleRevision ownedCircle(String authorization, UUID id, long revision) {
+    VclCircleRevision ownedCircle(String authorization, UUID id, long revision) {
         try {
-            var circle = com.voltcanary.vcl.VclCircleRevision.parse(
+            var circle = VclCircleRevision.parse(
                 device.circleRevision(
                     authorization,
                     id,
@@ -409,7 +410,9 @@ final class ReviewedRuleCompilation {
     }
 
     Map<String, RuleCompilationSnapshot.LookupSelection> compilationLookups(JsonNode readSet) {
-        if (!readSet.has("lookups")) return Map.of();
+        if (!readSet.has("lookups")) {
+            return Map.of();
+        }
         var supplied = readSet.path("lookups");
         if (!supplied.isObject() || supplied.isEmpty() || supplied.size() > 2) {
             throw new VclException("RULE_COMPILATION_REQUEST_INVALID", "");
@@ -444,18 +447,20 @@ final class ReviewedRuleCompilation {
 
     Map<String, RuleCompilationSnapshot.LookupSelection> selections(Map<String, Lookup> lookups) {
         var selections = new LinkedHashMap<String, RuleCompilationSnapshot.LookupSelection>();
-        if (lookups != null) lookups.forEach((node, lookup) -> {
-            if (lookup == null || lookup.query() == null || lookup.intervalField() == null) {
-                throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            }
-            selections.put(
-                node,
-                new RuleCompilationSnapshot.LookupSelection(
-                    parser.parse(lookup.query()),
-                    lookup.intervalField()
-                )
-            );
-        });
+        if (lookups != null) {
+            lookups.forEach((node, lookup) -> {
+                if (lookup == null || lookup.query() == null || lookup.intervalField() == null) {
+                    throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+                }
+                selections.put(
+                    node,
+                    new RuleCompilationSnapshot.LookupSelection(
+                        parser.parse(lookup.query()),
+                        lookup.intervalField()
+                    )
+                );
+            });
+        }
         return selections;
     }
 
@@ -465,7 +470,7 @@ final class ReviewedRuleCompilation {
             .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
     }
 
-    com.fasterxml.jackson.databind.JsonNode compilation(CompilationBundle bundle) {
+    JsonNode compilation(CompilationBundle bundle) {
         return bundle.json().path("compilation");
     }
 

@@ -31,7 +31,9 @@ public class Account {
     private UUID organizationWorkspaceId;
 
     public AccountOwnership ownership() {
-        if (organizationWorkspaceId != null) return AccountOwnership.ORGANIZATION;
+        if (organizationWorkspaceId != null) {
+            return AccountOwnership.ORGANIZATION;
+        }
         return userId == null ? AccountOwnership.UNBOUND : AccountOwnership.PERSONAL;
     }
 

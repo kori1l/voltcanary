@@ -16,9 +16,9 @@ final class AlertRecipients {
     private AlertRecipients() {}
 
     static List<Recipient> read(JsonNode channels) {
-        if (channels == null || !channels.isArray()) throw new IllegalStateException(
-            "Notification channels are unavailable"
-        );
+        if (channels == null || !channels.isArray()) {
+            throw new IllegalStateException("Notification channels are unavailable");
+        }
         return StreamSupport.stream(channels.spliterator(), false)
             .map(channel ->
                 new Recipient(

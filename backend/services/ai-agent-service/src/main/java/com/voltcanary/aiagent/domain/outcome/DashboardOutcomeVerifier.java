@@ -19,12 +19,9 @@ public final class DashboardOutcomeVerifier {
         var candidate = DefinitionView.read(input.candidate(), failures::add);
         var base = input.base() == null ? null : DefinitionView.read(input.base(), failures::add);
         // Later checks compare identities and placements, so an unreadable definition ends here.
-        if (!failures.isEmpty()) return report(
-            VerificationStatus.REJECTED,
-            input,
-            failures,
-            differences
-        );
+        if (!failures.isEmpty()) {
+            return report(VerificationStatus.REJECTED, input, failures, differences);
+        }
         GoalChecks.verify(input, failures::add);
         OutcomeChecks.verify(input, base, candidate, failures::add);
         LayoutChecks.geometry(candidate.layouts(), failures::add);
@@ -61,9 +58,9 @@ public final class DashboardOutcomeVerifier {
     ) {
         boolean unchanged = base != null && base.sameAs(candidate);
         boolean satisfied = failures.isEmpty() && !input.outcomes().isEmpty();
-        if (unchanged && !satisfied) failures.add(
-            VerificationFailure.of(VerificationCheck.EFFECT_PRESENT)
-        );
+        if (unchanged && !satisfied) {
+            failures.add(VerificationFailure.of(VerificationCheck.EFFECT_PRESENT));
+        }
         var status = !failures.isEmpty()
             ? VerificationStatus.REJECTED
             : unchanged

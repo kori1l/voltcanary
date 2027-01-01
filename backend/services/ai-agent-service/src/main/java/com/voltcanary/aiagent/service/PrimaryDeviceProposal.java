@@ -35,7 +35,9 @@ record PrimaryDeviceProposal(
         result.put("type", parameters.get("type"));
         for (String key : List.of("manufacturer", "model")) {
             Object value = parameters.get(key);
-            if (value == null) continue;
+            if (value == null) {
+                continue;
+            }
             if (!(value instanceof String text) || text.length() > 255) {
                 throw IntentPlans.reject("DEVICE_OPTIONAL_TEXT_INVALID");
             }

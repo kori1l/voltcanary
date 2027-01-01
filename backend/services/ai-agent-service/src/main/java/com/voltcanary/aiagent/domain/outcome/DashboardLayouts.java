@@ -48,17 +48,20 @@ final class DashboardLayouts {
         Consumer<VerificationFailure> failures
     ) {
         layouts.fieldNames().forEachRemaining(name -> {
-            if (DashboardBreakpoint.recognized(name).isEmpty()) failures.accept(
-                VerificationFailure.of(VerificationCheck.LAYOUT_STRUCTURE)
-            );
+            if (DashboardBreakpoint.recognized(name).isEmpty()) {
+                failures.accept(VerificationFailure.of(VerificationCheck.LAYOUT_STRUCTURE));
+            }
         });
         var result = new EnumMap<DashboardBreakpoint, List<Placement>>(DashboardBreakpoint.class);
         for (var breakpoint : DashboardBreakpoint.values()) {
             var parsed = parse(layouts.path(breakpoint.wireValue()), widgetIds);
-            if (parsed == null) failures.accept(
-                VerificationFailure.layout(VerificationCheck.LAYOUT_STRUCTURE, breakpoint, null)
-            );
-            else result.put(breakpoint, parsed);
+            if (parsed == null) {
+                failures.accept(
+                    VerificationFailure.layout(VerificationCheck.LAYOUT_STRUCTURE, breakpoint, null)
+                );
+            } else {
+                result.put(breakpoint, parsed);
+            }
         }
         return new DashboardLayouts(result);
     }
@@ -84,7 +87,9 @@ final class DashboardLayouts {
     }
 
     private static List<Placement> parse(JsonNode layout, Set<String> widgetIds) {
-        if (!layout.isArray()) return null;
+        if (!layout.isArray()) {
+            return null;
+        }
         var result = new ArrayList<Placement>();
         var placed = new HashSet<String>();
         for (var item : layout) {
@@ -93,10 +98,14 @@ final class DashboardLayouts {
                 !id.isTextual() ||
                 !widgetIds.contains(id.textValue()) ||
                 !placed.add(id.textValue())
-            ) return null;
+            ) {
+                return null;
+            }
             for (String coordinate : List.of(X, Y, COLUMNS, ROWS)) {
                 var value = item.path(coordinate);
-                if (!value.isIntegralNumber() || !value.canConvertToInt()) return null;
+                if (!value.isIntegralNumber() || !value.canConvertToInt()) {
+                    return null;
+                }
             }
             result.add(
                 new Placement(
@@ -108,7 +117,9 @@ final class DashboardLayouts {
                 )
             );
         }
-        if (!placed.equals(widgetIds)) return null;
+        if (!placed.equals(widgetIds)) {
+            return null;
+        }
         result.sort(Comparator.comparingInt(Placement::y).thenComparingInt(Placement::x));
         return List.copyOf(result);
     }

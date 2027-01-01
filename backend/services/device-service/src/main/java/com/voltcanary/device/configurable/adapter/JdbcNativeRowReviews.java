@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -267,7 +268,9 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                     NativeReviewStatus.UNKNOWN,
                     NativeReviewStatus.FAILED
                 ).contains(review.status())
-            ) return review;
+            ) {
+                return review;
+            }
             require(clock.instant().isBefore(review.expiresAt()), "REVIEW_EXPIRED");
             require(review.status() == NativeReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
             require(scope.equals(review.scopeDigest()), "ACCESS_SCOPE_CHANGED");
@@ -299,7 +302,7 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
         NativeRowOutcome outcome,
         String code
     ) {
-        NativeReviewStatus status = java.util.Objects.requireNonNull(outcome, "outcome").status();
+        NativeReviewStatus status = Objects.requireNonNull(outcome, "outcome").status();
         require(code.matches("[A-Z][A-Z0-9_]{0,63}"), "INVALID_DIAGNOSTIC");
         return transactions.run(account, actor, (connection, access) -> {
             NativeSharedMutationChecks.writer(access);
@@ -309,7 +312,9 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                 List.of(NativeReviewStatus.SUCCEEDED, NativeReviewStatus.FAILED).contains(
                     review.status()
                 )
-            ) return review;
+            ) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()

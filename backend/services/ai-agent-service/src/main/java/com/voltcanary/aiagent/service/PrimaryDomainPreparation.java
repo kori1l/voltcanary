@@ -82,7 +82,9 @@ public final class PrimaryDomainPreparation
         JsonNode arguments,
         ContextSources.Position position
     ) {
-        if (position != null) throw IntentPlans.reject("WORKFLOW_CURSOR_UNSUPPORTED");
+        if (position != null) {
+            throw IntentPlans.reject("WORKFLOW_CURSOR_UNSUPPORTED");
+        }
         var context = workflows.build(input, session, arguments);
         turn.save(input, context);
         return page(input, session, context);

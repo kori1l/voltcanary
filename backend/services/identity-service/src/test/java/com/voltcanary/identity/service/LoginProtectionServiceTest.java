@@ -7,8 +7,10 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
 import com.voltcanary.identity.repository.JdbcLoginProtectionStore;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -33,7 +35,7 @@ class LoginProtectionServiceTest {
                 connection,
                 new ClassPathResource("db/migration/V012__shared_login_protection.sql")
             );
-        } catch (java.sql.SQLException failure) {
+        } catch (SQLException failure) {
             throw new IllegalStateException(failure);
         }
         sharedDataSource = dataSource;
@@ -52,7 +54,7 @@ class LoginProtectionServiceTest {
     void independentInstancesShareAttemptsAndFailures() {
         var properties = new IdentityAuthProperties();
         properties.getLogin().setMaxAttemptsPerEmail(1);
-        var clock = Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+        var clock = Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"), ZoneOffset.UTC);
         var first = protection(properties, clock);
         var second = new LoginProtectionService(
             properties,
@@ -88,7 +90,9 @@ class LoginProtectionServiceTest {
         var now = Instant.parse("2026-11-01T00:00:00Z");
         when(clock.instant()).thenReturn(now);
         var protection = protection(properties, clock);
-        for (int index = 0; index < 4; index++) protection.checkAllowed("email-" + index, null);
+        for (int index = 0; index < 4; index++) {
+            protection.checkAllowed("email-" + index, null);
+        }
         assertThatThrownBy(() -> protection.checkAllowed("new-email", null)).isInstanceOf(
             AuthenticationFailedException.class
         );
@@ -107,7 +111,9 @@ class LoginProtectionServiceTest {
         var now = Instant.parse("2026-11-01T00:00:00Z");
         when(clock.instant()).thenReturn(now);
         var protection = protection(properties, clock);
-        for (int index = 0; index < 4; index++) protection.recordFailure("email-" + index);
+        for (int index = 0; index < 4; index++) {
+            protection.recordFailure("email-" + index);
+        }
         assertThatThrownBy(() -> protection.recordFailure("new-email")).isInstanceOf(
             AuthenticationFailedException.class
         );

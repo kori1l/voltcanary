@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.HistoryView;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /** Real operation compiler output against the verifier; only owner preparation is a local stand-in. */
@@ -166,17 +168,12 @@ class DashboardOutcomeInputsTest {
         );
         assertThat(verify(operations, UNCHANGED).status()).isEqualTo(VerificationStatus.APPLIED);
         var partial = verify(operations, definition -> {
-            for (var widget : definition.path("widgets"))
+            for (var widget : definition.path("widgets")) {
                 if (widget.path("type").asText().equals("time-series")) {
-                    (
-                        (com.fasterxml.jackson.databind.node.ArrayNode) widget.at(
-                            "/binding/deviceIds"
-                        )
-                    ).remove(1);
-                    (
-                        (com.fasterxml.jackson.databind.node.ArrayNode) widget.at("/query/series")
-                    ).remove(1);
+                    ((ArrayNode) widget.at("/binding/deviceIds")).remove(1);
+                    ((ArrayNode) widget.at("/query/series")).remove(1);
                 }
+            }
         });
         assertThat(checks(partial)).containsExactly(
             VerificationCheck.WIDGET_VALUE,
@@ -250,11 +247,7 @@ class DashboardOutcomeInputsTest {
         return new DashboardOutcomeInputs.Evidence(
             operations
                 .stream()
-                .collect(
-                    java.util.stream.Collectors.toMap(DashboardOperation::id, operation ->
-                        Set.of("goal")
-                    )
-                ),
+                .collect(Collectors.toMap(DashboardOperation::id, operation -> Set.of("goal"))),
             Map.of("source-id", "feed-device-id")
         );
     }
@@ -281,10 +274,9 @@ class DashboardOutcomeInputsTest {
             DashboardDataReferences.resolve((Map<?, ?>) item, context).forEach((key, value) ->
                 panel.put((String) key, value)
             );
-            if (panel.get("deviceRefs") instanceof List<?> refs) panel.put(
-                "deviceIds",
-                deviceIds(refs)
-            );
+            if (panel.get("deviceRefs") instanceof List<?> refs) {
+                panel.put("deviceIds", deviceIds(refs));
+            }
             resolved.add(panel);
         }
         return ComposedDashboard.definition(
@@ -321,7 +313,7 @@ class DashboardOutcomeInputsTest {
             Map.of("key", "compact", "type", "AUTO_BOOLEAN")
         );
         var refs = new ArrayList<AuthorizedPlanningContext.ResourceRef>();
-        for (String type : List.of("vehicle-map", "vehicle-value", "vehicle-timeline"))
+        for (String type : List.of("vehicle-map", "vehicle-value", "vehicle-timeline")) {
             refs.add(
                 ref(
                     "widget-" + type,
@@ -330,10 +322,11 @@ class DashboardOutcomeInputsTest {
                     Map.of("settings", settings)
                 )
             );
+        }
         refs.add(ref("device", PlanningResourceKind.DEVICE, "device-id", Map.of()));
         refs.add(ref("second", PlanningResourceKind.DEVICE, "second-id", Map.of()));
         refs.add(ref("source", PlanningResourceKind.SOURCE, "source-id", Map.of()));
-        for (String field : List.of("speedKmh", "doors", "nextStop"))
+        for (String field : List.of("speedKmh", "doors", "nextStop")) {
             refs.add(
                 ref(
                     "data_" + field,
@@ -363,7 +356,8 @@ class DashboardOutcomeInputsTest {
                     )
                 )
             );
-        for (String device : List.of("device", "second"))
+        }
+        for (String device : List.of("device", "second")) {
             refs.add(
                 ref(
                     device.equals("device") ? "data_temperature" : "data_second",
@@ -387,6 +381,7 @@ class DashboardOutcomeInputsTest {
                     )
                 )
             );
+        }
         return new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(new UUID(0, 1), new UUID(0, 2)),
             Map.of(
@@ -423,8 +418,12 @@ class DashboardOutcomeInputsTest {
         panel.put("title", key + " title");
         panel.put("deviceRefs", List.of("device"));
         panel.put("sourceRef", "source");
-        if (field != null) panel.put("vehicleField", field);
-        if (type.equals("vehicle-timeline")) panel.put("visualization", "line");
+        if (field != null) {
+            panel.put("vehicleField", field);
+        }
+        if (type.equals("vehicle-timeline")) {
+            panel.put("visualization", "line");
+        }
         panel.put("width", width);
         panel.put("height", height);
         return panel;
@@ -439,8 +438,11 @@ class DashboardOutcomeInputsTest {
     }
 
     private static ObjectNode widget(ObjectNode definition, String id) {
-        for (var widget : definition.path("widgets"))
-            if (widget.path("id").asText().equals(id)) return (ObjectNode) widget;
+        for (var widget : definition.path("widgets")) {
+            if (widget.path("id").asText().equals(id)) {
+                return (ObjectNode) widget;
+            }
+        }
         throw new AssertionError(id);
     }
 }

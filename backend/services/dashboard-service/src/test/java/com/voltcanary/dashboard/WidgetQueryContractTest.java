@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.contract.MatrixColumn;
+import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
@@ -23,7 +24,7 @@ class WidgetQueryContractTest {
     private final WidgetQueryDecoder decoder = new WidgetQueryDecoder(mapper);
     private final WidgetManifests manifests = new WidgetManifests();
 
-    private com.voltcanary.dashboard.contract.QueryTypes.Config decode(JsonNode query) {
+    private QueryTypes.Config decode(JsonNode query) {
         var widget = new Widget(
             "matrix",
             "location-matrix",
@@ -74,7 +75,9 @@ class WidgetQueryContractTest {
         assertThat(decode(null).columns()).isEmpty();
         var query = mapper.createObjectNode();
         var columns = query.putArray("columns");
-        for (int i = 0; i < 8; i++) columns.add("risk");
+        for (int i = 0; i < 8; i++) {
+            columns.add("risk");
+        }
         assertThat(decode(query).columns()).hasSize(8);
         columns.add("risk");
         assertThatThrownBy(() -> decode(query)).isInstanceOf(DashboardFailure.class);

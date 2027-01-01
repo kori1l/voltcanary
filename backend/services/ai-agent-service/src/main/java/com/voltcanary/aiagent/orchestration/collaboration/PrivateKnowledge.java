@@ -3,12 +3,16 @@ package com.voltcanary.aiagent.orchestration.collaboration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans.Token;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Application boundary for private knowledge. Ranking never returns document text. */
 public final class PrivateKnowledge {
@@ -53,7 +57,7 @@ public final class PrivateKnowledge {
         Token turn,
         long requirementsRevision,
         Set<UUID> corpusRefs,
-        java.util.function.Function<Scope, List<Hit>> search
+        Function<Scope, List<Hit>> search
     ) {
         var scope = planScope(store, turn, requirementsRevision, corpusRefs);
         var hits = search.apply(scope);
@@ -95,17 +99,19 @@ public final class PrivateKnowledge {
         if (requirements.revision() != requirementsRevision) {
             throw Requirements.conflict("KNOWLEDGE_REQUIREMENTS_CHANGED");
         }
-        var allowed = new java.util.HashSet<UUID>();
+        var allowed = new HashSet<UUID>();
         for (var slot : requirements.slots().values()) {
             if (
                 !"/knowledge/corpusRefs".equals(slot.path()) ||
                 slot.origin() != Requirements.Origin.OWNER_EVIDENCE ||
                 slot.status() != Requirements.Status.CONFIRMED
-            ) continue;
+            ) {
+                continue;
+            }
             var value = slot.value();
-            if (!value.isArray() || value.size() > 32) throw Requirements.invalid(
-                "INVALID_KNOWLEDGE_CORPUS_SCOPE"
-            );
+            if (!value.isArray() || value.size() > 32) {
+                throw Requirements.invalid("INVALID_KNOWLEDGE_CORPUS_SCOPE");
+            }
             for (var item : value) {
                 try {
                     allowed.add(UUID.fromString(item.asText()));
@@ -159,10 +165,12 @@ public final class PrivateKnowledge {
     }
 
     public Set<UUID> authorizeCorpora(Scope requested) {
-        if (requested.corpusIds().size() > 32) throw Requirements.invalid(
-            "INVALID_KNOWLEDGE_CORPUS_SCOPE"
-        );
-        if (requested.corpusIds().isEmpty()) return Set.of();
+        if (requested.corpusIds().size() > 32) {
+            throw Requirements.invalid("INVALID_KNOWLEDGE_CORPUS_SCOPE");
+        }
+        if (requested.corpusIds().isEmpty()) {
+            return Set.of();
+        }
         var authorized = Set.copyOf(access.authorizeCorpora(requested));
         if (!requested.corpusIds().containsAll(authorized)) {
             throw Requirements.conflict("KNOWLEDGE_CORPUS_SCOPE_DENIED");
@@ -174,7 +182,9 @@ public final class PrivateKnowledge {
         if (query.isBlank() || limit < 1 || limit > 80) {
             throw Requirements.invalid("INVALID_KNOWLEDGE_SEARCH");
         }
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         return authorized(scope, index.searchIds(scope, query, limit), limit);
     }
 
@@ -189,13 +199,15 @@ public final class PrivateKnowledge {
         if (query.isBlank() || limit < 1 || limit > 80) {
             throw Requirements.invalid("INVALID_KNOWLEDGE_SEARCH");
         }
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         var lexical = channel(index.searchIds(scope, query, CHANNEL_LIMIT));
         var vector = channel(index.searchVectorIds(scope, generationId, embedding, CHANNEL_LIMIT));
         var allowed = Set.copyOf(
             authorized(
                 scope,
-                java.util.stream.Stream.concat(lexical.stream(), vector.stream()).toList(),
+                Stream.concat(lexical.stream(), vector.stream()).toList(),
                 2 * CHANNEL_LIMIT
             )
         );
@@ -220,14 +232,18 @@ public final class PrivateKnowledge {
     }
 
     private static List<Hit> channel(List<Hit> hits) {
-        if (hits.size() > CHANNEL_LIMIT) throw Requirements.invalid("KNOWLEDGE_CANDIDATE_LIMIT");
+        if (hits.size() > CHANNEL_LIMIT) {
+            throw Requirements.invalid("KNOWLEDGE_CANDIDATE_LIMIT");
+        }
         return hits.stream().distinct().toList();
     }
 
     private static void addRanks(Map<Hit, Double> scores, List<Hit> hits, Set<Hit> allowed) {
         int rank = 0;
         for (var hit : hits) {
-            if (allowed.contains(hit)) scores.merge(hit, 1.0 / (RANK_OFFSET + ++rank), Double::sum);
+            if (allowed.contains(hit)) {
+                scores.merge(hit, 1.0 / (RANK_OFFSET + ++rank), Double::sum);
+            }
         }
     }
 
@@ -264,7 +280,7 @@ public final class PrivateKnowledge {
         List<Hit> hits,
         int limit
     ) {
-        var corpora = hits.stream().map(Hit::corpusId).collect(java.util.stream.Collectors.toSet());
+        var corpora = hits.stream().map(Hit::corpusId).collect(Collectors.toSet());
         var scope = planScope(store, turn, revision, corpora);
         if (!authorized(scope, hits, limit).containsAll(hits)) {
             throw Requirements.conflict("KNOWLEDGE_EVIDENCE_ACCESS_CHANGED");
@@ -273,7 +289,9 @@ public final class PrivateKnowledge {
 
     public List<Evidence> resolve(Scope scope, List<Hit> candidates) {
         var authorized = authorized(scope, candidates, 8);
-        if (authorized.isEmpty()) return List.of();
+        if (authorized.isEmpty()) {
+            return List.of();
+        }
         var permitted = Set.copyOf(authorized);
         Map<Hit, Evidence> hydrated = new HashMap<>();
         for (var evidence : resolver.hydrate(scope, authorized)) {
@@ -289,13 +307,17 @@ public final class PrivateKnowledge {
     }
 
     private List<Hit> authorized(Scope scope, List<Hit> candidates, int limit) {
-        if (candidates.size() > limit) throw Requirements.invalid("KNOWLEDGE_CANDIDATE_LIMIT");
+        if (candidates.size() > limit) {
+            throw Requirements.invalid("KNOWLEDGE_CANDIDATE_LIMIT");
+        }
         var scoped = candidates
             .stream()
             .filter(hit -> scope.corpusIds().contains(hit.corpusId()))
             .distinct()
             .toList();
-        if (scoped.isEmpty()) return List.of();
+        if (scoped.isEmpty()) {
+            return List.of();
+        }
         var allowed = access.authorizeCurrent(scope, scoped);
         return scoped.stream().filter(allowed::contains).toList();
     }

@@ -8,6 +8,7 @@ import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
 import com.voltcanary.common.web.OrganizationSelection;
 import com.voltcanary.device.domain.DeviceFailure;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,11 @@ public class OrganizationPermissions {
     private final OrganizationPermissionRepository permissions;
 
     @Transactional(readOnly = true)
-    public OrganizationAccess require(UUID actor, UUID workspace, OrganizationCapability capability) {
+    public OrganizationAccess require(
+        UUID actor,
+        UUID workspace,
+        OrganizationCapability capability
+    ) {
         var binding = organizations.current(actor, workspace);
         if (capability == null || !permissions.list(workspace, actor).contains(capability)) {
             throw DeviceFailure.ORGANIZATION_CAPABILITY_REQUIRED.because(
@@ -50,20 +55,27 @@ public class OrganizationPermissions {
     }
 
     @Transactional
-    public void replace(UUID actor, UUID workspace, UUID subject,
-        Set<OrganizationCapability> capabilities, boolean reviewed) {
+    public void replace(
+        UUID actor,
+        UUID workspace,
+        UUID subject,
+        Set<OrganizationCapability> capabilities,
+        boolean reviewed
+    ) {
         var binding = organizations.current(actor, workspace);
         if (!reviewed || binding.membership().role() != WorkspaceRole.OWNER) {
             throw DeviceFailure.ORGANIZATION_OWNER_REQUIRED.because(
                 "Reviewed request of the organization owner required"
             );
         }
-        if (capabilities == null || capabilities.stream().anyMatch(java.util.Objects::isNull)) {
+        if (capabilities == null || capabilities.stream().anyMatch(Objects::isNull)) {
             throw DeviceFailure.ORGANIZATION_CAPABILITIES_INVALID.because(
                 "Invalid organization capabilities"
             );
         }
-        if (!capabilities.isEmpty()) memberships.require(workspace, subject);
+        if (!capabilities.isEmpty()) {
+            memberships.require(workspace, subject);
+        }
         UUID account = binding.accountId();
         if (resources.version(workspace, account, true) == null) {
             throw DeviceFailure.ORGANIZATION_ACCOUNT_INACTIVE.because(
@@ -71,11 +83,25 @@ public class OrganizationPermissions {
             );
         }
         var previous = permissions.list(workspace, subject);
-        if (previous.equals(capabilities)) return;
-        audit.record(workspace, account, actor, subject, Action.CONFIGURATION_RIGHTS,
+        if (previous.equals(capabilities)) {
+            return;
+        }
+        audit.record(
+            workspace,
+            account,
+            actor,
+            subject,
+            Action.CONFIGURATION_RIGHTS,
             new Snapshot(null, null, null, null, null, previous),
-            new Snapshot(null, null, null, null, null, capabilities));
+            new Snapshot(null, null, null, null, null, capabilities)
+        );
         permissions.replace(workspace, account, subject, capabilities);
-        resources.changed(workspace, account, actor, ResourceAuditAction.CAPABILITIES_REPLACED, subject);
+        resources.changed(
+            workspace,
+            account,
+            actor,
+            ResourceAuditAction.CAPABILITIES_REPLACED,
+            subject
+        );
     }
 }

@@ -13,9 +13,14 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
+import com.voltcanary.dashboard.query.DashboardRuleMeasure;
+import com.voltcanary.dashboard.query.NativeDashboardRows;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -56,10 +61,12 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             !response.path("devices").isArray() ||
             !response.path("devices").isEmpty() ||
             response.path("evaluatedCount").asLong(-1) != 0
-        ) throw failed(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Invalid active actor scope response"
-        );
+        ) {
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Invalid active actor scope response"
+            );
+        }
         try {
             return new DashboardActor(userId, UUID.fromString(response.path("accountId").asText()));
         } catch (IllegalArgumentException invalid) {
@@ -83,7 +90,9 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         ResourceAction action
     ) {
         var body = (ObjectNode) mapper.valueToTree(scope);
-        if (scope.workspaceId() != null) body.put("action", action.wireValue());
+        if (scope.workspaceId() != null) {
+            body.put("action", action.wireValue());
+        }
         JsonNode response = owners.read(
             properties.deviceBaseUrl(),
             SCOPE_PATH,
@@ -132,7 +141,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
             .put("sourceId", request.sourceId());
         if (request.vehicleSources() != null) {
             body.remove(List.of("deviceId", "sourceId"));
-            var allowedSources = new java.util.TreeMap<UUID, String>();
+            var allowedSources = new TreeMap<UUID, String>();
             request
                 .deviceIds()
                 .forEach(id -> allowedSources.put(id, request.vehicleSources().get(id)));
@@ -330,7 +339,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode nativeRows(String authorization, JsonNode document) {
-        var dataset = com.voltcanary.dashboard.query.NativeDashboardRows.validate(document);
+        var dataset = NativeDashboardRows.validate(document);
         return owners.read(
             properties.deviceBaseUrl(),
             "/data/datasets/" + dataset + "/query",
@@ -342,7 +351,7 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
 
     @Override
     public JsonNode ruleMeasure(String authorization, DashboardActor actor, JsonNode selection) {
-        var query = com.voltcanary.dashboard.query.DashboardRuleMeasure.parse(selection);
+        var query = DashboardRuleMeasure.parse(selection);
         var body = mapper
             .createObjectNode()
             .put("account", actor.accountId().toString())
@@ -364,10 +373,12 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         ReadRequest scope,
         List<ReadRequest> intervals
     ) {
-        if (intervals.size() > MAX_ENERGY_INTERVALS) throw failed(
-            DashboardFailureCode.LIMIT_EXCEEDED,
-            "At most " + MAX_ENERGY_INTERVALS + " energy intervals are supported"
-        );
+        if (intervals.size() > MAX_ENERGY_INTERVALS) {
+            throw failed(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "At most " + MAX_ENERGY_INTERVALS + " energy intervals are supported"
+            );
+        }
         var body = mapper.createObjectNode().set("scope", requestBody(actor, scope));
         var requests = ((ObjectNode) body).putArray("intervals");
         for (int i = 0; i < intervals.size(); i++) {
@@ -390,35 +401,41 @@ public class HttpDashboardEvidenceReads implements DashboardEvidenceReads {
         if (
             !scope.time().asOf().toString().equals(response.path("asOf").asText()) ||
             response.path("intervals").size() != intervals.size()
-        ) throw failed(
-            DashboardFailureCode.INVALID_READ_RESPONSE,
-            "Energy batch watermark or interval count differs"
-        );
+        ) {
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Energy batch watermark or interval count differs"
+            );
+        }
         var results = new ArrayList<JsonNode>();
-        for (int i = 0; i < intervals.size(); i++) results.add(
-            response.path("intervals").path(Integer.toString(i))
-        );
+        for (int i = 0; i < intervals.size(); i++) {
+            results.add(response.path("intervals").path(Integer.toString(i)));
+        }
         return results;
     }
 
     private void qualifiedBusinessSource(ReadRequest request, JsonNode source) {
-        if (source.path("deniedBindingCount").asLong() > 0) throw failed(
-            DashboardFailureCode.NO_ACCESS,
-            "Business input scope changed"
-        );
-        var ids = new java.util.HashSet<String>();
+        if (source.path("deniedBindingCount").asLong() > 0) {
+            throw failed(DashboardFailureCode.NO_ACCESS, "Business input scope changed");
+        }
+        var ids = new HashSet<String>();
         source.path("authorizedDeviceIds").forEach(id -> ids.add(id.asText()));
         var expected = request
             .deviceIds()
             .stream()
             .map(Object::toString)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         if (
             !source.path("authorizedDeviceIds").isArray() ||
             source.path("authorizedDeviceIds").size() != ids.size() ||
             !ids.equals(expected) ||
             source.path("evaluatedCount").asInt(-1) != expected.size()
-        ) throw failed(DashboardFailureCode.INVALID_READ_RESPONSE, "Business input scope differs");
+        ) {
+            throw failed(
+                DashboardFailureCode.INVALID_READ_RESPONSE,
+                "Business input scope differs"
+            );
+        }
     }
 
     private DashboardFailure failed(DashboardFailureCode code, String message) {

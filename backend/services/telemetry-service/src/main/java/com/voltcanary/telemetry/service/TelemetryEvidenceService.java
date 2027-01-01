@@ -66,7 +66,9 @@ public class TelemetryEvidenceService {
         var reached = now.isBefore(to) ? now : to;
         var end = truncated
             ? visible.getLast().recordedAt()
-            : reached.isBefore(from) ? from : reached;
+            : reached.isBefore(from)
+              ? from
+              : reached;
         return new IntervalEvidence(
             device,
             metric,

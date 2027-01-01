@@ -11,9 +11,11 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -33,7 +35,9 @@ public final class DurableDurationWitness {
 
     public record Observation(long revision, Input input) {
         public Observation {
-            if (revision < 1) throw new IllegalArgumentException("Invalid observation revision");
+            if (revision < 1) {
+                throw new IllegalArgumentException("Invalid observation revision");
+            }
             Objects.requireNonNull(input);
         }
 
@@ -69,7 +73,9 @@ public final class DurableDurationWitness {
             List.of(observation.input()),
             authorizedScopeDigest
         );
-        if (preflight.value().isFailure()) throw new VclException(preflight.value().reason(), "");
+        if (preflight.value().isFailure()) {
+            throw new VclException(preflight.value().reason(), "");
+        }
         String contextDigest = contextDigest(context);
         var initial = state(contextDigest, List.of());
         var key = context.partition();
@@ -100,14 +106,9 @@ public final class DurableDurationWitness {
             observation.input().observationId(),
             observation.revision()
         );
-        if (raced.isPresent()) return replay(
-            raced.get(),
-            key,
-            pinsDigest,
-            outputId,
-            contextDigest,
-            inputDigest
-        );
+        if (raced.isPresent()) {
+            return replay(raced.get(), key, pinsDigest, outputId, contextDigest, inputDigest);
+        }
         var observations = restoreState(lease.snapshot().state(), contextDigest, key);
         accept(observations, observation);
         var result = kernel.evaluate(
@@ -116,7 +117,9 @@ public final class DurableDurationWitness {
             observations.stream().map(Observation::input).toList(),
             authorizedScopeDigest
         );
-        if (result.value().isFailure()) throw new VclException(result.value().reason(), "");
+        if (result.value().isFailure()) {
+            throw new VclException(result.value().reason(), "");
+        }
         var output = new KeyedStateStore.Output(
             outputId,
             KeyedStateStore.OutputKind.MEASURE,
@@ -142,7 +145,9 @@ public final class DurableDurationWitness {
         boolean replaced = false;
         for (int i = 0; i < observations.size(); i++) {
             var old = observations.get(i);
-            if (!old.input().observationId().equals(observation.input().observationId())) continue;
+            if (!old.input().observationId().equals(observation.input().observationId())) {
+                continue;
+            }
             require(observation.revision() > old.revision(), "WITNESS_INPUT_SUPERSEDED");
             observations.set(i, observation);
             replaced = true;
@@ -245,7 +250,7 @@ public final class DurableDurationWitness {
                 "WITNESS_STATE_CORRUPT"
             );
             var result = new ArrayList<Observation>();
-            var ids = new java.util.HashSet<UUID>();
+            var ids = new HashSet<UUID>();
             for (var sample : value.path("samples")) {
                 fields(sample, Set.of("id", "revision", "eventTime", "predicate"));
                 UUID id = UUID.fromString(sample.path("id").textValue());
@@ -260,11 +265,7 @@ public final class DurableDurationWitness {
                 result.add(new Observation(revision, input));
             }
             return result;
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.DateTimeException failure
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException failure) {
             throw new VclException("WITNESS_STATE_CORRUPT", "");
         }
     }
@@ -326,11 +327,13 @@ public final class DurableDurationWitness {
                     (scalar.status() == ScalarValue.Status.UNKNOWN) == (first == null),
                 "WITNESS_OUTPUT_CHANGED"
             );
-            if (scalar.status() == ScalarValue.Status.OK) require(
-                ScalarValue.hasType(scalar.literal(), VclType.Kind.BOOLEAN) &&
-                    scalar.literal().path("value").asBoolean(),
-                "WITNESS_OUTPUT_CHANGED"
-            );
+            if (scalar.status() == ScalarValue.Status.OK) {
+                require(
+                    ScalarValue.hasType(scalar.literal(), VclType.Kind.BOOLEAN) &&
+                        scalar.literal().path("value").asBoolean(),
+                    "WITNESS_OUTPUT_CHANGED"
+                );
+            }
             return new Result(
                 scalar,
                 duration,
@@ -383,7 +386,9 @@ public final class DurableDurationWitness {
     private static List<UUID> evidence(JsonNode value) {
         require(value.isArray() && value.size() <= 128, "WITNESS_STATE_CORRUPT");
         var result = new ArrayList<UUID>();
-        for (var entry : value) result.add(UUID.fromString(entry.textValue()));
+        for (var entry : value) {
+            result.add(UUID.fromString(entry.textValue()));
+        }
         require(result.stream().distinct().count() == result.size(), "WITNESS_STATE_CORRUPT");
         return List.copyOf(result);
     }
@@ -399,12 +404,14 @@ public final class DurableDurationWitness {
     }
 
     private static void fields(JsonNode value, Set<String> expected) {
-        var actual = new java.util.HashSet<String>();
+        var actual = new HashSet<String>();
         value.fieldNames().forEachRemaining(actual::add);
         require(value.isObject() && actual.equals(expected), "WITNESS_STATE_CORRUPT");
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

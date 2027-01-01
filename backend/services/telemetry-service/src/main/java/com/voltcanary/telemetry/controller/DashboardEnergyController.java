@@ -6,10 +6,12 @@ import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.telemetry.service.DashboardScopes;
 import com.voltcanary.telemetry.service.EnergyPeriodReadService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequiredArgsConstructor
@@ -24,10 +26,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyReadRequest request
     ) {
-        if (request == null) throw new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.read(request, access.renewedScope(token, authorization, request.scope()));
     }
 
@@ -37,10 +41,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyReadRequest request
     ) {
-        if (request == null) throw new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.validate(request, access.renewedScope(token, authorization, request.scope()));
     }
 
@@ -50,12 +56,12 @@ public class DashboardEnergyController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @RequestBody DashboardEnergyBatchReadRequest request
     ) {
-        if (
-            request == null || request.scope() == null
-        ) throw new org.springframework.web.server.ResponseStatusException(
-            org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
-            "Energy scope is required"
-        );
+        if (request == null || request.scope() == null) {
+            throw new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Energy scope is required"
+            );
+        }
         return energy.readBatch(
             request,
             access.renewedScope(token, authorization, request.scope())

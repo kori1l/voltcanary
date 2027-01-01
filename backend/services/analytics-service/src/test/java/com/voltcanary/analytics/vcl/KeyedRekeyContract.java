@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 abstract class KeyedRekeyContract extends KeyedOutputContract {
@@ -532,9 +533,9 @@ abstract class KeyedRekeyContract extends KeyedOutputContract {
                                         (ignored, call, values) -> {
                                             try {
                                                 var returned = call.invoke(statement, values);
-                                                if (
-                                                    call.getName().equals("executeUpdate")
-                                                ) Thread.sleep(350);
+                                                if (call.getName().equals("executeUpdate")) {
+                                                    Thread.sleep(350);
+                                                }
                                                 return returned;
                                             } catch (InvocationTargetException error) {
                                                 throw error.getCause();
@@ -653,7 +654,7 @@ abstract class KeyedRekeyContract extends KeyedOutputContract {
         );
     }
 
-    private static void code(String code, org.junit.jupiter.api.function.Executable action) {
+    private static void code(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 }

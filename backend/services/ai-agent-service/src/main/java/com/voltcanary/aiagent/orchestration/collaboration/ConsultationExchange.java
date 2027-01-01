@@ -40,7 +40,9 @@ public final class ConsultationExchange {
         var results = new ArrayList<JsonNode>();
         for (var request : task.result().path("requests")) {
             var value = reader.read(task, request.deepCopy());
-            if (value == null) return Optional.empty();
+            if (value == null) {
+                return Optional.empty();
+            }
             results.add(value.deepCopy());
         }
         var loaded = List.copyOf(results);
@@ -84,10 +86,12 @@ public final class ConsultationExchange {
             );
         } catch (ModelRouting.Stop stopped) {
             // A concurrent duplicate has no authority to finish somebody else's in-flight reservation.
-            if (stopped.getMessage().startsWith("CALL_ALREADY_RESERVED:")) return Optional.empty();
-            if (
-                Set.of("CALL_ID_CONFLICT", "POLICY_CONFLICT").contains(stopped.getMessage())
-            ) throw stopped;
+            if (stopped.getMessage().startsWith("CALL_ALREADY_RESERVED:")) {
+                return Optional.empty();
+            }
+            if (Set.of("CALL_ID_CONFLICT", "POLICY_CONFLICT").contains(stopped.getMessage())) {
+                throw stopped;
+            }
             return Optional.of(
                 failure(
                     task,

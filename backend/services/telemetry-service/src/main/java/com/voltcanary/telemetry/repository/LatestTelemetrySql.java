@@ -1,12 +1,14 @@
 package com.voltcanary.telemetry.repository;
 
+import java.util.Collections;
+
 /** Loose metric-key scan plus two indexed tenant candidates, including legacy null-account data. */
 public final class LatestTelemetrySql {
 
     private LatestTelemetrySql() {}
 
     public static String forDevices(int count) {
-        String devices = String.join(",", java.util.Collections.nCopies(count, "(?::uuid)"));
+        String devices = String.join(",", Collections.nCopies(count, "(?::uuid)"));
         return """
         WITH RECURSIVE keys(device_id,metric_name) AS (
           SELECT d.id,m.metric_name FROM (VALUES %s) d(id)

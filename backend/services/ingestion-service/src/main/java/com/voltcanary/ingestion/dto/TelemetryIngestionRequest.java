@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.dto;
 
+import com.voltcanary.common.events.telemetry.SourcePosition;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.time.Instant;
@@ -11,7 +12,7 @@ public record TelemetryIngestionRequest(
     @NotBlank String sourceId,
     Instant timestamp,
     @NotEmpty Map<String, Object> metrics,
-    com.voltcanary.common.events.telemetry.SourcePosition sourcePosition
+    SourcePosition sourcePosition
 ) {
     public TelemetryIngestionRequest(
         UUID deviceId,

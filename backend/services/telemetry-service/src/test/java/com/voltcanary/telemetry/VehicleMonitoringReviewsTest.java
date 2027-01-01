@@ -18,17 +18,23 @@ import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.vehicle.ReviewedVehicleMonitoring;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringSettings;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest(
     properties = {
@@ -71,11 +77,9 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
     @BeforeEach
     void authorize() {
         doAnswer(call -> {
-            if (
-                !user.toString().equals(call.getArgument(1))
-            ) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.FORBIDDEN
-            );
+            if (!user.toString().equals(call.getArgument(1))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             return null;
         })
             .when(access)
@@ -179,7 +183,7 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
         var review = prepare(0, settings(55), "expiry");
         jdbc.update(
             "update telemetry.vehicle_monitoring_reviews set expires_at=? where id=?",
-            java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(60)),
+            Timestamp.from(Instant.now().minusSeconds(60)),
             UUID.fromString(review.path("id").asText())
         );
         confirm(review, 410);
@@ -233,13 +237,14 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"settings\":{\"speedLimitKmh\":\"50\",\"idleMinutes\":2,\"zones\":[]}}",
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"settings\":{\"speedLimitKmh\":50,\"idleMinutes\":1.5,\"zones\":[]}}",
             "{\"expectedRevision\":0,\"idempotencyKey\":\"x\",\"userId\":\"forged\",\"settings\":{\"speedLimitKmh\":50,\"idleMinutes\":2,\"zones\":[]}}"
-        ))
+        )) {
             mvc.perform(
                 post(path() + "/reviews")
                     .header("Authorization", bearer(user))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body)
             ).andExpect(status().isBadRequest());
+        }
     }
 
     @Test
@@ -253,12 +258,10 @@ class VehicleMonitoringReviewsTest extends SignedUserTest {
             review.digest(),
             review.idempotencyKey()
         );
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
             var a = pool.submit(() -> monitoring.confirm(user, device, review.id(), command));
             var b = pool.submit(() -> monitoring.confirm(user, device, review.id(), command));
-            assertThat(a.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(
-                b.get(10, java.util.concurrent.TimeUnit.SECONDS)
-            );
+            assertThat(a.get(10, TimeUnit.SECONDS)).isEqualTo(b.get(10, TimeUnit.SECONDS));
         }
         assertThat(monitoring.current(user, device).revision()).isEqualTo(1);
     }

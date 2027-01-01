@@ -3,6 +3,7 @@ package com.voltcanary.ingestion;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.redpanda.RedpandaContainer;
@@ -42,11 +44,11 @@ import org.testcontainers.utility.DockerImageName;
         "app.ingestion.local-correctness-state-enabled=true",
     }
 )
-@org.junit.jupiter.api.Tag("docker")
+@Tag("docker")
 class IngestionKafkaIntegrationTest {
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    com.voltcanary.common.web.CommercialClient commercial;
+    @MockitoBean
+    CommercialClient commercial;
 
     @Container
     static final RedpandaContainer kafka = new RedpandaContainer(

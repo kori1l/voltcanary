@@ -7,6 +7,7 @@ import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -58,10 +59,12 @@ public final class JdbcWorkflowContextStore implements WorkflowContextStore {
             request,
             step
         );
-        if (rows.isEmpty()) return Optional.empty();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(mapper.readValue(rows.getFirst(), Prepared.class));
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw IntentPlans.reject("WORKFLOW_CONTEXT_INVALID");
         }
     }
@@ -71,7 +74,7 @@ public final class JdbcWorkflowContextStore implements WorkflowContextStore {
         String json;
         try {
             json = mapper.writeValueAsString(context);
-        } catch (java.io.IOException invalid) {
+        } catch (IOException invalid) {
             throw IntentPlans.reject("WORKFLOW_CONTEXT_INVALID");
         }
         int count = jdbc.update(
@@ -81,12 +84,14 @@ public final class JdbcWorkflowContextStore implements WorkflowContextStore {
             request,
             step
         );
-        if (count == 0) jdbc.update(
-            "insert into ai_orchestration_contexts(plan_id,request_id,step_id,context_json) values(?,?,?,?)",
-            plan,
-            request,
-            step,
-            json
-        );
+        if (count == 0) {
+            jdbc.update(
+                "insert into ai_orchestration_contexts(plan_id,request_id,step_id,context_json) values(?,?,?,?)",
+                plan,
+                request,
+                step,
+                json
+            );
+        }
     }
 }

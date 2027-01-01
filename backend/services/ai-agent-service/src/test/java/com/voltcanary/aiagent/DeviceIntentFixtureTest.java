@@ -10,6 +10,7 @@ import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class DeviceIntentFixtureTest {
                 )
             )
         );
-        var sanitizer = new LlmPlanSanitizer(java.time.Clock.systemUTC());
+        var sanitizer = new LlmPlanSanitizer(Clock.systemUTC());
         var compiler = new DeviceCreationCompiler();
         for (var row : fixture.path("cases")) {
             String message = row.path("message").asText();
@@ -93,9 +94,11 @@ class DeviceIntentFixtureTest {
             assertThat(result.actions().size())
                 .as(row.path("id").asText())
                 .isEqualTo(clear ? 1 : 0);
-            if (clear) assertThat(
-                result.actions().getFirst().parameters()
-            ).containsExactlyInAnyOrderEntriesOf(Map.of("name", name, "type", "FRIDGE"));
+            if (clear) {
+                assertThat(
+                    result.actions().getFirst().parameters()
+                ).containsExactlyInAnyOrderEntriesOf(Map.of("name", name, "type", "FRIDGE"));
+            }
         }
     }
 }

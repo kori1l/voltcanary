@@ -7,6 +7,7 @@ import com.voltcanary.identity.dto.RegisterRequest;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.exception.DuplicateEmailException;
 import com.voltcanary.identity.repository.UserRepository;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -29,9 +31,7 @@ public class UserRegistrationService {
     private final UserRegistrationWrites writes;
     private final Clock clock;
 
-    @Transactional(
-        propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED
-    )
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RegisterResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmail(email)) {
@@ -63,7 +63,7 @@ public class UserRegistrationService {
     private boolean isUniqueConflict(DataIntegrityViolationException conflict) {
         for (Throwable cause = conflict; cause != null; cause = cause.getCause()) {
             if (
-                cause instanceof java.sql.SQLException sql &&
+                cause instanceof SQLException sql &&
                 UNIQUE_VIOLATION_SQL_STATE.equals(sql.getSQLState())
             ) {
                 return true;

@@ -61,15 +61,16 @@ final class NativeHistoryState {
             query.setQueryTimeout(2);
             query.setFetchSize(64);
             int parameter = 1;
-            for (Object value : sql.parameters()) query.setObject(parameter++, value);
+            for (Object value : sql.parameters()) {
+                query.setObject(parameter++, value);
+            }
             int count = 0;
             long bytes = 0;
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    if (++count > NativeHistoryCapture.MAX_BASELINE_ROWS) throw new VclException(
-                        "HISTORY_BUDGET_EXCEEDED",
-                        ""
-                    );
+                    if (++count > NativeHistoryCapture.MAX_BASELINE_ROWS) {
+                        throw new VclException("HISTORY_BUDGET_EXCEEDED", "");
+                    }
                     if (
                         rows.getObject("record_id") == null ||
                         rows.getBoolean("deleted") != rows.getBoolean("captured_deleted")
@@ -78,10 +79,9 @@ final class NativeHistoryState {
                     }
                     var row = NativeRowCodec.read(rows, dataset, fields);
                     bytes += NativeHistoryCapture.bytes(row);
-                    if (bytes > NativeHistoryCapture.MAX_STATE_BYTES) throw new VclException(
-                        "HISTORY_BUDGET_EXCEEDED",
-                        ""
-                    );
+                    if (bytes > NativeHistoryCapture.MAX_STATE_BYTES) {
+                        throw new VclException("HISTORY_BUDGET_EXCEEDED", "");
+                    }
                     if (
                         !row.recordId().equals(rows.getObject("captured_record", UUID.class)) ||
                         !NativeHistoryCapture.digest(

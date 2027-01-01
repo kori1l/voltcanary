@@ -52,9 +52,9 @@ public final class ConsultationWorker {
             versions = Map.copyOf(versions);
             inputs = Requirements.copy(inputs);
             references = Set.copyOf(references);
-            if (authorityEpoch == null || authorityEpoch.isBlank()) throw Requirements.invalid(
-                "CONSULTATION_AUTHORITY_REQUIRED"
-            );
+            if (authorityEpoch == null || authorityEpoch.isBlank()) {
+                throw Requirements.invalid("CONSULTATION_AUTHORITY_REQUIRED");
+            }
         }
 
         @Override
@@ -125,7 +125,9 @@ public final class ConsultationWorker {
             !route.correlation().messageId().equals(root.messageId()) ||
             !route.correlation().turnId().equals(root.requestId()) ||
             !route.correlation().requestId().equals(root.requestId())
-        ) throw new ModelRouting.Stop("CONSULTATION_TRACE_OR_PHASE_MISMATCH");
+        ) {
+            throw new ModelRouting.Stop("CONSULTATION_TRACE_OR_PHASE_MISMATCH");
+        }
         var turn = new AttemptLedger.Turn(
             root.owner(),
             root.conversationId(),
@@ -217,7 +219,9 @@ public final class ConsultationWorker {
         ) {
             return run(root, taskId, parent.revision(), authority, route, reader);
         }
-        if (parent.status() != Consultations.Status.WAITING_CHILD) return state;
+        if (parent.status() != Consultations.Status.WAITING_CHILD) {
+            return state;
+        }
         for (UUID childId : parent.children()) {
             var child = state.consultations().tasks().get(childId);
             if (!Consultations.TERMINAL.contains(child.status())) {
@@ -267,33 +271,36 @@ public final class ConsultationWorker {
 
         private Consultations.Task task() {
             var task = state.consultations().tasks().get(id);
-            if (task == null) throw new Requirements.Rejected(
-                FailureKind.NOT_FOUND,
-                "CONSULTATION_UNAVAILABLE"
-            );
+            if (task == null) {
+                throw new Requirements.Rejected(FailureKind.NOT_FOUND, "CONSULTATION_UNAVAILABLE");
+            }
             return task;
         }
 
         private String authorize() {
             state = store.read(root.owner(), root.planId());
             evidence = authority.current(root, task());
-            if (Consultations.TERMINAL.contains(task().status())) return AgentGraphRunner.END;
-            if (
-                task().status() == Consultations.Status.WAITING_USER && !wakeAfterAnswer()
-            ) return AgentGraphRunner.END;
-            if (
-                task().status() == Consultations.Status.WAITING_CHILD && !wakeAfterChildren()
-            ) return AgentGraphRunner.END;
-            if (
-                task().status() == Consultations.Status.WAITING_DATA && !wakeWithData()
-            ) return AgentGraphRunner.END;
+            if (Consultations.TERMINAL.contains(task().status())) {
+                return AgentGraphRunner.END;
+            }
+            if (task().status() == Consultations.Status.WAITING_USER && !wakeAfterAnswer()) {
+                return AgentGraphRunner.END;
+            }
+            if (task().status() == Consultations.Status.WAITING_CHILD && !wakeAfterChildren()) {
+                return AgentGraphRunner.END;
+            }
+            if (task().status() == Consultations.Status.WAITING_DATA && !wakeWithData()) {
+                return AgentGraphRunner.END;
+            }
             if (
                 task().status() == Consultations.Status.QUEUED &&
                 task().result() != null &&
                 ConsultationOutcome.NEED_DATA.isOutcomeOf(task().result()) &&
                 loaded.isEmpty() &&
                 !loadData(task())
-            ) return AgentGraphRunner.END;
+            ) {
+                return AgentGraphRunner.END;
+            }
             if (
                 task().status() == Consultations.Status.RUNNING &&
                 !root.requestId().equals(task().assignment().originatingTurnId())
@@ -339,7 +346,9 @@ public final class ConsultationWorker {
         }
 
         private boolean wakeAfterChildren() {
-            if (!ConsultationPolicy.childrenComplete(state.consultations(), task())) return false;
+            if (!ConsultationPolicy.childrenComplete(state.consultations(), task())) {
+                return false;
+            }
             String key = "children-wake:" + id + ":" + expected;
             wake(key);
             return true;
@@ -347,9 +356,13 @@ public final class ConsultationWorker {
 
         private boolean wakeWithData() {
             var task = task();
-            if (task.revision() != expected || task.exchanges() >= MAX_EXCHANGES) return false;
+            if (task.revision() != expected || task.exchanges() >= MAX_EXCHANGES) {
+                return false;
+            }
             exchange.requireResponse(task, state.requirements(), evidence.references());
-            if (!loadData(task)) return false;
+            if (!loadData(task)) {
+                return false;
+            }
             String key = "data-wake:" + id + ":" + expected;
             wake(key);
             return true;
@@ -395,7 +408,9 @@ public final class ConsultationWorker {
 
         private boolean loadData(Consultations.Task task) {
             var results = exchange.load(task, reader);
-            if (results.isEmpty()) return false;
+            if (results.isEmpty()) {
+                return false;
+            }
             loaded = results.get();
             evidence = authority.current(root, task);
             return true;
@@ -468,7 +483,9 @@ public final class ConsultationWorker {
 
         private String exchange() {
             var answer = exchange.consult(turn, route, state, task(), evidence, loaded);
-            if (answer.isEmpty()) return AgentGraphRunner.END;
+            if (answer.isEmpty()) {
+                return AgentGraphRunner.END;
+            }
             response = answer.get();
             return Node.ACCEPT.id();
         }

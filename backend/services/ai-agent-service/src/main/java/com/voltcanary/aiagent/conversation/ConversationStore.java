@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Conversation;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
@@ -17,12 +18,15 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import com.voltcanary.aiagent.settings.ConversationProperties;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -92,9 +96,9 @@ public class ConversationStore {
             user.accountId(),
             time(clock.instant())
         );
-        if (result.isEmpty()) throw AiAgentFailure.CONVERSATION_NOT_FOUND.because(
-            "Conversation unavailable"
-        );
+        if (result.isEmpty()) {
+            throw AiAgentFailure.CONVERSATION_NOT_FOUND.because("Conversation unavailable");
+        }
         return result.getFirst();
     }
 
@@ -102,12 +106,12 @@ public class ConversationStore {
         int size = size(limit);
         Conversation cursor = before == null ? null : get(user, before);
         String where = cursor == null ? "" : " and (created_at<? or (created_at=? and id<?))";
-        var params = new java.util.ArrayList<Object>(
+        var params = new ArrayList<Object>(
             List.of(user.userId(), user.accountId(), time(clock.instant()))
         );
-        if (cursor != null) params.addAll(
-            List.of(time(cursor.createdAt()), time(cursor.createdAt()), cursor.id())
-        );
+        if (cursor != null) {
+            params.addAll(List.of(time(cursor.createdAt()), time(cursor.createdAt()), cursor.id()));
+        }
         params.add(size + PAGE_LOOKAHEAD);
         var rows = jdbc.query(
             "select * from ai_conversations where user_id=? and account_id=? and expires_at>?" +
@@ -182,9 +186,9 @@ public class ConversationStore {
             var previous = jdbc.query(
                 "select * from ai_conversation_requests where conversation_id=? and request_id=?",
                 (row, index) -> {
-                    if (!hash.equals(row.getString("payload_hash"))) throw conflict(
-                        "Request payload changed"
-                    );
+                    if (!hash.equals(row.getString("payload_hash"))) {
+                        throw conflict("Request payload changed");
+                    }
                     return new Attempt(
                         ConversationRequestStatus.fromStored(row.getString("status")),
                         row.getObject("plan_id", UUID.class),
@@ -194,20 +198,22 @@ public class ConversationStore {
                 id,
                 request.requestId()
             );
-            if (!previous.isEmpty()) return previous.getFirst();
+            if (!previous.isEmpty()) {
+                return previous.getFirst();
+            }
             var current = get(user, id);
-            if (current.revision() != request.expectedRevision()) throw conflict(
-                "Conversation changed; reload current history"
-            );
+            if (current.revision() != request.expectedRevision()) {
+                throw conflict("Conversation changed; reload current history");
+            }
             Integer pending = jdbc.queryForObject(
                 "select count(*) from ai_conversation_requests where conversation_id=? and status=?",
                 Integer.class,
                 id,
                 ConversationRequestStatus.PENDING.name()
             );
-            if (pending != null && pending > NO_MATCHING_ROWS) throw conflict(
-                "Conversation has a pending request; reload its status"
-            );
+            if (pending != null && pending > NO_MATCHING_ROWS) {
+                throw conflict("Conversation has a pending request; reload its status");
+            }
             Instant now = clock.instant();
             jdbc.update(
                 "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,lease_until) values(?,?,?,?,?)",
@@ -271,7 +277,9 @@ public class ConversationStore {
                 request,
                 ConversationRequestStatus.PENDING.name()
             );
-            if (changed == NO_MATCHING_ROWS) return;
+            if (changed == NO_MATCHING_ROWS) {
+                return;
+            }
             append(
                 id,
                 request,
@@ -281,11 +289,9 @@ public class ConversationStore {
                 task,
                 outcome.requestStatus().name()
             );
-            if (plan != null) jdbc.update(
-                "update ai_conversations set last_plan_id=? where id=?",
-                plan,
-                id
-            );
+            if (plan != null) {
+                jdbc.update("update ai_conversations set last_plan_id=? where id=?", plan, id);
+            }
         });
     }
 
@@ -360,7 +366,7 @@ public class ConversationStore {
             for (var receipt : receipts) {
                 UUID receiptEvent = UUID.nameUUIDFromBytes(
                     (receipt.plan() + ":" + receipt.status().name()).getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8
+                        StandardCharsets.UTF_8
                     )
                 );
                 append(
@@ -391,30 +397,35 @@ public class ConversationStore {
                 group by p.id,p.result_json order by message_revision desc
                 """,
                 (row, index) -> {
-                    var result = new java.util.ArrayList<ConversationResource>();
+                    var result = new ArrayList<ConversationResource>();
                     try {
                         var receipt = mapper.readValue(
                             row.getString("result_json"),
                             ExecutePlanResponse.class
                         );
                         UUID review = row.getObject("id", UUID.class);
-                        if (
-                            !review.equals(receipt.planId())
-                        ) return List.<ConversationResource>of();
+                        if (!review.equals(receipt.planId())) {
+                            return List.<ConversationResource>of();
+                        }
                         for (var action : receipt.actions()) {
                             if (
                                 !AgentTool.CREATE_DEVICE.name().equals(action.tool()) ||
                                 action.status() != ActionExecutionStatus.SUCCESS ||
                                 action.result() == null
-                            ) continue;
+                            ) {
+                                continue;
+                            }
                             Object device = action.result().get("deviceId");
-                            if (device == null || action.actionId() == null) continue;
+                            if (device == null || action.actionId() == null) {
+                                continue;
+                            }
                             String name = AssistantMessages.DEVICE.text() + device;
                             if (
-                                action.result().get("device") instanceof
-                                    java.util.Map<?, ?> value &&
+                                action.result().get("device") instanceof Map<?, ?> value &&
                                 value.get("name") instanceof String label
-                            ) name = label;
+                            ) {
+                                name = label;
+                            }
                             Object source = action.result().get("sourceId");
                             result.add(
                                 new ConversationResource(
@@ -427,10 +438,7 @@ public class ConversationStore {
                                 )
                             );
                         }
-                    } catch (
-                        com.fasterxml.jackson.core.JsonProcessingException
-                        | IllegalArgumentException invalid
-                    ) {
+                    } catch (JsonProcessingException | IllegalArgumentException invalid) {
                         // Malformed legacy receipts cannot become resource identities.
                     }
                     return List.copyOf(result);
@@ -482,9 +490,9 @@ public class ConversationStore {
             user.accountId(),
             time(clock.instant())
         );
-        if (rows.isEmpty()) throw AiAgentFailure.CONVERSATION_NOT_FOUND.because(
-            "Conversation unavailable"
-        );
+        if (rows.isEmpty()) {
+            throw AiAgentFailure.CONVERSATION_NOT_FOUND.because("Conversation unavailable");
+        }
     }
 
     private void append(
@@ -562,9 +570,9 @@ public class ConversationStore {
     }
 
     private int size(int limit) {
-        if (
-            limit < MIN_PAGE_SIZE || limit > MAX_PAGE_SIZE
-        ) throw AiAgentFailure.PAGE_INVALID.because("Page size must be 1..100");
+        if (limit < MIN_PAGE_SIZE || limit > MAX_PAGE_SIZE) {
+            throw AiAgentFailure.PAGE_INVALID.because("Page size must be 1..100");
+        }
         return limit;
     }
 

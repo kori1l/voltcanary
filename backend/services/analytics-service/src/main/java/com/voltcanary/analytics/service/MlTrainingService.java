@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -183,14 +185,10 @@ public class MlTrainingService {
                 "page must be nonnegative and size must be between 1 and 200"
             );
         }
-        var pagination = org.springframework.data.domain.PageRequest.of(
+        var pagination = PageRequest.of(
             page,
             size,
-            org.springframework.data.domain.Sort.by(
-                org.springframework.data.domain.Sort.Direction.DESC,
-                "createdAt",
-                "id"
-            )
+            Sort.by(Sort.Direction.DESC, "createdAt", "id")
         );
         return trainingRunRepository
             .findByAccountIdAndStatusIn(accountId, filter.trainingStatuses(), pagination)
@@ -215,10 +213,12 @@ public class MlTrainingService {
                 )
             );
         rows.reload(run);
-        if (!accountId.equals(run.getAccountId())) throw new ApplicationFailure(
-            AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
-            "ML training run not found"
-        );
+        if (!accountId.equals(run.getAccountId())) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.TRAINING_RUN_NOT_FOUND,
+                "ML training run not found"
+            );
+        }
         if (
             run.getStatus() != MlTrainingRunStatus.QUEUED &&
             run.getStatus() != MlTrainingRunStatus.RUNNING

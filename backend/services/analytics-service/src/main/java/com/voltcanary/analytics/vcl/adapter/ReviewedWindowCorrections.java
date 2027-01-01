@@ -19,9 +19,12 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclSourceCoverage;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -73,7 +76,7 @@ final class ReviewedWindowCorrections {
     record HistoricalEvaluation(
         ComparedWindow value,
         JsonNode decision,
-        com.voltcanary.vcl.VclSourceCoverage proof,
+        VclSourceCoverage proof,
         boolean aggregate
     ) {}
 
@@ -99,10 +102,9 @@ final class ReviewedWindowCorrections {
             throw new VclException("WINDOW_CORRECTION_CONFIRMATION_REQUIRED", "");
         }
         var prepared = prepareHistoricalWindow(authorization, actor, request.window());
-        if (!prepared.digest().equals(request.confirmationDigest())) throw new VclException(
-            "WINDOW_CORRECTION_CHANGED",
-            ""
-        );
+        if (!prepared.digest().equals(request.confirmationDigest())) {
+            throw new VclException("WINDOW_CORRECTION_CHANGED", "");
+        }
         UUID correction = UUID.nameUUIDFromBytes(
             ("VCL_REVIEWED_WINDOW_CORRECTION/1\n" + prepared.digest()).getBytes(
                 StandardCharsets.UTF_8
@@ -150,7 +152,9 @@ final class ReviewedWindowCorrections {
             !matched &&
             !prepared.originalResult().path("alertBasis").isTextual() &&
             !prepared.originalResult().at("/decision/literal/value").booleanValue()
-        ) return List.of();
+        ) {
+            return List.of();
+        }
         var original = prepared.original();
         var schedule = prepared.schedule();
         var value = evaluation.value();
@@ -181,7 +185,9 @@ final class ReviewedWindowCorrections {
             original.pins(),
             "reviewed-measure:" + correction
         );
-        if (matched) data.put("alertBasis", measureId.toString());
+        if (matched) {
+            data.put("alertBasis", measureId.toString());
+        }
         var measure = new KeyedStateStore.Output(
             measureId,
             KeyedStateStore.OutputKind.MEASURE,
@@ -226,10 +232,9 @@ final class ReviewedWindowCorrections {
         try {
             return reconstructHistoricalWindow(authorization, actor, request);
         } catch (VclException failure) {
-            if ("SNAPSHOT_EXPIRED".equals(failure.code())) throw new VclException(
-                "EVIDENCE_EXPIRED",
-                ""
-            );
+            if ("SNAPSHOT_EXPIRED".equals(failure.code())) {
+                throw new VclException("EVIDENCE_EXPIRED", "");
+            }
             throw failure;
         }
     }
@@ -260,10 +265,9 @@ final class ReviewedWindowCorrections {
             )
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
         var bundle = compilationReads.bundle(deployment.account(), deployment.bundle());
-        if (!deployment.bundleDigest().equals(bundle.digest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        if (!deployment.bundleDigest().equals(bundle.digest())) {
+            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
+        }
         var document = compilationReads.document(bundle);
         var start = snapshots.restoreStartCheckpoint(
             authorization,
@@ -302,7 +306,9 @@ final class ReviewedWindowCorrections {
                 historical.key().occurrenceDigest()
             ) ||
             schedule.subjectLiteral() == null
-        ) throw new VclException("WINDOW_MEASURE_CHANGED", "");
+        ) {
+            throw new VclException("WINDOW_MEASURE_CHANGED", "");
+        }
         var source = start.source().sources().getFirst();
         var cut = new RuleStartCheckpoint.JournalCut(
             result.path("checkpoint").textValue(),
@@ -321,20 +327,18 @@ final class ReviewedWindowCorrections {
         var originalPins = result.has("referenceOverride")
             ? RuleStartCheckpointRecipe.referencePins(result.path("referenceOverride"))
             : start.references();
-        if (!originalPins.keySet().equals(start.references().keySet())) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!originalPins.keySet().equals(start.references().keySet())) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         var original = snapshots.prepareLookups(
             snapshot,
             compiler,
             authorization,
             RuleStartCheckpointRecipe.selections(originalPins)
         );
-        if (!original.referenceStartPins().equals(originalPins)) throw new VclException(
-            "INTERVAL_REFERENCE_CHANGED",
-            ""
-        );
+        if (!original.referenceStartPins().equals(originalPins)) {
+            throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+        }
         UUID proof = UUID.fromString(result.path("proof").textValue());
         String proofDigest = result.path("coverageDigest").textValue();
         var originalValue = evaluateHistoricalWindow(
@@ -348,8 +352,8 @@ final class ReviewedWindowCorrections {
         if (
             !originalValue.inputDigest().equals(result.path("inputDigest").textValue()) ||
             !originalValue.status().equals(result.path("status").textValue()) ||
-            !java.util.Objects.equals(originalValue.reason(), result.path("reason").textValue()) ||
-            !java.util.Objects.equals(
+            !Objects.equals(originalValue.reason(), result.path("reason").textValue()) ||
+            !Objects.equals(
                 originalValue.literal(),
                 result.path("literal").isNull() ? null : result.path("literal")
             )
@@ -423,7 +427,7 @@ final class ReviewedWindowCorrections {
         UUID proof,
         String proofDigest
     ) {
-        long checkpoint = com.voltcanary.vcl.VclObservationReadiness.checkpoint(cut.head());
+        long checkpoint = VclObservationReadiness.checkpoint(cut.head());
         var operator = lookup
             .compilation()
             .graph()
@@ -434,9 +438,9 @@ final class ReviewedWindowCorrections {
         var subject = ScalarValue.known(parser, schedule.subjectLiteral());
         if (operator.method() == VclGraphMethod.WINDOW_AGGREGATE) {
             var batch = lookup.journalAggregate(schedule.node());
-            if (
-                !batch.aggregateSubjectDigest(subject).equals(key.subjectDigest())
-            ) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+            if (!batch.aggregateSubjectDigest(subject).equals(key.subjectDigest())) {
+                throw new VclException("WINDOW_SUBJECT_INVALID", "");
+            }
             var evaluated = batch
                 .evaluateCovered(
                     subject,
@@ -446,14 +450,12 @@ final class ReviewedWindowCorrections {
                     (from, until) -> proof
                 )
                 .orElseThrow(() -> new VclException("WINDOW_FRONTIER_PENDING", ""));
-            if (!cut.equals(evaluated.cut())) throw new VclException(
-                "WINDOW_INPUT_CHECKPOINT_MISMATCH",
-                ""
-            );
-            if (!evaluated.proof().eventTimeDigest().equals(proofDigest)) throw new VclException(
-                "WINDOW_COVERAGE_CHANGED",
-                ""
-            );
+            if (!cut.equals(evaluated.cut())) {
+                throw new VclException("WINDOW_INPUT_CHECKPOINT_MISMATCH", "");
+            }
+            if (!evaluated.proof().eventTimeDigest().equals(proofDigest)) {
+                throw new VclException("WINDOW_COVERAGE_CHANGED", "");
+            }
             var result = new RuleCompilationSnapshot.WindowPreview(
                 evaluated.inputDigest(),
                 evaluated.value()
@@ -465,9 +467,9 @@ final class ReviewedWindowCorrections {
                 true
             );
         } else if (operator.method() == VclGraphMethod.INTERVAL_UNION_WINDOW) {
-            if (
-                !VclWindowSessionKernel.identity(subject).equals(key.subjectDigest())
-            ) throw new VclException("WINDOW_SUBJECT_INVALID", "");
+            if (!VclWindowSessionKernel.identity(subject).equals(key.subjectDigest())) {
+                throw new VclException("WINDOW_SUBJECT_INVALID", "");
+            }
             var evaluated = lookup
                 .finalizeIntervalUnion(
                     schedule.node(),
@@ -484,10 +486,9 @@ final class ReviewedWindowCorrections {
             ) {
                 throw new VclException("WINDOW_INPUT_CHECKPOINT_MISMATCH", "");
             }
-            if (!evaluated.proof().eventTimeDigest().equals(proofDigest)) throw new VclException(
-                "WINDOW_COVERAGE_CHANGED",
-                ""
-            );
+            if (!evaluated.proof().eventTimeDigest().equals(proofDigest)) {
+                throw new VclException("WINDOW_COVERAGE_CHANGED", "");
+            }
             var decision = lookup
                 .intervalDecision(schedule.node(), subject)
                 .evaluate(evaluated.result().localValue());
@@ -497,6 +498,8 @@ final class ReviewedWindowCorrections {
                 evaluated.proof(),
                 false
             );
-        } else throw new VclException("WINDOW_OPERATOR_REQUIRED", "");
+        } else {
+            throw new VclException("WINDOW_OPERATOR_REQUIRED", "");
+        }
     }
 }

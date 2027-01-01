@@ -32,7 +32,9 @@ public class ConnectorRuntimeHealthIndicator implements HealthIndicator {
     }
 
     private static Health.Builder status(boolean failed, boolean degraded) {
-        if (failed) return Health.down();
+        if (failed) {
+            return Health.down();
+        }
         return degraded ? Health.status("DEGRADED") : Health.up();
     }
 }

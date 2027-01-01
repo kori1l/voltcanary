@@ -8,7 +8,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -41,7 +43,7 @@ public final class JdbcPrivateKnowledge
 
     public JdbcPrivateKnowledge(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        var dataSource = java.util.Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource());
+        var dataSource = Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource());
         this.reads = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.reads.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.reads.setReadOnly(true);
@@ -49,7 +51,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public List<Hit> searchIds(Scope scope, String query, int limit) {
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 """
@@ -86,7 +90,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public Set<UUID> authorizeCorpora(Scope scope) {
-        if (scope.corpusIds().isEmpty()) return Set.of();
+        if (scope.corpusIds().isEmpty()) {
+            return Set.of();
+        }
         return Set.copyOf(
             scopedRead(scope, () ->
                 jdbc.query(
@@ -113,7 +119,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public Set<Hit> authorizeCurrent(Scope scope, List<Hit> candidates) {
-        if (scope.corpusIds().isEmpty() || candidates.isEmpty()) return Set.of();
+        if (scope.corpusIds().isEmpty() || candidates.isEmpty()) {
+            return Set.of();
+        }
         return scopedRead(scope, () ->
             Set.copyOf(
                 jdbc.query(
@@ -130,17 +138,21 @@ public final class JdbcPrivateKnowledge
         if (embedding.length == 0 || embedding.length > 16000 || limit < 1 || limit > 40) {
             throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
         }
-        var vector = new java.util.StringJoiner(",", "[", "]");
+        var vector = new StringJoiner(",", "[", "]");
         boolean nonzero = false;
         for (float value : embedding) {
-            if (!Float.isFinite(value)) throw new IllegalArgumentException(
-                "INVALID_KNOWLEDGE_VECTOR_QUERY"
-            );
+            if (!Float.isFinite(value)) {
+                throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
+            }
             nonzero |= value != 0;
             vector.add(Float.toString(value));
         }
-        if (!nonzero) throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
-        if (scope.corpusIds().isEmpty()) return List.of();
+        if (!nonzero) {
+            throw new IllegalArgumentException("INVALID_KNOWLEDGE_VECTOR_QUERY");
+        }
+        if (scope.corpusIds().isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 "SELECT " +
@@ -188,7 +200,9 @@ public final class JdbcPrivateKnowledge
 
     @Override
     public List<Evidence> hydrate(Scope scope, List<Hit> authorized) {
-        if (scope.corpusIds().isEmpty() || authorized.isEmpty()) return List.of();
+        if (scope.corpusIds().isEmpty() || authorized.isEmpty()) {
+            return List.of();
+        }
         return scopedRead(scope, () ->
             jdbc.query(
                 "SELECT " + IDS + ", c.chunk_text " + SCOPED + EXACT,

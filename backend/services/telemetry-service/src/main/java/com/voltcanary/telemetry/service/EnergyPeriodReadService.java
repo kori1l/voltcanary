@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -61,9 +62,9 @@ public class EnergyPeriodReadService {
             frame.to(),
             readWindow
         );
-        if (frame.compareFrom() != null) ranges.addAll(
-            ranges(meters, frame.compareFrom(), frame.compareTo(), readWindow)
-        );
+        if (frame.compareFrom() != null) {
+            ranges.addAll(ranges(meters, frame.compareFrom(), frame.compareTo(), readWindow));
+        }
         deadline.check();
         var stored = new EnergyReadingIndex(
             readings.readSelected(request.scope().accountId(), ranges)
@@ -92,18 +93,21 @@ public class EnergyPeriodReadService {
             "period",
             evidence.period(meters, stored, readWindow, frame.from(), frame.to(), deadline)
         );
-        if (frame.compareFrom() != null) result.set(
-            "baseline",
-            evidence.period(
-                meters,
-                stored,
-                readWindow,
-                frame.compareFrom(),
-                frame.compareTo(),
-                deadline
-            )
-        );
-        else result.putNull("baseline");
+        if (frame.compareFrom() != null) {
+            result.set(
+                "baseline",
+                evidence.period(
+                    meters,
+                    stored,
+                    readWindow,
+                    frame.compareFrom(),
+                    frame.compareTo(),
+                    deadline
+                )
+            );
+        } else {
+            result.putNull("baseline");
+        }
         return result;
     }
 
@@ -127,21 +131,23 @@ public class EnergyPeriodReadService {
             request.intervals() == null ||
             request.intervals().isEmpty() ||
             request.intervals().size() > EnergyReadPolicy.MAX_BATCH_INTERVALS
-        ) throw invalid(
-            "Choose" +
-                EnergyReadPolicy.MIN_BATCH_INTERVALS +
-                " to" +
-                EnergyReadPolicy.MAX_BATCH_INTERVALS +
-                " energy intervals"
-        );
+        ) {
+            throw invalid(
+                "Choose" +
+                    EnergyReadPolicy.MIN_BATCH_INTERVALS +
+                    " to" +
+                    EnergyReadPolicy.MAX_BATCH_INTERVALS +
+                    " energy intervals"
+            );
+        }
         var deadline = EnergyReadDeadline.start();
         Map<String, Selection> selections = new LinkedHashMap<>();
         List<EnergyReadingRepository.Range> ranges = new ArrayList<>();
         for (var interval : request.intervals()) {
             deadline.check();
-            if (
-                !valid(interval, request.scope()) || selections.containsKey(interval.key())
-            ) throw invalid("Invalid energy batch interval");
+            if (!valid(interval, request.scope()) || selections.containsKey(interval.key())) {
+                throw invalid("Invalid energy batch interval");
+            }
             var selection = select(request.scope(), interval, renewedScope);
             selections.put(interval.key(), selection);
             ranges.addAll(
@@ -215,9 +221,9 @@ public class EnergyPeriodReadService {
         ObjectNode subset = mapper.createObjectNode();
         ArrayNode devices = subset.putArray("devices");
         renewedScope.path("devices").forEach(device -> {
-            if (
-                interval.deviceIds().contains(UUID.fromString(device.path("id").asText()))
-            ) devices.add(device);
+            if (interval.deviceIds().contains(UUID.fromString(device.path("id").asText()))) {
+                devices.add(device);
+            }
         });
         Instant asOf = scope.time().asOf();
         var single = new DashboardEnergyReadRequest(
@@ -232,7 +238,7 @@ public class EnergyPeriodReadService {
                     null,
                     null
                 ),
-                java.util.Set.of(),
+                Set.of(),
                 List.of(),
                 1,
                 0,
@@ -283,15 +289,13 @@ public class EnergyPeriodReadService {
                 )
             );
         }
-        if (meters.size() > 1 && !request.independentMetersConfirmed()) throw invalid(
-            "Review independent physical meters before aggregating multiple devices"
-        );
+        if (meters.size() > 1 && !request.independentMetersConfirmed()) {
+            throw invalid("Review independent physical meters before aggregating multiple devices");
+        }
         validateBoundary(meters, frame.from(), frame.to());
-        if (frame.compareFrom() != null) validateBoundary(
-            meters,
-            frame.compareFrom(),
-            frame.compareTo()
-        );
+        if (frame.compareFrom() != null) {
+            validateBoundary(meters, frame.compareFrom(), frame.compareTo());
+        }
         return meters;
     }
 
@@ -303,18 +307,23 @@ public class EnergyPeriodReadService {
             .toList();
         for (int index = 0; index < selected.size(); index++) {
             EnergyMeterDefinition left = selected.get(index);
-            if (meters.size() > 1 && !left.topologyComplete()) throw invalid(
-                "Meter ancestry is unresolved; select a reviewed non-overlapping boundary"
-            );
+            if (meters.size() > 1 && !left.topologyComplete()) {
+                throw invalid(
+                    "Meter ancestry is unresolved; select a reviewed non-overlapping boundary"
+                );
+            }
             for (int next = index + 1; next < selected.size(); next++) {
                 EnergyMeterDefinition right = selected.get(next);
                 Instant start = left.effectiveFrom().isAfter(right.effectiveFrom())
                     ? left.effectiveFrom()
                     : right.effectiveFrom();
                 Instant end = left.effectiveTo() == null ? to : left.effectiveTo();
-                if (right.effectiveTo() != null && right.effectiveTo().isBefore(end)) end =
-                    right.effectiveTo();
-                if (!start.isBefore(end)) continue;
+                if (right.effectiveTo() != null && right.effectiveTo().isBefore(end)) {
+                    end = right.effectiveTo();
+                }
+                if (!start.isBefore(end)) {
+                    continue;
+                }
                 if (
                     left.physicalMeterId().equals(right.physicalMeterId()) ||
                     left.ancestorPhysicalMeterIds().contains(right.physicalMeterId()) ||
@@ -338,13 +347,17 @@ public class EnergyPeriodReadService {
         for (Meter meter : meters) {
             for (var window : meter.windows()) {
                 var epoch = window.definition();
-                if (!EnergyPeriodEvidence.overlaps(epoch, from, to)) continue;
+                if (!EnergyPeriodEvidence.overlaps(epoch, from, to)) {
+                    continue;
+                }
                 Instant start = readWindow.from().isAfter(window.from())
                     ? readWindow.from()
                     : window.from();
                 boolean inclusive = window.to() == null || readWindow.to().isBefore(window.to());
                 Instant end = inclusive ? readWindow.to() : window.to();
-                if (start.isAfter(end) || (start.equals(end) && !inclusive)) continue;
+                if (start.isAfter(end) || (start.equals(end) && !inclusive)) {
+                    continue;
+                }
                 ranges.add(
                     new EnergyReadingRepository.Range(
                         meter.deviceId(),

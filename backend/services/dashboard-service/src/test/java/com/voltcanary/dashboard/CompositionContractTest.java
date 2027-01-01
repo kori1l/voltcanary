@@ -24,6 +24,7 @@ import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -47,7 +48,7 @@ class CompositionContractTest {
         }
         var service = service(contract.path("devices"));
         var actor = new DashboardActor(new UUID(0, 1), new UUID(0, 2));
-        return java.util.stream.StreamSupport.stream(contract.path("cases").spliterator(), false)
+        return StreamSupport.stream(contract.path("cases").spliterator(), false)
             .map(recorded ->
                 DynamicTest.dynamicTest(recorded.path("name").asText(), () -> {
                     var prepared = service.prepare(
@@ -69,7 +70,9 @@ class CompositionContractTest {
 
     private DashboardCompositionPreparation service(JsonNode devices) throws IOException {
         var ownership = mock(DashboardOwnership.class);
-        when(ownership.readableDevices(eq(OWNER), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(ownership.readableDevices(eq(OWNER), any(), any())).thenAnswer(call ->
+            call.getArgument(1)
+        );
         var catalogue = mock(TemplateDeviceCatalogue.class);
         for (var item : devices) {
             var device = mapper.treeToValue(item, TemplateDeviceCatalogue.Device.class);

@@ -12,6 +12,7 @@ import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,7 +33,9 @@ public class PendingVariableEvents {
         initialDelay = VariablePendingPolicy.RETRY_INTERVAL_MILLIS
     )
     public void retryPending() {
-        if (!properties.isEnabled()) return;
+        if (!properties.isEnabled()) {
+            return;
+        }
         for (UUID id : store.pending(VariablePendingPolicy.RETRY_BATCH_ROWS)) {
             try {
                 transactions.executeWithoutResult(status -> {
@@ -40,7 +43,9 @@ public class PendingVariableEvents {
                     if (
                         parked.isEmpty() ||
                         parked.get().status() != PendingVariableEventStatus.PENDING
-                    ) return;
+                    ) {
+                        return;
+                    }
                     TelemetryReceivedEvent event = decode(parked.get().payload());
                     if (parked.get().attempts() >= VariablePendingPolicy.MAX_ATTEMPTS) {
                         deadLetters.publish(
@@ -55,7 +60,7 @@ public class PendingVariableEvents {
                     store.attempted(id);
                 });
             } catch (RuntimeException failure) {
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn(
+                LoggerFactory.getLogger(getClass()).warn(
                     "Pending variable event retry failed eventId={} cause={}",
                     id,
                     failure.getClass().getSimpleName()

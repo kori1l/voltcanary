@@ -17,6 +17,7 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclType;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -96,9 +97,12 @@ final class NativeSnapshotAsOf {
             for (int ordinal = 0; ordinal < rows.size(); ordinal++) {
                 var values = rows.get(ordinal).values();
                 var keys = new HashMap<UUID, JsonNode>();
-                for (UUID field : projection.keyFieldIds())
+                for (UUID field : projection.keyFieldIds()) {
                     keys.put(field, values.get(field).path("value"));
-                if (keys.values().stream().anyMatch(JsonNode::isNull)) continue;
+                }
+                if (keys.values().stream().anyMatch(JsonNode::isNull)) {
+                    continue;
+                }
                 var interval = values.get(projection.intervalFieldId()).path("value");
                 insert.setObject(1, id);
                 insert.setInt(2, ordinal);
@@ -139,29 +143,34 @@ final class NativeSnapshotAsOf {
             query.setInt(6, KNOWN_INTERVAL_PRIORITY);
             query.setInt(7, EXACT_ONE_PROBE_ROWS);
             try (var matches = query.executeQuery()) {
-                if (!matches.next()) return new AsOf(
-                    VclAsOfStatus.UNKNOWN,
-                    VclAsOfReason.ASOF_MISSING,
-                    null,
-                    manifest
-                );
-                if (matches.getObject(2) == null) return new AsOf(
-                    VclAsOfStatus.UNKNOWN,
-                    VclAsOfReason.ASOF_INTERVAL_UNKNOWN,
-                    null,
-                    manifest
-                );
+                if (!matches.next()) {
+                    return new AsOf(
+                        VclAsOfStatus.UNKNOWN,
+                        VclAsOfReason.ASOF_MISSING,
+                        null,
+                        manifest
+                    );
+                }
+                if (matches.getObject(2) == null) {
+                    return new AsOf(
+                        VclAsOfStatus.UNKNOWN,
+                        VclAsOfReason.ASOF_INTERVAL_UNKNOWN,
+                        null,
+                        manifest
+                    );
+                }
                 int ordinal = matches.getInt(1);
-                if (matches.next()) return new AsOf(
-                    VclAsOfStatus.UNKNOWN,
-                    VclAsOfReason.ASOF_AMBIGUOUS,
-                    null,
-                    manifest
-                );
-                if (ordinal < 0 || ordinal >= rows.size()) throw new VclException(
-                    "SNAPSHOT_INTEGRITY",
-                    ""
-                );
+                if (matches.next()) {
+                    return new AsOf(
+                        VclAsOfStatus.UNKNOWN,
+                        VclAsOfReason.ASOF_AMBIGUOUS,
+                        null,
+                        manifest
+                    );
+                }
+                if (ordinal < 0 || ordinal >= rows.size()) {
+                    throw new VclException("SNAPSHOT_INTEGRITY", "");
+                }
                 return new AsOf(VclAsOfStatus.KNOWN, null, rows.get(ordinal), manifest);
             }
         }
@@ -186,7 +195,9 @@ final class NativeSnapshotAsOf {
     ) throws SQLException {
         requireTime(start);
         requireTime(end);
-        if (!start.isBefore(end)) throw new VclException("ASOF_TIME_INVALID", "");
+        if (!start.isBefore(end)) {
+            throw new VclException("ASOF_TIME_INVALID", "");
+        }
         var read = intervals(connection, dataset, start, end, keys, rows, manifest);
         return new AsOfSplit(segments(start, end, read), manifest);
     }
@@ -252,10 +263,12 @@ final class NativeSnapshotAsOf {
     private static List<AsOfSegment> segments(Instant start, Instant end, Intervals read) {
         var boundaries = new TreeSet<>(List.of(start, end));
         for (var interval : read.known()) {
-            if (interval.start().isAfter(start)) boundaries.add(interval.start());
-            if (interval.end() != null && interval.end().isBefore(end)) boundaries.add(
-                interval.end()
-            );
+            if (interval.start().isAfter(start)) {
+                boundaries.add(interval.start());
+            }
+            if (interval.end() != null && interval.end().isBefore(end)) {
+                boundaries.add(interval.end());
+            }
         }
         var segments = new ArrayList<AsOfSegment>();
         int remainingRowBytes = MAX_SPLIT_ROW_BYTES;
@@ -272,9 +285,11 @@ final class NativeSnapshotAsOf {
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
                 remainingRowBytes -= VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    .getBytes(StandardCharsets.UTF_8)
                     .length;
-                if (remainingRowBytes < 0) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
+                if (remainingRowBytes < 0) {
+                    throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
+                }
             }
             segments.add(
                 new AsOfSegment(
@@ -323,7 +338,7 @@ final class NativeSnapshotAsOf {
             : dataset.schema().type(field);
     }
 
-    private static java.time.OffsetDateTime timestamp(JsonNode value) {
+    private static OffsetDateTime timestamp(JsonNode value) {
         return value.isTextual() ? Instant.parse(value.textValue()).atOffset(ZoneOffset.UTC) : null;
     }
 
@@ -335,8 +350,12 @@ final class NativeSnapshotAsOf {
 
     /** Null when exactly one row applies. */
     private static VclAsOfReason unusable(boolean unknown, int matches) {
-        if (unknown) return VclAsOfReason.ASOF_INTERVAL_UNKNOWN;
-        if (matches == 0) return VclAsOfReason.ASOF_MISSING;
+        if (unknown) {
+            return VclAsOfReason.ASOF_INTERVAL_UNKNOWN;
+        }
+        if (matches == 0) {
+            return VclAsOfReason.ASOF_MISSING;
+        }
         return matches >= EXACT_ONE_PROBE_ROWS ? VclAsOfReason.ASOF_AMBIGUOUS : null;
     }
 }

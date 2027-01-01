@@ -77,12 +77,13 @@ public class DashboardCompositionPreparation {
 
     public Prepared prepare(DashboardActor actor, String authorization, Request request) {
         requireBounded(request);
-        var period = request.period() == null
-            ? Optional.of(DEFAULT_PERIOD)
-            : CapabilityPeriod.named(request.period());
-        if (period.isEmpty()) return question(
-            DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text()
-        );
+        var period =
+            request.period() == null
+                ? Optional.of(DEFAULT_PERIOD)
+                : CapabilityPeriod.named(request.period());
+        if (period.isEmpty()) {
+            return question(DashboardMessages.SELECT_A_SUPPORTED_RELATIVE_PERIOD.text());
+        }
         Map<UUID, TemplateDeviceCatalogue.Device> devices = authorizedDevices(
             actor,
             authorization,
@@ -105,11 +106,13 @@ public class DashboardCompositionPreparation {
         List<DashboardDefinition.Widget> widgets = new ArrayList<>();
         var keys = new HashSet<String>();
         for (Panel panel : request.widgets()) {
-            if (
-                panel == null || panel.key() == null || !keys.add(panel.key())
-            ) throw CompositionPanelCompiler.invalid("Invalid widget type, key, title or size");
+            if (panel == null || panel.key() == null || !keys.add(panel.key())) {
+                throw CompositionPanelCompiler.invalid("Invalid widget type, key, title or size");
+            }
             var compiled = panels.compile(panel, selection);
-            if (compiled.question() != null) return question(compiled.question());
+            if (compiled.question() != null) {
+                return question(compiled.question());
+            }
             widgets.add(compiled.widget());
         }
         var parts = new DefinitionParts(mapper);
@@ -182,7 +185,9 @@ public class DashboardCompositionPreparation {
             );
         }
         Map<UUID, TemplateDeviceCatalogue.Device> devices = new LinkedHashMap<>();
-        for (UUID id : deviceIds) devices.put(id, catalogue.read(authorization, id));
+        for (UUID id : deviceIds) {
+            devices.put(id, catalogue.read(authorization, id));
+        }
         return devices;
     }
 

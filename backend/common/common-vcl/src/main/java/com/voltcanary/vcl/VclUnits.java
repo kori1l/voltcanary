@@ -1,5 +1,6 @@
 package com.voltcanary.vcl;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.Map;
@@ -15,9 +16,9 @@ public final class VclUnits {
         boolean absolute
     ) {
         public Unit {
-            if (factor.signum() <= 0 || divisor.signum() <= 0) throw new IllegalArgumentException(
-                "Unit factors must be positive"
-            );
+            if (factor.signum() <= 0 || divisor.signum() <= 0) {
+                throw new IllegalArgumentException("Unit factors must be positive");
+            }
         }
     }
 
@@ -65,7 +66,7 @@ public final class VclUnits {
     }
 
     public String digest() {
-        var json = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var json = JsonNodeFactory.instance.objectNode();
         units
             .entrySet()
             .stream()

@@ -71,7 +71,9 @@ final class DeployedRuleBundles {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw invalid(code);
+        if (!valid) {
+            throw invalid(code);
+        }
     }
 
     private static VclException invalid(String code) {

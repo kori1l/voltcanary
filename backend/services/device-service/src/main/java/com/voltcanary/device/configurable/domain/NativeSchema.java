@@ -13,6 +13,7 @@ import com.voltcanary.vcl.VclStorageMode;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,16 +56,15 @@ public final class NativeSchema {
             fieldsById.put(fieldId, field);
             typesById.put(fieldId, VclType.from(field));
         }
-        fields = java.util.Collections.unmodifiableMap(fieldsById);
+        fields = Collections.unmodifiableMap(fieldsById);
         types = Map.copyOf(typesById);
     }
 
     public static NativeSchema compile(String json, VclMetadata metadata) {
         var schema = compileRevision(json, metadata);
-        if (schema.revision() != INITIAL_SCHEMA_REVISION) throw new VclException(
-            "SCHEMA_MIGRATION_REQUIRED",
-            "/spec/revision"
-        );
+        if (schema.revision() != INITIAL_SCHEMA_REVISION) {
+            throw new VclException("SCHEMA_MIGRATION_REQUIRED", "/spec/revision");
+        }
         return schema;
     }
 
@@ -123,13 +123,17 @@ public final class NativeSchema {
 
     public JsonNode field(UUID id) {
         var field = fields.get(id);
-        if (field == null) throw new VclException("FIELD_NOT_IN_SCOPE", "");
+        if (field == null) {
+            throw new VclException("FIELD_NOT_IN_SCOPE", "");
+        }
         return field.deepCopy();
     }
 
     public VclType type(UUID id) {
         var type = types.get(id);
-        if (type == null) throw new VclException("FIELD_NOT_IN_SCOPE", "");
+        if (type == null) {
+            throw new VclException("FIELD_NOT_IN_SCOPE", "");
+        }
         return type;
     }
 

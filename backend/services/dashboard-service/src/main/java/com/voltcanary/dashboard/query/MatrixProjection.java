@@ -72,7 +72,9 @@ final class MatrixProjection {
             int i = config.offset();
             i < Math.min(rows.size(), config.offset() + config.rows());
             i++
-        ) visible.add(rows.get(i));
+        ) {
+            visible.add(rows.get(i));
+        }
         result.set("rows", visible);
         result.put("hasNext", config.offset() + visible.size() < rows.size());
     }
@@ -89,16 +91,18 @@ final class MatrixProjection {
             critical = 0,
             riskKnown = 0;
         double riskSum = 0;
-        for (JsonNode incident : evidence.get(EvidenceOwner.INCIDENTS).path("byDevice"))
+        for (JsonNode incident : evidence.get(EvidenceOwner.INCIDENTS).path("byDevice")) {
             if (ids.contains(incident.path("deviceId").asText())) {
                 active += incident.path("activeNow").asLong();
                 critical += incident.path("criticalOpenNow").asLong();
             }
-        for (JsonNode risk : evidence.get(EvidenceOwner.ANALYTICS).path("risks"))
+        }
+        for (JsonNode risk : evidence.get(EvidenceOwner.ANALYTICS).path("risks")) {
             if (ids.contains(risk.path("deviceId").asText()) && risk.path("score").isNumber()) {
                 riskKnown++;
                 riskSum += risk.path("score").asDouble();
             }
+        }
         row.put("activeIncidents", active)
             .put("criticalIncidents", critical)
             .put("riskEvidenceDevices", riskKnown)
@@ -108,13 +112,17 @@ final class MatrixProjection {
             );
         row.putNull("energy");
         row.put("energyState", MatrixTimeBasis.UNSUPPORTED_DEPENDENCY.name());
-        if (riskKnown == 0 || !Double.isFinite(riskSum)) row.putNull("riskMean");
-        else row.put("riskMean", riskSum / riskKnown);
+        if (riskKnown == 0 || !Double.isFinite(riskSum)) {
+            row.putNull("riskMean");
+        } else {
+            row.put("riskMean", riskSum / riskKnown);
+        }
         Set<String> measured = new HashSet<>();
-        for (JsonNode sample : evidence.get(EvidenceOwner.TELEMETRY).path("latest"))
-            if (ids.contains(sample.path("deviceId").asText())) measured.add(
-                sample.path("deviceId").asText()
-            );
+        for (JsonNode sample : evidence.get(EvidenceOwner.TELEMETRY).path("latest")) {
+            if (ids.contains(sample.path("deviceId").asText())) {
+                measured.add(sample.path("deviceId").asText());
+            }
+        }
         row.put("measurementEvidenceDevices", measured.size()).put(
             "measurementUnknownDevices",
             ids.size() - measured.size()

@@ -94,7 +94,9 @@ public final class VclJournalInputPlan {
         boolean unresolved = false;
         for (var filter : filters) {
             var result = EVALUATOR.evaluate(filter, fields, decimal, scope);
-            if (result.isFailure()) throw new VclException(result.reason(), "");
+            if (result.isFailure()) {
+                throw new VclException(result.reason(), "");
+            }
             if (result.status() != ScalarValue.Status.OK || result.isNull()) {
                 unresolved = true;
             } else if (!result.literal().path("value").booleanValue()) {

@@ -58,9 +58,11 @@ public class DeviceDataChoices {
     List<Choice> of(UUID id, DashboardCapabilityEvidence.Device device, Request request) {
         var choices = new ArrayList<Choice>();
         addMetrics(choices, id, device, request);
-        if (device.type().equals(DeviceTypeCodes.VEHICLE)) for (var source : device.sources()) {
-            addPosition(choices, id, source, request);
-            addVehicleFields(choices, id, device, source, request);
+        if (device.type().equals(DeviceTypeCodes.VEHICLE)) {
+            for (var source : device.sources()) {
+                addPosition(choices, id, source, request);
+                addVehicleFields(choices, id, device, source, request);
+            }
         }
         choices.add(
             choice(
@@ -87,7 +89,9 @@ public class DeviceDataChoices {
         Request request
     ) {
         for (var metric : device.metrics()) {
-            if (metric.name().startsWith(VARIABLE_METRIC_PREFIX)) continue;
+            if (metric.name().startsWith(VARIABLE_METRIC_PREFIX)) {
+                continue;
+            }
             choices.add(
                 choice(
                     id,
@@ -142,7 +146,7 @@ public class DeviceDataChoices {
         DashboardCapabilityEvidence.Source source,
         Request request
     ) {
-        for (var field : device.fields())
+        for (var field : device.fields()) {
             if (field.sourceId().equals(source.externalId())) {
                 choices.add(
                     choice(
@@ -166,6 +170,7 @@ public class DeviceDataChoices {
                     )
                 );
             }
+        }
     }
 
     private List<View> views(Data data, Request request) {
@@ -181,14 +186,22 @@ public class DeviceDataChoices {
                 !manifest.supported() ||
                 family.widgetKind() != descriptor.dataKind() ||
                 !descriptor.valueTypes().contains(valueType)
-            ) continue;
+            ) {
+                continue;
+            }
             if (
                 family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC &&
                 !manifest.units().contains(data.unit())
-            ) continue;
-            if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD && !sourcePeriod) continue;
+            ) {
+                continue;
+            }
+            if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD && !sourcePeriod) {
+                continue;
+            }
             CapabilityPurpose role = role(manifest);
-            if (purpose != null && purpose != role) continue;
+            if (purpose != null && purpose != role) {
+                continue;
+            }
             var visualizations = descriptor
                 .visualizations()
                 .stream()
@@ -222,12 +235,12 @@ public class DeviceDataChoices {
     }
 
     private CapabilityPurpose role(Manifest manifest) {
-        if (
-            manifest.capabilities().dataKind() == WidgetDataKind.DOMAIN_EVIDENCE
-        ) return CapabilityPurpose.DOMAIN;
-        if (
-            manifest.capabilities().valueTypes().contains(CapabilityValueType.COORDINATES)
-        ) return CapabilityPurpose.MAP;
+        if (manifest.capabilities().dataKind() == WidgetDataKind.DOMAIN_EVIDENCE) {
+            return CapabilityPurpose.DOMAIN;
+        }
+        if (manifest.capabilities().valueTypes().contains(CapabilityValueType.COORDINATES)) {
+            return CapabilityPurpose.MAP;
+        }
         return manifest.timeBasis() == ManifestTimeBasis.SNAPSHOT
             ? CapabilityPurpose.CURRENT
             : CapabilityPurpose.HISTORY;

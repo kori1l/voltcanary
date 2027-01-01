@@ -4,6 +4,7 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
+import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import java.time.Clock;
@@ -23,7 +24,7 @@ public class SourceRuntimeLifecycle {
     private final DeviceRepository devices;
     private final DataSourceRepository sources;
     private final SourceRuntimeConfigEventPublisher events;
-    private final com.voltcanary.device.repository.AccountRepository accounts;
+    private final AccountRepository accounts;
     private final Clock clock;
 
     @Transactional(propagation = Propagation.REQUIRED)
@@ -45,10 +46,7 @@ public class SourceRuntimeLifecycle {
         refresh(device.getAccountId(), List.of(device.getId()), false);
     }
 
-    public void repairInactive(
-        UUID accountId,
-        com.voltcanary.common.events.identity.AccountStatus accountStatus
-    ) {
+    public void repairInactive(UUID accountId, AccountStatus accountStatus) {
         refresh(
             accountId,
             devices
@@ -56,10 +54,8 @@ public class SourceRuntimeLifecycle {
                 .stream()
                 .filter(
                     device ->
-                        accountStatus !=
-                            com.voltcanary.common.events.identity.AccountStatus.ACTIVE ||
-                        device.getStatus() !=
-                            com.voltcanary.common.events.device.DeviceStatus.ACTIVE
+                        accountStatus != AccountStatus.ACTIVE ||
+                        device.getStatus() != DeviceStatus.ACTIVE
                 )
                 .map(Device::getId)
                 .toList(),
@@ -68,7 +64,9 @@ public class SourceRuntimeLifecycle {
     }
 
     private void refresh(UUID accountId, List<UUID> deviceIds, boolean repairOnly) {
-        if (deviceIds.isEmpty()) return;
+        if (deviceIds.isEmpty()) {
+            return;
+        }
         var changed = sources
             .lockForRuntimeByDeviceIds(deviceIds)
             .stream()

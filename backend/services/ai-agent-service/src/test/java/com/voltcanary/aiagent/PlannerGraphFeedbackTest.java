@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.voltcanary.aiagent.adapter.PlannerBindingScope;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -22,6 +24,8 @@ import com.voltcanary.aiagent.orchestration.plan.GraphRejection;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.PrimaryPlannerChecks;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -262,7 +266,7 @@ class PlannerGraphFeedbackTest {
         assertTrue(unknown.diagnostic().startsWith(GraphRejection.UNKNOWN_OUTPUT_KEY.name()));
         assertTrue(unknown.diagnostic().contains("outputKeys of that step are [deviceId]"));
         var proposal = output("source", "dataSourceId");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) proposal.path("steps"))
+        ((ArrayNode) proposal.path("steps"))
             .addObject()
             .put("stepId", "source")
             .put("intentId", SOURCE);
@@ -273,7 +277,7 @@ class PlannerGraphFeedbackTest {
         assertDoesNotThrow(() -> scope.validate(output("missing", "deviceId")));
     }
 
-    private com.fasterxml.jackson.databind.JsonNode output(String producer, String key) {
+    private JsonNode output(String producer, String key) {
         var proposal = f.mapper.createObjectNode();
         var step = proposal
             .putArray("steps")
@@ -290,13 +294,13 @@ class PlannerGraphFeedbackTest {
         return proposal;
     }
 
-    private String supersedable(com.fasterxml.jackson.databind.JsonNode request) {
+    private String supersedable(JsonNode request) {
         var projection = new PrimaryPlannerProjection(
             f.mapper,
             request,
             f.validator.projection("plannerResponse")
         );
-        var ids = new java.util.ArrayList<String>();
+        var ids = new ArrayList<String>();
         projection
             .request()
             .path("supersedableStepIds")
@@ -344,7 +348,7 @@ class PlannerGraphFeedbackTest {
     }
 
     private AssistantProtocol.PlannerResponse plan(AssistantProtocol.StepProposal... steps) {
-        var goals = java.util.Arrays.stream(steps)
+        var goals = Arrays.stream(steps)
             .map(step ->
                 new AssistantProtocol.GoalProposal(step.goalIds().getFirst(), MESSAGE, "Do it")
             )
@@ -446,7 +450,7 @@ class PlannerGraphFeedbackTest {
         List<IntentPlans.Confirmed> facts
     ) {
         var skills = new LinkedHashMap<String, IntentPlans.Skill>();
-        var goals = new java.util.ArrayList<AssistantProtocol.Goal>();
+        var goals = new ArrayList<AssistantProtocol.Goal>();
         for (var step : steps) {
             var manifest = f.registry.manifest(
                 step.intentId(),

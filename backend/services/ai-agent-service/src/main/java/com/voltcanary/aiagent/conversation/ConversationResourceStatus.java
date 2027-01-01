@@ -11,7 +11,9 @@ public enum ConversationResourceStatus {
 
     @JsonCreator
     public static ConversationResourceStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Resource status is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Resource status is required");
+        }
         return valueOf(value);
     }
 }

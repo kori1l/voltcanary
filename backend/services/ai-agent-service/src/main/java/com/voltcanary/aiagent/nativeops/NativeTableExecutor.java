@@ -1,14 +1,19 @@
 package com.voltcanary.aiagent.nativeops;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingReview;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -43,11 +48,9 @@ public class NativeTableExecutor {
         var expected = expected(action);
         var before = owner.inspect(authorization, expected.reviewId());
         check(expected, before);
-        if (before.status() == NativeReviewStatus.SUCCEEDED) return committed(
-            expected,
-            before,
-            authorization
-        );
+        if (before.status() == NativeReviewStatus.SUCCEEDED) {
+            return committed(expected, before, authorization);
+        }
         require(
             before.status() == NativeReviewStatus.PREPARED ||
                 before.status() == NativeReviewStatus.UNKNOWN ||
@@ -99,7 +102,7 @@ public class NativeTableExecutor {
             revision.isIntegralNumber() && revision.canConvertToLong(),
             "NATIVE_MAPPING_REVIEW_REQUIRED"
         );
-        var scope = new com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope(
+        var scope = new AuthorizedPlanningContext.Scope(
             UUID.fromString(value.path("userId").asText()),
             UUID.fromString(value.path("accountId").asText())
         );
@@ -114,7 +117,7 @@ public class NativeTableExecutor {
         require(
             example.isObject() &&
                 example.size() == MATERIALIZATION_EXAMPLE_FIELD_COUNT &&
-                com.voltcanary.vcl.VclSourceMappingReview.convert(
+                VclSourceMappingReview.convert(
                     VclSourceFieldType.TEXT,
                     mapping.conversion(),
                     example.path("sample")
@@ -124,10 +127,7 @@ public class NativeTableExecutor {
         var receipt = inspect
             ? mapping.inspect(owner, authorization, scope)
             : mapping.confirm(owner, authorization, scope);
-        return mapper.convertValue(
-            receipt,
-            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
-        );
+        return mapper.convertValue(receipt, new TypeReference<Map<String, Object>>() {});
     }
 
     public Map<String, Object> reconcile(AgentAction action, String authorization) {
@@ -141,7 +141,9 @@ public class NativeTableExecutor {
                     !Set.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                         current.status()
                     )
-                ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+                ) {
+                    throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+                }
                 current = owner.reconcile(authorization, current.id());
             }
             checkResult(expected, current);
@@ -225,7 +227,7 @@ public class NativeTableExecutor {
                 expected.document().spec().equals(review.diff()),
             "NATIVE_OWNER_REVIEW_CHANGED"
         );
-        var reviewedFields = new java.util.HashSet<UUID>();
+        var reviewedFields = new HashSet<UUID>();
         expected
             .document()
             .spec()
@@ -251,13 +253,13 @@ public class NativeTableExecutor {
         NativeOwnerClient.Review review,
         String authorization
     ) {
-        if (
-            !(review.status() == NativeReviewStatus.SUCCEEDED)
-        ) throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+        if (!(review.status() == NativeReviewStatus.SUCCEEDED)) {
+            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNRESOLVED");
+        }
         try {
             var response = owner.dataset(authorization, expected.datasetId());
             var actual = VclDatasetDescriptions.parse(
-                response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                response.toString().getBytes(StandardCharsets.UTF_8)
             );
             require(
                 actual.id().equals(expected.datasetId()) &&
@@ -295,6 +297,8 @@ public class NativeTableExecutor {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new IllegalArgumentException(code);
+        if (!condition) {
+            throw new IllegalArgumentException(code);
+        }
     }
 }

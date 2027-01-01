@@ -32,9 +32,13 @@ public class DashboardQueryCache {
             invalidate(actor);
             return null;
         }
-        if (forceRefresh) return null;
+        if (forceRefresh) {
+            return null;
+        }
         Cached hit = entries.get(key);
-        if (hit == null || !hit.actor().equals(actor)) return null;
+        if (hit == null || !hit.actor().equals(actor)) {
+            return null;
+        }
         Batch batch = hit.batch();
         return new Batch(
             batch.dashboardId(),
@@ -69,7 +73,9 @@ public class DashboardQueryCache {
                     panel ->
                         panel.status() != PanelStatus.READY && panel.status() != PanelStatus.NO_DATA
                 )
-        ) return;
+        ) {
+            return;
+        }
         entries.remove(key);
         while (
             !entries.isEmpty() &&

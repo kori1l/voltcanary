@@ -68,13 +68,17 @@ final class RecordPageProjection {
         if (
             widget.presentation() == null ||
             !HIGH_OR_UNKNOWN_RISK_FILTER.equals(widget.presentation().path("riskFilter").asText())
-        ) return source;
+        ) {
+            return source;
+        }
         ObjectNode selected = source.deepCopy();
         ArrayNode rows = selected.putArray("risks");
         Set<String> known = new HashSet<>();
         source.path("risks").forEach(row -> {
             known.add(row.path("deviceId").asText());
-            if (needsAttention(row.path("level")) || !row.path("score").isNumber()) rows.add(row);
+            if (needsAttention(row.path("level")) || !row.path("score").isNumber()) {
+                rows.add(row);
+            }
         });
         scope
             .devices()
@@ -103,7 +107,9 @@ final class RecordPageProjection {
             int i = config.offset();
             i < Math.min(sorted.size(), config.offset() + config.rows());
             i++
-        ) rows.add(visible.apply(sorted.get(i).deepCopy()));
+        ) {
+            rows.add(visible.apply(sorted.get(i).deepCopy()));
+        }
         result
             .put("total", sorted.size())
             .put("hasNext", config.offset() + rows.size() < sorted.size())

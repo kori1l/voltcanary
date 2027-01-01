@@ -4,6 +4,7 @@ import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -26,11 +27,15 @@ final class DeviceTaskContext {
         if (
             !request.find() ||
             request.group(2).matches(AssistantLanguage.PATTERN_NON_DEVICE_RESOURCE.value())
-        ) return false;
+        ) {
+            return false;
+        }
         if (
             request.group(1).matches(AssistantLanguage.PATTERN_SIMULATION_REQUEST.value()) ||
             message.matches(AssistantLanguage.PATTERN_WITH_SIMULATOR.value())
-        ) return false;
+        ) {
+            return false;
+        }
         // In 'create for this bus a dashboard', the bus is a referent, not the object being created.
         boolean referencedDevice = request
             .group(1)
@@ -43,7 +48,9 @@ final class DeviceTaskContext {
 
     static Map<String, Object> prepare(String message, Map<String, Object> input) {
         var values = StableOrder.copy(input);
-        if (!input.containsKey("originalDeviceRequest") && !requested(message)) return values;
+        if (!input.containsKey("originalDeviceRequest") && !requested(message)) {
+            return values;
+        }
         values.putIfAbsent("originalDeviceRequest", message);
         String latest = message;
         if (input.get("clarificationAnswers") instanceof List<?> answers && !answers.isEmpty()) {
@@ -62,14 +69,18 @@ final class DeviceTaskContext {
                 literal.length() <= 255 &&
                 !literal.contains("\n") &&
                 !literal.matches(AssistantLanguage.PATTERN_BOOLEAN_REPLY.value())
-            ) name = literal;
+            ) {
+                name = literal;
+            }
         }
-        if (name != null) values.put("name", name);
+        if (name != null) {
+            values.put("name", name);
+        }
         var field = Pattern.compile(
             AssistantLanguage.PATTERN_DEVICE_FIELD_ASSIGNMENT.value()
         ).matcher(latest);
         while (field.find()) {
-            String word = field.group(1).toLowerCase(java.util.Locale.ROOT);
+            String word = field.group(1).toLowerCase(Locale.ROOT);
             values.put(fieldKey(word), unquote(field.group(2)));
         }
         if (
@@ -77,9 +88,9 @@ final class DeviceTaskContext {
             question.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_QUESTION.value())
         ) {
             String literal = unquote(latest);
-            if (
-                !literal.isBlank() && literal.length() <= 100 && !literal.contains("\n")
-            ) values.put("type", literal);
+            if (!literal.isBlank() && literal.length() <= 100 && !literal.contains("\n")) {
+                values.put("type", literal);
+            }
         }
         return values;
     }
@@ -87,8 +98,12 @@ final class DeviceTaskContext {
     static String explicitName(String message) {
         var named = NAME.matcher(message);
         String name = null;
-        while (named.find()) name = unquote(named.group(1));
-        if (name != null) return name;
+        while (named.find()) {
+            name = unquote(named.group(1));
+        }
+        if (name != null) {
+            return name;
+        }
         var quoted = QUOTED.matcher(message);
         return quoted.find() ? quoted.group(1).strip() : null;
     }
@@ -98,7 +113,9 @@ final class DeviceTaskContext {
     }
 
     private static String fieldKey(String word) {
-        if (word.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_FIELD.value())) return "type";
+        if (word.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_FIELD.value())) {
+            return "type";
+        }
         return word.matches(AssistantLanguage.PATTERN_DEVICE_MANUFACTURER_FIELD.value())
             ? "manufacturer"
             : "model";

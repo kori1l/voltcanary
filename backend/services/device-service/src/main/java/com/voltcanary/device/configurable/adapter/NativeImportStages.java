@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
@@ -54,12 +55,12 @@ final class NativeImportStages {
         require(current.status() == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
         var layout = new NativeSqlLayout(prepared.stage());
         JdbcNativeDatasetCatalog.execute(connection, layout.createTable());
-        if (prepared.stage().schema().history()) JdbcNativeDatasetCatalog.execute(
-            connection,
-            layout.createHistory()
-        );
-        for (var index : layout.indexes())
+        if (prepared.stage().schema().history()) {
+            JdbcNativeDatasetCatalog.execute(connection, layout.createHistory());
+        }
+        for (var index : layout.indexes()) {
             JdbcNativeDatasetCatalog.execute(connection, layout.createIndex(index));
+        }
         NativeCatalogReadiness.verify(connection, layout);
         connection.commit();
     }
@@ -78,7 +79,9 @@ final class NativeImportStages {
         var prepared = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) ->
             prepare(connection, clock, scope, command, digest, key)
         );
-        if (prepared == null) return;
+        if (prepared == null) {
+            return;
+        }
         createShadow(source, prepared, command);
         NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             fill(connection, clock, scope, command, prepared.rows());
@@ -106,9 +109,13 @@ final class NativeImportStages {
         var importStatus = saved.status();
         require(saved.reviewDigest().equals(digest), "REVIEW_CONFLICT");
         require(saved.idempotencyKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
-        if (importStatus == NativeImportReviewState.SUCCEEDED) return null;
+        if (importStatus == NativeImportReviewState.SUCCEEDED) {
+            return null;
+        }
         var document = PARSER.parse(saved.canonicalDocument());
-        if (document.importMode() != VclImportMode.STAGED_REPLACE) return null;
+        if (document.importMode() != VclImportMode.STAGED_REPLACE) {
+            return null;
+        }
         require(importStatus == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
         require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
         require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
@@ -170,7 +177,9 @@ final class NativeImportStages {
         );
         NativeImportIntegrity.verify(command.job(), command.account(), command.actor(), saved);
         var importStatus = saved.status();
-        if (importStatus == NativeImportReviewState.SUCCEEDED) return;
+        if (importStatus == NativeImportReviewState.SUCCEEDED) {
+            return;
+        }
         require(importStatus == NativeImportReviewState.PREPARED, "REVIEW_STATE_CONFLICT");
         require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
         require(scope.equals(saved.scopeDigest()), "ACCESS_SCOPE_CHANGED");
@@ -183,12 +192,9 @@ final class NativeImportStages {
             rows.get(NativeImportLimits.PLAN_HEADER_INDEX)
         );
         var generationStatus = status(connection, stage, command.job());
-        if (generationStatus == NativeGenerationStatus.READY) NativeStageRows.verify(
-            connection,
-            stage,
-            rows
-        );
-        else {
+        if (generationStatus == NativeGenerationStatus.READY) {
+            NativeStageRows.verify(connection, stage, rows);
+        } else {
             require(
                 generationStatus == NativeGenerationStatus.PROVISIONING,
                 "STAGE_STATE_CONFLICT"
@@ -342,13 +348,20 @@ final class NativeImportStages {
             .put("previousGeneration", old.generation().toString())
             .put("dataVersion", old.dataVersion() + 1);
         var receipts = result.putArray("rows");
-        for (var row : rows)
-            if (row.has("document")) receipts.addObject().set("recordId", row.path("recordId"));
+        for (var row : rows) {
+            if (row.has("document")) {
+                receipts.addObject().set("recordId", row.path("recordId"));
+            }
+        }
         int index = 0;
-        for (var row : rows)
-            if (row.has("document")) (
-                (com.fasterxml.jackson.databind.node.ObjectNode) receipts.get(index++)
-            ).put("recordVersion", Long.toString(NativeStageRows.version(row)));
+        for (var row : rows) {
+            if (row.has("document")) {
+                ((ObjectNode) receipts.get(index++)).put(
+                    "recordVersion",
+                    Long.toString(NativeStageRows.version(row))
+                );
+            }
+        }
         result.set("removed", rows.get(NativeImportLimits.PLAN_HEADER_INDEX).path("removed"));
         return result;
     }
@@ -403,6 +416,8 @@ final class NativeImportStages {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

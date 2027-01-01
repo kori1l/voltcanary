@@ -2,11 +2,15 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Real dense history catalog checks; historical read readiness is not inferred from table naming. */
 final class NativeHistoryCatalog {
@@ -49,16 +53,17 @@ final class NativeHistoryCatalog {
                     "%"
                 )
         ) {
-            while (rows.next())
+            while (rows.next()) {
                 columns.put(
                     rows.getString("COLUMN_NAME"),
                     new Column(
-                        rows.getString("TYPE_NAME").toUpperCase(java.util.Locale.ROOT),
+                        rows.getString("TYPE_NAME").toUpperCase(Locale.ROOT),
                         rows.getInt("COLUMN_SIZE"),
                         rows.getInt("DECIMAL_DIGITS"),
-                        rows.getInt("NULLABLE") != java.sql.DatabaseMetaData.columnNoNulls
+                        rows.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls
                     )
                 );
+            }
         }
         return columns;
     }
@@ -120,7 +125,7 @@ final class NativeHistoryCatalog {
         Connection connection,
         NativeSqlLayout layout
     ) throws SQLException {
-        var primary = new java.util.TreeMap<Integer, String>();
+        var primary = new TreeMap<Integer, String>();
         try (
             var rows = connection
                 .getMetaData()
@@ -130,16 +135,16 @@ final class NativeHistoryCatalog {
                     layout.historyTable()
                 )
         ) {
-            while (rows.next()) primary.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            while (rows.next()) {
+                primary.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+            }
         }
-        require(
-            java.util.List.copyOf(primary.values()).equals(
-                java.util.List.of("record_id", "record_version")
-            )
-        );
+        require(List.copyOf(primary.values()).equals(List.of("record_id", "record_version")));
     }
 
     private static void require(boolean condition) {
-        if (!condition) throw new VclException("HISTORY_INTEGRITY", "");
+        if (!condition) {
+            throw new VclException("HISTORY_INTEGRITY", "");
+        }
     }
 }

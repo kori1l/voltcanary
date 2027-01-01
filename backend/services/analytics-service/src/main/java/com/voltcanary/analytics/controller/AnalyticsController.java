@@ -15,6 +15,7 @@ import com.voltcanary.common.security.UserRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -152,7 +153,7 @@ public class AnalyticsController {
         accessService.requireReadAccess(deviceId, userId, role, correlationId);
         AnalyticsJobResponse job = jobService.enqueueRecalculation(deviceId);
         return new RecalculateResponse(
-            job.status().name().toLowerCase(java.util.Locale.ROOT),
+            job.status().name().toLowerCase(Locale.ROOT),
             deviceId,
             job.id(),
             null,

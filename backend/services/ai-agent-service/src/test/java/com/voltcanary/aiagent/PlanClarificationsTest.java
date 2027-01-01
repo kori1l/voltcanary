@@ -12,7 +12,10 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.aiagent.audit.AuditLogger;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
@@ -30,6 +33,7 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import com.voltcanary.common.web.CommercialClient;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -53,9 +57,9 @@ class PlanClarificationsTest {
             "widgets",
             List.of(Map.of("key", "map", "type", "vehicle-map"))
         );
-        var action = new com.voltcanary.aiagent.model.AgentAction(
+        var action = new AgentAction(
             UUID.randomUUID(),
-            com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
+            AgentTool.CREATE_DASHBOARD,
             "Review",
             "Review",
             true,
@@ -190,9 +194,9 @@ class PlanClarificationsTest {
             "panelLayout",
             panels
         );
-        var action = new com.voltcanary.aiagent.model.AgentAction(
+        var action = new AgentAction(
             UUID.randomUUID(),
-            com.voltcanary.aiagent.model.AgentTool.CREATE_DASHBOARD,
+            AgentTool.CREATE_DASHBOARD,
             "Draft",
             "Review",
             true,
@@ -490,7 +494,7 @@ class PlanClarificationsTest {
                 mock(AuditLogger.class),
                 contexts,
                 mock(CreationReconciliation.class),
-                mock(com.voltcanary.common.web.CommercialClient.class),
+                mock(CommercialClient.class),
                 Clock.systemUTC()
             )
         );
@@ -564,7 +568,7 @@ class PlanClarificationsTest {
                 )
             )
         );
-        var question = new com.voltcanary.aiagent.model.PlanningQuestion(
+        var question = new PlanningQuestion(
             List.of("sourceId"),
             "GPS B",
             "GPS B",

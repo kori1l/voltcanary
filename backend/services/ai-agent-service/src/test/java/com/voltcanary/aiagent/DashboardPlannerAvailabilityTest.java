@@ -179,7 +179,9 @@ class DashboardPlannerAvailabilityTest {
             .put("label", "Selected dashboard")
             .putObject("properties");
         properties.put("reviewId", "review").put("explicitBase", true);
-        if (required != null) properties.put("requiredIntent", required);
+        if (required != null) {
+            properties.put("requiredIntent", required);
+        }
         properties.set("unavailableIntents", mapper.valueToTree(unavailable));
         request.putObject("dialogue").putObject("focus").put("reviewId", "review");
         return request;

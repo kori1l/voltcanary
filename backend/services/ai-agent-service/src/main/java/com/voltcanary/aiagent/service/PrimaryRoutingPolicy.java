@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.adapter.PrimaryPromptProjection;
@@ -15,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.StrictOutputProjection;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import java.math.BigDecimal;
 import java.util.List;
 

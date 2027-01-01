@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclDurationUnit;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclExpressionOperation;
+import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclScalarMethod;
 import com.voltcanary.vcl.VclScalarProgram;
 import com.voltcanary.vcl.VclType;
@@ -13,6 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,8 +26,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class VclScalarEvaluator {
 
-    private static final String SUPPORTED_REGISTRY_DIGEST = new com.voltcanary.vcl.VclRegistry(
-        new com.voltcanary.vcl.VclParser()
+    private static final String SUPPORTED_REGISTRY_DIGEST = new VclRegistry(
+        new VclParser()
     ).digest();
     private final VclUnits units;
     private final String registryDigest;
@@ -34,10 +38,9 @@ public final class VclScalarEvaluator {
         ScalarDecimalPolicy policy,
         String authorizedScopeDigest
     ) {
-        if (!program.scopeDigest().equals(authorizedScopeDigest)) return failure(
-            ScalarValue.Status.ACCESS_REVOKED,
-            "ACCESS_SCOPE_CHANGED"
-        );
+        if (!program.scopeDigest().equals(authorizedScopeDigest)) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
         return evaluate(
             program,
             record,
@@ -54,10 +57,9 @@ public final class VclScalarEvaluator {
         String authorizedScopeDigest,
         SpatialEvaluationContext spatial
     ) {
-        if (!program.scopeDigest().equals(authorizedScopeDigest)) return failure(
-            ScalarValue.Status.ACCESS_REVOKED,
-            "ACCESS_SCOPE_CHANGED"
-        );
+        if (!program.scopeDigest().equals(authorizedScopeDigest)) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
         if (
             !program.unitDigest().equals(units.digest()) ||
             !program.registryDigest().equals(registryDigest) ||
@@ -65,27 +67,25 @@ public final class VclScalarEvaluator {
         ) {
             return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "REGISTRY_VERSION_UNAVAILABLE");
         }
-        if (spatial == null) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "SPATIAL_CONTEXT_REQUIRED"
-        );
-        if (!spatial.snapshot().scopeDigest().equals(authorizedScopeDigest)) return failure(
-            ScalarValue.Status.ACCESS_REVOKED,
-            "SPATIAL_SCOPE_CHANGED"
-        );
-        if (!Wgs84ScalarKernel.VERSION.equals(spatial.kernelVersion())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "SPATIAL_KERNEL_UNAVAILABLE"
-        );
-        if (!spatial.expectedSnapshotDigest().equals(spatial.snapshot().digest())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "SPATIAL_SNAPSHOT_CHANGED"
-        );
+        if (spatial == null) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "SPATIAL_CONTEXT_REQUIRED");
+        }
+        if (!spatial.snapshot().scopeDigest().equals(authorizedScopeDigest)) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "SPATIAL_SCOPE_CHANGED");
+        }
+        if (!Wgs84ScalarKernel.VERSION.equals(spatial.kernelVersion())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "SPATIAL_KERNEL_UNAVAILABLE");
+        }
+        if (!spatial.expectedSnapshotDigest().equals(spatial.snapshot().digest())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "SPATIAL_SNAPSHOT_CHANGED");
+        }
         // Copy the owner snapshot once. Unknown/failed fields are data, not omitted map entries.
-        var snapshot = new java.util.LinkedHashMap<UUID, ScalarValue>();
+        var snapshot = new LinkedHashMap<UUID, ScalarValue>();
         for (var fieldId : program.fields().keySet()) {
             var value = record.get(fieldId);
-            if (value != null) snapshot.put(fieldId, value);
+            if (value != null) {
+                snapshot.put(fieldId, value);
+            }
         }
         return evaluate(program.root(), snapshot, policy, spatial);
     }
@@ -96,37 +96,49 @@ public final class VclScalarEvaluator {
         ScalarDecimalPolicy policy,
         SpatialEvaluationContext spatial
     ) {
-        if (node.operation() == VclExpressionOperation.CONST) return ScalarValue.known(
-            node.literal()
-        );
-        if (node.operation() == VclExpressionOperation.FIELD) return field(node, record);
+        if (node.operation() == VclExpressionOperation.CONST) {
+            return ScalarValue.known(node.literal());
+        }
+        if (node.operation() == VclExpressionOperation.FIELD) {
+            return field(node, record);
+        }
         var args = new ArrayList<ScalarValue>();
-        for (var child : node.arguments()) args.add(evaluate(child, record, policy, spatial));
+        for (var child : node.arguments()) {
+            args.add(evaluate(child, record, policy, spatial));
+        }
         // Infrastructure/input/operator failures cannot be hidden by Boolean annihilators or diagnostics.
-        for (var value : args) if (value.isFailure()) return value;
+        for (var value : args) {
+            if (value.isFailure()) {
+                return value;
+            }
+        }
         VclScalarMethod method = node.method();
         ScalarValue a = args.getFirst();
         if (method == VclScalarMethod.INSIDE) {
             var readiness = spatialReadiness(args, spatial);
-            if (readiness != null) return readiness;
+            if (readiness != null) {
+                return readiness;
+            }
         }
-        if (method == VclScalarMethod.IS_KNOWN) return truth(a.status() == ScalarValue.Status.OK);
-        if (method == VclScalarMethod.IS_NULL) return a.status() == ScalarValue.Status.UNKNOWN
-            ? a
-            : truth(a.isNull());
-        if (method == VclScalarMethod.AND || method == VclScalarMethod.OR) return logic(
-            method,
-            a,
-            args.get(1)
-        );
-        if (method == VclScalarMethod.NOT) return knownTruth(a)
-            ? truth(!booleanValue(a))
-            : unknown(args);
+        if (method == VclScalarMethod.IS_KNOWN) {
+            return truth(a.status() == ScalarValue.Status.OK);
+        }
+        if (method == VclScalarMethod.IS_NULL) {
+            return a.status() == ScalarValue.Status.UNKNOWN ? a : truth(a.isNull());
+        }
+        if (method == VclScalarMethod.AND || method == VclScalarMethod.OR) {
+            return logic(method, a, args.get(1));
+        }
+        if (method == VclScalarMethod.NOT) {
+            return knownTruth(a) ? truth(!booleanValue(a)) : unknown(args);
+        }
         if (
             args
                 .stream()
                 .anyMatch(value -> value.status() == ScalarValue.Status.UNKNOWN || value.isNull())
-        ) return unknown(args);
+        ) {
+            return unknown(args);
+        }
         try {
             return call(node, args, policy, spatial);
         } catch (ArithmeticException error) {
@@ -138,11 +150,17 @@ public final class VclScalarEvaluator {
 
     private ScalarValue field(VclScalarProgram.Node node, Map<UUID, ScalarValue> record) {
         var value = record.get(node.fieldId());
-        if (value == null) return ScalarValue.unknown("FIELD_MISSING", List.of(node.fieldId()));
-        if (value.status() != ScalarValue.Status.OK) return value;
-        if (value.isNull()) return node.type().nullable()
-            ? value
-            : failure(ScalarValue.Status.INVALID_INPUT, "NULL_NOT_ALLOWED");
+        if (value == null) {
+            return ScalarValue.unknown("FIELD_MISSING", List.of(node.fieldId()));
+        }
+        if (value.status() != ScalarValue.Status.OK) {
+            return value;
+        }
+        if (value.isNull()) {
+            return node.type().nullable()
+                ? value
+                : failure(ScalarValue.Status.INVALID_INPUT, "NULL_NOT_ALLOWED");
+        }
         var actual = VclType.from(value.literal());
         try {
             node.type().compatible(actual, "");
@@ -270,14 +288,15 @@ public final class VclScalarEvaluator {
         var reference = args.get(1);
         if (reference.status() == ScalarValue.Status.OK && !reference.isNull()) {
             var id = UUID.fromString(reference.literal().path("value").asText());
-            if (!spatial.authorizedFeatureIds().contains(id)) return failure(
-                ScalarValue.Status.ACCESS_REVOKED,
-                "SPATIAL_ACCESS_REVOKED"
-            );
-            if (!spatial.snapshot().circles().containsKey(id)) return failure(
-                ScalarValue.Status.SCHEMA_UNAVAILABLE,
-                "SPATIAL_REVISION_UNAVAILABLE"
-            );
+            if (!spatial.authorizedFeatureIds().contains(id)) {
+                return failure(ScalarValue.Status.ACCESS_REVOKED, "SPATIAL_ACCESS_REVOKED");
+            }
+            if (!spatial.snapshot().circles().containsKey(id)) {
+                return failure(
+                    ScalarValue.Status.SCHEMA_UNAVAILABLE,
+                    "SPATIAL_REVISION_UNAVAILABLE"
+                );
+            }
         }
         var accuracy = args.get(2);
         if (
@@ -315,7 +334,9 @@ public final class VclScalarEvaluator {
         var right = b.codePoints().iterator();
         while (left.hasNext() && right.hasNext()) {
             int comparison = Integer.compare(left.nextInt(), right.nextInt());
-            if (comparison != 0) return comparison;
+            if (comparison != 0) {
+                return comparison;
+            }
         }
         return Boolean.compare(left.hasNext(), right.hasNext());
     }
@@ -324,21 +345,29 @@ public final class VclScalarEvaluator {
         boolean and = method == VclScalarMethod.AND;
         if (
             (knownTruth(a) && booleanValue(a) != and) || (knownTruth(b) && booleanValue(b) != and)
-        ) return truth(!and);
-        if (knownTruth(a) && knownTruth(b)) return truth(and);
+        ) {
+            return truth(!and);
+        }
+        if (knownTruth(a) && knownTruth(b)) {
+            return truth(and);
+        }
         return unknown(List.of(a, b));
     }
 
     private static ScalarValue unknown(List<ScalarValue> args) {
-        var evidence = new java.util.LinkedHashSet<UUID>();
+        var evidence = new LinkedHashSet<UUID>();
         String reason = "NULL_OPERAND";
         for (var value : args) {
             if (value.status() == ScalarValue.Status.UNKNOWN) {
-                if (reason.equals("NULL_OPERAND")) reason = value.reason();
+                if (reason.equals("NULL_OPERAND")) {
+                    reason = value.reason();
+                }
                 evidence.addAll(value.evidence());
             }
         }
-        if (evidence.size() > 128) return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
+        if (evidence.size() > 128) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
+        }
         return ScalarValue.unknown(reason, List.copyOf(evidence));
     }
 
@@ -365,7 +394,9 @@ public final class VclScalarEvaluator {
             .objectNode()
             .put("type", type.kind().name())
             .put("value", value);
-        if (type.numeric() && !type.unit().equals("1")) literal.put("unit", type.unit());
+        if (type.numeric() && !type.unit().equals("1")) {
+            literal.put("unit", type.unit());
+        }
         return ScalarValue.known(literal);
     }
 

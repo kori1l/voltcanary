@@ -33,7 +33,9 @@ final class IntentPlanResourceEvents {
                 .facts()
                 .stream()
                 .allMatch(fact -> fact.output() == null || known.contains(fact.fact().factId()))
-        ) return;
+        ) {
+            return;
+        }
         long sequence = jdbc
             .query(
                 "select sequence,fact_id from ai_orchestration_resource_events where conversation_id=?",
@@ -51,7 +53,9 @@ final class IntentPlanResourceEvents {
         var reviews = new LinkedHashSet<UUID>();
         for (var confirmed : next.facts()) {
             var output = confirmed.output();
-            if (output == null || !known.add(confirmed.fact().factId())) continue;
+            if (output == null || !known.add(confirmed.fact().factId())) {
+                continue;
+            }
             var step = next
                 .steps()
                 .stream()
@@ -109,7 +113,9 @@ final class IntentPlanResourceEvents {
             after < BEFORE_FIRST_RESOURCE_SEQUENCE ||
             limit < MIN_RESOURCE_PAGE_SIZE ||
             limit > MAX_RESOURCE_PAGE_SIZE
-        ) throw new IntentPlans.Rejected(FailureKind.INVALID_REQUEST, "INVALID_PAGE");
+        ) {
+            throw new IntentPlans.Rejected(FailureKind.INVALID_REQUEST, "INVALID_PAGE");
+        }
         return jdbc.query(
             "select * from ai_orchestration_resource_events where conversation_id=? and sequence>? order by sequence limit ?",
             (row, index) ->

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardEditScope;
-import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.RefinementChangeKind;
@@ -13,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardLookupFixture;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,12 +157,7 @@ class DashboardByIdScenarioTest {
     }
 
     private JsonNode boundEdit(JsonNode planner) {
-        var proposal = f.plan(
-            PlannerDecision.PLAN,
-            EDIT_STEP,
-            DashboardSkillContract.UPDATE,
-            GOAL
-        );
+        var proposal = f.plan(PlannerDecision.PLAN, EDIT_STEP, DashboardSkillContract.UPDATE, GOAL);
         proposal
             .withArray("/steps/0/inputs")
             .addObject()
@@ -175,14 +170,17 @@ class DashboardByIdScenarioTest {
     }
 
     private JsonNode namedChoice(JsonNode planner) {
-        for (var choice : planner.path("resourceChoices"))
+        for (var choice : planner.path("resourceChoices")) {
             if (
                 choice
                     .path("properties")
                     .path(ExplicitDashboardLookup.TARGET_FIELD)
                     .asText()
                     .equals(dashboard.toString())
-            ) return choice;
+            ) {
+                return choice;
+            }
+        }
         throw new AssertionError("The named dashboard is not offered: " + planner);
     }
 

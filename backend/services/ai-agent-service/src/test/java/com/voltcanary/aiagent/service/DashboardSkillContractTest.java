@@ -3,10 +3,17 @@ package com.voltcanary.aiagent.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
+import com.voltcanary.aiagent.domain.AiModelConfig;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,11 +35,11 @@ class DashboardSkillContractTest {
             validator,
             PrimarySkillPackages.build(mapper, validator, List.of())
         );
-        var config = new com.voltcanary.aiagent.domain.AiModelConfig();
+        var config = new AiModelConfig();
         config.setModelId("fixture");
-        var transport = new com.voltcanary.aiagent.adapter.PrimaryModelTransport(
+        var transport = new PrimaryModelTransport(
             mapper,
-            new com.voltcanary.aiagent.llm.AiResolvedModel(null, config, "fixture"),
+            new AiResolvedModel(null, config, "fixture"),
             null,
             null
         );
@@ -50,10 +57,7 @@ class DashboardSkillContractTest {
             "operationSchema",
             DashboardSkillContract.schema(mapper, DashboardSkillContract.CREATE, Map.of())
         );
-        for (var mode : List.of(
-            com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.STRICT_JSON,
-            com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
-        )) {
+        for (var mode : List.of(ModelOutputMode.STRICT_JSON, ModelOutputMode.NATIVE_TOOLS)) {
             var body = mapper.readTree(
                 transport.serialize(
                     request,
@@ -62,7 +66,7 @@ class DashboardSkillContractTest {
                 )
             );
             var wire =
-                mode == com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
+                mode == ModelOutputMode.NATIVE_TOOLS
                     ? body.at("/tools/0/parameters")
                     : body.at("/text/format/schema");
             assertFalse(wire.toString().contains("\"show_history\""));
@@ -75,7 +79,7 @@ class DashboardSkillContractTest {
             transport.serialize(
                 request,
                 registry.responseProjection(DashboardSkillContract.CREATE, intents, Set.of()),
-                com.voltcanary.aiagent.orchestration.contract.ModelOutputMode.NATIVE_TOOLS
+                ModelOutputMode.NATIVE_TOOLS
             )
         );
         assertTrue(loaded.at("/tools/0/parameters").toString().contains("\"PREPARED\""));
@@ -275,14 +279,12 @@ class DashboardSkillContractTest {
             );
         }
         var unnamed = payload.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ArrayNode) unnamed.path("operations")).remove(0);
+        ((ArrayNode) unnamed.path("operations")).remove(0);
         assertThrows(IllegalArgumentException.class, () ->
             validator.validateRegistered(schema, unnamed)
         );
         var twice = payload.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ArrayNode) twice.path("operations")).add(
-            payload.at("/operations/0")
-        );
+        ((ArrayNode) twice.path("operations")).add(payload.at("/operations/0"));
         assertThrows(IllegalArgumentException.class, () ->
             validator.validateRegistered(schema, twice)
         );
@@ -382,19 +384,15 @@ class DashboardSkillContractTest {
     @Test
     void creationExamplesLowerThroughExistingCompilerWithIndependentRoleAndOrderAssertions() throws Exception {
         var context = new DashboardOperationCompilerTest().context(false);
-        var modelContext = new java.util.LinkedHashMap<>(context.context());
+        var modelContext = new LinkedHashMap<>(context.context());
         modelContext.put(
             "dashboardDataChoices",
             context
                 .refs()
                 .stream()
-                .filter(
-                    ref ->
-                        ref.kind() ==
-                        com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind.DASHBOARD_DATA
-                )
+                .filter(ref -> ref.kind() == PlanningResourceKind.DASHBOARD_DATA)
                 .map(ref -> {
-                    var choice = new java.util.LinkedHashMap<>(ref.summary());
+                    var choice = new LinkedHashMap<>(ref.summary());
                     choice.put("dataRef", ref.ref());
                     return choice;
                 })

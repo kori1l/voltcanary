@@ -81,9 +81,9 @@ public class JdbcDashboardTasks implements DashboardTasks {
             .orElseThrow(() ->
                 AiAgentFailure.DASHBOARD_TASK_NOT_FOUND.because("Dashboard task not found")
             );
-        if (
-            !state.expiresAt().isAfter(clock.instant())
-        ) throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
+        if (!state.expiresAt().isAfter(clock.instant())) {
+            throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
+        }
         return state;
     }
 
@@ -112,12 +112,12 @@ public class JdbcDashboardTasks implements DashboardTasks {
         if (expectedRevision != null && expectedRevision != state.revision()) {
             throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because("Dashboard task revision changed");
         }
-        if (
-            !state.expiresAt().isAfter(clock.instant())
-        ) throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
-        if (state.activeTurnId() != null) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
-            "Dashboard turn in progress"
-        );
+        if (!state.expiresAt().isAfter(clock.instant())) {
+            throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
+        }
+        if (state.activeTurnId() != null) {
+            throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because("Dashboard turn in progress");
+        }
         DashboardTaskState accepted;
         try {
             accepted = state.begin(turn.turnId(), turn.message());
@@ -158,9 +158,11 @@ public class JdbcDashboardTasks implements DashboardTasks {
                 state.accountId(),
                 state.revision()
             );
-            if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
-                "Dashboard task revision changed"
-            );
+            if (changed != MATCHED_TASK_COUNT) {
+                throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
+                    "Dashboard task revision changed"
+                );
+            }
             jdbc.update(
                 """
                 insert into ai_dashboard_turns(turn_id,request_id,user_id,account_id,branch_id,payload_hash,
@@ -201,9 +203,11 @@ public class JdbcDashboardTasks implements DashboardTasks {
             state.revision(),
             state.activeTurnId()
         );
-        if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
-            "Dashboard turn is no longer active"
-        );
+        if (changed != MATCHED_TASK_COUNT) {
+            throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
+                "Dashboard turn is no longer active"
+            );
+        }
     }
 
     @Override
@@ -222,9 +226,11 @@ public class JdbcDashboardTasks implements DashboardTasks {
             state.revision(),
             turn.turnId()
         );
-        if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
-            "Dashboard turn is no longer active"
-        );
+        if (changed != MATCHED_TASK_COUNT) {
+            throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
+                "Dashboard turn is no longer active"
+            );
+        }
         jdbc.update(
             "update ai_dashboard_turns set status=?,review_id=?,turn_json=? where turn_id=? and status=?",
             turn.status().name(),
@@ -251,7 +257,9 @@ public class JdbcDashboardTasks implements DashboardTasks {
                     turn.branchId(),
                     turn.turnId()
                 );
-                if (values.isEmpty()) return;
+                if (values.isEmpty()) {
+                    return;
+                }
                 var failed = values.getFirst().finish(null, false, "INTERRUPTED");
                 finish(
                     failed,

@@ -19,7 +19,13 @@ import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.M
 import static com.voltcanary.common.events.telemetry.TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND;
 
 import com.voltcanary.common.events.CanonicalUuid;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /** Bounded typed values selected by an authenticated source policy. */
 public final class ConfiguredFields {
@@ -30,35 +36,37 @@ public final class ConfiguredFields {
     public static final String LABEL = "label";
     public static final String UNIT = "unit";
     public static final String DISPLAY = "display";
-    private static final java.util.Set<String> DESCRIPTOR_KEYS = java.util.Set.of(
-        VALUE,
-        TYPE,
-        LABEL,
-        UNIT,
-        DISPLAY
-    );
+    private static final Set<String> DESCRIPTOR_KEYS = Set.of(VALUE, TYPE, LABEL, UNIT, DISPLAY);
 
     private ConfiguredFields() {}
 
     public static boolean valid(Map<String, Object> metrics) {
-        if (metrics == null || !metrics.containsKey(KEY)) return true;
-        if (
-            !(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > MAX_FIELDS
-        ) return false;
+        if (metrics == null || !metrics.containsKey(KEY)) {
+            return true;
+        }
+        if (!(metrics.get(KEY) instanceof Map<?, ?> fields) || fields.size() > MAX_FIELDS) {
+            return false;
+        }
         for (var entry : fields.entrySet()) {
-            if (
-                !(entry.getKey() instanceof String key) || !FIELD_KEY.matcher(key).matches()
-            ) return false;
+            if (!(entry.getKey() instanceof String key) || !FIELD_KEY.matcher(key).matches()) {
+                return false;
+            }
             if (
                 !(entry.getValue() instanceof Map<?, ?> field) ||
                 !field.keySet().equals(DESCRIPTOR_KEYS)
-            ) return false;
+            ) {
+                return false;
+            }
             if (
                 !text(field.get(LABEL), MAX_LABEL_LENGTH) ||
                 !text(field.get(UNIT), MAX_UNIT_LENGTH) ||
                 !(field.get(DISPLAY) instanceof Boolean)
-            ) return false;
-            if (!(field.get(TYPE) instanceof String wireType)) return false;
+            ) {
+                return false;
+            }
+            if (!(field.get(TYPE) instanceof String wireType)) {
+                return false;
+            }
             try {
                 if (
                     !validValue(
@@ -66,7 +74,9 @@ public final class ConfiguredFields {
                         field.get(VALUE),
                         field.get(UNIT)
                     )
-                ) return false;
+                ) {
+                    return false;
+                }
             } catch (IllegalArgumentException invalid) {
                 return false;
             }
@@ -107,19 +117,17 @@ public final class ConfiguredFields {
         ) {
             throw new IllegalArgumentException("Invalid exact decimal");
         }
-        var number = new java.math.BigDecimal(text);
-        if (number.precision() > MAX_DECIMAL_PRECISION) throw new IllegalArgumentException(
-            "Invalid exact decimal"
-        );
+        var number = new BigDecimal(text);
+        if (number.precision() > MAX_DECIMAL_PRECISION) {
+            throw new IllegalArgumentException("Invalid exact decimal");
+        }
         return number.signum() == 0 ? "0" : number.stripTrailingZeros().toPlainString();
     }
 
     public static Map<String, Double> canonicalPoint(Object value) {
         if (
             !(value instanceof Map<?, ?> point) ||
-            !point
-                .keySet()
-                .equals(java.util.Set.of(GpsMetrics.LONGITUDE_KEY, GpsMetrics.LATITUDE_KEY))
+            !point.keySet().equals(Set.of(GpsMetrics.LONGITUDE_KEY, GpsMetrics.LATITUDE_KEY))
         ) {
             throw new IllegalArgumentException("Invalid WGS84 point");
         }
@@ -136,11 +144,13 @@ public final class ConfiguredFields {
             !(value instanceof Number number) ||
             !Double.isFinite(number.doubleValue()) ||
             Math.abs(number.doubleValue()) > bound
-        ) throw new IllegalArgumentException("Invalid WGS84 coordinate");
+        ) {
+            throw new IllegalArgumentException("Invalid WGS84 coordinate");
+        }
         // Reject an out-of-range exact decimal even when conversion rounds it to the boundary.
         if (
-            number instanceof java.math.BigDecimal decimal &&
-            decimal.abs().compareTo(java.math.BigDecimal.valueOf(bound)) > 0
+            number instanceof BigDecimal decimal &&
+            decimal.abs().compareTo(BigDecimal.valueOf(bound)) > 0
         ) {
             throw new IllegalArgumentException("Invalid WGS84 coordinate");
         }
@@ -148,13 +158,13 @@ public final class ConfiguredFields {
     }
 
     public static String canonicalSpatialRef(Object value) {
-        if (
-            !(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH
-        ) throw new IllegalArgumentException("Invalid spatial ref");
-        var uuid = java.util.UUID.fromString(text);
-        if (!uuid.toString().equals(text)) throw new IllegalArgumentException(
-            "Invalid spatial ref"
-        );
+        if (!(value instanceof String text) || text.length() != CanonicalUuid.TEXT_LENGTH) {
+            throw new IllegalArgumentException("Invalid spatial ref");
+        }
+        var uuid = UUID.fromString(text);
+        if (!uuid.toString().equals(text)) {
+            throw new IllegalArgumentException("Invalid spatial ref");
+        }
         return text;
     }
 
@@ -167,8 +177,8 @@ public final class ConfiguredFields {
             throw new IllegalArgumentException("Invalid UTC instant");
         }
         try {
-            var instant = java.time.Instant.parse(text);
-            int year = instant.atOffset(java.time.ZoneOffset.UTC).getYear();
+            var instant = Instant.parse(text);
+            int year = instant.atOffset(ZoneOffset.UTC).getYear();
             if (
                 year < MIN_INSTANT_YEAR ||
                 year > MAX_INSTANT_YEAR ||
@@ -178,7 +188,7 @@ public final class ConfiguredFields {
                 throw new IllegalArgumentException("Invalid UTC instant");
             }
             return text;
-        } catch (java.time.DateTimeException invalid) {
+        } catch (DateTimeException invalid) {
             throw new IllegalArgumentException("Invalid UTC instant", invalid);
         }
     }
@@ -193,9 +203,9 @@ public final class ConfiguredFields {
 
     @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> values(Map<String, Object> metrics) {
-        if (!valid(metrics)) throw new IllegalArgumentException(
-            "Invalid configured telemetry fields"
-        );
+        if (!valid(metrics)) {
+            throw new IllegalArgumentException("Invalid configured telemetry fields");
+        }
         Object value = metrics == null ? null : metrics.get(KEY);
         return value == null ? Map.of() : (Map<String, Map<String, Object>>) value;
     }

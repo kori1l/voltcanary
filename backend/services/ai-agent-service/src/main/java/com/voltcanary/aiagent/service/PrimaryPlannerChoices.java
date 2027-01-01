@@ -36,7 +36,9 @@ public final class PrimaryPlannerChoices {
             .dashboardLookup(input.currentMessage().text(), session.authorization())
             .orElse(null);
         var subject = subjectFor(requested, input, session);
-        if (requested != null && subject.isEmpty()) result.add(requested.evidence(mapper));
+        if (requested != null && subject.isEmpty()) {
+            result.add(requested.evidence(mapper));
+        }
         for (String id : selected) {
             result.add(deviceChoice(id, session));
         }
@@ -51,9 +53,9 @@ public final class PrimaryPlannerChoices {
             .put("deviceId", id)
             .put("selection", "UI_CONTEXT");
         String name = device.path("name").asText(id);
-        if (name.length() > MAX_RESOURCE_LABEL_CHARACTERS) throw IntentPlans.reject(
-            "RESOURCE_LABEL_EXCEEDS_LIMIT"
-        );
+        if (name.length() > MAX_RESOURCE_LABEL_CHARACTERS) {
+            throw IntentPlans.reject("RESOURCE_LABEL_EXCEEDS_LIMIT");
+        }
         return new AssistantProtocol.Choice(id, "device", name, properties);
     }
 
@@ -66,8 +68,12 @@ public final class PrimaryPlannerChoices {
         IntentPlans.ModelInput input,
         Session session
     ) {
-        if (requested == null) return dashboardSubject(input, session);
-        if (!requested.outcome().found()) return Optional.empty();
+        if (requested == null) {
+            return dashboardSubject(input, session);
+        }
+        if (!requested.outcome().found()) {
+            return Optional.empty();
+        }
         try {
             return dashboardSubject(input, session).filter(choice ->
                 requested
@@ -97,15 +103,21 @@ public final class PrimaryPlannerChoices {
     ) {
         String selectedReviewId = turn.selectedReviewId(input, session);
         var subject = ReviewSubject.forPlanner(selectedReviewId, input.state()).orElse(null);
-        if (subject == null) return Optional.empty();
+        if (subject == null) {
+            return Optional.empty();
+        }
         try {
             var review = turn.review(subject, session);
-            if (!DashboardReviewPolicy.dashboardReview(review)) return Optional.empty();
+            if (!DashboardReviewPolicy.dashboardReview(review)) {
+                return Optional.empty();
+            }
             return Optional.of(dashboardChoice(review, subject, session));
         } catch (IntentPlans.Rejected | ApplicationFailure unavailable) {
             // Nobody selected this result, so its drift must not block another workflow. A draft edit
             // still reads the same base during preparation and reports the owner's exact conflict.
-            if (subject.origin() != FocusOrigin.RECENT_RESULT) throw unavailable;
+            if (subject.origin() != FocusOrigin.RECENT_RESULT) {
+                throw unavailable;
+            }
             AssistantTrace.event(
                 "SELECTION",
                 TraceStatus.OBSERVED,
@@ -134,14 +146,18 @@ public final class PrimaryPlannerChoices {
             .put("name", name)
             .put("explicitBase", explicitBase)
             .put("subjectOrigin", subject.origin().name());
-        if (availability == DashboardEditAvailability.DRAFT_UPDATE) properties.set(
-            "draftTarget",
-            mapper.valueToTree(draftTarget.load(review, session.authorization()))
-        );
+        if (availability == DashboardEditAvailability.DRAFT_UPDATE) {
+            properties.set(
+                "draftTarget",
+                mapper.valueToTree(draftTarget.load(review, session.authorization()))
+            );
+        }
         availability.requiredIntent().ifPresent(intent -> properties.put("requiredIntent", intent));
         var unavailable = properties.putArray("unavailableIntents");
         availability.unavailableIntents().forEach(unavailable::add);
-        if (explicitBase) unavailable.add(DashboardSkillContract.CREATE);
+        if (explicitBase) {
+            unavailable.add(DashboardSkillContract.CREATE);
+        }
         return new AssistantProtocol.Choice(
             id,
             "dashboard-review",

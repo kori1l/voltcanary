@@ -3,6 +3,7 @@ package com.voltcanary.aiagent.service;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -11,16 +12,14 @@ public final class CreationPeriod {
 
     private CreationPeriod() {}
 
-    public static String explicitOrProposed(
-        String message,
-        String proposed,
-        java.util.List<?> answers
-    ) {
-        for (int index = answers.size() - 1; index >= 0; index--) if (
-            answers.get(index) instanceof String answer
-        ) {
-            String selected = explicitOrProposed(answer, null);
-            if (selected != null) return selected;
+    public static String explicitOrProposed(String message, String proposed, List<?> answers) {
+        for (int index = answers.size() - 1; index >= 0; index--) {
+            if (answers.get(index) instanceof String answer) {
+                String selected = explicitOrProposed(answer, null);
+                if (selected != null) {
+                    return selected;
+                }
+            }
         }
         return explicitOrProposed(message, proposed);
     }
@@ -57,7 +56,9 @@ public final class CreationPeriod {
             )
             .map(entry -> entry.getKey().wireValue())
             .toList();
-        if (selected.size() > 1) throw new IllegalArgumentException("Choose one relative period");
+        if (selected.size() > 1) {
+            throw new IllegalArgumentException("Choose one relative period");
+        }
         return selected.isEmpty() ? proposed : selected.getFirst();
     }
 }

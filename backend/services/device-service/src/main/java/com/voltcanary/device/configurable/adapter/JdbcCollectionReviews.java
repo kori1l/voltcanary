@@ -10,6 +10,8 @@ import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclParser;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -19,7 +21,9 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 
@@ -135,9 +139,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                 .fields()
                 .stream()
                 .map(field -> UUID.fromString(field.path("id").asText()))
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
             require(
-                fieldIds.equals(java.util.Set.copyOf(review.fieldIdsByKey().values())),
+                fieldIds.equals(Set.copyOf(review.fieldIdsByKey().values())),
                 "RESERVED_FIELDS_MISMATCH"
             );
             String scope = scope(connection, account, actor);
@@ -161,7 +165,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                 .put("expiresAt", review.expiresAt().toString());
             String reviewDigest = VclCanonical.sha256(VclCanonical.encode(envelope));
             String semanticDigest = VclCanonical.semanticDigest(
-                new com.voltcanary.vcl.VclParser().parse(schema.canonical())
+                new VclParser().parse(schema.canonical())
             );
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -245,7 +249,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
     ) {
         return transaction(account, actor, connection -> {
             var review = locked(connection, account, actor, id);
-            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()
@@ -296,7 +302,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
         require(code != null && code.matches("[A-Z][A-Z0-9_]{0,63}"), "INVALID_DIAGNOSTIC");
         return transaction(account, actor, connection -> {
             var review = locked(connection, account, actor, id);
-            if (review.status() == NativeReviewStatus.SUCCEEDED) return review;
+            if (review.status() == NativeReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(NativeReviewStatus.APPLYING, NativeReviewStatus.UNKNOWN).contains(
                     review.status()
@@ -414,7 +422,7 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
                 .forEachRemaining(entry ->
                     fields.put(entry.getKey(), UUID.fromString(entry.getValue().asText()))
                 );
-        } catch (java.io.IOException | IllegalArgumentException error) {
+        } catch (IOException | IllegalArgumentException error) {
             throw new VclException("REVIEW_INTEGRITY", "");
         }
         return new NativeCollectionReview(
@@ -441,7 +449,9 @@ public final class JdbcCollectionReviews implements NativeCollectionReviewStore 
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 
     @FunctionalInterface

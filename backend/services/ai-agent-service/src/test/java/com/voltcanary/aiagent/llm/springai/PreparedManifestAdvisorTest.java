@@ -10,9 +10,11 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
 
 class PreparedManifestAdvisorTest {
@@ -47,8 +49,6 @@ class PreparedManifestAdvisorTest {
                 .chatResponse()
         );
         assertEquals("PREPARED_TOOLS_CHANGED", changedTools.getMessage());
-        verify(model, never()).call(
-            org.mockito.ArgumentMatchers.any(org.springframework.ai.chat.prompt.Prompt.class)
-        );
+        verify(model, never()).call(ArgumentMatchers.any(Prompt.class));
     }
 }

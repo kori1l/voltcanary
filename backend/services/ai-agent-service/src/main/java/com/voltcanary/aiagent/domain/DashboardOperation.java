@@ -11,7 +11,10 @@ import java.util.List;
     @JsonSubTypes.Type(value = DashboardOperation.ShowCurrent.class, name = "show_current"),
     @JsonSubTypes.Type(value = DashboardOperation.ShowHistory.class, name = "show_history"),
     @JsonSubTypes.Type(value = DashboardOperation.AddNote.class, name = "add_note"),
-    @JsonSubTypes.Type(value = DashboardOperation.LeaveEmpty.class, name = DashboardOperation.LEAVE_EMPTY),
+    @JsonSubTypes.Type(
+        value = DashboardOperation.LeaveEmpty.class,
+        name = DashboardOperation.LEAVE_EMPTY
+    ),
     @JsonSubTypes.Type(value = DashboardOperation.Place.class, name = "place_widgets"),
     @JsonSubTypes.Type(value = DashboardOperation.Resize.class, name = "resize_widgets"),
     @JsonSubTypes.Type(value = DashboardOperation.Presentation.class, name = "set_presentation"),
@@ -21,7 +24,10 @@ import java.util.List;
     @JsonSubTypes.Type(value = DashboardOperation.RenameDashboard.class, name = "rename_dashboard"),
     @JsonSubTypes.Type(value = DashboardOperation.Period.class, name = "set_period"),
     @JsonSubTypes.Type(value = DashboardOperation.Restore.class, name = "restore_review"),
-    @JsonSubTypes.Type(value = DashboardOperation.Keep.class, name = DashboardOperation.KEEP_REVIEW),
+    @JsonSubTypes.Type(
+        value = DashboardOperation.Keep.class,
+        name = DashboardOperation.KEEP_REVIEW
+    ),
 })
 public sealed interface DashboardOperation {
     String KEEP_REVIEW = "keep_review";

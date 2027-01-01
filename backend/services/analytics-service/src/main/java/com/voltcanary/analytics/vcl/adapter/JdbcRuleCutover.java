@@ -63,12 +63,9 @@ final class JdbcRuleCutover {
         verifyPredecessor(connection, previous, next, start.boundary());
         authority.verify(previous, next, start);
         if (mode == RuleDeploymentPolicy.CutoverMode.PREPARE) {
-            if (next.state() == RuleDeploymentState.STAGED) saveStartRecipe(
-                connection,
-                next,
-                start,
-                recipe
-            );
+            if (next.state() == RuleDeploymentState.STAGED) {
+                saveStartRecipe(connection, next, start, recipe);
+            }
             return RuleDeploymentRows.locked(connection, account, nextEpoch);
         }
         requireReady(connection, next);
@@ -179,7 +176,9 @@ final class JdbcRuleCutover {
             query.setObject(1, next.account());
             query.setObject(2, next.rule());
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) return null;
+                if (!rows.next()) {
+                    return null;
+                }
                 var paused = rows.getObject(1, OffsetDateTime.class);
                 return paused == null ? null : paused.toInstant();
             }
@@ -284,7 +283,9 @@ final class JdbcRuleCutover {
             query.setObject(1, account);
             query.setObject(2, epoch);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw invalid("START_CHECKPOINT_UNAVAILABLE");
+                if (!rows.next()) {
+                    throw invalid("START_CHECKPOINT_UNAVAILABLE");
+                }
                 return new RuleStartCheckpointRecipe(rows.getString(1), rows.getString(2));
             }
         }
@@ -327,7 +328,9 @@ final class JdbcRuleCutover {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw invalid(code);
+        if (!valid) {
+            throw invalid(code);
+        }
     }
 
     private static VclException invalid(String code) {

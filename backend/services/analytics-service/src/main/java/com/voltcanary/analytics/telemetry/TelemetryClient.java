@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -65,9 +66,7 @@ public class TelemetryClient {
     private final String internalServiceName;
 
     public TelemetryClient(
-        @org.springframework.beans.factory.annotation.Qualifier(
-            "telemetryRestClientBuilder"
-        ) RestClient.Builder restClientBuilder,
+        @Qualifier("telemetryRestClientBuilder") RestClient.Builder restClientBuilder,
         AnalyticsDownstreamProperties downstreamProperties,
         AnalyticsInternalProperties internalProperties,
         MeterRegistry meterRegistry
@@ -127,8 +126,12 @@ public class TelemetryClient {
                 .get()
                 .uri(uri -> {
                     var path = uri.path("/internal/telemetry/devices/{deviceId}/metrics");
-                    if (from != null) path.queryParam("from", from);
-                    if (to != null) path.queryParam("to", to);
+                    if (from != null) {
+                        path.queryParam("from", from);
+                    }
+                    if (to != null) {
+                        path.queryParam("to", to);
+                    }
                     return path.build(deviceId);
                 })
                 .headers(this::identify)
@@ -168,7 +171,9 @@ public class TelemetryClient {
                 .body(request)
                 .retrieve()
                 .body(answer);
-            if (body == null) throw unavailable(null);
+            if (body == null) {
+                throw unavailable(null);
+            }
             return body;
         });
     }

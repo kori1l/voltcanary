@@ -22,13 +22,17 @@ public final class OrganizationSelection {
     public static UUID agentCorrelation() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             Object value = attrs.getRequest().getAttribute(AGENT_CORRELATION);
-            if (value instanceof UUID id) return id;
+            if (value instanceof UUID id) {
+                return id;
+            }
         }
         return null;
     }
 
     public static UUID current() {
-        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
+        if (
+            !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)
+        ) {
             return null;
         }
         return parse(Collections.list(attrs.getRequest().getHeaders(HEADER)));
@@ -39,12 +43,18 @@ public final class OrganizationSelection {
     }
 
     static UUID parse(List<String> values) {
-        if (values == null || values.isEmpty()) return null;
-        if (values.size() != 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        if (values.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         String raw = values.getFirst();
         try {
             UUID workspace = UUID.fromString(raw);
-            if (workspace.toString().equalsIgnoreCase(raw)) return workspace;
+            if (workspace.toString().equalsIgnoreCase(raw)) {
+                return workspace;
+            }
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }

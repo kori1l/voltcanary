@@ -8,16 +8,18 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DataSourceProtocol;
+import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
+import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
-import com.voltcanary.common.events.device.DataSourceProtocol;
-import com.voltcanary.common.events.device.DataSourceType;
-import com.voltcanary.common.test.IsolatedTestEnvironment;
+import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
@@ -32,13 +34,26 @@ import com.voltcanary.device.dto.SourceTokenResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.RegistryAction;
 import com.voltcanary.device.event.RegistryResource;
+import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
+import com.voltcanary.device.service.DeviceDeletionFinalization;
+import com.voltcanary.device.service.DeviceDeletionService;
+import com.voltcanary.device.template.TelemetryTemplates;
+import jakarta.persistence.EntityManagerFactory;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
+import org.hibernate.SessionFactory;
+import org.hibernate.StaleStateException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -47,8 +62,11 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -73,36 +91,90 @@ class DeviceManagementTest extends SignedUserTest {
         var ownerLocation = createLocation(owner, "Owner location");
         var first = createDevice(owner, ownerLocation.id(), "Primary");
         var alias = createDevice(owner, ownerLocation.id(), "Alias");
-        var foreign = createDevice(other, createLocation(other, "Other location").id(), "Independent");
+        var foreign = createDevice(
+            other,
+            createLocation(other, "Other location").id(),
+            "Independent"
+        );
 
         var candidate = Map.of("host", endpointHost, "port", modbusPort, "unitId", firstUnit);
-        var original = sourceWrite(owner, first.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "original", Map.of("host", endpointHost.toUpperCase(java.util.Locale.ROOT)));
+        var original = sourceWrite(
+            owner,
+            first.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "original",
+            Map.of("host", endpointHost.toUpperCase(Locale.ROOT))
+        );
         assertThat(original.getStatusCode()).isEqualTo(HttpStatus.OK);
         var originalId = original.getBody().id();
-        assertThat(connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate))
-            .containsExactly(new SourceConnectionMatch(
-                first.id(), first.name(), originalId, SourceConnectionMatch.Kind.SAME_TARGET
-            ));
+        assertThat(
+            connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate)
+        ).containsExactly(
+            new SourceConnectionMatch(
+                first.id(),
+                first.name(),
+                originalId,
+                SourceConnectionMatch.Kind.SAME_TARGET
+            )
+        );
         assertThat(connectionLookup(other, DataSourceProtocol.MODBUS_TCP, candidate)).isEmpty();
 
-        assertThat(sourceWrite(owner, alias.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "another-name", candidate).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        var distinct = sourceWrite(owner, alias.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "other-unit", Map.of("host", endpointHost, "unitId", secondUnit));
+        assertThat(
+            sourceWrite(
+                owner,
+                alias.id(),
+                null,
+                DataSourceProtocol.MODBUS_TCP,
+                "another-name",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
+        var distinct = sourceWrite(
+            owner,
+            alias.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "other-unit",
+            Map.of("host", endpointHost, "unitId", secondUnit)
+        );
         assertThat(distinct.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, alias.id(), distinct.getBody().id(), DataSourceProtocol.MODBUS_TCP,
-            "reconfigured", candidate).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(sourceWrite(owner, first.id(), originalId, DataSourceProtocol.MODBUS_TCP,
-            "renamed", candidate).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                alias.id(),
+                distinct.getBody().id(),
+                DataSourceProtocol.MODBUS_TCP,
+                "reconfigured",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                originalId,
+                DataSourceProtocol.MODBUS_TCP,
+                "renamed",
+                candidate
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
 
-        var independent = sourceWrite(other, foreign.id(), null, DataSourceProtocol.MODBUS_TCP,
-            "independent", candidate);
+        var independent = sourceWrite(
+            other,
+            foreign.id(),
+            null,
+            DataSourceProtocol.MODBUS_TCP,
+            "independent",
+            candidate
+        );
         assertThat(independent.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(connectionLookup(other, DataSourceProtocol.MODBUS_TCP, candidate))
-            .extracting(SourceConnectionMatch::deviceId).containsExactly(foreign.id());
+            .extracting(SourceConnectionMatch::deviceId)
+            .containsExactly(foreign.id());
         assertThat(connectionLookup(owner, DataSourceProtocol.MODBUS_TCP, candidate))
-            .extracting(SourceConnectionMatch::dataSourceId).containsExactly(originalId);
+            .extracting(SourceConnectionMatch::dataSourceId)
+            .containsExactly(originalId);
     }
 
     @Test
@@ -114,35 +186,98 @@ class DeviceManagementTest extends SignedUserTest {
         var http = Map.of("url", "https://gateway.example.invalid:443/readings");
         var opc = Map.of("endpointUrl", "opc.tcp://gateway.example.invalid:4840");
         var hsl = Map.of(
-            "provider", "HSL_HFP", "transportMode", "bus", "externalVehicleId", "0012-01324"
+            "provider",
+            "HSL_HFP",
+            "transportMode",
+            "bus",
+            "externalVehicleId",
+            "0012-01324"
         );
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.HTTP_POLLING,
-            "http-first", http).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(connectionLookup(owner, DataSourceProtocol.HTTP_POLLING,
-            Map.of("endpoint", "https://GATEWAY.example.invalid/readings")))
-            .extracting(SourceConnectionMatch::kind).containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
-        assertThat(sourceWrite(owner, second.id(), null, DataSourceProtocol.HTTP_POLLING,
-            "http-second", http).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.OPC_UA,
-            "opc", opc).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(connectionLookup(owner, DataSourceProtocol.OPC_UA,
-            Map.of("endpointUrl", "opc.tcp://gateway.example.invalid/")))
-            .extracting(SourceConnectionMatch::kind).containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
-        assertThat(sourceWrite(owner, first.id(), null, DataSourceProtocol.REST,
-            "hsl-first", hsl).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(sourceWrite(owner, second.id(), null, DataSourceProtocol.REST,
-            "hsl-second", hsl).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.HTTP_POLLING,
+                "http-first",
+                http
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            connectionLookup(
+                owner,
+                DataSourceProtocol.HTTP_POLLING,
+                Map.of("endpoint", "https://GATEWAY.example.invalid/readings")
+            )
+        )
+            .extracting(SourceConnectionMatch::kind)
+            .containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
+        assertThat(
+            sourceWrite(
+                owner,
+                second.id(),
+                null,
+                DataSourceProtocol.HTTP_POLLING,
+                "http-second",
+                http
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.OPC_UA,
+                "opc",
+                opc
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            connectionLookup(
+                owner,
+                DataSourceProtocol.OPC_UA,
+                Map.of("endpointUrl", "opc.tcp://gateway.example.invalid/")
+            )
+        )
+            .extracting(SourceConnectionMatch::kind)
+            .containsExactly(SourceConnectionMatch.Kind.SHARED_ENDPOINT);
+        assertThat(
+            sourceWrite(
+                owner,
+                first.id(),
+                null,
+                DataSourceProtocol.REST,
+                "hsl-first",
+                hsl
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.OK);
+        assertThat(
+            sourceWrite(
+                owner,
+                second.id(),
+                null,
+                DataSourceProtocol.REST,
+                "hsl-second",
+                hsl
+            ).getStatusCode()
+        ).isEqualTo(HttpStatus.CONFLICT);
         assertThat(connectionLookup(owner, DataSourceProtocol.REST, hsl))
-            .extracting(SourceConnectionMatch::deviceId).containsExactly(first.id());
+            .extracting(SourceConnectionMatch::deviceId)
+            .containsExactly(first.id());
     }
 
     private List<SourceConnectionMatch> connectionLookup(
-        UUID owner, DataSourceProtocol protocol, Map<String, ?> config
+        UUID owner,
+        DataSourceProtocol protocol,
+        Map<String, ?> config
     ) {
         var result = restTemplate.exchange(
-            "/devices/data-source-matches", HttpMethod.POST,
-            new HttpEntity<>(Map.of("protocol", protocol, "adapterConfig", config),
-                headersFor(owner, "sensor-owner@example.invalid")),
+            "/devices/data-source-matches",
+            HttpMethod.POST,
+            new HttpEntity<>(
+                Map.of("protocol", protocol, "adapterConfig", config),
+                headersFor(owner, "sensor-owner@example.invalid")
+            ),
             SourceConnectionMatch[].class
         );
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -150,16 +285,30 @@ class DeviceManagementTest extends SignedUserTest {
     }
 
     private ResponseEntity<DataSourceResponse> sourceWrite(
-        UUID owner, UUID device, UUID source, DataSourceProtocol protocol,
-        String externalId, Map<String, ?> config
+        UUID owner,
+        UUID device,
+        UUID source,
+        DataSourceProtocol protocol,
+        String externalId,
+        Map<String, ?> config
     ) throws Exception {
         String path = "/devices/" + device + "/data-sources";
         var result = restTemplate.exchange(
             source == null ? path : path + "/" + source,
             source == null ? HttpMethod.POST : HttpMethod.PATCH,
-            new HttpEntity<>(Map.of("sourceType", DataSourceType.API, "protocol", protocol,
-                "externalId", externalId, "adapterConfig", config),
-                headersFor(owner, "sensor-owner@example.invalid")),
+            new HttpEntity<>(
+                Map.of(
+                    "sourceType",
+                    DataSourceType.API,
+                    "protocol",
+                    protocol,
+                    "externalId",
+                    externalId,
+                    "adapterConfig",
+                    config
+                ),
+                headersFor(owner, "sensor-owner@example.invalid")
+            ),
             String.class
         );
         return ResponseEntity.status(result.getStatusCode()).body(
@@ -170,7 +319,7 @@ class DeviceManagementTest extends SignedUserTest {
     }
 
     @Autowired
-    private jakarta.persistence.EntityManagerFactory entityManagerFactory;
+    private EntityManagerFactory entityManagerFactory;
 
     @Test
     void rejectsAnIndirectLocationCycleWithoutChangingTheExistingHierarchy() {
@@ -210,10 +359,10 @@ class DeviceManagementTest extends SignedUserTest {
             "State filter device"
         );
         Instant now = Instant.now();
-        var finishedWindowAge = java.time.Duration.ofHours(2);
-        var activeWindowAge = java.time.Duration.ofMinutes(1);
-        var scheduledWindowDelay = java.time.Duration.ofHours(1);
-        var cancelledWindowDelay = java.time.Duration.ofHours(2);
+        var finishedWindowAge = Duration.ofHours(2);
+        var activeWindowAge = Duration.ofMinutes(1);
+        var scheduledWindowDelay = Duration.ofHours(1);
+        var cancelledWindowDelay = Duration.ofHours(2);
         var finished = createAuditWindow(user, device.id(), now.minus(finishedWindowAge));
         var active = createAuditWindow(user, device.id(), now.minus(activeWindowAge));
         var scheduled = createAuditWindow(user, device.id(), now.plus(scheduledWindowDelay));
@@ -237,7 +386,7 @@ class DeviceManagementTest extends SignedUserTest {
             cancelled
         );
         for (var entry : fixtures.entrySet()) {
-            String filter = entry.getKey().name().toLowerCase(java.util.Locale.ROOT);
+            String filter = entry.getKey().name().toLowerCase(Locale.ROOT);
             var windows = restTemplate.exchange(
                 "/devices/" + device.id() + "/maintenance-windows?status=" + filter,
                 HttpMethod.GET,
@@ -253,15 +402,15 @@ class DeviceManagementTest extends SignedUserTest {
                 "/maintenance-operations?includeCancelled=true&status=" + filter,
                 HttpMethod.GET,
                 new HttpEntity<>(headers),
-                com.voltcanary.device.dto.MaintenanceOperationResponse[].class
+                MaintenanceOperationResponse[].class
             );
             assertThat(operations.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(operations.getBody())
-                .extracting(com.voltcanary.device.dto.MaintenanceOperationResponse::id)
+                .extracting(MaintenanceOperationResponse::id)
                 .containsExactly(entry.getValue().operationId());
             assertThat(operations.getBody()[0].status()).isEqualTo(entry.getKey());
         }
-        for (String filter : java.util.List.of("all", "ALL", "")) {
+        for (String filter : List.of("all", "ALL", "")) {
             var windows = restTemplate.exchange(
                 "/devices/" + device.id() + "/maintenance-windows?status=" + filter,
                 HttpMethod.GET,
@@ -271,11 +420,11 @@ class DeviceManagementTest extends SignedUserTest {
             assertThat(windows.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(windows.getBody()).hasSize(fixtures.size());
         }
-        for (String path : java.util.List.of(
+        for (String path : List.of(
             "/devices/" + device.id() + "/maintenance-windows",
             "/maintenance-operations"
         )) {
-            for (String invalid : java.util.List.of("0", "1", "true", "UNKNOWN")) {
+            for (String invalid : List.of("0", "1", "true", "UNKNOWN")) {
                 assertThat(
                     restTemplate
                         .exchange(
@@ -332,23 +481,21 @@ class DeviceManagementTest extends SignedUserTest {
         try {
             first.getTransaction().begin();
             second.getTransaction().begin();
-            var winner = first.find(
-                com.voltcanary.device.domain.MaintenanceWindow.class,
-                window.id()
-            );
-            var stale = second.find(
-                com.voltcanary.device.domain.MaintenanceWindow.class,
-                window.id()
-            );
+            var winner = first.find(MaintenanceWindow.class, window.id());
+            var stale = second.find(MaintenanceWindow.class, window.id());
             winner.setTitle("Committed maintenance edit");
             first.getTransaction().commit();
             stale.setTitle("Lost update");
-            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            Assertions.assertThatThrownBy(() ->
                 second.getTransaction().commit()
-            ).hasRootCauseInstanceOf(org.hibernate.StaleStateException.class);
+            ).hasRootCauseInstanceOf(StaleStateException.class);
         } finally {
-            if (first.getTransaction().isActive()) first.getTransaction().rollback();
-            if (second.getTransaction().isActive()) second.getTransaction().rollback();
+            if (first.getTransaction().isActive()) {
+                first.getTransaction().rollback();
+            }
+            if (second.getTransaction().isActive()) {
+                second.getTransaction().rollback();
+            }
             first.close();
             second.close();
         }
@@ -390,9 +537,7 @@ class DeviceManagementTest extends SignedUserTest {
             );
             assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         }
-        var statistics = entityManagerFactory
-            .unwrap(org.hibernate.SessionFactory.class)
-            .getStatistics();
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
         try {
@@ -511,8 +656,8 @@ class DeviceManagementTest extends SignedUserTest {
     @MockitoBean
     private DeviceAuditService auditService;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.device.event.SourceRuntimeConfigEventPublisher runtimeEvents;
+    @MockitoSpyBean
+    private SourceRuntimeConfigEventPublisher runtimeEvents;
 
     @Test
     void sharedTelemetryTemplatesAreOwnerScopedAndPropagateEditsToAssignedType() {
@@ -551,7 +696,7 @@ class DeviceManagementTest extends SignedUserTest {
             "/devices/telemetry-templates",
             HttpMethod.POST,
             new HttpEntity<>(edit, headersFor(owner, "template@example.com")),
-            com.voltcanary.device.template.TelemetryTemplates.Template.class
+            TelemetryTemplates.Template.class
         );
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         var template = created.getBody();
@@ -576,7 +721,7 @@ class DeviceManagementTest extends SignedUserTest {
         );
         assertThat(assignment.getStatusCode()).as(assignment.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(assignment.getBody()).contains("2");
-        var editedField = new java.util.HashMap<String, Object>(field);
+        var editedField = new HashMap<String, Object>(field);
         editedField.put("store", false);
         var update = Map.of(
             "name",
@@ -611,13 +756,13 @@ class DeviceManagementTest extends SignedUserTest {
     }
 
     @Autowired
-    private com.voltcanary.device.service.DeviceDeletionService deletions;
+    private DeviceDeletionService deletions;
 
     @Autowired
-    private com.voltcanary.device.service.DeviceDeletionFinalization finalization;
+    private DeviceDeletionFinalization finalization;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate deletionJdbc;
+    private JdbcTemplate deletionJdbc;
 
     @Test
     void irreversibleDeletionIsOwnerScopedIdempotentAndRevokesSources() {
@@ -659,13 +804,12 @@ class DeviceManagementTest extends SignedUserTest {
         ).isNull();
         // Credential revocation and device decommission each publish their new revision;
         // replaying the deletion request must not publish either transition again.
-        verify(runtimeEvents, org.mockito.Mockito.times(2)).publish(
+        verify(runtimeEvents, Mockito.times(2)).publish(
             any(UUID.class),
-            org.mockito.ArgumentMatchers.argThat(
+            ArgumentMatchers.argThat(
                 value ->
                     value.getId().equals(source.id()) &&
-                    value.getStatus() ==
-                        com.voltcanary.common.business.source.SourceStatus.REVOKED &&
+                    value.getStatus() == SourceStatus.REVOKED &&
                     value.getIngestionTokenHash() == null
             )
         );
@@ -847,7 +991,7 @@ class DeviceManagementTest extends SignedUserTest {
                     "zone",
                     "north",
                     "tags",
-                    java.util.List.of("hvac", "critical")
+                    List.of("hvac", "critical")
                 ),
                 headersFor(userId, "location-hierarchy@example.com")
             ),
@@ -1479,7 +1623,7 @@ class DeviceManagementTest extends SignedUserTest {
         );
         for (String field : foreign.keySet()) {
             for (Object invalid : List.of(0, 1, true, "0", "UNSUPPORTED", foreign.get(field))) {
-                var grant = new java.util.HashMap<>(valid);
+                var grant = new HashMap<>(valid);
                 grant.put(field, invalid);
                 var rejected = restTemplate.exchange(
                     "/workspaces/" + workspace + "/resource-grants",
@@ -1573,7 +1717,7 @@ class DeviceManagementTest extends SignedUserTest {
                 "UNSUPPORTED",
                 foreignDomainValues.get(field)
             )) {
-                var body = new java.util.HashMap<>(valid);
+                var body = new HashMap<>(valid);
                 body.put(field, invalid);
                 for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PATCH)) {
                     var rejected = restTemplate.exchange(
@@ -2324,9 +2468,7 @@ class DeviceManagementTest extends SignedUserTest {
 
     private HttpHeaders headersFor(UUID userId, String email) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(
-            com.voltcanary.common.test.SignedUserTokens.create(userId, email, "USER")
-        );
+        headers.setBearerAuth(SignedUserTokens.create(userId, email, "USER"));
         headers.set("X-User-Email", email);
         headers.set("X-User-Role", "USER");
         return headers;
@@ -2334,7 +2476,7 @@ class DeviceManagementTest extends SignedUserTest {
 
     private HttpHeaders textHeadersFor(UUID userId, String email) {
         HttpHeaders headers = headersFor(userId, email);
-        headers.setContentType(org.springframework.http.MediaType.TEXT_PLAIN);
+        headers.setContentType(MediaType.TEXT_PLAIN);
         return headers;
     }
 

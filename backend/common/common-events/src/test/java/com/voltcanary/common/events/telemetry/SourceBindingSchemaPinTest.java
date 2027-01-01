@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.device.SourceBindingSchemaEvent;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,9 +29,7 @@ class SourceBindingSchemaPinTest {
             Instant.now()
         );
         var wire = mapper.valueToTree(event);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) wire).remove(
-            java.util.List.of("processingContext", "bindingSchemaPin")
-        );
+        ((ObjectNode) wire).remove(List.of("processingContext", "bindingSchemaPin"));
         var decoded = mapper.treeToValue(wire, TelemetryReceivedEvent.class);
         assertNull(decoded.processingContext());
         assertNull(decoded.bindingSchemaPin());
@@ -104,7 +104,7 @@ class SourceBindingSchemaPinTest {
     @Test
     void invalidBoundsAndUnsupportedEventVersionCannotEnterTheTypedEnvelope() {
         var pin = pin();
-        for (long revision : new long[] { 0, -1, Long.MAX_VALUE })
+        for (long revision : new long[] { 0, -1, Long.MAX_VALUE }) {
             assertThrows(IllegalArgumentException.class, () ->
                 new SourceBindingSchemaPin(
                     pin.bindingId(),
@@ -116,6 +116,7 @@ class SourceBindingSchemaPinTest {
                     pin.definitionDigest()
                 )
             );
+        }
         assertThrows(IllegalArgumentException.class, () ->
             new SourceBindingSchemaEvent(
                 UUID.randomUUID(),

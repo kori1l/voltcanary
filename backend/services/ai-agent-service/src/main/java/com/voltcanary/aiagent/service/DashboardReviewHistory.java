@@ -10,9 +10,13 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Owner-scoped immutable review ancestry, independent of model-generated layouts. */
 final class DashboardReviewHistory {
@@ -58,32 +62,41 @@ final class DashboardReviewHistory {
     private List<PlanStore.Stored> ancestors(
         PlanStore.Stored current,
         String parentKey,
-        java.util.function.Predicate<PlanStore.Stored> eligible
+        Predicate<PlanStore.Stored> eligible
     ) {
         var result = new ArrayList<PlanStore.Stored>();
         var scope = new AuthorizedPlanningContext.Scope(
             current.plan().userId(),
             current.accountId()
         );
-        var seen = new java.util.HashSet<UUID>();
+        var seen = new HashSet<UUID>();
         seen.add(current.plan().id());
         var context = store.context(current.plan().id(), scope);
         for (int count = 0; count < DashboardReviewPolicy.MAX_HISTORY_DEPTH; count++) {
             Object linked = parentKey == null ? null : context.get(parentKey);
-            if (linked == null && context.get("_clarification") instanceof Map<?, ?> state) linked =
-                state.get("parentPlanId");
-            if (!(linked instanceof String parent)) break;
+            if (linked == null && context.get("_clarification") instanceof Map<?, ?> state) {
+                linked = state.get("parentPlanId");
+            }
+            if (!(linked instanceof String parent)) {
+                break;
+            }
             UUID id;
             try {
                 id = UUID.fromString(parent);
             } catch (IllegalArgumentException invalid) {
                 break;
             }
-            if (!seen.add(id)) break;
+            if (!seen.add(id)) {
+                break;
+            }
             var entry = store.historyEntry(id, scope);
-            if (entry.isEmpty()) break;
+            if (entry.isEmpty()) {
+                break;
+            }
             context = entry.get().context();
-            if (eligible.test(entry.get().review())) result.add(entry.get().review());
+            if (eligible.test(entry.get().review())) {
+                result.add(entry.get().review());
+            }
         }
         return result;
     }
@@ -95,7 +108,7 @@ final class DashboardReviewHistory {
                 .map(item -> item.plan().id())
                 .toList()
         );
-        java.util.Collections.reverse(values);
+        Collections.reverse(values);
         return List.copyOf(values);
     }
 
@@ -142,7 +155,7 @@ final class DashboardReviewHistory {
         PlanStore.Stored parent,
         String authorization,
         String parentKey,
-        java.util.function.Predicate<PlanStore.Stored> eligible
+        Predicate<PlanStore.Stored> eligible
     ) {
         var parameters = requested.actions().getFirst().parameters();
         boolean keep = parameters.equals(Map.of("keepReview", true));
@@ -150,7 +163,9 @@ final class DashboardReviewHistory {
         var scope = new AuthorizedPlanningContext.Scope(parent.plan().userId(), parent.accountId());
         PlanStore.Stored target;
         if (keep) {
-            if (!eligible.test(parent)) throw invalid();
+            if (!eligible.test(parent)) {
+                throw invalid();
+            }
             target = parent;
         } else {
             if (
@@ -159,9 +174,13 @@ final class DashboardReviewHistory {
                 steps.doubleValue() != steps.intValue() ||
                 steps.intValue() < DashboardReviewPolicy.FIRST_RESTORE_STEP ||
                 steps.intValue() > DashboardReviewPolicy.MAX_HISTORY_DEPTH
-            ) throw invalid();
+            ) {
+                throw invalid();
+            }
             var older = ancestors(parent, parentKey, eligible);
-            if (steps.intValue() > older.size()) throw invalid();
+            if (steps.intValue() > older.size()) {
+                throw invalid();
+            }
             var chosen = older.get(steps.intValue() - DashboardReviewPolicy.FIRST_RESTORE_STEP);
             // The walk skips references; revalidation below needs those of the chosen review.
             target = store.find(chosen.plan().id(), scope);
@@ -170,7 +189,7 @@ final class DashboardReviewHistory {
         var original = target.plan().actions().getFirst();
         Map<String, Object> reviewed = original.parameters();
         if (keep && DashboardOperationProtocol.VERSION.equals(reviewed.get("planningProtocol"))) {
-            var metadata = new java.util.LinkedHashMap<>(reviewed);
+            var metadata = new LinkedHashMap<>(reviewed);
             metadata.put("operationChanges", Map.of());
             metadata.put("expectedOutcomes", List.of());
             metadata.put("responsiveReflow", false);
@@ -204,9 +223,12 @@ final class DashboardReviewHistory {
             requested.modelConfigId(),
             requested.fallbackUsed()
         );
-        var values = new java.util.LinkedHashMap<>(store.context(target.plan().id(), scope));
-        if (keep) values.remove(RESTORED_FROM);
-        else values.put(RESTORED_FROM, target.plan().id().toString());
+        var values = new LinkedHashMap<>(store.context(target.plan().id(), scope));
+        if (keep) {
+            values.remove(RESTORED_FROM);
+        } else {
+            values.put(RESTORED_FROM, target.plan().id().toString());
+        }
         return new CreationTaskPlanning.PreparedTask(
             plan,
             new AuthorizedPlanningContext.Prepared(scope, Map.copyOf(values), target.refs())

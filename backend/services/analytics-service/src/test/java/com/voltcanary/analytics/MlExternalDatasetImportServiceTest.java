@@ -27,14 +27,18 @@ import com.voltcanary.analytics.service.AnalyticsAccessService;
 import com.voltcanary.analytics.service.MlDatasetWrites;
 import com.voltcanary.analytics.service.MlExternalDatasetImportService;
 import com.voltcanary.analytics.service.MlExternalDatasetRecords;
+import com.voltcanary.analytics.service.MlExternalImportParser;
+import com.voltcanary.analytics.service.MlImportCsv;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -61,11 +65,7 @@ class MlExternalDatasetImportServiceTest {
     private final AnalyticsAccessService accessService = mock(AnalyticsAccessService.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MlExternalDatasetImportService service = new MlExternalDatasetImportService(
-        new com.voltcanary.analytics.service.MlExternalImportParser(
-            accessService,
-            new com.voltcanary.analytics.service.MlImportCsv(),
-            objectMapper
-        ),
+        new MlExternalImportParser(accessService, new MlImportCsv(), objectMapper),
         new MlExternalDatasetRecords(
             datasetRepository,
             datasetVersionRepository,
@@ -406,7 +406,7 @@ class MlExternalDatasetImportServiceTest {
             "ts,device,metric,value,unit,label,firmware\n\"unclosed",
             "ts,device,metric,value,unit,label,firmware,firmware\n"
         )) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            Assertions.assertThatThrownBy(() ->
                 service.importCsv(
                     UUID.randomUUID(),
                     UUID.randomUUID(),
@@ -423,11 +423,7 @@ class MlExternalDatasetImportServiceTest {
                     )
                 );
         }
-        org.mockito.Mockito.verifyNoInteractions(
-            datasetRepository,
-            importedFileRepository,
-            rowRepository
-        );
+        Mockito.verifyNoInteractions(datasetRepository, importedFileRepository, rowRepository);
     }
 
     @Test
@@ -446,7 +442,7 @@ class MlExternalDatasetImportServiceTest {
             mapping()
         );
         assertThat(response.acceptedRows()).isEqualTo(3);
-        verify(accessService, org.mockito.Mockito.times(1)).accountIdForDevice(device, null);
+        verify(accessService, Mockito.times(1)).accountIdForDevice(device, null);
         String jsonRow =
             "{\"ts\":\"2026-07-01T00:00:00Z\",\"device\":\"washer-1\",\"metric\":\"activePowerW\",\"value\":1,\"existingDeviceId\":\"" +
             device +
@@ -463,7 +459,7 @@ class MlExternalDatasetImportServiceTest {
                 )
                 .acceptedRows()
         ).isEqualTo(3);
-        verify(accessService, org.mockito.Mockito.times(2)).accountIdForDevice(device, null);
+        verify(accessService, Mockito.times(2)).accountIdForDevice(device, null);
     }
 
     @Test
@@ -487,23 +483,26 @@ class MlExternalDatasetImportServiceTest {
                 "\"}\n"
         );
         for (boolean json : List.of(false, true)) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> {
-                if (json) service.importJsonl(
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    "outage",
-                    null,
-                    jsonFile,
-                    mapping()
-                );
-                else service.importCsv(
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    "outage",
-                    null,
-                    csvFile,
-                    mapping()
-                );
+            Assertions.assertThatThrownBy(() -> {
+                if (json) {
+                    service.importJsonl(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "outage",
+                        null,
+                        jsonFile,
+                        mapping()
+                    );
+                } else {
+                    service.importCsv(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "outage",
+                        null,
+                        csvFile,
+                        mapping()
+                    );
+                }
             })
                 .isInstanceOf(ApplicationFailure.class)
                 .satisfies(error ->
@@ -512,11 +511,7 @@ class MlExternalDatasetImportServiceTest {
                     )
                 );
         }
-        org.mockito.Mockito.verifyNoInteractions(
-            datasetRepository,
-            importedFileRepository,
-            rowRepository
-        );
+        Mockito.verifyNoInteractions(datasetRepository, importedFileRepository, rowRepository);
     }
 
     @Test
@@ -539,14 +534,10 @@ class MlExternalDatasetImportServiceTest {
                 "2026-07-01T00:00:00Z,washer-1,activePowerW,1,W,NORMAL,x\n" +
                 "bad-time,washer-1,activePowerW,1,W,NORMAL,x\n"
         );
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        Assertions.assertThatThrownBy(() ->
             service.importCsv(UUID.randomUUID(), UUID.randomUUID(), "strict", null, file, strict)
         ).isInstanceOf(ApplicationFailure.class);
-        org.mockito.Mockito.verifyNoInteractions(
-            datasetRepository,
-            importedFileRepository,
-            rowRepository
-        );
+        Mockito.verifyNoInteractions(datasetRepository, importedFileRepository, rowRepository);
     }
 
     @Test
@@ -566,7 +557,7 @@ class MlExternalDatasetImportServiceTest {
         assertThat(response.validationMessages()).anySatisfy(message ->
             assertThat(message).contains("INVALID_EXISTING_DEVICE_ID")
         );
-        org.mockito.Mockito.verifyNoInteractions(accessService);
+        Mockito.verifyNoInteractions(accessService);
     }
 
     private MlCsvSchemaMapping mapping() {

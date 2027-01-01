@@ -22,7 +22,9 @@ public record SourceCoverageStatement(
 
     /** @throws IllegalArgumentException when a field is missing, unknown or malformed */
     public static SourceCoverageStatement parse(byte[] body) {
-        if (body.length > MAX_BYTES) throw new IllegalArgumentException("Statement is too long");
+        if (body.length > MAX_BYTES) {
+            throw new IllegalArgumentException("Statement is too long");
+        }
         JsonNode json = new VclParser().readJson(body);
         boolean extended =
             json.size() == EXTENDED_FIELD_COUNT && json.path(EVENT_TIME_BASIS).isTextual();

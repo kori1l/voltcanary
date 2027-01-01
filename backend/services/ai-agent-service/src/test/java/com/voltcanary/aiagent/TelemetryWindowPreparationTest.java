@@ -25,6 +25,7 @@ import com.voltcanary.aiagent.service.PrimaryProposalCheck;
 import com.voltcanary.aiagent.service.PrimaryTurnInputs;
 import com.voltcanary.aiagent.service.PrimaryWorkflowContexts;
 import com.voltcanary.aiagent.service.TelemetryWindowMetrics;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,7 +71,7 @@ class TelemetryWindowPreparationTest {
             mock(PrimaryWorkflowContexts.class),
             new PrimaryProposalCheck(mapper, validator, turn),
             mock(PrimaryCommandPreparation.class),
-            java.time.Clock.systemUTC()
+            Clock.systemUTC()
         );
     }
 

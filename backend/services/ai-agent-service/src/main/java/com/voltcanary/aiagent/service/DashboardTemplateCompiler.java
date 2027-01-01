@@ -89,21 +89,25 @@ final class DashboardTemplateCompiler {
                 AssistantMessages.SPECIFY_A_SUPPORTED_TEMPLATE_METRICS_PERIOD_AND_SPECIFIC_PERSONAL
             );
         }
-        if (!FIELDS.containsAll(proposed.parameters().keySet())) return question(
-            plan,
-            AssistantMessages.ONLY_THE_NAME_TEMPLATE_PERIOD_AND_AVAILABLE_RESOURCE_REFERENCES
-        );
+        if (!FIELDS.containsAll(proposed.parameters().keySet())) {
+            return question(
+                plan,
+                AssistantMessages.ONLY_THE_NAME_TEMPLATE_PERIOD_AND_AVAILABLE_RESOURCE_REFERENCES
+            );
+        }
         Intent intent = intent(proposed);
-        if (intent == null) return question(
-            plan,
-            AssistantMessages.SPECIFY_THE_NAME_TEMPLATE_VERSION_AND_DEVICE_LIST
-        );
-        if (
-            !DashboardTaskName.confirmed(message, context.context(), intent.name())
-        ) return question(
-            plan,
-            AssistantMessages.WHAT_SHOULD_THE_DASHBOARD_BE_CALLED_SUPPLY_A_QUOTED
-        );
+        if (intent == null) {
+            return question(
+                plan,
+                AssistantMessages.SPECIFY_THE_NAME_TEMPLATE_VERSION_AND_DEVICE_LIST
+            );
+        }
+        if (!DashboardTaskName.confirmed(message, context.context(), intent.name())) {
+            return question(
+                plan,
+                AssistantMessages.WHAT_SHOULD_THE_DASHBOARD_BE_CALLED_SUPPLY_A_QUOTED
+            );
+        }
         ResourceRef template = resolve(
             context.refs(),
             PlanningResourceKind.TEMPLATE,
@@ -112,23 +116,31 @@ final class DashboardTemplateCompiler {
         if (
             template == null ||
             intent.templateVersion() != ((Number) template.summary().get("version")).intValue()
-        ) return question(
-            plan,
-            AssistantMessages.SELECT_AN_AVAILABLE_TEMPLATE_AND_ITS_CURRENT_CATALOG_VERSION
-        );
-        if (requestsAnotherTemplate(message, context, template)) return question(
-            plan,
-            AssistantMessages.THE_MODEL_SELECTED_A_DIFFERENT_TEMPLATE_SPECIFY_ONE_CATALOG
-        );
+        ) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_AN_AVAILABLE_TEMPLATE_AND_ITS_CURRENT_CATALOG_VERSION
+            );
+        }
+        if (requestsAnotherTemplate(message, context, template)) {
+            return question(
+                plan,
+                AssistantMessages.THE_MODEL_SELECTED_A_DIFFERENT_TEMPLATE_SPECIFY_ONE_CATALOG
+            );
+        }
         var selection = selection(context, intent, template);
-        if (selection == null) return question(
-            plan,
-            AssistantMessages.SELECT_1_20_DISTINCT_PERSONAL_DEVICES_USING_CURRENT_CATALOG
-        );
-        if (mentionsUnavailableResource(message, context)) return question(
-            plan,
-            AssistantMessages.THE_SPECIFIED_RESOURCE_IS_UNAVAILABLE_SELECT_PERSONAL_RESOURCES_FROM
-        );
+        if (selection == null) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_1_20_DISTINCT_PERSONAL_DEVICES_USING_CURRENT_CATALOG
+            );
+        }
+        if (mentionsUnavailableResource(message, context)) {
+            return question(
+                plan,
+                AssistantMessages.THE_SPECIFIED_RESOURCE_IS_UNAVAILABLE_SELECT_PERSONAL_RESOURCES_FROM
+            );
+        }
         String period;
         try {
             period = CreationPeriod.explicitOrProposed(
@@ -142,10 +154,12 @@ final class DashboardTemplateCompiler {
             return question(plan, AssistantMessages.SELECT_ONE_RELATIVE_DASHBOARD_PERIOD);
         }
         Object panelLayout = panelLayout(intent, context, template);
-        if (panelLayout != null && !validPanelLayout(panelLayout, template)) return question(
-            plan,
-            AssistantMessages.SELECT_EXISTING_TEMPLATE_PANELS_FULL_HALF_THIRD_WIDTH_AND
-        );
+        if (panelLayout != null && !validPanelLayout(panelLayout, template)) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_EXISTING_TEMPLATE_PANELS_FULL_HALF_THIRD_WIDTH_AND
+            );
+        }
         return prepare(
             plan,
             proposed,
@@ -178,28 +192,28 @@ final class DashboardTemplateCompiler {
                 AssistantMessages.THE_TEMPLATE_OR_RESOURCES_ARE_UNAVAILABLE_CHECK_ACCESS_AND
             );
         }
-        if (response == null) return question(
-            plan,
-            AssistantMessages.TEMPLATE_PREPARATION_UNAVAILABLE
-        );
-        if (
-            !DashboardPreparationStatus.READY.isStatus(response.path("status").asText())
-        ) return DashboardCreationCompiler.question(
-            plan,
-            StreamSupport.stream(response.path("diagnostics").spliterator(), false)
-                .map(JsonNode::asText)
-                .reduce((a, b) -> a + " " + b)
-                .orElse(AssistantMessages.SPECIFY_THE_TEMPLATE_AND_RESOURCES.text())
-        );
+        if (response == null) {
+            return question(plan, AssistantMessages.TEMPLATE_PREPARATION_UNAVAILABLE);
+        }
+        if (!DashboardPreparationStatus.READY.isStatus(response.path("status").asText())) {
+            return DashboardCreationCompiler.question(
+                plan,
+                StreamSupport.stream(response.path("diagnostics").spliterator(), false)
+                    .map(JsonNode::asText)
+                    .reduce((a, b) -> a + " " + b)
+                    .orElse(AssistantMessages.SPECIFY_THE_TEMPLATE_AND_RESOURCES.text())
+            );
+        }
         List<String> frozenSources = new ArrayList<>();
         List<Map<String, Object>> sourceBindings = new ArrayList<>();
-        for (JsonNode device : response.path("devices"))
+        for (JsonNode device : response.path("devices")) {
             for (JsonNode source : device.path("sourceIds")) {
                 frozenSources.add(source.asText());
                 sourceBindings.add(
                     Map.of("deviceId", device.path("id").asText(), "sourceId", source.asText())
                 );
             }
+        }
         if (
             !selection.sources().isEmpty() &&
             !new HashSet<>(frozenSources).equals(
@@ -209,10 +223,12 @@ final class DashboardTemplateCompiler {
                     .map(ResourceRef::resourceId)
                     .collect(Collectors.toSet())
             )
-        ) return question(
-            plan,
-            AssistantMessages.SELECT_ONE_UNAMBIGUOUS_SOURCE_FOR_EACH_DEVICE_THE_TEMPLATE
-        );
+        ) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_ONE_UNAMBIGUOUS_SOURCE_FOR_EACH_DEVICE_THE_TEMPLATE
+            );
+        }
         request.put("sourceIds", frozenSources);
         return plan.revised(
             AssistantMessages.PRIVATE_DASHBOARD_DRAFT.text(),
@@ -330,7 +346,9 @@ final class DashboardTemplateCompiler {
             "deviceIds",
             selection.devices().stream().map(ResourceRef::resourceId).toList()
         );
-        if (period != null) request.put("period", period);
+        if (period != null) {
+            request.put("period", period);
+        }
         request.put(
             "metricKeys",
             selection.metrics().stream().map(ResourceRef::resourceId).distinct().toList()
@@ -339,13 +357,17 @@ final class DashboardTemplateCompiler {
             "sourceIds",
             selection.sources().stream().map(ResourceRef::resourceId).toList()
         );
-        if (panelLayout != null) request.put("panelLayout", panelLayout);
+        if (panelLayout != null) {
+            request.put("panelLayout", panelLayout);
+        }
         return request;
     }
 
     /** An edit without a layout keeps the one already reviewed for the same template. */
     private static Object panelLayout(Intent intent, Prepared context, ResourceRef template) {
-        if (intent.panelLayout() != null) return intent.panelLayout();
+        if (intent.panelLayout() != null) {
+            return intent.panelLayout();
+        }
         return context.context().get("previousDashboardIntent") instanceof Map<?, ?> previous &&
             template.ref().equals(previous.get("templateRef"))
             ? previous.get("panelLayout")
@@ -357,32 +379,42 @@ final class DashboardTemplateCompiler {
             !(value instanceof List<?> panels) ||
             panels.isEmpty() ||
             panels.size() > DashboardCompositionLimits.MAX_WIDGETS
-        ) return false;
+        ) {
+            return false;
+        }
         Set<String> keys = new HashSet<>();
         var available = mapper.valueToTree(template.summary().get("panels"));
         for (Object item : panels) {
             if (
                 !(item instanceof Map<?, ?> panel) ||
                 !Set.of("key", "width", "height").containsAll(panel.keySet())
-            ) return false;
+            ) {
+                return false;
+            }
             if (
                 !(panel.get("key") instanceof String key) ||
                 !keys.add(key) ||
                 StreamSupport.stream(available.spliterator(), false).noneMatch(candidate ->
                     key.equals(candidate.path("key").asText())
                 )
-            ) return false;
+            ) {
+                return false;
+            }
             if (
                 panel.get("width") != null &&
                 !Set.of("FULL", "HALF", "THIRD").contains(panel.get("width"))
-            ) return false;
+            ) {
+                return false;
+            }
             Object height = panel.get("height");
             if (
                 height != null &&
                 (!(height instanceof Integer || height instanceof Long) ||
                     ((Number) height).longValue() < DashboardCompositionLimits.MIN_HEIGHT_ROWS ||
                     ((Number) height).longValue() > DashboardCompositionLimits.MAX_HEIGHT_ROWS)
-            ) return false;
+            ) {
+                return false;
+            }
         }
         return true;
     }
@@ -417,22 +449,24 @@ final class DashboardTemplateCompiler {
 
     private static String latestTemplateRequest(String message, Prepared context) {
         if (context.context().get("clarificationAnswers") instanceof List<?> answers) {
-            for (int index = answers.size() - 1; index >= 0; index--) if (
-                answers.get(index) instanceof String answer
-            ) {
-                boolean ordinal = Pattern.compile(
-                    AssistantLanguage.PATTERN_TEMPLATE_ORDINAL.value()
-                )
-                    .matcher(answer)
-                    .find();
-                if (
-                    ordinal ||
-                    context
-                        .refs()
-                        .stream()
-                        .filter(ref -> ref.kind() == PlanningResourceKind.TEMPLATE)
-                        .anyMatch(ref -> mentionsTemplate(answer, ref))
-                ) return answer;
+            for (int index = answers.size() - 1; index >= 0; index--) {
+                if (answers.get(index) instanceof String answer) {
+                    boolean ordinal = Pattern.compile(
+                        AssistantLanguage.PATTERN_TEMPLATE_ORDINAL.value()
+                    )
+                        .matcher(answer)
+                        .find();
+                    if (
+                        ordinal ||
+                        context
+                            .refs()
+                            .stream()
+                            .filter(ref -> ref.kind() == PlanningResourceKind.TEMPLATE)
+                            .anyMatch(ref -> mentionsTemplate(answer, ref))
+                    ) {
+                        return answer;
+                    }
+                }
             }
         }
         return message;
@@ -460,19 +494,23 @@ final class DashboardTemplateCompiler {
         int maximum,
         boolean required
     ) {
-        if (values == null || values.isEmpty()) return required ? null : List.of();
-        if (
-            values.size() > maximum || values.stream().distinct().count() != values.size()
-        ) return null;
+        if (values == null || values.isEmpty()) {
+            return required ? null : List.of();
+        }
+        if (values.size() > maximum || values.stream().distinct().count() != values.size()) {
+            return null;
+        }
         List<ResourceRef> result = new ArrayList<>();
         for (String value : values) {
             var ref = resolve(context.refs(), kind, value);
-            if (ref == null) return null;
+            if (ref == null) {
+                return null;
+            }
             result.add(ref);
         }
-        if (
-            result.stream().map(ResourceRef::resourceId).distinct().count() != result.size()
-        ) return null;
+        if (result.stream().map(ResourceRef::resourceId).distinct().count() != result.size()) {
+            return null;
+        }
         return result;
     }
 
@@ -481,7 +519,9 @@ final class DashboardTemplateCompiler {
         PlanningResourceKind kind,
         String value
     ) {
-        if (value == null) return null;
+        if (value == null) {
+            return null;
+        }
         var matches = refs
             .stream()
             .filter(

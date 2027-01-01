@@ -11,6 +11,7 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,7 +50,9 @@ public class AlertRuleService {
         UUID scope = owned.account(userId);
         UUID id = key == null ? UUID.randomUUID() : requestedId(parseUuid(userId), scope, key);
         var created = repository.findByIdAndAccountId(id, scope);
-        if (created.isPresent()) return replayed(created.get(), request);
+        if (created.isPresent()) {
+            return replayed(created.get(), request);
+        }
         Instant now = clock.instant();
         AlertRule rule = new AlertRule();
         rule.setId(id);
@@ -65,9 +68,12 @@ public class AlertRuleService {
     }
 
     private static UUID requestedId(UUID user, UUID account, String key) {
-        if (
-            key.isBlank() || key.length() > AlertRulePolicy.MAX_REQUEST_KEY_CHARACTERS
-        ) throw new ApplicationFailure(AlertFailure.IDEMPOTENCY_KEY_INVALID, "Idempotency-Key is invalid");
+        if (key.isBlank() || key.length() > AlertRulePolicy.MAX_REQUEST_KEY_CHARACTERS) {
+            throw new ApplicationFailure(
+                AlertFailure.IDEMPOTENCY_KEY_INVALID,
+                "Idempotency-Key is invalid"
+            );
+        }
         String identity = String.join(":", "alert-rule", user.toString(), account.toString(), key);
         return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
     }
@@ -75,13 +81,15 @@ public class AlertRuleService {
     private AlertRuleResponse replayed(AlertRule rule, CreateAlertRuleRequest request) {
         if (
             request == null ||
-            !java.util.Objects.equals(rule.getScopeId(), request.scopeId()) ||
+            !Objects.equals(rule.getScopeId(), request.scopeId()) ||
             !rule.getMetric().equals(definition.normalizeMetric(request.metric())) ||
             rule.getRuleType() != request.ruleType()
-        ) throw new ApplicationFailure(
-            AlertFailure.IDEMPOTENCY_KEY_REUSED,
-            "Idempotency key payload conflict"
-        );
+        ) {
+            throw new ApplicationFailure(
+                AlertFailure.IDEMPOTENCY_KEY_REUSED,
+                "Idempotency key payload conflict"
+            );
+        }
         return views.toResponse(rule);
     }
 

@@ -18,8 +18,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-@org.springframework.stereotype.Service
+@Service
 @RequiredArgsConstructor
 public class InternalDeviceQueries {
 
@@ -29,7 +30,7 @@ public class InternalDeviceQueries {
     private final DeviceTypeRepository deviceTypeRepository;
     private final AccountService accountService;
     private final InternalServiceAuth internalServiceAuth;
-    private final com.voltcanary.device.service.DeviceDeletionService deletions;
+    private final DeviceDeletionService deletions;
 
     public Map<String, Object> deletion(String token, UUID deviceId) {
         internalServiceAuth.require(token);

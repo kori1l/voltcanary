@@ -10,7 +10,9 @@ public enum VclImportDstPolicy {
 
     @JsonCreator
     public static VclImportDstPolicy fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import policy is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import policy is required");
+        }
         return valueOf(value);
     }
 

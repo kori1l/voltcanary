@@ -3,6 +3,7 @@ package com.voltcanary.ingestion.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterFailure;
@@ -24,12 +25,22 @@ import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class ConnectorSupervisorTest {
 
@@ -44,10 +55,10 @@ class ConnectorSupervisorTest {
     void blockedPollDoesNotDelayOtherSourcesOrItsOwnLeaseHeartbeat() throws Exception {
         var blocked = config(1L, "ACTIVE", Map.of("pollInterval", "1m"));
         var healthy = config(1L, "ACTIVE", Map.of("pollInterval", "1m"));
-        var started = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var healthyPolled = new java.util.concurrent.CountDownLatch(1);
-        var heartbeatFinished = new java.util.concurrent.LinkedBlockingQueue<Instant>();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var healthyPolled = new CountDownLatch(1);
+        var heartbeatFinished = new LinkedBlockingQueue<Instant>();
         var leases = new InMemoryConnectorLeaseManager(properties, clock);
         PollingTelemetryAdapter adapter = new PollingTelemetryAdapter() {
             public AdapterManifest manifest() {
@@ -58,7 +69,7 @@ class ConnectorSupervisorTest {
                 if (source.dataSourceId().equals(blocked.dataSourceId())) {
                     started.countDown();
                     try {
-                        if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        if (!release.await(5, TimeUnit.SECONDS)) {
                             throw new IllegalStateException("Test did not release blocked poll");
                         }
                     } catch (InterruptedException interrupted) {
@@ -95,20 +106,18 @@ class ConnectorSupervisorTest {
         try {
             supervisor.reconcile(List.of(blocked, healthy));
             supervisor.tick();
-            assertThat(started.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-            assertThat(healthyPolled.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(healthyPolled.await(2, TimeUnit.SECONDS)).isTrue();
             for (int worker = 0; worker < 2; worker++) {
-                assertThat(
-                    heartbeatFinished.poll(2, java.util.concurrent.TimeUnit.SECONDS)
-                ).isNotNull();
+                assertThat(heartbeatFinished.poll(2, TimeUnit.SECONDS)).isNotNull();
             }
             for (int i = 0; i < 7; i++) {
                 clock.advance(Duration.ofSeconds(5));
                 supervisor.tick();
                 for (int worker = 0; worker < 2; worker++) {
-                    assertThat(
-                        heartbeatFinished.poll(2, java.util.concurrent.TimeUnit.SECONDS)
-                    ).isEqualTo(clock.instant());
+                    assertThat(heartbeatFinished.poll(2, TimeUnit.SECONDS)).isEqualTo(
+                        clock.instant()
+                    );
                 }
                 assertThat(
                     leases.isCurrent(leases.current(blocked.dataSourceId()).orElseThrow())
@@ -146,10 +155,10 @@ class ConnectorSupervisorTest {
     @Test
     void replacementWaitsForPendingSubscriptionSetupAndCleanup() throws Exception {
         var source = config(1L, "ACTIVE", Map.of());
-        var started = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var starts = new java.util.concurrent.atomic.AtomicInteger();
-        var queued = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var starts = new AtomicInteger();
+        var queued = new ConcurrentLinkedQueue<Runnable>();
         var adapter = new SubscriptionTelemetryAdapter() {
             public AdapterManifest manifest() {
                 return ConnectorSupervisorTest.manifest(AdapterCapability.SUBSCRIPTION);
@@ -162,9 +171,9 @@ class ConnectorSupervisorTest {
                 if (starts.incrementAndGet() == 1) {
                     started.countDown();
                     try {
-                        if (
-                            !release.await(5, java.util.concurrent.TimeUnit.SECONDS)
-                        ) throw new IllegalStateException("Setup was not released");
+                        if (!release.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Setup was not released");
+                        }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(interrupted);
@@ -188,12 +197,12 @@ class ConnectorSupervisorTest {
                 }
             }
         );
-        try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+        try (var executor = Executors.newSingleThreadExecutor()) {
             supervisor.reconcile(List.of(source));
             supervisor.tick();
             var setup = executor.submit(queued.remove());
             try {
-                assertThat(started.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
                 supervisor.reconcile(List.of());
                 supervisor.reconcile(List.of(source));
                 supervisor.tick();
@@ -202,7 +211,7 @@ class ConnectorSupervisorTest {
             } finally {
                 release.countDown();
             }
-            setup.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            setup.get(2, TimeUnit.SECONDS);
             supervisor.tick();
             queued.remove().run();
             assertThat(starts).hasValue(2);
@@ -262,8 +271,12 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
-        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptAt()).isEqualTo(message(config).receivedAt());
-        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptClock()).isEqualTo(message(config).origin().clock());
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptAt()).isEqualTo(
+            message(config).receivedAt()
+        );
+        assertThat(healthManager.snapshot(config.sourceId()).lastReceiptClock()).isEqualTo(
+            message(config).origin().clock()
+        );
         assertThat(healthManager.snapshot(config.sourceId()).state()).isEqualTo(
             ConnectorRuntimeState.LEASE_LOST
         );
@@ -379,8 +392,9 @@ class ConnectorSupervisorTest {
         assertThat(supervisor.state(config.dataSourceId())).isEqualTo(
             ConnectorRuntimeState.DEGRADED
         );
-        assertThat(healthManager.snapshot(config.sourceId()).failureCode())
-            .isEqualTo(AdapterFailure.Code.TIMEOUT);
+        assertThat(healthManager.snapshot(config.sourceId()).failureCode()).isEqualTo(
+            AdapterFailure.Code.TIMEOUT
+        );
         assertThat(healthManager.snapshot(config.sourceId()).nextAttemptAt()).isAfter(
             clock.instant()
         );
@@ -420,7 +434,10 @@ class ConnectorSupervisorTest {
 
         supervisor.reconcile(List.of(config));
         supervisor.tick();
-        adapter.sink.reject(config, new IllegalStateException("opc.tcp://host/?token=fixture-secret"));
+        adapter.sink.reject(
+            config,
+            new IllegalStateException("opc.tcp://host/?token=fixture-secret")
+        );
 
         assertThat(adapter.starts).isEqualTo(1);
         assertThat(adapter.stops).isEqualTo(1);
@@ -495,7 +512,7 @@ class ConnectorSupervisorTest {
             pipeline,
             clock,
             tasks,
-            org.mockito.Mockito.mock(com.voltcanary.common.web.CommercialClient.class)
+            Mockito.mock(CommercialClient.class)
         );
     }
 
@@ -681,7 +698,7 @@ class ConnectorSupervisorTest {
 
     private static final class RecordingPipeline implements TelemetryIngestionPipeline {
 
-        private final List<IncomingTelemetryMessage> ingested = new java.util.ArrayList<>();
+        private final List<IncomingTelemetryMessage> ingested = new ArrayList<>();
 
         @Override
         public IngestionResult ingest(IncomingTelemetryMessage message) {
@@ -695,7 +712,7 @@ class ConnectorSupervisorTest {
         private boolean allowAcquire = true;
         private boolean allowRenew = true;
         private long fencingSequence;
-        private final Map<UUID, ConnectorLease> leases = new java.util.HashMap<>();
+        private final Map<UUID, ConnectorLease> leases = new HashMap<>();
 
         @Override
         public Optional<ConnectorLease> acquire(UUID dataSourceId) {
@@ -754,7 +771,7 @@ class ConnectorSupervisorTest {
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone) {
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 

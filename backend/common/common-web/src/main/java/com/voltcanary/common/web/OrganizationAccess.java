@@ -12,10 +12,20 @@ public record OrganizationAccess(
     OrganizationCapability capability
 ) {
     public boolean matches(UUID workspace, UUID actor, OrganizationCapability required) {
-        return workspace.equals(workspaceId) && actor.equals(userId) && accountId != null && capability == required;
+        return (
+            workspace.equals(workspaceId) &&
+            actor.equals(userId) &&
+            accountId != null &&
+            capability == required
+        );
     }
 
     public static String path(UUID workspace, OrganizationCapability capability) {
-        return "/workspaces/" + workspace + "/resource-accounts/organization/access/" + capability.name();
+        return (
+            "/workspaces/" +
+            workspace +
+            "/resource-accounts/organization/access/" +
+            capability.name()
+        );
     }
 }

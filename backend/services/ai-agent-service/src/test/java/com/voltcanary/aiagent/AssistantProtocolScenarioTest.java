@@ -166,8 +166,11 @@ class AssistantProtocolScenarioTest {
     }
 
     private static JsonNode example(JsonNode cases, String name) {
-        for (var fixture : cases)
-            if (fixture.path("name").asText().equals(name)) return fixture.path("document");
+        for (var fixture : cases) {
+            if (fixture.path("name").asText().equals(name)) {
+                return fixture.path("document");
+            }
+        }
         throw new IllegalStateException(name);
     }
 }

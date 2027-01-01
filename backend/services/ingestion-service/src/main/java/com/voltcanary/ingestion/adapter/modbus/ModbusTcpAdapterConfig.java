@@ -126,7 +126,9 @@ record ModbusTcpAdapterConfig(
             "dataType"
         );
         if (address < 0 || address > REGISTER_SPACE - dataType.registerCount()) {
-            throw new IllegalArgumentException("Modbus TCP register address range exceeds device space");
+            throw new IllegalArgumentException(
+                "Modbus TCP register address range exceeds device space"
+            );
         }
         return new ModbusRegisterMapping(
             metric,

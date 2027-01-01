@@ -122,7 +122,9 @@ public final class LegacyEnergyPeriodCalculator {
             }
             Double value = canonical(reading, policy.method());
             boolean qualified = value != null && "OK".equals(reading.quality());
-            if (!qualified) excluded++;
+            if (!qualified) {
+                excluded++;
+            }
             Point previous = normalized.get(reading.measuredAt());
             Point current = new Point(reading.measuredAt(), qualified ? value : 0, qualified);
             if (previous == null) {
@@ -134,7 +136,9 @@ public final class LegacyEnergyPeriodCalculator {
                     conflicts.add(current.at());
                 } else if (!previous.valid() && current.valid()) {
                     // A conflicting timestamp must never become valid because another duplicate arrives.
-                    if (!conflicts.contains(current.at())) normalized.put(current.at(), current);
+                    if (!conflicts.contains(current.at())) {
+                        normalized.put(current.at(), current);
+                    }
                 }
             }
         }
@@ -155,7 +159,9 @@ public final class LegacyEnergyPeriodCalculator {
                 accepted++;
                 measuredAt = point.at();
                 if (policy.method() == Method.POWER_INTEGRAL) {
-                    if (minimum == null || point.value() < minimum) minimum = point.value();
+                    if (minimum == null || point.value() < minimum) {
+                        minimum = point.value();
+                    }
                     if (maximum == null || point.value() > maximum) {
                         maximum = point.value();
                         maximumAt = point.at();
@@ -168,7 +174,9 @@ public final class LegacyEnergyPeriodCalculator {
             Point right = points.get(index);
             Instant start = left.at().isBefore(from) ? from : left.at();
             Instant end = right.at().isAfter(to) ? to : right.at();
-            if (!start.isBefore(end) || !left.valid() || !right.valid()) continue;
+            if (!start.isBefore(end) || !left.valid() || !right.valid()) {
+                continue;
+            }
             double span = seconds(left.at(), right.at());
             if (span > policy.maxGapSeconds()) {
                 gaps++;
@@ -241,7 +249,9 @@ public final class LegacyEnergyPeriodCalculator {
     }
 
     private Double canonical(Reading reading, Method method) {
-        if (!Double.isFinite(reading.value()) || reading.value() < 0) return null;
+        if (!Double.isFinite(reading.value()) || reading.value() < 0) {
+            return null;
+        }
         double scale = switch (String.valueOf(reading.unit())) {
             case "Wh" -> method == Method.COUNTER_DELTA ? 1 : 0;
             case "kWh" -> method == Method.COUNTER_DELTA ? 1000 : 0;

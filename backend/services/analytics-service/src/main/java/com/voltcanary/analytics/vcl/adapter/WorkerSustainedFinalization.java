@@ -5,15 +5,20 @@ import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
+import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.SustainedFinalization;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 final class WorkerSustainedFinalization {
@@ -33,9 +38,13 @@ final class WorkerSustainedFinalization {
     ) {
         var key = pending.key();
         var source = store.inspectOutput(key, pending.pins(), pending.measure());
-        if (source.receiptId() != null) return;
+        if (source.receiptId() != null) {
+            return;
+        }
         var finalization = finalizeSustained(candidate, store, key, source.output(), compiler);
-        if (finalization.isEmpty()) return;
+        if (finalization.isEmpty()) {
+            return;
+        }
         var result = finalization.get();
         var original = new VclParser().readJson(
             source.output().payload().payload().getBytes(StandardCharsets.UTF_8)
@@ -60,17 +69,16 @@ final class WorkerSustainedFinalization {
                 .put("coverageDigest", coverageDigest)
                 .put("proof", result.proof().proofId().toString());
         }
-        if (result.confirmed()) measure
-            .putObject("literal")
-            .put("type", "BOOLEAN")
-            .put("value", !result.retraction());
-        else measure
-            .putNull("literal")
-            .put("reason", idle ? "SUSTAINED_SOURCE_IDLE" : "SUSTAINED_WITNESS_CHANGED");
-        if (original.path("correction").isTextual()) measure.set(
-            "correction",
-            original.path("correction")
-        );
+        if (result.confirmed()) {
+            measure.putObject("literal").put("type", "BOOLEAN").put("value", !result.retraction());
+        } else {
+            measure
+                .putNull("literal")
+                .put("reason", idle ? "SUSTAINED_SOURCE_IDLE" : "SUSTAINED_WITNESS_CHANGED");
+        }
+        if (original.path("correction").isTextual()) {
+            measure.set("correction", original.path("correction"));
+        }
         UUID measureId = SessionAbsenceSchedule.id(
             pending.pins(),
             "sustained-final:" + pending.measure()
@@ -81,7 +89,7 @@ final class WorkerSustainedFinalization {
             null,
             KeyedStateStore.State.parse(VclCanonical.encode(measure))
         );
-        var outputs = new java.util.ArrayList<KeyedStateStore.Output>();
+        var outputs = new ArrayList<KeyedStateStore.Output>();
         outputs.add(output);
         if (result.confirmed() && result.intent() != null) {
             String profile = result.retraction()
@@ -110,11 +118,13 @@ final class WorkerSustainedFinalization {
         }
         var active = ownerContext.current(candidate);
         var lease = store.acquire(key, pending.pins(), holder);
-        if (!idle) WorkerRuleCompilationSnapshots.recheckCoverage(
-            result.journal(),
-            result.proof(),
-            "SUSTAINED_COVERAGE_CHANGED"
-        );
+        if (!idle) {
+            WorkerRuleCompilationSnapshots.recheckCoverage(
+                result.journal(),
+                result.proof(),
+                "SUSTAINED_COVERAGE_CHANGED"
+            );
+        }
         var receipt = new KeyedStateStore.Acknowledgement(
             pending.measure(),
             source.output().digest(),
@@ -140,7 +150,7 @@ final class WorkerSustainedFinalization {
         );
     }
 
-    java.util.Optional<SustainedFinalization> finalizeSustained(
+    Optional<SustainedFinalization> finalizeSustained(
         RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.Key key,
@@ -155,7 +165,9 @@ final class WorkerSustainedFinalization {
             !active.account().equals(key.accountId()) ||
             !active.rule().equals(key.ruleId()) ||
             !active.epoch().equals(key.deploymentEpoch())
-        ) throw new VclException("WORKER_TARGET_INVALID", "");
+        ) {
+            throw new VclException("WORKER_TARGET_INVALID", "");
+        }
         var value = new VclParser().readJson(
             measure.payload().payload().getBytes(StandardCharsets.UTF_8)
         );
@@ -167,14 +179,14 @@ final class WorkerSustainedFinalization {
             throw new VclException("SUSTAINED_MEASURE_CHANGED", "");
         }
         var window = new VclWindowPlan.Window(
-            java.time.Instant.parse(value.path("startedAt").textValue()),
-            java.time.Instant.parse(value.path("qualifiedAt").textValue())
+            Instant.parse(value.path("startedAt").textValue()),
+            Instant.parse(value.path("qualifiedAt").textValue())
         );
         boolean retraction = value.path("replayFrom").isTextual();
         var replay = retraction
             ? new VclWindowPlan.Window(
-                  java.time.Instant.parse(value.path("replayFrom").textValue()),
-                  java.time.Instant.parse(value.path("replayThrough").textValue())
+                  Instant.parse(value.path("replayFrom").textValue()),
+                  Instant.parse(value.path("replayThrough").textValue())
               )
             : window;
         if (
@@ -190,7 +202,9 @@ final class WorkerSustainedFinalization {
         var plan = snapshot.sustained().prepareSustained(compiler, input.nodes().sustained());
         var timing = plan.timing();
         var due = timing.windowCloseDueAt(replay.endExclusive());
-        if (store.databaseTime().isBefore(due)) return java.util.Optional.empty();
+        if (store.databaseTime().isBefore(due)) {
+            return Optional.empty();
+        }
         UUID proofId = ownerContext.captures.findCoverage(
             active.account(),
             active.epoch(),
@@ -219,7 +233,7 @@ final class WorkerSustainedFinalization {
             .stream()
             .filter(
                 dep ->
-                    dep.kind() == com.voltcanary.vcl.VclMetadata.Resource.BINDING &&
+                    dep.kind() == VclMetadata.Resource.BINDING &&
                     plan.binding().equals(dep.id()) &&
                     dep.revision() == plan.schemaRevision()
             )
@@ -227,18 +241,14 @@ final class WorkerSustainedFinalization {
             .orElseThrow(() -> new VclException("SUSTAINED_SOURCE_CHANGED", ""));
         var frontier = timing.watermark(
             List.of(
-                new com.voltcanary.analytics.vcl.VclTimingPlan.Progress(
-                    dependency,
-                    proof.evidence().until(),
-                    proof.acceptedAt()
-                )
+                new VclTimingPlan.Progress(dependency, proof.evidence().until(), proof.acceptedAt())
             ),
             timing.digest(),
             snapshot.sessionScope()
         );
         if (
-            frontier.status() != com.voltcanary.analytics.vcl.ScalarValue.Status.OK ||
-            java.time.Instant.parse(frontier.literal().path("value").textValue()).isBefore(
+            frontier.status() != ScalarValue.Status.OK ||
+            Instant.parse(frontier.literal().path("value").textValue()).isBefore(
                 replay.endExclusive()
             )
         ) {
@@ -262,10 +272,9 @@ final class WorkerSustainedFinalization {
                 replay,
                 RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES
             );
-        if (preview.result().value().isFailure()) throw new VclException(
-            preview.result().value().reason(),
-            ""
-        );
+        if (preview.result().value().isFailure()) {
+            throw new VclException(preview.result().value().reason(), "");
+        }
         boolean confirmed = retraction
             ? preview.result().unknownEvidence().isEmpty() &&
               preview
@@ -300,7 +309,7 @@ final class WorkerSustainedFinalization {
             .sessions()
             .sessionAlertIntent(input.nodes().sustained(), active.bundleDigest())
             .orElse(null);
-        return java.util.Optional.of(
+        return Optional.of(
             new SustainedFinalization(
                 window,
                 proof,
@@ -315,17 +324,17 @@ final class WorkerSustainedFinalization {
         );
     }
 
-    static java.util.Optional<SustainedFinalization> idleSustained(
+    static Optional<SustainedFinalization> idleSustained(
         JdbcKeyedStateStore store,
         SourceCaptureSnapshot journal,
-        com.voltcanary.analytics.vcl.VclTimingPlan timing,
+        VclTimingPlan timing,
         VclWindowPlan.Window window,
         UUID binding,
         long revision,
         boolean retraction
     ) {
         return WorkerRuleCompilationSnapshots.sourceIdle(store, journal, timing)
-            ? java.util.Optional.of(
+            ? Optional.of(
                   new SustainedFinalization(
                       window,
                       null,
@@ -338,6 +347,6 @@ final class WorkerSustainedFinalization {
                       null
                   )
               )
-            : java.util.Optional.empty();
+            : Optional.empty();
     }
 }

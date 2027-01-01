@@ -1,15 +1,12 @@
 package com.voltcanary.aiagent.config;
 
-import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
-import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
-import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.AlertDestinationHttpReads;
 import com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore;
 import com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads;
+import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupPrimaryDomain;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupWorkflow;
@@ -19,6 +16,7 @@ import com.voltcanary.aiagent.nativeops.NativeTableWorkflow;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
@@ -41,18 +39,24 @@ import com.voltcanary.aiagent.service.PrimaryProposalCheck;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
 import com.voltcanary.aiagent.service.PrimaryTurnInputs;
 import com.voltcanary.aiagent.service.PrimaryWorkflowContexts;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
+import com.voltcanary.aiagent.vehicle.VehicleInputs;
+import com.voltcanary.aiagent.vehicle.VehicleMonitoringOwner;
+import com.voltcanary.aiagent.vehicle.VehiclePrimaryDomain;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 @Configuration(proxyBeanMethods = false)
 public class PrimaryAssistantConfiguration {
 
     @Bean
-    com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner agentGraphRunner() {
-        return new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner();
+    AgentGraphRunner agentGraphRunner() {
+        return new LangGraphAgentRunner();
     }
 
     @Bean
@@ -91,7 +95,7 @@ public class PrimaryAssistantConfiguration {
         PlanStore reviews,
         ConversationStore conversations,
         ObjectMapper mapper,
-        org.springframework.transaction.support.TransactionTemplate transactions
+        TransactionTemplate transactions
     ) {
         return new LegacyAssistantContinuation(reviews, conversations, mapper, transactions);
     }
@@ -209,7 +213,7 @@ public class PrimaryAssistantConfiguration {
         PrimaryDomainPreparation existing,
         NativeTableWorkflow nativeTables,
         IntentPlanStore plans,
-        com.voltcanary.aiagent.vehicle.VehicleMonitoringOwner vehicleOwner,
+        VehicleMonitoringOwner vehicleOwner,
         ObjectMapper mapper,
         ProtocolValidator validator,
         PlanStore reviews,
@@ -218,11 +222,11 @@ public class PrimaryAssistantConfiguration {
         ContextSources.History history,
         Clock clock
     ) {
-        var vehicles = new com.voltcanary.aiagent.vehicle.VehiclePrimaryDomain(
+        var vehicles = new VehiclePrimaryDomain(
             new NativePrimaryDomain(existing, nativeTables, plans),
             vehicleOwner,
             mapper,
-            new com.voltcanary.aiagent.vehicle.VehicleInputs(plans, validator, mapper),
+            new VehicleInputs(plans, validator, mapper),
             reviews,
             authority,
             journal,

@@ -1,5 +1,6 @@
 package com.voltcanary.ingestion.adapter.http;
 
+import com.voltcanary.common.business.source.ConnectorProfile;
 import com.voltcanary.ingestion.adapter.api.AdapterCapabilities;
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
 import com.voltcanary.ingestion.adapter.api.AdapterFailure;
@@ -60,9 +61,12 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
             var response = exchange.get(config.timeout().toNanos(), TimeUnit.NANOSECONDS);
             var status = HttpStatusCode.valueOf(response.statusCode());
             if (!status.is2xxSuccessful()) {
-                boolean denied = status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
+                boolean denied =
+                    status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
                 throw new AdapterFailure(
-                    denied ? AdapterFailure.Code.ACCESS_DENIED : AdapterFailure.Code.ENDPOINT_REJECTED,
+                    denied
+                        ? AdapterFailure.Code.ACCESS_DENIED
+                        : AdapterFailure.Code.ENDPOINT_REJECTED,
                     null
                 );
             }
@@ -79,9 +83,13 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
             exchange.cancel(true);
             throw new AdapterFailure(AdapterFailure.Code.TIMEOUT, exception);
         } catch (ExecutionException exception) {
-            if (exception.getCause() instanceof AdapterFailure failure) throw failure;
-            var code = exception.getCause() instanceof HttpTimeoutException
-                ? AdapterFailure.Code.TIMEOUT : AdapterFailure.Code.OPERATION_FAILED;
+            if (exception.getCause() instanceof AdapterFailure failure) {
+                throw failure;
+            }
+            var code =
+                exception.getCause() instanceof HttpTimeoutException
+                    ? AdapterFailure.Code.TIMEOUT
+                    : AdapterFailure.Code.OPERATION_FAILED;
             throw new AdapterFailure(code, exception);
         } catch (InterruptedException exception) {
             exchange.cancel(true);
@@ -97,7 +105,7 @@ public class HttpPollingTelemetryAdapter implements PollingTelemetryAdapter {
         HttpRequest.Builder builder = HttpRequest.newBuilder(config.endpoint()).timeout(
             config.timeout()
         );
-        if (config.method() == com.voltcanary.common.business.source.ConnectorProfile.Method.POST) {
+        if (config.method() == ConnectorProfile.Method.POST) {
             builder.POST(HttpRequest.BodyPublishers.ofString(config.requestBody()));
         } else {
             builder.GET();

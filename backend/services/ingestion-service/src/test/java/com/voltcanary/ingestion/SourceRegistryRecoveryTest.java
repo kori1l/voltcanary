@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.failure.FailureKind;
@@ -24,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -100,15 +102,8 @@ class SourceRegistryRecoveryTest {
                 assertThat(value.configVersion()).isEqualTo(20L)
             );
             assertThat(authorization.get()).isEqualTo("internal-fixture");
-            for (String invalid : java.util.List.of(
-                "0",
-                "1",
-                "true",
-                "1.0",
-                "\"0\"",
-                "\"UNSUPPORTED\""
-            )) {
-                var malformed = mapper.<com.fasterxml.jackson.databind.node.ObjectNode>valueToTree(
+            for (String invalid : List.of("0", "1", "true", "1.0", "\"0\"", "\"UNSUPPORTED\"")) {
+                var malformed = mapper.<ObjectNode>valueToTree(
                     snapshot("current-token", "ACTIVE", 20L)
                 );
                 malformed.set("status", mapper.readTree(invalid));

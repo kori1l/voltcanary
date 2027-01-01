@@ -29,7 +29,9 @@ final class WorkerIntervalFinalization {
     ) {
         var window = DueIntervalWindow.open(ownerContext, candidate, store, due, compiler);
         var evaluation = prove(window);
-        if (evaluation == null && !sourceIdle(window, store)) return;
+        if (evaluation == null && !sourceIdle(window, store)) {
+            return;
+        }
         var outputs = IntervalWindowOutputs.of(window, store, evaluation);
         commit(
             window,
@@ -52,7 +54,9 @@ final class WorkerIntervalFinalization {
                     recipe,
                     proofDueAt(window, window.due().scheduled().timer().dueAt())
                 );
-            if (prefix.isPresent()) return prefix.get();
+            if (prefix.isPresent()) {
+                return prefix.get();
+            }
         }
         return window
             .evaluator()

@@ -6,6 +6,7 @@ import java.util.List;
 
 /** Server-owned result of checking a proposed device, list or alert rule before its review. */
 public final class DeviceReviewBlocked extends RuntimeException {
+
     static final String DIAGNOSTIC_CATEGORY = "USER_CHOICE";
     static final String VEHICLE_QUESTION_FIELD = "hslVehicleKey";
     static final String LIST_QUESTION_FIELD = "columns";
@@ -28,7 +29,7 @@ public final class DeviceReviewBlocked extends RuntimeException {
         RULE_UNIT_MISMATCH,
         RULE_RECIPIENTS_REQUIRED,
         RULE_RECIPIENT_DISABLED,
-        RULE_RECOVERY_UNAVAILABLE
+        RULE_RECOVERY_UNAVAILABLE,
     }
 
     private final Reason reason;
@@ -72,24 +73,30 @@ public final class DeviceReviewBlocked extends RuntimeException {
 
     public String reply() {
         return switch (reason) {
-            case EXISTING_DEVICE -> AssistantMessages.EXISTING_DEVICE_OPEN_CARD.text()
-                .formatted(devices.getFirst().name());
+            case EXISTING_DEVICE -> AssistantMessages.EXISTING_DEVICE_OPEN_CARD.text().formatted(
+                devices.getFirst().name()
+            );
             case AMBIGUOUS_DEVICE -> AssistantMessages.EXISTING_DEVICE_CHOOSE_CARD.text();
             case HSL_IDENTITY_REQUIRED -> AssistantMessages.HSL_IDENTITY_REQUIRED_BEFORE_REVIEW.text();
             case HSL_IDENTITY_CHANGED -> AssistantMessages.HSL_IDENTITY_CHANGED_BEFORE_REVIEW.text();
             case DEVICE_LIST_REQUIRED -> AssistantMessages.DEVICE_GROUP_LIST_REQUIRED.text();
-            case DEVICE_LIST_TOO_LONG -> AssistantMessages.DEVICE_GROUP_LIST_TOO_LONG.text()
-                .formatted(detail);
+            case DEVICE_LIST_TOO_LONG -> AssistantMessages.DEVICE_GROUP_LIST_TOO_LONG.text().formatted(
+                detail
+            );
             case DEVICE_LIST_NEEDS_CORRECTIONS -> detail;
             case RULE_THRESHOLD_REQUIRED -> AssistantMessages.RULE_THRESHOLD_REQUIRED.text();
-            case RULE_METRIC_UNAVAILABLE -> AssistantMessages.RULE_METRIC_UNAVAILABLE.text()
-                .formatted(detail);
-            case RULE_UNIT_MISMATCH -> AssistantMessages.RULE_UNIT_MISMATCH.text()
-                .formatted(detail);
-            case RULE_RECIPIENTS_REQUIRED -> AssistantMessages.RULE_RECIPIENTS_REQUIRED.text()
-                .formatted(detail);
-            case RULE_RECIPIENT_DISABLED -> AssistantMessages.RULE_RECIPIENT_DISABLED.text()
-                .formatted(detail);
+            case RULE_METRIC_UNAVAILABLE -> AssistantMessages.RULE_METRIC_UNAVAILABLE.text().formatted(
+                detail
+            );
+            case RULE_UNIT_MISMATCH -> AssistantMessages.RULE_UNIT_MISMATCH.text().formatted(
+                detail
+            );
+            case RULE_RECIPIENTS_REQUIRED -> AssistantMessages.RULE_RECIPIENTS_REQUIRED.text().formatted(
+                detail
+            );
+            case RULE_RECIPIENT_DISABLED -> AssistantMessages.RULE_RECIPIENT_DISABLED.text().formatted(
+                detail
+            );
             case RULE_RECOVERY_UNAVAILABLE -> AssistantMessages.RULE_RECOVERY_UNAVAILABLE.text();
         };
     }

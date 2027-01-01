@@ -14,6 +14,7 @@ import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -78,7 +79,9 @@ public class EvidencePolicyReviews {
             request.epoch(),
             request.key()
         );
-        if (replay.isPresent()) return view(replay.get());
+        if (replay.isPresent()) {
+            return view(replay.get());
+        }
         // Fresh source/native checks are supplied by the actual grant owner use case.
         var grant = grants.grant(actor, authorization, request.grantId());
         requireGrant(grant, account, request.epoch());
@@ -110,12 +113,15 @@ public class EvidencePolicyReviews {
         if (
             review.revision() != command.revision() ||
             !Objects.equals(review.reviewDigest(), command.digest())
-        ) throw new VclException("REVIEW_CONFLICT", "");
-        if (!review.reservationKey().equals(command.key())) throw new VclException(
-            "IDEMPOTENCY_KEY_REUSED",
-            ""
-        );
-        if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) return view(review);
+        ) {
+            throw new VclException("REVIEW_CONFLICT", "");
+        }
+        if (!review.reservationKey().equals(command.key())) {
+            throw new VclException("IDEMPOTENCY_KEY_REUSED", "");
+        }
+        if (review.status() == EvidencePolicyReviewStatus.SUCCEEDED) {
+            return view(review);
+        }
         if (
             !List.of(
                 EvidencePolicyReviewStatus.PREPARED,
@@ -143,7 +149,9 @@ public class EvidencePolicyReviews {
             command.digest(),
             command.key()
         );
-        if (started.status() == EvidencePolicyReviewStatus.SUCCEEDED) return view(started);
+        if (started.status() == EvidencePolicyReviewStatus.SUCCEEDED) {
+            return view(started);
+        }
         try {
             return view(store.complete(account, actor, id));
         } catch (RuntimeException failure) {
@@ -267,15 +275,15 @@ public class EvidencePolicyReviews {
         UUID account,
         long epoch
     ) {
-        if (!grant.accountId().equals(account)) throw new VclException("GRANT_UNAVAILABLE", "");
-        if (grant.status() != AutomationGrantStatus.ACTIVE) throw new VclException(
-            "AUTOMATION_GRANT_INACTIVE",
-            ""
-        );
-        if (!grant.epoch().equals(Long.toString(epoch))) throw new VclException(
-            "GRANT_EPOCH_CONFLICT",
-            ""
-        );
+        if (!grant.accountId().equals(account)) {
+            throw new VclException("GRANT_UNAVAILABLE", "");
+        }
+        if (grant.status() != AutomationGrantStatus.ACTIVE) {
+            throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
+        }
+        if (!grant.epoch().equals(Long.toString(epoch))) {
+            throw new VclException("GRANT_EPOCH_CONFLICT", "");
+        }
     }
 
     private View view(EvidencePolicyReview value) {
@@ -308,6 +316,6 @@ public class EvidencePolicyReviews {
     }
 
     private JsonNode json(String value) {
-        return parser.readJson(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return parser.readJson(value.getBytes(StandardCharsets.UTF_8));
     }
 }

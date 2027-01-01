@@ -1,5 +1,6 @@
 package com.voltcanary.alert.configurable.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
@@ -26,10 +27,9 @@ public final class AutomationGrantRequests {
     public static Reservation reserve(byte[] body) {
         var value = PARSER.readJson(body);
         AutomationGrantScope.fields(value, Set.of("kind", "ruleReviewId", "idempotencyKey"));
-        if (!ReservationKind.AUTOMATION_GRANT.matches(value.path("kind"))) throw new VclException(
-            "REQUEST_FIELDS_INVALID",
-            ""
-        );
+        if (!ReservationKind.AUTOMATION_GRANT.matches(value.path("kind"))) {
+            throw new VclException("REQUEST_FIELDS_INVALID", "");
+        }
         return new Reservation(
             AutomationGrantScope.uuid(value.path("ruleReviewId")),
             key(value.path("idempotencyKey"))
@@ -55,7 +55,9 @@ public final class AutomationGrantRequests {
             !value.path("reviewRevision").isIntegralNumber() ||
             !value.path("reviewRevision").canConvertToLong() ||
             value.path("reviewRevision").asLong() < 1
-        ) throw new VclException("REVIEW_REVISION_INVALID", "");
+        ) {
+            throw new VclException("REVIEW_REVISION_INVALID", "");
+        }
         if (
             !value.path("reviewDigest").isTextual() ||
             !value.path("reviewDigest").asText().matches("[0-9a-f]{64}")
@@ -77,7 +79,9 @@ public final class AutomationGrantRequests {
             if (
                 !value.path("expectedEpoch").isTextual() ||
                 !value.path("expectedEpoch").asText().matches("[1-9][0-9]{0,18}")
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             epoch = Long.parseLong(value.path("expectedEpoch").asText());
         } catch (IllegalArgumentException failure) {
             throw new VclException("GRANT_EPOCH_INVALID", "");
@@ -86,11 +90,13 @@ public final class AutomationGrantRequests {
     }
 
     public static void empty(byte[] body) {
-        if (body == null || body.length == 0) return;
+        if (body == null || body.length == 0) {
+            return;
+        }
         AutomationGrantScope.fields(PARSER.readJson(body), Set.of());
     }
 
-    private static String key(com.fasterxml.jackson.databind.JsonNode value) {
+    private static String key(JsonNode value) {
         String key = value.asText();
         if (
             !value.isTextual() ||

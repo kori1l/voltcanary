@@ -11,10 +11,15 @@ import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -50,8 +55,8 @@ class LangGraphAgentIntegrationTest {
             ),
             "isolated",
             new AgentGraphRunner.Persistence() {
-                public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
-                    return java.util.Optional.empty();
+                public Optional<AgentGraphRunner.Checkpoint> load() {
+                    return Optional.empty();
                 }
 
                 public void save(AgentGraphRunner.Checkpoint checkpoint) {
@@ -247,8 +252,8 @@ class LangGraphAgentIntegrationTest {
                 "LangGraphAgentIntegrationTest.sample5"
             )
         );
-        var entered = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         var blocking = new OrchestrationPorts.Models() {
             public AssistantProtocol.PlannerResponse plan(
                 IntentPlans.ModelInput input,
@@ -257,9 +262,9 @@ class LangGraphAgentIntegrationTest {
             ) {
                 entered.countDown();
                 try {
-                    if (
-                        !release.await(20, java.util.concurrent.TimeUnit.SECONDS)
-                    ) throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    if (!release.await(20, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("FIXTURE_TIMEOUT");
+                    }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(interrupted);
@@ -275,7 +280,7 @@ class LangGraphAgentIntegrationTest {
                 throw new AssertionError("No step expected");
             }
         };
-        try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+        try (var pool = Executors.newSingleThreadExecutor()) {
             var request = f.submit(
                 LanguageFixtures.text(
                     "ai-agent-service-ru-fixtures",
@@ -298,7 +303,7 @@ class LangGraphAgentIntegrationTest {
                     )
             );
             try {
-                assertThat(entered.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThat(entered.await(20, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() ->
                     f.send(
                         f.orchestration(initial),
@@ -314,7 +319,7 @@ class LangGraphAgentIntegrationTest {
             } finally {
                 release.countDown();
             }
-            var saved = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            var saved = first.get(20, TimeUnit.SECONDS);
             assertThat(saved.execution().requestId()).isEqualTo(request.requestId());
             assertThat(f.store.read(f.session.owner(), state.planId())).isEqualTo(saved);
             assertThat(calls).hasValue(2);
@@ -346,9 +351,7 @@ class LangGraphAgentIntegrationTest {
                 .submit(f.session, f.conversation, null, request, "policy", "1", f.skills)
         ).isInstanceOf(RuntimeException.class);
         UUID id = UUID.nameUUIDFromBytes(
-            (f.conversation + ":" + request.requestId()).getBytes(
-                java.nio.charset.StandardCharsets.UTF_8
-            )
+            (f.conversation + ":" + request.requestId()).getBytes(StandardCharsets.UTF_8)
         );
         f.restart();
         var stored = f.store.read(f.session.owner(), id);

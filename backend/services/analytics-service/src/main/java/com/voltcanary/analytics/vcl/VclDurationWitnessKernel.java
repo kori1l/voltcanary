@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Bounded supplied-batch witness arithmetic. It supplies no source coverage, finalization or effect permit. */
 public final class VclDurationWitnessKernel {
@@ -32,10 +34,7 @@ public final class VclDurationWitnessKernel {
     /** An explicitly approved owner hold contract, not a policy inferred from observation spacing. */
     public record HoldContract(String version, long maxHoldUs) {
         public HoldContract {
-            if (
-                !com.voltcanary.vcl.VclSourceBindingProfile.SAMPLE_HOLD_VERSION.equals(version) ||
-                maxHoldUs < 1
-            ) {
+            if (!VclSourceBindingProfile.SAMPLE_HOLD_VERSION.equals(version) || maxHoldUs < 1) {
                 throw new IllegalArgumentException("Invalid hold contract");
             }
         }
@@ -121,10 +120,7 @@ public final class VclDurationWitnessKernel {
                 ),
                 "WITNESS_OPERATOR_REQUIRED"
             );
-            var authored = java.util.stream.StreamSupport.stream(
-                document.spec().path("nodes").spliterator(),
-                false
-            )
+            var authored = StreamSupport.stream(document.spec().path("nodes").spliterator(), false)
                 .filter(value -> value.path("id").asText().equals(nodeId))
                 .findFirst()
                 .orElseThrow(() -> new VclException("WITNESS_DOCUMENT_CHANGED", ""));
@@ -301,27 +297,24 @@ public final class VclDurationWitnessKernel {
     ) {
         if (
             !plan.scope.equals(authorizedScopeDigest) || !plan.scope.equals(context.scopeDigest())
-        ) return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
-        if (!VERSION.equals(context.kernelVersion())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "WITNESS_KERNEL_UNAVAILABLE"
-        );
-        if (!plan.digest.equals(context.planDigest())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "WITNESS_PLAN_CHANGED"
-        );
-        if (!plan.ruleId.equals(context.partition().ruleId())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "WITNESS_RULE_CHANGED"
-        );
-        if (inputs == null) return failure(
-            ScalarValue.Status.INVALID_INPUT,
-            "WITNESS_INPUT_REQUIRED"
-        );
-        if (inputs.size() > MAX_INPUTS) return failure(
-            ScalarValue.Status.STATE_LIMIT,
-            "WITNESS_INPUT_LIMIT"
-        );
+        ) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
+        if (!VERSION.equals(context.kernelVersion())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "WITNESS_KERNEL_UNAVAILABLE");
+        }
+        if (!plan.digest.equals(context.planDigest())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "WITNESS_PLAN_CHANGED");
+        }
+        if (!plan.ruleId.equals(context.partition().ruleId())) {
+            return failure(ScalarValue.Status.SCHEMA_UNAVAILABLE, "WITNESS_RULE_CHANGED");
+        }
+        if (inputs == null) {
+            return failure(ScalarValue.Status.INVALID_INPUT, "WITNESS_INPUT_REQUIRED");
+        }
+        if (inputs.size() > MAX_INPUTS) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "WITNESS_INPUT_LIMIT");
+        }
         var sorted = new ArrayList<Input>(inputs.size());
         var ids = new HashSet<UUID>();
         try {
@@ -343,14 +336,11 @@ public final class VclDurationWitnessKernel {
                     input.observationId().toString()
                 )
             );
-            for (var input : sorted)
-                if (input.predicate().isFailure()) return new Result(
-                    input.predicate(),
-                    0,
-                    null,
-                    null,
-                    List.of()
-                );
+            for (var input : sorted) {
+                if (input.predicate().isFailure()) {
+                    return new Result(input.predicate(), 0, null, null, List.of());
+                }
+            }
             return reduce(plan, context, sorted, episodes);
         } catch (VclException error) {
             return failure(ScalarValue.Status.INVALID_INPUT, error.code());
@@ -375,39 +365,42 @@ public final class VclDurationWitnessKernel {
                     truth == Truth.TRUE &&
                     context.window().contains(input.eventTime()) &&
                     zero == null
-                ) zero = input.observationId();
+                ) {
+                    zero = input.observationId();
+                }
                 yes |= truth == Truth.TRUE;
                 no |= truth == Truth.FALSE;
                 unknown |= truth == Truth.UNKNOWN;
                 groupIds.add(input.observationId());
-                if (truth == Truth.UNKNOWN) evidence.addAll(input.predicate().evidence());
+                if (truth == Truth.UNKNOWN) {
+                    evidence.addAll(input.predicate().evidence());
+                }
             }
             Truth truth = unknown || (yes && no) ? Truth.UNKNOWN : yes ? Truth.TRUE : Truth.FALSE;
-            if (truth == Truth.UNKNOWN) evidence.addAll(groupIds);
+            if (truth == Truth.UNKNOWN) {
+                evidence.addAll(groupIds);
+            }
             groups.add(
                 new Group(first.eventTime(), truth, first.observationId(), List.copyOf(groupIds))
             );
             offset = next;
         }
         var longest = longestRun(plan, context, groups, episodes, evidence);
-        if (evidence.size() > MAX_EVIDENCE_IDS) return failure(
-            ScalarValue.Status.STATE_LIMIT,
-            "EVIDENCE_LIMIT"
-        );
-        if (plan.minimumUs == 0 && zero != null) return new Result(
-            positive(),
-            0,
-            zero,
-            zero,
-            List.copyOf(evidence)
-        );
-        if (longest.coveredUs() >= plan.minimumUs && longest.start() != null) return new Result(
-            positive(),
-            longest.coveredUs(),
-            longest.start(),
-            longest.end(),
-            List.copyOf(evidence)
-        );
+        if (evidence.size() > MAX_EVIDENCE_IDS) {
+            return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
+        }
+        if (plan.minimumUs == 0 && zero != null) {
+            return new Result(positive(), 0, zero, zero, List.copyOf(evidence));
+        }
+        if (longest.coveredUs() >= plan.minimumUs && longest.start() != null) {
+            return new Result(
+                positive(),
+                longest.coveredUs(),
+                longest.start(),
+                longest.end(),
+                List.copyOf(evidence)
+            );
+        }
         return new Result(
             ScalarValue.unknown("WITNESS_NOT_PROVEN", List.copyOf(evidence)),
             longest.coveredUs(),
@@ -486,9 +479,13 @@ public final class VclDurationWitnessKernel {
     }
 
     private static Truth truth(ScalarValue value) {
-        if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
+        if (value.status() == ScalarValue.Status.UNKNOWN) {
+            return Truth.UNKNOWN;
+        }
         var literal = PARSER.literal(value.literal().toString());
-        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
+            return Truth.UNKNOWN;
+        }
         require(ScalarValue.hasType(literal, VclType.Kind.BOOLEAN), "TYPE_MISMATCH");
         return literal.path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;
     }
@@ -513,6 +510,8 @@ public final class VclDurationWitnessKernel {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

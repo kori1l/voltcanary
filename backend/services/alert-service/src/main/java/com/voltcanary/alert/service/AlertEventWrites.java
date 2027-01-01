@@ -15,6 +15,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -25,9 +27,7 @@ public class AlertEventWrites {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    @org.springframework.transaction.annotation.Transactional(
-        propagation = org.springframework.transaction.annotation.Propagation.MANDATORY
-    )
+    @Transactional(propagation = Propagation.MANDATORY)
     public UUID saveEvent(
         Alert alert,
         AlertEventType eventType,

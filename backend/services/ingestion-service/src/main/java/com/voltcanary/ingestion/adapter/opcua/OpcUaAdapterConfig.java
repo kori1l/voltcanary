@@ -1,7 +1,7 @@
 package com.voltcanary.ingestion.adapter.opcua;
 
-import com.voltcanary.common.business.source.OpcUaAuthenticationMode;
 import com.voltcanary.common.business.source.ConnectorProfile.OpcValue;
+import com.voltcanary.common.business.source.OpcUaAuthenticationMode;
 import com.voltcanary.common.business.source.OpcUaTimestampPolicy;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
@@ -9,9 +9,12 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.eclipse.milo.opcua.stack.core.security.SecurityPolicy;
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger;
 import org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode;
 import org.springframework.boot.convert.DurationStyle;
 
@@ -33,14 +36,13 @@ public record OpcUaAdapterConfig(
     Duration samplingInterval,
     int queueSize,
     OpcUaTimestampPolicy timestampPolicy,
-    java.util.List<OpcUaNodeMapping> nodes,
-    com.voltcanary.ingestion.adapter.http.CredentialProvider.Access credentialAccess
+    List<OpcUaNodeMapping> nodes,
+    CredentialProvider.Access credentialAccess
 ) {
     private static final Duration DEFAULT_SESSION_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration DEFAULT_PUBLISH_INTERVAL = Duration.ofSeconds(1);
     private static final Duration MIN_INTERVAL = Duration.ofMillis(1);
-    private static final Duration MAX_INTERVAL = Duration.ofMillis(
-        org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger.MAX_VALUE);
+    private static final Duration MAX_INTERVAL = Duration.ofMillis(UInteger.MAX_VALUE);
     private static final int DEFAULT_ITEM_QUEUE = 10;
     private static final int MAX_ITEM_QUEUE = 10_000;
 
@@ -48,7 +50,10 @@ public record OpcUaAdapterConfig(
         return from(sourceRuntimeConfig, null);
     }
 
-    static OpcUaAdapterConfig from(SourceRuntimeConfig sourceRuntimeConfig, CredentialProvider provider) {
+    static OpcUaAdapterConfig from(
+        SourceRuntimeConfig sourceRuntimeConfig,
+        CredentialProvider provider
+    ) {
         sourceRuntimeConfig.profile().opcUa().requireConfigured();
         if (!"v1".equalsIgnoreCase(sourceRuntimeConfig.adapterConfigSchemaVersion())) {
             throw new IllegalArgumentException("Unsupported OPC UA adapter config schema version");
@@ -91,7 +96,7 @@ public record OpcUaAdapterConfig(
                 "timestampPolicy"
             ),
             nodes(sourceRuntimeConfig.mapping()),
-            new com.voltcanary.ingestion.adapter.http.CredentialProvider.Access(
+            new CredentialProvider.Access(
                 sourceRuntimeConfig.accountId(),
                 sourceRuntimeConfig.dataSourceId(),
                 endpoint
@@ -112,10 +117,16 @@ public record OpcUaAdapterConfig(
         }
         String endpointReference = clean(string(config, "endpointReference", null));
         if (endpointReference != null) {
-            if (clean(endpointUrl) != null) throw new IllegalArgumentException("endpointReference");
-            if (provider == null) throw new SecurityException("endpointReference");
-            endpointUrl = provider.endpoint(endpointReference, source.accountId(),
-                source.dataSourceId()).orElseThrow(SecurityException::new).toString();
+            if (clean(endpointUrl) != null) {
+                throw new IllegalArgumentException("endpointReference");
+            }
+            if (provider == null) {
+                throw new SecurityException("endpointReference");
+            }
+            endpointUrl = provider
+                .endpoint(endpointReference, source.accountId(), source.dataSourceId())
+                .orElseThrow(SecurityException::new)
+                .toString();
         }
         if (
             (endpointUrl == null || endpointUrl.isBlank()) &&
@@ -127,8 +138,13 @@ public record OpcUaAdapterConfig(
         }
         URI endpoint =
             endpointUrl == null || endpointUrl.isBlank() ? null : URI.create(endpointUrl.trim());
-        if (endpoint == null || !"opc.tcp".equalsIgnoreCase(endpoint.getScheme()) ||
-            endpoint.getHost() == null || endpoint.getUserInfo() != null || endpoint.getFragment() != null) {
+        if (
+            endpoint == null ||
+            !"opc.tcp".equalsIgnoreCase(endpoint.getScheme()) ||
+            endpoint.getHost() == null ||
+            endpoint.getUserInfo() != null ||
+            endpoint.getFragment() != null
+        ) {
             throw new IllegalArgumentException("OPC UA endpointUrl must use opc.tcp");
         }
         return endpoint;
@@ -139,19 +155,33 @@ public record OpcUaAdapterConfig(
         Map<String, String> refs,
         OpcUaAuthenticationMode authMode
     ) {
-        var policy = SecurityPolicy.valueOf(string(config, "securityPolicy", SecurityPolicy.None.name()));
-        var defaultMode = policy == SecurityPolicy.None ? MessageSecurityMode.None : MessageSecurityMode.SignAndEncrypt;
+        var policy = SecurityPolicy.valueOf(
+            string(config, "securityPolicy", SecurityPolicy.None.name())
+        );
+        var defaultMode =
+            policy == SecurityPolicy.None
+                ? MessageSecurityMode.None
+                : MessageSecurityMode.SignAndEncrypt;
         var mode = MessageSecurityMode.valueOf(string(config, "securityMode", defaultMode.name()));
-        if (policy != SecurityPolicy.None && policy != SecurityPolicy.Basic256Sha256 ||
+        if (
+            (policy != SecurityPolicy.None && policy != SecurityPolicy.Basic256Sha256) ||
             (policy == SecurityPolicy.None) != (mode == MessageSecurityMode.None) ||
-            mode != MessageSecurityMode.None && mode != MessageSecurityMode.Sign && mode != MessageSecurityMode.SignAndEncrypt ||
-            policy == SecurityPolicy.None && authMode != OpcUaAuthenticationMode.ANONYMOUS) {
+            (mode != MessageSecurityMode.None &&
+                mode != MessageSecurityMode.Sign &&
+                mode != MessageSecurityMode.SignAndEncrypt) ||
+            (policy == SecurityPolicy.None && authMode != OpcUaAuthenticationMode.ANONYMOUS)
+        ) {
             throw new IllegalArgumentException("securityMode");
         }
-        if (policy != SecurityPolicy.None &&
-            (clean(refs.get("trustList")) == null || clean(refs.get("applicationCertificate")) == null ||
-             clean(refs.get("applicationPrivateKey")) == null)) {
-            throw new IllegalArgumentException("applicationCertificate, applicationPrivateKey, trustList");
+        if (
+            policy != SecurityPolicy.None &&
+            (clean(refs.get("trustList")) == null ||
+                clean(refs.get("applicationCertificate")) == null ||
+                clean(refs.get("applicationPrivateKey")) == null)
+        ) {
+            throw new IllegalArgumentException(
+                "applicationCertificate, applicationPrivateKey, trustList"
+            );
         }
         if (policy == SecurityPolicy.None && !refs.isEmpty()) {
             throw new IllegalArgumentException("credentialReferences");
@@ -161,7 +191,11 @@ public record OpcUaAdapterConfig(
 
     private static Timing timing(Map<String, Object> config) {
         Duration sessionTimeout = duration(config, "sessionTimeout", DEFAULT_SESSION_TIMEOUT);
-        Duration publishingInterval = duration(config, "publishingInterval", DEFAULT_PUBLISH_INTERVAL);
+        Duration publishingInterval = duration(
+            config,
+            "publishingInterval",
+            DEFAULT_PUBLISH_INTERVAL
+        );
         Duration samplingInterval = duration(config, "samplingInterval", publishingInterval);
         if (!validInterval(sessionTimeout)) {
             throw new IllegalArgumentException("OPC UA sessionTimeout must be positive");
@@ -203,22 +237,24 @@ public record OpcUaAdapterConfig(
         }
     }
 
-    private static java.util.List<OpcUaNodeMapping> nodes(Map<String, Object> mapping) {
+    private static List<OpcUaNodeMapping> nodes(Map<String, Object> mapping) {
         Object value = mapping.get("nodes");
-        if (!(value instanceof java.util.List<?> rawNodes) || rawNodes.isEmpty()) {
+        if (!(value instanceof List<?> rawNodes) || rawNodes.isEmpty()) {
             throw new IllegalArgumentException("OPC UA mapping nodes must be a non-empty array");
         }
-        java.util.List<OpcUaNodeMapping> nodes = new ArrayList<>();
-        var metrics = new java.util.HashSet<String>();
+        List<OpcUaNodeMapping> nodes = new ArrayList<>();
+        var metrics = new HashSet<String>();
         for (Object item : rawNodes) {
             if (!(item instanceof Map<?, ?> raw)) {
                 throw new IllegalArgumentException("OPC UA node mapping entries must be objects");
             }
             var mappingEntry = node(raw);
-            if (!metrics.add(mappingEntry.metric())) throw new IllegalArgumentException("metric");
+            if (!metrics.add(mappingEntry.metric())) {
+                throw new IllegalArgumentException("metric");
+            }
             nodes.add(mappingEntry);
         }
-        return java.util.List.copyOf(nodes);
+        return List.copyOf(nodes);
     }
 
     private static OpcUaNodeMapping node(Map<?, ?> raw) {

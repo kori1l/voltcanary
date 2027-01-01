@@ -1,7 +1,9 @@
 package com.voltcanary.ingestion.idempotency;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.ingestion.config.IngestionProperties;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -76,12 +78,8 @@ class RedisIdempotencyService implements IdempotencyService {
         this.redis = redis;
         this.mapper = mapper
             .copy()
-            .enable(
-                com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
-            )
-            .setNodeFactory(
-                com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true)
-            );
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .setNodeFactory(JsonNodeFactory.withExactBigDecimals(true));
         this.retention = properties.getIdempotencyTtl();
         this.lease = properties.getIdempotencyLease();
         DeliveryRetention.validate(retention, lease, properties.getKafkaAckTimeout());
@@ -102,9 +100,9 @@ class RedisIdempotencyService implements IdempotencyService {
                     Long.toString(lease.toMillis()),
                     Long.toString(retention.toMillis())
                 );
-                if (result == null || result.size() != 2) throw new IllegalStateException(
-                    "Delivery reservation unavailable"
-                );
+                if (result == null || result.size() != 2) {
+                    throw new IllegalStateException("Delivery reservation unavailable");
+                }
                 var retained = mapper.readValue(
                     (String) result.get(1),
                     TelemetryReceivedEvent.class
@@ -133,9 +131,9 @@ class RedisIdempotencyService implements IdempotencyService {
                 reservation.owner().toString(),
                 Long.toString(retention.toMillis())
             );
-            if (!Long.valueOf(1).equals(completed)) throw new IllegalStateException(
-                "Delivery reservation expired or changed"
-            );
+            if (!Long.valueOf(1).equals(completed)) {
+                throw new IllegalStateException("Delivery reservation expired or changed");
+            }
             return completed;
         });
     }

@@ -37,7 +37,9 @@ final class DashboardWorkingTask {
         if (
             !Boolean.TRUE.equals(input.get("sourceSelectionReply")) ||
             !(input.get("sourceId") instanceof String selectedSource)
-        ) return;
+        ) {
+            return;
+        }
         UUID sourceDevice = null;
         var devices = state.selection().deviceIds();
         if (input.get("sourceDeviceId") instanceof String selectedDevice) {
@@ -50,7 +52,9 @@ final class DashboardWorkingTask {
 
     /** The values of the restored review replace the working ones; its name must match an explicit one. */
     void restore(PlanResponse result, String explicit) {
-        if (result.restoredFromReviewId() == null) return;
+        if (result.restoredFromReviewId() == null) {
+            return;
+        }
         var snapshot = tasks
             .review(state.userId(), state.accountId(), result.restoredFromReviewId())
             .map(DashboardTurn::outcome)

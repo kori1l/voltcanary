@@ -57,7 +57,9 @@ public final class StepContextLoads {
                     )
                 )
             );
-            if (scoped != null) results.add(mapper.valueToTree(scoped));
+            if (scoped != null) {
+                results.add(mapper.valueToTree(scoped));
+            }
         }
     }
 
@@ -75,13 +77,17 @@ public final class StepContextLoads {
             requests.isEmpty() ||
             requests.size() > MAX_LOADS_PER_STEP ||
             results.size() + requests.size() > MAX_LOADS_PER_STEP
-        ) throw IntentPlans.reject("CONTEXT_LOAD_LIMIT_REACHED");
+        ) {
+            throw IntentPlans.reject("CONTEXT_LOAD_LIMIT_REACHED");
+        }
         for (var request : requests) {
             var current = plans.read(session.owner(), input.state().planId());
             if (
                 current.revision() != input.token().revision() ||
                 current.status() == PlanStatus.CANCELLED
-            ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+            ) {
+                throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+            }
             var budget =
                 ledger == null
                     ? null

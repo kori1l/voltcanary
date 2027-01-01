@@ -25,9 +25,12 @@ import com.voltcanary.dashboard.templates.DashboardCompositionPreparation;
 import com.voltcanary.dashboard.templates.DashboardTemplateAssembler;
 import com.voltcanary.dashboard.templates.PreparationStatus;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DashboardCompositionPreparationTest {
@@ -49,7 +52,7 @@ class DashboardCompositionPreparationTest {
             .unit("km/h")
             .width("THIRD")
             .height(4)
-            .settings(java.util.Map.of("showTitle", false))
+            .settings(Map.of("showTitle", false))
             .build();
         var settingsOnly = service()
             .prepare(actor, "Bearer owner", request(List.of(map, graph, renamed)))
@@ -121,7 +124,7 @@ class DashboardCompositionPreparationTest {
         when(ownership.readableDevices(eq("Bearer owner"), any(), eq(actor))).thenReturn(
             Set.of(device)
         );
-        var registered = java.util.stream.IntStream.range(0, sources)
+        var registered = IntStream.range(0, sources)
             .mapToObj(index ->
                 new TemplateDeviceCatalogue.Source(
                     index == 0 ? source : UUID.randomUUID(),
@@ -365,10 +368,12 @@ class DashboardCompositionPreparationTest {
         var card = DashboardCompositionPreparation.Panel.builder()
             .key("doors")
             .type("vehicle-value")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample1"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample1"
+                )
+            )
             .width("THIRD")
             .height(1)
             .showTitle(true)
@@ -389,10 +394,12 @@ class DashboardCompositionPreparationTest {
         var invalid = DashboardCompositionPreparation.Panel.builder()
             .key("doors")
             .type("vehicle-value")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample2"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample2"
+                )
+            )
             .width("THIRD")
             .height(0)
             .showTitle(true)
@@ -450,7 +457,7 @@ class DashboardCompositionPreparationTest {
             .width("THIRD")
             .height(1)
             .vehicleField("transport.doorsOpen")
-            .settings(java.util.Map.of("showTitle", false, "trueLabel", "Open", "compact", true))
+            .settings(Map.of("showTitle", false, "trueLabel", "Open", "compact", true))
             .build();
         var prepared = service().prepare(actor, "Bearer owner", request(List.of(card)));
         var result = prepared.definition().widgets().getFirst();
@@ -458,7 +465,7 @@ class DashboardCompositionPreparationTest {
         assertThat(result.presentation().path("trueLabel").asText()).isEqualTo("Open");
         assertThat(result.presentation().path("compact").asBoolean()).isTrue();
         assertThat(result.query().path("sourceId").asText()).isEqualTo("hsl-bus-0");
-        var reset = new java.util.LinkedHashMap<String, Object>();
+        var reset = new LinkedHashMap<String, Object>();
         reset.put("showTitle", null);
         var resetCard = DashboardCompositionPreparation.Panel.builder()
             .key("doors")
@@ -487,10 +494,12 @@ class DashboardCompositionPreparationTest {
         var graph = DashboardCompositionPreparation.Panel.builder()
             .key("door-history")
             .type("vehicle-timeline")
-            .title(LanguageFixtures.text(
-            "dashboard-service-ru-fixtures",
-            "DashboardCompositionPreparationTest.sample3"
-        ))
+            .title(
+                LanguageFixtures.text(
+                    "dashboard-service-ru-fixtures",
+                    "DashboardCompositionPreparationTest.sample3"
+                )
+            )
             .visualization("line")
             .width("FULL")
             .height(4)
@@ -527,7 +536,13 @@ class DashboardCompositionPreparationTest {
         var prepared = service().prepare(actor, "Bearer owner", shared);
         assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(
-            prepared.definition().widgets().getFirst().query().path("series").findValuesAsText("deviceId")
+            prepared
+                .definition()
+                .widgets()
+                .getFirst()
+                .query()
+                .path("series")
+                .findValuesAsText("deviceId")
         ).containsExactly(device.toString(), silent.toString());
         when(catalogue.read("Bearer owner", silent)).thenReturn(
             new TemplateDeviceCatalogue.Device(

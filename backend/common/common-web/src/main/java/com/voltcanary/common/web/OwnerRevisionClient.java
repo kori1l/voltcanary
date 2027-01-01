@@ -38,9 +38,9 @@ abstract class OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,
@@ -74,12 +74,12 @@ abstract class OwnerRevisionClient {
         ) {
             throw new Failure(OwnerReadFailureCode.OWNER_AUTHENTICATION_REQUIRED);
         }
-        if (id == null || revision < MIN_REVISION) throw new Failure(
-            OwnerReadFailureCode.OWNER_TARGET_INVALID
-        );
-        if (System.nanoTime() - deadline >= 0) throw new Failure(
-            OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED
-        );
+        if (id == null || revision < MIN_REVISION) {
+            throw new Failure(OwnerReadFailureCode.OWNER_TARGET_INVALID);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+            throw new Failure(OwnerReadFailureCode.OWNER_SNAPSHOT_EXPIRED);
+        }
         try {
             return transport.exchange(
                 HttpMethod.GET,

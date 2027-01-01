@@ -21,19 +21,21 @@ public record VehicleMonitoringPoint(double latitude, double longitude) {
             point.size() != 2 ||
             !(point.get("latitude") instanceof Number latitude) ||
             !(point.get("longitude") instanceof Number longitude)
-        ) throw new IllegalArgumentException("Expected an explicit numeric map centre");
+        ) {
+            throw new IllegalArgumentException("Expected an explicit numeric map centre");
+        }
         var checked = new VehicleMonitoringPoint(latitude.doubleValue(), longitude.doubleValue());
         return checked.latitude() + "," + checked.longitude();
     }
 
     public static VehicleMonitoringPoint parse(String value) {
-        if (value.length() > 100) throw new IllegalArgumentException(
-            "Invalid selected monitoring centre"
-        );
+        if (value.length() > 100) {
+            throw new IllegalArgumentException("Invalid selected monitoring centre");
+        }
         var coordinates = value.split(",", -1);
-        if (coordinates.length != 2) throw new IllegalArgumentException(
-            "Invalid selected monitoring centre"
-        );
+        if (coordinates.length != 2) {
+            throw new IllegalArgumentException("Invalid selected monitoring centre");
+        }
         return new VehicleMonitoringPoint(
             Double.parseDouble(coordinates[0]),
             Double.parseDouble(coordinates[1])

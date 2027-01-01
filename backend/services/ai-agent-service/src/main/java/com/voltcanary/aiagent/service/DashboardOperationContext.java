@@ -19,17 +19,20 @@ final class DashboardOperationContext {
                     .stream()
                     .map(item -> {
                         var device = new LinkedHashMap<String, Object>();
-                        if (item instanceof Map<?, ?> value) StableOrder.of(value).forEach(
-                            (key, field) -> {
+                        if (item instanceof Map<?, ?> value) {
+                            StableOrder.of(value).forEach((key, field) -> {
                                 if (
                                     key instanceof String name &&
                                     !List.of("metrics", "fields").contains(name)
-                                ) device.put(name, field);
-                                else if (
+                                ) {
+                                    device.put(name, field);
+                                } else if (
                                     "metrics".equals(key) && field instanceof List<?> metrics
-                                ) device.put("hasMetrics", !metrics.isEmpty());
-                            }
-                        );
+                                ) {
+                                    device.put("hasMetrics", !metrics.isEmpty());
+                                }
+                            });
+                        }
                         return device;
                     })
                     .toList()

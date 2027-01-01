@@ -43,7 +43,9 @@ public class MlTrainingLeases {
             .map(run -> {
                 Instant now = clock.instant();
                 run.setStatus(MlTrainingRunStatus.RUNNING);
-                if (run.getStartedAt() == null) run.setStartedAt(now);
+                if (run.getStartedAt() == null) {
+                    run.setStartedAt(now);
+                }
                 run.setLeaseOwner(owner);
                 run.setLeaseExpiresAt(now.plus(duration));
                 run.setHeartbeatAt(now);
@@ -97,7 +99,9 @@ public class MlTrainingLeases {
             actual.setArtifactUri(expected.getArtifactUri());
             actual.setFailureReason(expected.getFailureReason());
             actual.setLogsSummary(expected.getLogsSummary());
-            if (actual.getStatus() == MlTrainingRunStatus.SUCCEEDED) registerCandidate.run();
+            if (actual.getStatus() == MlTrainingRunStatus.SUCCEEDED) {
+                registerCandidate.run();
+            }
         }
         actual.setCompletedAt(clock.instant());
         actual.setLeaseOwner(null);
@@ -119,7 +123,9 @@ public class MlTrainingLeases {
             !Set.of(MlTrainingRunStatus.RUNNING, MlTrainingRunStatus.CANCELED).contains(
                 actual.getStatus()
             )
-        ) throw new Lost();
+        ) {
+            throw new Lost();
+        }
         return actual;
     }
 }

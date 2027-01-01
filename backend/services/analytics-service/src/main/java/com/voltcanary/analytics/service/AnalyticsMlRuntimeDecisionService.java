@@ -5,6 +5,7 @@ import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlRuntimeModelType;
 import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -78,7 +79,7 @@ public class AnalyticsMlRuntimeDecisionService {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                 key.getBytes(StandardCharsets.UTF_8)
             );
-            int value = java.nio.ByteBuffer.wrap(digest).getInt();
+            int value = ByteBuffer.wrap(digest).getInt();
             return Math.floorMod(value, CANARY_BUCKET_COUNT);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);

@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.adapter.CommercialAttempts;
 import com.voltcanary.aiagent.adapter.JdbcAttemptLedger;
 import com.voltcanary.aiagent.adapter.JdbcCollaborationStore;
 import com.voltcanary.aiagent.adapter.JdbcContextCursors;
@@ -21,6 +22,7 @@ import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.common.web.CommercialClient;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +30,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClient;
 
 /** Readers and persistence remain available independently of opt-in generation/context/domain wiring. */
 @Configuration(proxyBeanMethods = false)
@@ -110,12 +113,9 @@ public class OrchestrationPersistenceConfiguration {
         TransactionTemplate tx,
         ObjectMapper mapper,
         Clock clock,
-        com.voltcanary.common.web.CommercialClient commercial
+        CommercialClient commercial
     ) {
-        return new com.voltcanary.aiagent.adapter.CommercialAttempts(
-            new JdbcAttemptLedger(jdbc, tx, mapper, clock),
-            commercial
-        );
+        return new CommercialAttempts(new JdbcAttemptLedger(jdbc, tx, mapper, clock), commercial);
     }
 
     @Bean
@@ -134,7 +134,7 @@ public class OrchestrationPersistenceConfiguration {
         ProtocolValidator validator,
         AuthorizedPlanningContext authority,
         AiAgentProperties properties,
-        org.springframework.web.client.RestClient.Builder builder,
+        RestClient.Builder builder,
         Clock clock
     ) {
         return new ScopedDomainContextLoaders(

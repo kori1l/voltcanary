@@ -13,7 +13,9 @@ public final class PlanExpiry {
      * keeps its result. Steps, facts and receipts stay as stored.
      */
     public static IntentPlans.State project(IntentPlans.State state, Instant now) {
-        if (state.status() == PlanStatus.SUCCEEDED || state.expiresAt().isAfter(now)) return state;
+        if (state.status() == PlanStatus.SUCCEEDED || state.expiresAt().isAfter(now)) {
+            return state;
+        }
         return state.revise(
             state.revision(),
             PlanStatus.EXPIRED,

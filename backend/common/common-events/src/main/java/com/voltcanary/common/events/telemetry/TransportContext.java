@@ -30,12 +30,16 @@ public record TransportContext(
     );
 
     public static boolean validMetrics(Map<String, Object> metrics) {
-        if (metrics == null || !metrics.containsKey("transport")) return true;
+        if (metrics == null || !metrics.containsKey("transport")) {
+            return true;
+        }
         if (
             !GpsMetrics.hasPosition(metrics) ||
             !(metrics.get("transport") instanceof Map<?, ?> values) ||
             !FIELDS.containsAll(values.keySet())
-        ) return false;
+        ) {
+            return false;
+        }
         return (
             text(values.get("routeId"), 128) &&
             text(values.get("routeShortName"), 64) &&
@@ -54,8 +58,12 @@ public record TransportContext(
     }
 
     public static TransportContext fromMetrics(Map<String, Object> metrics) {
-        if (metrics == null || !(metrics.get("transport") instanceof Map<?, ?> values)) return null;
-        if (!validMetrics(metrics)) throw new IllegalArgumentException("Invalid transport context");
+        if (metrics == null || !(metrics.get("transport") instanceof Map<?, ?> values)) {
+            return null;
+        }
+        if (!validMetrics(metrics)) {
+            throw new IllegalArgumentException("Invalid transport context");
+        }
         return new TransportContext(
             (String) values.get("routeId"),
             (String) values.get("routeShortName"),

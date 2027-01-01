@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.vcl.adapter.JdbcCompilationBundleStore;
@@ -12,10 +14,12 @@ import com.voltcanary.analytics.vcl.adapter.WorkerSourceCaptureReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
+import com.voltcanary.common.test.OwnerMigrationChain;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
+import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclJournalCoverage;
@@ -25,6 +29,7 @@ import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationProfile;
 import com.voltcanary.vcl.VclObservationRead;
 import com.voltcanary.vcl.VclObservationReadiness;
+import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceBindingProfile;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
@@ -32,11 +37,20 @@ import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class WorkerSourceCaptureReadsTest {
@@ -50,7 +64,7 @@ class WorkerSourceCaptureReadsTest {
             "sa",
             ""
         );
-        com.voltcanary.common.test.OwnerMigrationChain.apply(database, "vcl_");
+        OwnerMigrationChain.apply(database, "vcl_");
         var account = UUID.randomUUID();
         var actor = UUID.randomUUID();
         var bundle = BundleFixtures.bundle(account, UUID.randomUUID(), "worker-source");
@@ -62,22 +76,16 @@ class WorkerSourceCaptureReadsTest {
             registry.stage(actor, bundle, UUID.randomUUID()).epoch(),
             ignored -> {}
         );
-        var compiled = new com.voltcanary.vcl.VclParser()
+        var compiled = new VclParser()
             .readJson(bundle.payload().getBytes(StandardCharsets.UTF_8))
             .path("compilation");
-        var stream = java.util.stream.StreamSupport.stream(
-            compiled.path("graph").spliterator(),
-            false
-        )
+        var stream = StreamSupport.stream(compiled.path("graph").spliterator(), false)
             .filter(node -> VclGraphMethod.READ_STREAM.matches(node.path("method")))
             .findFirst()
             .orElseThrow();
         var binding = UUID.fromString(stream.path("config").path("bindingId").asText());
         long revision = stream.path("config").path("schemaRevision").asLong();
-        var lookup = java.util.stream.StreamSupport.stream(
-            compiled.path("graph").spliterator(),
-            false
-        )
+        var lookup = StreamSupport.stream(compiled.path("graph").spliterator(), false)
             .filter(node -> VclGraphMethod.LOOKUP_ASOF.matches(node.path("method")))
             .findFirst()
             .orElseThrow();
@@ -133,7 +141,7 @@ class WorkerSourceCaptureReadsTest {
             bundle.inputGeneration(binding),
             "0",
             "1",
-            Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MICROS),
+            Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS),
             true,
             false,
             false,
@@ -144,7 +152,7 @@ class WorkerSourceCaptureReadsTest {
         );
         var body = new ObjectMapper()
             .findAndRegisterModules()
-            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .writeValueAsBytes(new VclSourceCaptureDescription(source, readiness));
         var nativeDocument = new ObjectMapper()
             .createObjectNode()
@@ -169,8 +177,8 @@ class WorkerSourceCaptureReadsTest {
             .put("mode", "NATIVE")
             .put("history", "NONE")
             .putArray("indexedFieldIds");
-        var nativeParsed = new com.voltcanary.vcl.VclParser().parse(nativeDocument.toString());
-        var nativeDefinition = (com.fasterxml.jackson.databind.node.ObjectNode) nativeParsed.spec();
+        var nativeParsed = new VclParser().parse(nativeDocument.toString());
+        var nativeDefinition = (ObjectNode) nativeParsed.spec();
         var nativeGeneration = UUID.randomUUID();
         nativeDefinition.put("generation", nativeGeneration.toString()).put("dataVersion", 1);
         nativeDefinition
@@ -191,18 +199,13 @@ class WorkerSourceCaptureReadsTest {
         nativeResponse.putArray("readyIndexedFields");
         nativeResponse.putObject("queryCapabilities").put("profile", "native-live-sql-1");
         byte[] datasetBody = nativeResponse.toString().getBytes(StandardCharsets.UTF_8);
-        assertEquals(dataset, com.voltcanary.vcl.VclDatasetDescriptions.parse(datasetBody).id());
+        assertEquals(dataset, VclDatasetDescriptions.parse(datasetBody).id());
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
-        var verifier = new VclWorkerAssertion(
-            key,
-            "worker-1",
-            "device-service",
-            java.time.Clock.systemUTC()
-        );
-        var revokeDuringRead = new java.util.concurrent.atomic.AtomicBoolean();
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var captureBody = new java.util.concurrent.atomic.AtomicReference<>(body);
+        new SecureRandom().nextBytes(key);
+        var verifier = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
+        var revokeDuringRead = new AtomicBoolean();
+        var calls = new AtomicInteger();
+        var captureBody = new AtomicReference<>(body);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             calls.incrementAndGet();
@@ -230,9 +233,9 @@ class WorkerSourceCaptureReadsTest {
             assertEquals(active.actor(), scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             assertEquals(active.grant(), scope.grant());
-            if (
-                revokeDuringRead.get() && operation == VclWorkerOperation.SOURCE_OBSERVATIONS
-            ) registry.revoke(account, active.epoch());
+            if (revokeDuringRead.get() && operation == VclWorkerOperation.SOURCE_OBSERVATIONS) {
+                registry.revoke(account, active.epoch());
+            }
             byte[] response =
                 operation == VclWorkerOperation.DATASET_DESCRIPTION
                     ? datasetBody
@@ -260,7 +263,7 @@ class WorkerSourceCaptureReadsTest {
                     .put("knowledge", "KNOWN")
                     .putNull("reason")
                     .put("value", true);
-                response = VclObservationPage.of(request, java.util.List.of(row), null).bytes();
+                response = VclObservationPage.of(request, List.of(row), null).bytes();
             } else if (operation == VclWorkerOperation.SOURCE_COVERAGE) {
                 var proof = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
                 response = new ObjectMapper().writeValueAsBytes(
@@ -287,7 +290,7 @@ class WorkerSourceCaptureReadsTest {
                 .getDeviceService()
                 .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             properties.getDeviceService().setTimeout(Duration.ofSeconds(2));
-            var grants = org.mockito.Mockito.mock(WorkerGrantReads.class);
+            var grants = Mockito.mock(WorkerGrantReads.class);
             var worker = new WorkerSourceCaptureReads(
                 registry,
                 JacksonRestClients.builder(),
@@ -303,7 +306,7 @@ class WorkerSourceCaptureReadsTest {
                 worker.capture(account, active.epoch(), binding, revision).source().id()
             );
             assertEquals(1, calls.get());
-            org.mockito.Mockito.doThrow(new VclException("AUTOMATION_GRANT_INACTIVE", ""))
+            Mockito.doThrow(new VclException("AUTOMATION_GRANT_INACTIVE", ""))
                 .when(grants)
                 .read(account, active.epoch());
             assertEquals(
@@ -313,7 +316,7 @@ class WorkerSourceCaptureReadsTest {
                 ).code()
             );
             assertEquals(1, calls.get());
-            org.mockito.Mockito.reset(grants);
+            Mockito.reset(grants);
             var request = new VclObservationRead(pin, readiness.inputGeneration(), "0", "1", 1);
             assertEquals(
                 1,

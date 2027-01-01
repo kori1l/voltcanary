@@ -8,7 +8,9 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclMetadata;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -68,7 +70,7 @@ public final class NativeSchemaMapping {
                 if (literal.path("type").asText().equals("NULL")) {
                     require(next.type(target).nullable(), "NULL_NOT_ALLOWED");
                 } else {
-                    next.type(target).compatible(com.voltcanary.vcl.VclType.from(literal), "");
+                    next.type(target).compatible(VclType.from(literal), "");
                 }
             } else {
                 UUID source = uuid(mapping.path("sourceFieldId"));
@@ -142,13 +144,15 @@ public final class NativeSchemaMapping {
     public JsonNode columns() {
         var result = JsonNodeFactory.instance.arrayNode();
         mappings.values().forEach(mapping -> {
-            if (mapping.has("column")) result.add(mapping.path("column").deepCopy());
+            if (mapping.has("column")) {
+                result.add(mapping.path("column").deepCopy());
+            }
         });
         return result;
     }
 
     private static void closed(JsonNode value, Set<String> fields) {
-        var actual = new java.util.HashSet<String>();
+        var actual = new HashSet<String>();
         value.fieldNames().forEachRemaining(actual::add);
         require(actual.equals(fields), "MIGRATION_MAPPING_INVALID");
     }
@@ -165,6 +169,8 @@ public final class NativeSchemaMapping {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

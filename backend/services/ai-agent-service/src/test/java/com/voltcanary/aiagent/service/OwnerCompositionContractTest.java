@@ -10,7 +10,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.HistoryView;
 import com.voltcanary.aiagent.domain.DashboardOperationValues.Period;
@@ -29,6 +28,7 @@ import com.voltcanary.aiagent.orchestration.contract.RefinementOutcomeType;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.io.IOException;
 import java.time.Instant;
@@ -43,6 +43,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 
 /**
@@ -109,10 +110,11 @@ class OwnerCompositionContractTest {
     void definitionThatKeepsTheOldSourceIsRejected() {
         assertThatThrownBy(() ->
             verify(SOURCE_CASE, edits().get(SOURCE_CASE), response -> {
-                for (var widget : response.at("/definition/widgets"))
-                    if (widget.path("id").asText().equals("speed")) (
-                        (ObjectNode) widget.path("query")
-                    ).put("sourceId", external(MAIN_SOURCE));
+                for (var widget : response.at("/definition/widgets")) {
+                    if (widget.path("id").asText().equals("speed")) {
+                        ((ObjectNode) widget.path("query")).put("sourceId", external(MAIN_SOURCE));
+                    }
+                }
             })
         ).isInstanceOfSatisfying(StepPreparationFailure.class, failure -> {
             assertThat(failure.diagnostic().fieldPaths()).contains("widgets/speed/query/sourceId");
@@ -229,12 +231,7 @@ class OwnerCompositionContractTest {
         var server = MockRestServiceServer.bindTo(builder).build();
         server
             .expect(requestTo(OWNER + "/dashboards/composition/prepare"))
-            .andExpect(
-                content().json(
-                    recorded.path("request").toString(),
-                    org.springframework.test.json.JsonCompareMode.STRICT
-                )
-            )
+            .andExpect(content().json(recorded.path("request").toString(), JsonCompareMode.STRICT))
             .andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
         var action = new AgentAction(
             TURN,
@@ -265,16 +262,21 @@ class OwnerCompositionContractTest {
     }
 
     private JsonNode recorded(String name) {
-        for (var item : contract.path("cases"))
-            if (item.path("name").asText().equals(name)) return item;
+        for (var item : contract.path("cases")) {
+            if (item.path("name").asText().equals(name)) {
+                return item;
+            }
+        }
         throw new AssertionError("No recorded owner response for " + name);
     }
 
     private static Map<String, String> externalSources(JsonNode recorded) {
         var result = new LinkedHashMap<String, String>();
-        for (var device : recorded.at("/response/devices"))
-            for (var source : device.path("sources"))
+        for (var device : recorded.at("/response/devices")) {
+            for (var source : device.path("sources")) {
                 result.put(source.path("id").asText(), source.path("sourceId").asText());
+            }
+        }
         return result;
     }
 
@@ -321,8 +323,12 @@ class OwnerCompositionContractTest {
         panel.put("title", "Panel " + key);
         panel.put("deviceRefs", List.of("bus"));
         panel.put("sourceRef", "main");
-        if (field != null) panel.put("vehicleField", field);
-        if (type.equals("vehicle-timeline")) panel.put("visualization", "line");
+        if (field != null) {
+            panel.put("vehicleField", field);
+        }
+        if (type.equals("vehicle-timeline")) {
+            panel.put("visualization", "line");
+        }
         panel.put("width", width);
         panel.put("height", height);
         return panel;
@@ -334,7 +340,7 @@ class OwnerCompositionContractTest {
             Map.of("key", "compact", "type", "AUTO_BOOLEAN")
         );
         var refs = new ArrayList<AuthorizedPlanningContext.ResourceRef>();
-        for (String type : List.of("vehicle-map", "vehicle-value", "vehicle-timeline"))
+        for (String type : List.of("vehicle-map", "vehicle-value", "vehicle-timeline")) {
             refs.add(
                 ref(
                     type,
@@ -343,6 +349,7 @@ class OwnerCompositionContractTest {
                     Map.of("settings", settings)
                 )
             );
+        }
         refs.add(ref("bus", PlanningResourceKind.DEVICE, BUS, Map.of()));
         refs.add(ref("tram", PlanningResourceKind.DEVICE, TRAM, Map.of()));
         refs.add(ref("main", PlanningResourceKind.SOURCE, MAIN_SOURCE, Map.of()));
@@ -368,7 +375,7 @@ class OwnerCompositionContractTest {
                 )
             )
         );
-        for (var device : Map.of("bus", BUS, "tram", TRAM).entrySet())
+        for (var device : Map.of("bus", BUS, "tram", TRAM).entrySet()) {
             refs.add(
                 ref(
                     device.getKey().equals("bus") ? "data_temperature" : "data_tram_temperature",
@@ -392,6 +399,7 @@ class OwnerCompositionContractTest {
                     )
                 )
             );
+        }
         return new AuthorizedPlanningContext.Prepared(
             new AuthorizedPlanningContext.Scope(new UUID(0, 1), new UUID(0, 2)),
             Map.of(

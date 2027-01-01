@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.service.DashboardCandidateCheck;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.aiagent.service.PrimaryDomainPreparation;
@@ -19,7 +22,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
 
     private final PrimaryDomainPreparation existing;
     private final NativeTableWorkflow nativeTables;
-    private final com.voltcanary.aiagent.orchestration.plan.IntentPlanStore plans;
+    private final IntentPlanStore plans;
 
     @Override
     public String id() {
@@ -54,7 +57,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         IntentPlans.ModelInput input,
         OrchestrationPorts.Session session
     ) {
-        if (!mappingStep(input) && !nativeStep(input)) return existing.read(input, session);
+        if (!mappingStep(input) && !nativeStep(input)) {
+            return existing.read(input, session);
+        }
         var page = mappingStep(input)
             ? nativeTables.mappingContext(input, session, submitted(input, session))
             : nativeTables.context(session);
@@ -62,7 +67,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
             id(),
             page.snapshotId(),
             page.asOf().toString(),
-            com.voltcanary.aiagent.orchestration.contract.ContextCompleteness.COMPLETE,
+            ContextCompleteness.COMPLETE,
             null,
             page.data()
         );
@@ -75,15 +80,12 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         JsonNode arguments,
         ContextSources.Position position
     ) {
-        if (!mappingStep(input) && !nativeStep(input)) return existing.load(
-            input,
-            session,
-            arguments,
-            position
-        );
-        if (
-            position != null || !arguments.isObject() || !arguments.isEmpty()
-        ) throw IntentPlans.reject("NATIVE_CONTEXT_ARGUMENTS_INVALID");
+        if (!mappingStep(input) && !nativeStep(input)) {
+            return existing.load(input, session, arguments, position);
+        }
+        if (position != null || !arguments.isObject() || !arguments.isEmpty()) {
+            throw IntentPlans.reject("NATIVE_CONTEXT_ARGUMENTS_INVALID");
+        }
         return mappingStep(input)
             ? nativeTables.mappingContext(input, session, submitted(input, session))
             : nativeTables.context(session);
@@ -91,7 +93,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
 
     @Override
     public void validateProposal(IntentPlans.ModelInput input, JsonNode response) {
-        if (mappingStep(input)) return;
+        if (mappingStep(input)) {
+            return;
+        }
         if (!nativeStep(input)) {
             existing.validateProposal(input, response);
             return;
@@ -99,7 +103,7 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         try {
             nativeTables.validate(response);
         } catch (IllegalArgumentException invalid) {
-            throw new com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected(
+            throw new ModelProposalRejected(
                 response,
                 "Native collection contract: " + invalid.getMessage()
             );
@@ -115,12 +119,9 @@ public final class NativePrimaryDomain implements PrimaryDomain {
         AiResolvedModel selected,
         DashboardCandidateCheck candidateCheck
     ) {
-        if (mappingStep(input)) return nativeTables.prepareMapping(
-            input,
-            command,
-            session,
-            submitted(input, session)
-        );
+        if (mappingStep(input)) {
+            return nativeTables.prepareMapping(input, command, session, submitted(input, session));
+        }
         return nativeStep(input)
             ? nativeTables.prepare(input, skill, command, session, selected)
             : existing.prepare(input, skill, command, session, selected, candidateCheck);

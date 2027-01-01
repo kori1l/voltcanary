@@ -7,6 +7,8 @@ import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,9 +60,9 @@ final class RuleSourceStartCheckpoints {
             .stream()
             .sorted(
                 Map.Entry.comparingByKey(
-                    java.util.Comparator.comparing(
-                        SourceBindingSnapshots.Target::id
-                    ).thenComparingLong(SourceBindingSnapshots.Target::revision)
+                    Comparator.comparing(SourceBindingSnapshots.Target::id).thenComparingLong(
+                        SourceBindingSnapshots.Target::revision
+                    )
                 )
             )
             .toList();
@@ -93,7 +95,7 @@ final class RuleSourceStartCheckpoints {
     private Map<SourceBindingSnapshots.Target, UUID> selections(
         List<RuleStartCheckpoint.SourceProof> proofs
     ) {
-        var selections = new java.util.HashMap<SourceBindingSnapshots.Target, UUID>();
+        var selections = new HashMap<SourceBindingSnapshots.Target, UUID>();
         for (var proof : proofs) {
             if (
                 proof == null ||
@@ -129,11 +131,12 @@ final class RuleSourceStartCheckpoints {
             .put("sequence", evidence.position().sequence())
             .put("coveredFrom", evidence.from().toString())
             .put("coveredUntil", evidence.until().toString());
-        if (covered.acceptedAt() != null) pin.put("acceptedAt", covered.acceptedAt().toString());
-        if (evidence.eventTimeBasis() != null) pin.put(
-            "eventTimeBasis",
-            evidence.eventTimeBasis().name()
-        );
+        if (covered.acceptedAt() != null) {
+            pin.put("acceptedAt", covered.acceptedAt().toString());
+        }
+        if (evidence.eventTimeBasis() != null) {
+            pin.put("eventTimeBasis", evidence.eventTimeBasis().name());
+        }
         if (!evidence.parts().isEmpty()) {
             var parts = pin.putArray("coverageParts");
             evidence.parts().forEach(id -> parts.add(id.toString()));
@@ -141,7 +144,9 @@ final class RuleSourceStartCheckpoints {
     }
 
     void verify(RuleStartCheckpoint.SourceCut expected) {
-        if (expected == null) throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+        if (expected == null) {
+            throw new VclException("SOURCE_START_CHECKPOINT_INVALID", "");
+        }
         var proofs = expected
             .sources()
             .stream()

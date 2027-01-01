@@ -3,6 +3,9 @@ package com.voltcanary.analytics.ml;
 import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -163,15 +166,15 @@ public record FeatureVectorContract(
 
     private static String sha256(String value) {
         try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(
-                value.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                value.getBytes(StandardCharsets.UTF_8)
             );
             StringBuilder builder = new StringBuilder("sha256:");
             for (byte b : digest) {
                 builder.append(String.format("%02x", b));
             }
             return builder.toString();
-        } catch (java.security.NoSuchAlgorithmException exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
     }

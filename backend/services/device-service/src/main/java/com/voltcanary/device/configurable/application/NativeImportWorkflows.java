@@ -1,8 +1,10 @@
 package com.voltcanary.device.configurable.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeImport;
 import com.voltcanary.device.configurable.port.NativeImports;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.Set;
 import java.util.UUID;
@@ -38,10 +40,9 @@ public class NativeImportWorkflows {
 
     public NativeImport apply(AuthenticatedUser actor, UUID dataset, UUID id, byte[] body) {
         var request = NativeReviewRequests.application(body);
-        if (request.reviewRevision() != 1) throw new com.voltcanary.vcl.VclException(
-            "REVIEW_CONFLICT",
-            ""
-        );
+        if (request.reviewRevision() != 1) {
+            throw new VclException("REVIEW_CONFLICT", "");
+        }
         return imports.apply(
             rows.account(actor),
             actor.id(),
@@ -62,7 +63,7 @@ public class NativeImportWorkflows {
         if (
             !revision.isIntegralNumber() || !revision.canConvertToLong() || revision.longValue() < 1
         ) {
-            throw new com.voltcanary.vcl.VclException("JOB_REVISION_INVALID", "");
+            throw new VclException("JOB_REVISION_INVALID", "");
         }
         return imports.advance(rows.account(actor), actor.id(), id, revision.longValue());
     }
@@ -72,12 +73,7 @@ public class NativeImportWorkflows {
         return imports.cancel(rows.account(actor), actor.id(), id);
     }
 
-    public com.fasterxml.jackson.databind.JsonNode chunks(
-        AuthenticatedUser actor,
-        UUID id,
-        int afterChunk,
-        int limit
-    ) {
+    public JsonNode chunks(AuthenticatedUser actor, UUID id, int afterChunk, int limit) {
         return imports.chunks(rows.account(actor), actor.id(), id, afterChunk, limit);
     }
 }

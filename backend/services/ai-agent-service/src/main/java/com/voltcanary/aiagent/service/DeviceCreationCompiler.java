@@ -78,7 +78,9 @@ public class DeviceCreationCompiler {
             .stream()
             .filter(action -> action.tool() == AgentTool.CREATE_DEVICE)
             .toList();
-        if (creates.isEmpty()) return plan;
+        if (creates.isEmpty()) {
+            return plan;
+        }
         if (
             creates.size() != SINGLE_RESOURCE_ACTION ||
             plan.actions().size() != SINGLE_RESOURCE_ACTION ||
@@ -89,25 +91,29 @@ public class DeviceCreationCompiler {
                 AssistantMessages.THE_FIRST_STEP_CREATES_ONE_DEVICE_CHOOSE_ONE_NAME.text()
             );
         }
-        if (UNSAFE.matcher(plan.userMessage()).find()) return question(
-            plan,
-            AssistantMessages.CREATION_OF_ONE_PERSONAL_DEVICE_IS_SUPPORTED_WITHOUT_PERMISSION.text()
-        );
-        if (namesUnavailableResource(plan.userMessage(), context)) return question(
-            plan,
-            AssistantMessages.SELECT_AN_AVAILABLE_PERSONAL_LOCATION_FROM_THE_CATALOG_THE.text()
-        );
-        AgentAction proposed = creates.getFirst();
-        if (
-            !FIELDS.containsAll(proposed.parameters().keySet())
-        ) return PlanningFailure.PREPARATION_FAILED.mark(
-            replace(
+        if (UNSAFE.matcher(plan.userMessage()).find()) {
+            return question(
                 plan,
-                AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
-                AssistantMessages.UNABLE_TO_VERIFY_THE_MODEL_PARAMETERS_NO_DEVICE_WAS.text(),
-                List.of()
-            )
-        );
+                AssistantMessages.CREATION_OF_ONE_PERSONAL_DEVICE_IS_SUPPORTED_WITHOUT_PERMISSION.text()
+            );
+        }
+        if (namesUnavailableResource(plan.userMessage(), context)) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_AN_AVAILABLE_PERSONAL_LOCATION_FROM_THE_CATALOG_THE.text()
+            );
+        }
+        AgentAction proposed = creates.getFirst();
+        if (!FIELDS.containsAll(proposed.parameters().keySet())) {
+            return PlanningFailure.PREPARATION_FAILED.mark(
+                replace(
+                    plan,
+                    AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+                    AssistantMessages.UNABLE_TO_VERIFY_THE_MODEL_PARAMETERS_NO_DEVICE_WAS.text(),
+                    List.of()
+                )
+            );
+        }
         var intent = intent(proposed.parameters(), context.context());
         if (
             intent.name() == null ||
@@ -125,20 +131,24 @@ public class DeviceCreationCompiler {
             PlanningResourceKind.TYPE,
             intent.deviceTypeRef()
         );
-        if (type == null) return question(
-            plan,
-            AssistantMessages.SELECT_A_DEVICE_TYPE_FROM_THE_AVAILABLE_CATALOG.text() +
-                choices(context.refs(), PlanningResourceKind.TYPE)
-        );
+        if (type == null) {
+            return question(
+                plan,
+                AssistantMessages.SELECT_A_DEVICE_TYPE_FROM_THE_AVAILABLE_CATALOG.text() +
+                    choices(context.refs(), PlanningResourceKind.TYPE)
+            );
+        }
         ResourceRef location =
             intent.locationRef() == null
                 ? null
                 : resolve(context.refs(), PlanningResourceKind.LOCATION, intent.locationRef());
-        if (intent.locationRef() != null && location == null) return question(
-            plan,
-            AssistantMessages.SPECIFY_A_PERSONAL_CATALOG_LOCATION.text() +
-                choices(context.refs(), PlanningResourceKind.LOCATION)
-        );
+        if (intent.locationRef() != null && location == null) {
+            return question(
+                plan,
+                AssistantMessages.SPECIFY_A_PERSONAL_CATALOG_LOCATION.text() +
+                    choices(context.refs(), PlanningResourceKind.LOCATION)
+            );
+        }
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("name", intent.name().trim());
         parameters.put("type", type.resourceId());
@@ -154,10 +164,12 @@ public class DeviceCreationCompiler {
             );
         }
         if (!connection.isEmpty()) {
-            if (!DeviceIntegration.VEHICLE_TYPE.equals(type.resourceId())) return question(
-                plan,
-                AssistantMessages.HSL_REQUIRES_THE_VEHICLE_TYPE_SPECIFY_THE_DEVICE_TYPE.text()
-            );
+            if (!DeviceIntegration.VEHICLE_TYPE.equals(type.resourceId())) {
+                return question(
+                    plan,
+                    AssistantMessages.HSL_REQUIRES_THE_VEHICLE_TYPE_SPECIFY_THE_DEVICE_TYPE.text()
+                );
+            }
             parameters.put("connection", connection);
         }
         if (location != null) {
@@ -246,17 +258,23 @@ public class DeviceCreationCompiler {
     }
 
     private boolean explicitName(String message, Map<String, Object> context, String name) {
-        if (name.equals(context.get("name"))) return true;
+        if (name.equals(context.get("name"))) {
+            return true;
+        }
         if (
             context.get("clarificationAnswers") instanceof List<?> answers && answers.contains(name)
-        ) return true;
+        ) {
+            return true;
+        }
         String folded = message.toLowerCase(Locale.ROOT);
         String value = name.toLowerCase(Locale.ROOT);
         if (
             folded.contains("«" + value + "»") ||
             folded.contains("\"" + value + "\"") ||
             folded.contains("'" + value + "'")
-        ) return true;
+        ) {
+            return true;
+        }
         var marker = Pattern.compile(
             AssistantLanguage.PATTERN_DEVICE_NAMING_PREFIX.value()
         ).matcher(message);
@@ -267,7 +285,9 @@ public class DeviceCreationCompiler {
     }
 
     private ResourceRef resolve(List<ResourceRef> refs, PlanningResourceKind kind, String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
         var matches = refs
             .stream()
             .filter(
@@ -348,7 +368,9 @@ public class DeviceCreationCompiler {
     }
 
     public AgentPlan duplicateReview(AgentPlan plan, boolean duplicate) {
-        if (!duplicate) return plan;
+        if (!duplicate) {
+            return plan;
+        }
         return replace(
             plan,
             plan.summary(),

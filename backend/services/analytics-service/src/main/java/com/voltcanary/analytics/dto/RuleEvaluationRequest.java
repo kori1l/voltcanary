@@ -4,6 +4,7 @@ import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record RuleEvaluationRequest(
@@ -18,7 +19,7 @@ public record RuleEvaluationRequest(
     AlertSeverity severity,
     Instant from,
     Instant to,
-    java.util.Map<String, Object> config
+    Map<String, Object> config
 ) {
     public RuleEvaluationRequest(
         UUID deviceId,
@@ -45,7 +46,7 @@ public record RuleEvaluationRequest(
             severity,
             from,
             to,
-            java.util.Map.of()
+            Map.of()
         );
     }
 }

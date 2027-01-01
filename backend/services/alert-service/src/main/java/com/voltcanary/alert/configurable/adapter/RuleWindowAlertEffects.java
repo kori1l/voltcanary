@@ -148,7 +148,9 @@ public class RuleWindowAlertEffects implements WindowAlertEffects {
         String dedup = "vcl:" + account + ":" + proposal.text("dedup");
         var occurrence = RuleAlertReceipts.occurrence(rows.connection(), account, dedup);
         if (occurrence == null) {
-            if (proposal.retraction()) return null;
+            if (proposal.retraction()) {
+                return null;
+            }
             UUID alert = suppressed(rows, proposal.effectEnd()) ? null : open(rows, dedup);
             RuleAlertReceipts.recordOccurrence(
                 rows.connection(),
@@ -159,9 +161,14 @@ public class RuleWindowAlertEffects implements WindowAlertEffects {
             return alert;
         }
         UUID alert = occurrence.alert();
-        if (alert == null) return null;
-        if (proposal.retraction()) rows.retract(alert);
-        else if (proposal.correction() && !suppressed(rows, proposal.end())) rows.reopen(alert);
+        if (alert == null) {
+            return null;
+        }
+        if (proposal.retraction()) {
+            rows.retract(alert);
+        } else if (proposal.correction() && !suppressed(rows, proposal.end())) {
+            rows.reopen(alert);
+        }
         return alert;
     }
 
@@ -180,9 +187,9 @@ public class RuleWindowAlertEffects implements WindowAlertEffects {
         UUID alert = rows.insert(dedup);
         UUID event = rows.appendCreated(alert);
         var worker = rows.worker();
-        if (
-            !notificationPreferences.configurableRuleDeliveryEnabled(worker.account())
-        ) return alert;
+        if (!notificationPreferences.configurableRuleDeliveryEnabled(worker.account())) {
+            return alert;
+        }
         var proposal = rows.proposal();
         notifications.alertCreated(
             new AlertNotificationRequest(

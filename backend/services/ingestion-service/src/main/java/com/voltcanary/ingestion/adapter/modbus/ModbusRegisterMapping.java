@@ -4,6 +4,7 @@ import com.voltcanary.common.business.source.ModbusByteOrder;
 import com.voltcanary.common.business.source.ModbusDataType;
 import com.voltcanary.common.business.source.ModbusRegisterFunction;
 import com.voltcanary.common.business.source.ModbusWordOrder;
+
 record ModbusRegisterMapping(
     String metric,
     ModbusRegisterFunction function,

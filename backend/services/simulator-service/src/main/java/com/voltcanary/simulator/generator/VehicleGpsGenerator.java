@@ -1,6 +1,7 @@
 package com.voltcanary.simulator.generator;
 
 import com.voltcanary.simulator.yaml.GpsConfig;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,10 +80,10 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
                 double routeDistance = travelled % run.length();
                 segment = 0;
                 while (
-                        segment < run.lengths().length - 1 &&
-                        routeDistance >= run.lengths()[segment]
-                    )
+                    segment < run.lengths().length - 1 && routeDistance >= run.lengths()[segment]
+                ) {
                     routeDistance -= run.lengths()[segment++];
+                }
                 fraction = run.lengths()[segment] == 0 ? 0 : routeDistance / run.lengths()[segment];
                 stopped = true;
             }
@@ -95,8 +96,11 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("latitude", a[0] + fraction * (b[0] - a[0]));
         double longitude = a[1] + fraction * lonDelta;
-        if (longitude > 180) longitude -= 360;
-        else if (longitude < -180) longitude += 360;
+        if (longitude > 180) {
+            longitude -= 360;
+        } else if (longitude < -180) {
+            longitude += 360;
+        }
         metrics.put("longitude", longitude);
         metrics.put("speedKmh", stopped ? 0.0 : gps.speedKmh());
         metrics.put("headingDeg", heading(a, b));
@@ -120,7 +124,7 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
 
     private RouteRun route(long now, GpsConfig config) {
         List<GpsConfig.Waypoint> points = config.waypoints().isEmpty()
-            ? java.util.Arrays.stream(ROUTE)
+            ? Arrays.stream(ROUTE)
                   .limit(ROUTE.length - 1)
                   .map(p -> new GpsConfig.Waypoint(p[0], p[1], 0))
                   .toList()
@@ -138,9 +142,9 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
             sum += lengths[i];
             seconds += a.stopSeconds() + lengths[i] / (config.speedKmh() / 3.6);
         }
-        if (
-            !Double.isFinite(seconds) || sum <= 0 || seconds <= 0
-        ) throw new IllegalArgumentException("Route must have nonzero length");
+        if (!Double.isFinite(seconds) || sum <= 0 || seconds <= 0) {
+            throw new IllegalArgumentException("Route must have nonzero length");
+        }
         return new RouteRun(now, points, lengths, sum, seconds);
     }
 

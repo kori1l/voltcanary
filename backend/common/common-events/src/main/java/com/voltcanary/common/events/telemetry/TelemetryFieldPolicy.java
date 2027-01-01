@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 /** Declarative paths are relative to canonical metrics, never executable expressions. */
 public record TelemetryFieldPolicy(List<Field> fields) {
@@ -58,9 +59,9 @@ public record TelemetryFieldPolicy(List<Field> fields) {
     ) {}
 
     public TelemetryFieldPolicy {
-        if (fields == null || fields.size() > MAX_FIELDS) throw new IllegalArgumentException(
-            "Use at most " + MAX_FIELDS + " fields"
-        );
+        if (fields == null || fields.size() > MAX_FIELDS) {
+            throw new IllegalArgumentException("Use at most " + MAX_FIELDS + " fields");
+        }
         fields = List.copyOf(fields);
         Set<String> keys = new HashSet<>();
         Set<String> paths = new HashSet<>();
@@ -114,9 +115,9 @@ public record TelemetryFieldPolicy(List<Field> fields) {
         boolean longitude = fields
             .stream()
             .anyMatch(field -> field.store() && field.key().equals(GpsMetrics.LONGITUDE_KEY));
-        if (latitude != longitude) throw new IllegalArgumentException(
-            "Store latitude and longitude together"
-        );
+        if (latitude != longitude) {
+            throw new IllegalArgumentException("Store latitude and longitude together");
+        }
     }
 
     public Map<String, Object> select(Map<String, Object> input) {
@@ -125,17 +126,22 @@ public record TelemetryFieldPolicy(List<Field> fields) {
 
     public Map<String, Object> select(
         Map<String, Object> input,
-        java.util.function.BiFunction<Field, Object, Object> convert
+        BiFunction<Field, Object, Object> convert
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> configured = new LinkedHashMap<>();
         Map<String, Object> transport = new LinkedHashMap<>();
         for (Field field : fields) {
-            if (!field.store()) continue;
+            if (!field.store()) {
+                continue;
+            }
             Object value = input;
-            for (String segment : field.path().split("\\."))
+            for (String segment : field.path().split("\\.")) {
                 value = value instanceof Map<?, ?> map ? map.get(segment) : null;
-            if (value == null) continue;
+            }
+            if (value == null) {
+                continue;
+            }
             value = convert.apply(field, value);
             value = switch (field.type()) {
                 case DECIMAL -> ConfiguredFields.canonicalDecimal(value);
@@ -164,7 +170,9 @@ public record TelemetryFieldPolicy(List<Field> fields) {
                 throw new IllegalArgumentException("Invalid value for " + field.key());
             }
             configured.put(field.key(), descriptor);
-            if (CANONICAL.contains(field.key())) result.put(field.key(), value);
+            if (CANONICAL.contains(field.key())) {
+                result.put(field.key(), value);
+            }
             if (
                 field.path().startsWith(TRANSPORT_PATH_PREFIX) &&
                 field.path().split("\\.").length == TRANSPORT_PATH_SEGMENTS &&
@@ -177,8 +185,12 @@ public record TelemetryFieldPolicy(List<Field> fields) {
             result.containsKey(GpsMetrics.LATITUDE_KEY) &&
             result.containsKey(GpsMetrics.LONGITUDE_KEY) &&
             !transport.isEmpty()
-        ) result.put(TRANSPORT_KEY, transport);
-        if (!configured.isEmpty()) result.put(ConfiguredFields.KEY, configured);
+        ) {
+            result.put(TRANSPORT_KEY, transport);
+        }
+        if (!configured.isEmpty()) {
+            result.put(ConfiguredFields.KEY, configured);
+        }
         return result;
     }
 }

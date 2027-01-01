@@ -40,7 +40,9 @@ class SimulationTelemetry {
             model
         );
         var point = generator.forProfile(model.profile()).next(context);
-        if (point.isEmpty()) return false;
+        if (point.isEmpty()) {
+            return false;
+        }
         senders.senderFor(model.protocol()).send(point.get(), sourceToken);
         meters
             .counter("simulator_points_generated_total", "protocol", model.protocol().name())

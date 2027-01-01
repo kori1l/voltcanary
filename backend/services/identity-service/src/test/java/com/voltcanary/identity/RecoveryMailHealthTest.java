@@ -19,8 +19,14 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 class RecoveryMailHealthTest {
+
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class, MailHealthContributorAutoConfiguration.class))
+        .withConfiguration(
+            AutoConfigurations.of(
+                MailSenderAutoConfiguration.class,
+                MailHealthContributorAutoConfiguration.class
+            )
+        )
         .withUserConfiguration(RecoveryMailHealthConfiguration.class);
 
     @Test
@@ -39,10 +45,14 @@ class RecoveryMailHealthTest {
         var sender = mock(JavaMailSenderImpl.class);
         when(sender.getHost()).thenReturn("smtp.example.invalid");
         doThrow(new MessagingException("Fixture SMTP unavailable")).when(sender).testConnection();
-        context.withBean("mailSender", JavaMailSenderImpl.class, () -> sender).run(application -> {
-            var health = application.getBean("mailHealthIndicator", HealthIndicator.class).health();
-            assertThat(health.getStatus()).isEqualTo(Status.DOWN);
-        });
+        context
+            .withBean("mailSender", JavaMailSenderImpl.class, () -> sender)
+            .run(application -> {
+                var health = application
+                    .getBean("mailHealthIndicator", HealthIndicator.class)
+                    .health();
+                assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+            });
         verify(sender).testConnection();
     }
 
@@ -52,10 +62,13 @@ class RecoveryMailHealthTest {
         var configured = mock(JavaMailSenderImpl.class);
         when(blank.getHost()).thenReturn(" ");
         when(configured.getHost()).thenReturn("smtp.example.invalid");
-        context.withBean("blankSender", JavaMailSenderImpl.class, () -> blank)
+        context
+            .withBean("blankSender", JavaMailSenderImpl.class, () -> blank)
             .withBean("configuredSender", JavaMailSenderImpl.class, () -> configured)
             .run(application -> {
-                var health = application.getBean("mailHealthIndicator", HealthIndicator.class).health();
+                var health = application
+                    .getBean("mailHealthIndicator", HealthIndicator.class)
+                    .health();
                 assertThat(health.getStatus()).isEqualTo(Status.UP);
                 assertThat(health.getDetails()).containsEntry("configured", true);
             });

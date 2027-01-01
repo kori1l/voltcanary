@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.conversation;
 
-import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
+import com.voltcanary.aiagent.port.AssistantTraceRecorder;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.util.Optional;
 import java.util.UUID;

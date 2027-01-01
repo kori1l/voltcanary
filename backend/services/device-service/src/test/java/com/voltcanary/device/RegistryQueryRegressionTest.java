@@ -7,6 +7,7 @@ import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
@@ -85,7 +86,9 @@ class RegistryQueryRegressionTest {
     @Test
     void pageLoadsOnlyItsDevicesAndJoinedTypesAndTreatsSearchWildcardsLiterally() {
         var owner = owner();
-        for (int index = 0; index < 35; index++) device(owner, "Device " + index);
+        for (int index = 0; index < 35; index++) {
+            device(owner, "Device " + index);
+        }
         device(owner, "Literal % marker");
         device(owner(), "Another account");
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
@@ -96,7 +99,7 @@ class RegistryQueryRegressionTest {
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(2);
         assertThat(service.list(owner.user(), null, null, null, "%", 10, 0))
             .singleElement()
-            .extracting(com.voltcanary.device.dto.DeviceResponse::name)
+            .extracting(DeviceResponse::name)
             .isEqualTo("Literal % marker");
     }
 

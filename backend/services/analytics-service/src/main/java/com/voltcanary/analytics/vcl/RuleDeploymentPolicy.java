@@ -47,7 +47,9 @@ public final class RuleDeploymentPolicy {
             require(requested.equals(next.start()), "START_CHECKPOINT_CHANGED");
             require(recipeMatches, "START_CHECKPOINT_CHANGED");
         }
-        if (next.state() == RuleDeploymentState.ACTIVE) return CutoverMode.REPLAY;
+        if (next.state() == RuleDeploymentState.ACTIVE) {
+            return CutoverMode.REPLAY;
+        }
         require(
             next.state() == RuleDeploymentState.ACTIVATING ||
                 (!finish && next.state() == RuleDeploymentState.STAGED),
@@ -84,6 +86,8 @@ public final class RuleDeploymentPolicy {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

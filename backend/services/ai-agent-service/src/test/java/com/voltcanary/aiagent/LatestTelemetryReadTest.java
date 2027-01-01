@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Availability;
@@ -59,7 +60,7 @@ class LatestTelemetryReadTest {
         LocaleContextHolder.resetLocaleContext();
     }
 
-    private com.fasterxml.jackson.databind.node.ObjectNode observation(Instant timestamp) {
+    private ObjectNode observation(Instant timestamp) {
         var result = mapper
             .createObjectNode()
             .put("deviceId", device.toString())

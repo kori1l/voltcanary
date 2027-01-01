@@ -19,8 +19,12 @@ import com.voltcanary.alert.configurable.port.EvidencePolicyStore;
 import com.voltcanary.alert.configurable.port.GrantRevocationStore;
 import com.voltcanary.common.test.LanguageFixtures;
 import com.voltcanary.common.test.SignedUserTokens;
+import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -28,12 +32,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -74,12 +81,12 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    javax.sql.DataSource database;
+    DataSource database;
 
     @Autowired
     GrantRevocationStore revocations;
 
-    @org.springframework.boot.test.web.server.LocalServerPort
+    @LocalServerPort
     int port;
 
     @MockitoSpyBean
@@ -113,18 +120,18 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
         assertEquals(1, policy.getBody().path("revision").asLong());
         assertEquals("PRIVATE_REFERENCES", policy.getBody().at("/definition/mode").asText());
         assertFalse(policy.getBody().has("recipients"));
-        var reads = new com.voltcanary.common.web.ConfigurableOwnerReads(
-            com.voltcanary.common.web.JacksonRestClients.builder(),
+        var reads = new ConfigurableOwnerReads(
+            JacksonRestClients.builder(),
             "http://localhost:" + port,
-            java.time.Duration.ofSeconds(2)
+            Duration.ofSeconds(2)
         );
         String authorization =
             "Bearer " + SignedUserTokens.create(f.actor(), "policy-owner@example.invalid", "USER");
-        var decoded = com.voltcanary.vcl.VclEvidencePolicyDescription.parse(
+        var decoded = VclEvidencePolicyDescription.parse(
             reads.evidencePolicy(
                 authorization,
                 UUID.fromString(f.reserved().path("policyId").asText()),
-                System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos()
+                System.nanoTime() + Duration.ofSeconds(5).toNanos()
             )
         );
         assertEquals(f.actor(), decoded.actorId());
@@ -415,7 +422,7 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
                     assertTrue(rows.next());
                 }
             }
-            var entered = new java.util.concurrent.CountDownLatch(1);
+            var entered = new CountDownLatch(1);
             var late = CompletableFuture.supplyAsync(() -> {
                 entered.countDown();
                 return assertThrows(VclException.class, () ->
@@ -451,13 +458,9 @@ abstract class EvidencePoliciesContract extends SignedUserTest {
     @Test
     void reservationQuotaDoesNotMintAnOverflowIdentityAndExpiredReplayKeepsIds() {
         var f = fixture();
-        for (int i = 0; i < 99; i++) policies.reserve(
-            f.account(),
-            f.actor(),
-            f.grant(),
-            1,
-            "policy-quota-" + i
-        );
+        for (int i = 0; i < 99; i++) {
+            policies.reserve(f.account(), f.actor(), f.grant(), 1, "policy-quota-" + i);
+        }
         assertEquals(
             HttpStatus.TOO_MANY_REQUESTS,
             post(

@@ -51,12 +51,14 @@ public class AnalyticsRecalculationService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RecalculationResult recalculate(UUID deviceId, Instant windowEnd, AnalyticsJob job) {
-        if (!deletions.writable(deviceId)) return RecalculationResult.skipped(
-            inputs.windowStart(windowEnd),
-            windowEnd,
-            "",
-            "DEVICE_DELETED"
-        );
+        if (!deletions.writable(deviceId)) {
+            return RecalculationResult.skipped(
+                inputs.windowStart(windowEnd),
+                windowEnd,
+                "",
+                "DEVICE_DELETED"
+            );
+        }
         var sample = Timer.start(meterRegistry);
         String status = "failure";
         try {

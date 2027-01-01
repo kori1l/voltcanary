@@ -9,7 +9,9 @@ public enum WidgetSettingType {
     FIELD_SET;
 
     public static WidgetSettingType fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Widget setting type is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Widget setting type is required");
+        }
         return valueOf(value);
     }
 }

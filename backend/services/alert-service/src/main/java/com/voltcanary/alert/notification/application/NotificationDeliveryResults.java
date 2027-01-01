@@ -53,8 +53,11 @@ class NotificationDeliveryResults {
                 count(channel.getChannelType(), NotificationDeliveryMetricOutcome.DISABLED);
             }
             case RETRYABLE_FAILURE -> {
-                if (canRetry(attempt)) retry(attempt, result);
-                else fail(attempt, channel, result);
+                if (canRetry(attempt)) {
+                    retry(attempt, result);
+                } else {
+                    fail(attempt, channel, result);
+                }
             }
             case PERMANENT_FAILURE -> fail(attempt, channel, result);
         }

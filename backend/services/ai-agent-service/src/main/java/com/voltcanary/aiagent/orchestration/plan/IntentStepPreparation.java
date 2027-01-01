@@ -52,7 +52,9 @@ final class IntentStepPreparation {
         } catch (StepPreparationFailure failure) {
             if (
                 turn.repaired || !models.automaticCorrections() || !failure.diagnostic().retriable()
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             traceRecovery(turn, failure.diagnostic());
             turn.preparationFailure = failure;
             return IntentTurnNode.REPAIR;
@@ -65,7 +67,9 @@ final class IntentStepPreparation {
 
     /** Checked differences describe an edit. The model's own text is only a labelled comment. */
     private static String reply(OrchestrationPorts.Refinement refinement, String explanation) {
-        if (refinement == null || refinement.summary() == null) return explanation;
+        if (refinement == null || refinement.summary() == null) {
+            return explanation;
+        }
         return (
             refinement.summary() +
             "\n\n" +
@@ -101,7 +105,9 @@ final class IntentStepPreparation {
         var current = turn.state.step(turn.selectedStep);
         var reviews = new HashMap<>(turn.state.reviews());
         var replaced = reviews.remove(current.stepId());
-        if (replaced != null) receipts.invalidate(replaced, turn.session);
+        if (replaced != null) {
+            receipts.invalidate(replaced, turn.session);
+        }
         var outputs = new HashMap<>(turn.state.outputs());
         outputs.remove(current.stepId());
         turn.reply = blocked.reply();

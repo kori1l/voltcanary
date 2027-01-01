@@ -19,8 +19,10 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(SecureMqttIT.TEST_SECONDS)
 class SecureMqttIT {
+
     static final int TEST_SECONDS = 60;
     private static final int DELIVERY_SECONDS = 12;
     private static final int QOS = 1;
@@ -49,24 +52,35 @@ class SecureMqttIT {
     private static final String WEST = "west";
     private static final String DENIED = "denied";
     private static final byte[] PAYLOAD = """
-        {"timestamp":"2026-01-01T00:00:00Z","metrics":{"activePowerW":301}}
-        """.getBytes(StandardCharsets.UTF_8);
+    {"timestamp":"2026-01-01T00:00:00Z","metrics":{"activePowerW":301}}
+    """.getBytes(StandardCharsets.UTF_8);
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final IngestionProperties properties = new IngestionProperties();
-    private final LinkedBlockingQueue<IncomingTelemetryMessage> accepted = new LinkedBlockingQueue<>();
+    private final LinkedBlockingQueue<IncomingTelemetryMessage> accepted =
+        new LinkedBlockingQueue<>();
     private final AtomicBoolean transientFailure = new AtomicBoolean(true);
 
     private MqttConnections connections() {
-        var adapter = new MqttTelemetryAdapter(new MqttTopicResolver(), new MqttPayloadMapper(new ObjectMapper(), java.time.Clock.systemUTC()));
-        var dispatcher = new RegistryBackedTelemetryIngressDispatcher(new DefaultIngestionAdapterRegistry(List.of(adapter)));
-        var orchestrator = new IngressOrchestrator(message -> {
-            if (EAST.equals(message.sourceId()) && transientFailure.getAndSet(false)) {
-                throw new IllegalStateException("fixture publication unavailable");
-            }
-            accepted.add(message);
-            return new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID());
-        }, dispatcher, properties, registry);
+        var adapter = new MqttTelemetryAdapter(
+            new MqttTopicResolver(),
+            new MqttPayloadMapper(new ObjectMapper(), Clock.systemUTC())
+        );
+        var dispatcher = new RegistryBackedTelemetryIngressDispatcher(
+            new DefaultIngestionAdapterRegistry(List.of(adapter))
+        );
+        var orchestrator = new IngressOrchestrator(
+            message -> {
+                if (EAST.equals(message.sourceId()) && transientFailure.getAndSet(false)) {
+                    throw new IllegalStateException("fixture publication unavailable");
+                }
+                accepted.add(message);
+                return new IngestionResult(IngestionResult.Outcome.ACCEPTED, UUID.randomUUID());
+            },
+            dispatcher,
+            properties,
+            registry
+        );
         return new MqttConnections(orchestrator, registry, properties);
     }
 
@@ -86,13 +100,28 @@ class SecureMqttIT {
         return settings;
     }
 
-    private static void publish(MqttBroker target, String source, boolean retained) throws Exception {
+    private static void publish(
+        MqttBroker target,
+        String source,
+        boolean retained
+    ) throws Exception {
         var options = new MqttConnectOptions();
         MqttTls.configure(target, options);
-        try (var publisher = new MqttClient(target.getBrokerUrl(), UUID.randomUUID().toString(), new MemoryPersistence())) {
+        try (
+            var publisher = new MqttClient(
+                target.getBrokerUrl(),
+                UUID.randomUUID().toString(),
+                new MemoryPersistence()
+            )
+        ) {
             publisher.connect(options);
             try {
-                publisher.publish("voltcanary/sources/" + source + "/telemetry", PAYLOAD, QOS, retained);
+                publisher.publish(
+                    "voltcanary/sources/" + source + "/telemetry",
+                    PAYLOAD,
+                    QOS,
+                    retained
+                );
             } finally {
                 publisher.disconnect();
             }
@@ -100,8 +129,10 @@ class SecureMqttIT {
     }
 
     private boolean counted(String broker, Outcome outcome) {
-        var metric = registry.find(MESSAGES).tags("broker", broker, "outcome",
-            outcome.name().toLowerCase(java.util.Locale.ROOT)).counter();
+        var metric = registry
+            .find(MESSAGES)
+            .tags("broker", broker, "outcome", outcome.name().toLowerCase(Locale.ROOT))
+            .counter();
         return metric != null && metric.count() >= 1;
     }
 
@@ -111,7 +142,9 @@ class SecureMqttIT {
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DELIVERY_SECONDS);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) Thread.sleep(PROBE);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(PROBE);
+        }
         assertThat(condition.getAsBoolean()).isTrue();
     }
 
@@ -125,7 +158,9 @@ class SecureMqttIT {
         var connections = connections();
         try {
             connections.start();
-            await(() -> ready(EAST) && ready(WEST) && counted(DENIED, Outcome.SUBSCRIPTION_FAILURE));
+            await(
+                () -> ready(EAST) && ready(WEST) && counted(DENIED, Outcome.SUBSCRIPTION_FAILURE)
+            );
             assertThat(ready(DENIED)).isFalse();
             await(() -> counted(EAST, Outcome.RETAINED_IGNORED));
             publish(east, WEST, false);
@@ -134,18 +169,33 @@ class SecureMqttIT {
             publish(east, EAST, false);
             await(() -> counted(EAST, Outcome.RETRY));
             publish(west, WEST, false);
-            var deliveries = List.of(accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS),
-                accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS));
-            assertThat(deliveries).extracting(IncomingTelemetryMessage::accountId)
+            var deliveries = List.of(
+                accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS),
+                accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS)
+            );
+            assertThat(deliveries)
+                .extracting(IncomingTelemetryMessage::accountId)
                 .containsExactlyInAnyOrder(east.getAccountId(), west.getAccountId());
             for (var message : deliveries) {
                 assertThat(message.accountId()).isEqualTo(
-                    properties.getMqtt().getBrokers().get(message.sourceId()).getAccountId());
+                    properties.getMqtt().getBrokers().get(message.sourceId()).getAccountId()
+                );
             }
-            await(() -> ready(EAST) && counted(EAST, Outcome.ACCEPTED) && counted(WEST, Outcome.ACCEPTED));
+            await(
+                () ->
+                    ready(EAST) &&
+                    counted(EAST, Outcome.ACCEPTED) &&
+                    counted(WEST, Outcome.ACCEPTED)
+            );
             assertThat(accepted).isEmpty();
-            var retained = registry.get(MESSAGES).tags("broker", EAST, "outcome", "retained_ignored").counter();
-            var reconnects = registry.get(MESSAGES).tags("broker", EAST, "outcome", "broker_reconnect").counter();
+            var retained = registry
+                .get(MESSAGES)
+                .tags("broker", EAST, "outcome", "retained_ignored")
+                .counter();
+            var reconnects = registry
+                .get(MESSAGES)
+                .tags("broker", EAST, "outcome", "broker_reconnect")
+                .counter();
             double beforeRestart = retained.count();
             double previousDisconnects = reconnects.count();
             var controls = Path.of(System.getenv("VC_MQTT_DIR"));
@@ -155,8 +205,10 @@ class SecureMqttIT {
             assertThat(ready(WEST)).isTrue();
             assertThat(counted(WEST, Outcome.BROKER_RECONNECT)).isFalse();
             publish(east, EAST, false);
-            assertThat(accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS)).isNotNull()
-                .extracting(IncomingTelemetryMessage::accountId).isEqualTo(east.getAccountId());
+            assertThat(accepted.poll(DELIVERY_SECONDS, TimeUnit.SECONDS))
+                .isNotNull()
+                .extracting(IncomingTelemetryMessage::accountId)
+                .isEqualTo(east.getAccountId());
             assertThat(retained.count()).isEqualTo(beforeRestart);
         } finally {
             long started = System.nanoTime();

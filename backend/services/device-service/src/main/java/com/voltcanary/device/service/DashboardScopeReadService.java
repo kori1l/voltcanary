@@ -10,6 +10,7 @@ import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.dto.DashboardScopeResponse;
 import com.voltcanary.device.repository.DashboardScopeRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.workspace.WorkspaceResourceAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,7 +20,7 @@ public class DashboardScopeReadService {
 
     private final AccountService accounts;
     private final DashboardScopeRepository repository;
-    private final com.voltcanary.device.workspace.WorkspaceResourceAccess workspace;
+    private final WorkspaceResourceAccess workspace;
 
     public DashboardScopeResponse read(AuthenticatedUser actor, DashboardScopeRequest request) {
         if (
@@ -62,11 +63,11 @@ public class DashboardScopeReadService {
                 DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because("Active account is required")
             );
         if (request.workspaceId() != null) {
-            if (
-                request.accountId() == null || workspace == null
-            ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
-                "Explicit workspace account required"
-            );
+            if (request.accountId() == null || workspace == null) {
+                throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
+                    "Explicit workspace account required"
+                );
+            }
             var decision = workspace.resolve(
                 request.workspaceId(),
                 request.accountId(),

@@ -7,11 +7,13 @@ import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.json.StableOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 
@@ -79,7 +81,9 @@ public final class TracePayload {
     }
 
     private Object clean(Object value, int depth) {
-        if (depth > 8) return "[truncated]";
+        if (depth > 8) {
+            return "[truncated]";
+        }
         if (value instanceof Map<?, ?> map) {
             var result = new LinkedHashMap<String, Object>();
             StableOrder.of(map)
@@ -88,8 +92,12 @@ public final class TracePayload {
                 .limit(80)
                 .forEach(entry -> {
                     String key = ConversationRedaction.text(String.valueOf(entry.getKey()));
-                    if (PRIVATE.matcher(key).find()) return;
-                    if (key.length() > 120) key = key.substring(0, 120) + "[truncated]";
+                    if (PRIVATE.matcher(key).find()) {
+                        return;
+                    }
+                    if (key.length() > 120) {
+                        key = key.substring(0, 120) + "[truncated]";
+                    }
                     result.put(
                         key,
                         SECRET.matcher(key).find()
@@ -97,26 +105,34 @@ public final class TracePayload {
                             : clean(entry.getValue(), depth + 1)
                     );
                 });
-            if (map.size() > 80) result.put("captureLimit", "[truncated]");
+            if (map.size() > 80) {
+                result.put("captureLimit", "[truncated]");
+            }
             return result;
         }
         if (value instanceof Collection<?> list) {
-            var result = new java.util.ArrayList<>(
+            var result = new ArrayList<>(
                 (list instanceof Set<?> set ? StableOrder.of(set) : list)
                     .stream()
                     .limit(40)
                     .map(item -> clean(item, depth + 1))
                     .toList()
             );
-            if (list.size() > 40) result.add("[truncated]");
+            if (list.size() > 40) {
+                result.add("[truncated]");
+            }
             return result;
         }
         if (value instanceof String text) {
             String safe = ConversationRedaction.text(text);
             return safe.length() > 2000 ? safe.substring(0, 2000) + "[truncated]" : safe;
         }
-        if (value == null || value instanceof Number || value instanceof Boolean) return value;
-        if (value instanceof java.util.UUID || value instanceof Enum<?>) return value.toString();
+        if (value == null || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof UUID || value instanceof Enum<?>) {
+            return value.toString();
+        }
         return clean(mapper.convertValue(value, Object.class), depth + 1);
     }
 }

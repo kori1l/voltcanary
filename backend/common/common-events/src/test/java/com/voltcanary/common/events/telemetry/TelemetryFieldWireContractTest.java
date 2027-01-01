@@ -3,6 +3,7 @@ package com.voltcanary.common.events.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
@@ -90,7 +91,7 @@ class TelemetryFieldWireContractTest {
             value +
             "}]}";
         assertThatThrownBy(() -> mapper.readValue(json, TelemetryFieldPolicy.class)).isInstanceOf(
-            com.fasterxml.jackson.databind.JsonMappingException.class
+            JsonMappingException.class
         );
     }
 

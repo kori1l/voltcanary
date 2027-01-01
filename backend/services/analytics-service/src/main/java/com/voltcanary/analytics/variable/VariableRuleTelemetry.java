@@ -59,7 +59,9 @@ public class VariableRuleTelemetry {
             .header(InternalServiceToken.HEADER, token)
             .retrieve()
             .body(Variable[].class);
-        if (variables == null) throw new IllegalStateException("Variable metadata unavailable");
+        if (variables == null) {
+            throw new IllegalStateException("Variable metadata unavailable");
+        }
         return new Variables(List.of(variables));
     }
 
@@ -82,7 +84,9 @@ public class VariableRuleTelemetry {
                         .queryParam("from", from)
                         .queryParam("to", to)
                         .queryParam("limit", OBSERVATION_PAGE_ROWS);
-                    if (next != null) uri.queryParam("cursor", next);
+                    if (next != null) {
+                        uri.queryParam("cursor", next);
+                    }
                     return uri.build(device);
                 })
                 .header(InternalServiceToken.HEADER, token)
@@ -102,12 +106,14 @@ public class VariableRuleTelemetry {
                     )
                 );
             }
-            if (!response.path("hasMore").asBoolean()) return samples;
+            if (!response.path("hasMore").asBoolean()) {
+                return samples;
+            }
             Instant previous = cursor;
             cursor = Instant.parse(response.path("nextCursor").asText());
-            if (previous != null && !previous.isBefore(cursor)) throw new IllegalStateException(
-                "Nonadvancing measurement cursor"
-            );
+            if (previous != null && !previous.isBefore(cursor)) {
+                throw new IllegalStateException("Nonadvancing measurement cursor");
+            }
         }
         throw new IllegalArgumentException("Dry run exceeds 20000 observations; narrow the period");
     }

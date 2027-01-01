@@ -12,7 +12,9 @@ final class RegistryCsv {
     private RegistryCsv() {}
 
     static List<String[]> read(String text) {
-        if (text == null || text.isBlank()) return List.of();
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
         String normalized = text.startsWith("\uFEFF") ? text.substring(1) : text;
         try (var parser = CSVFormat.DEFAULT.parse(new StringReader(normalized))) {
             return parser
@@ -26,7 +28,9 @@ final class RegistryCsv {
     }
 
     static String cell(String value) {
-        if (value == null) return "";
+        if (value == null) {
+            return "";
+        }
         if (
             value.indexOf(',') >= 0 ||
             value.indexOf('"') >= 0 ||

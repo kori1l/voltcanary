@@ -20,8 +20,9 @@ public final class DeviceCreationSchema {
         fields.put("manufacturer", nullable(string()));
         fields.put("model", nullable(string()));
         var suggestions = new LinkedHashMap<String, Object>();
-        for (String key : List.of("name", "type", "deviceTypeRef", "locationRef"))
+        for (String key : List.of("name", "type", "deviceTypeRef", "locationRef")) {
             suggestions.put(key, nullable(string()));
+        }
         var question = object(
             Map.of(
                 "missingFields",
@@ -78,10 +79,12 @@ public final class DeviceCreationSchema {
         String key
     ) {
         var choices = new ArrayList<String>();
-        if (context.get(catalogue) instanceof List<?> entries) for (Object entry : entries) {
-            if (
-                entry instanceof Map<?, ?> value && value.get(key) instanceof String text
-            ) choices.add(text);
+        if (context.get(catalogue) instanceof List<?> entries) {
+            for (Object entry : entries) {
+                if (entry instanceof Map<?, ?> value && value.get(key) instanceof String text) {
+                    choices.add(text);
+                }
+            }
         }
         return choices.isEmpty()
             ? Map.of("type", "null")

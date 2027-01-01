@@ -25,9 +25,14 @@ final class IntentTurnAuthorization {
 
     IntentTurnNode authorize(IntentTurn turn, TurnSubmit request) {
         importResources(turn);
-        for (var fact : turn.state.facts())
-            if (fact.output() != null) receipts.output(fact.output(), turn.session);
-        for (var review : turn.state.reviews().values()) receipts.inspect(review, turn.session);
+        for (var fact : turn.state.facts()) {
+            if (fact.output() != null) {
+                receipts.output(fact.output(), turn.session);
+            }
+        }
+        for (var review : turn.state.reviews().values()) {
+            receipts.inspect(review, turn.session);
+        }
         if (request.continueStepId() != null) {
             var step = turn.state
                 .steps()
@@ -82,9 +87,11 @@ final class IntentTurnAuthorization {
                     RESOURCE_OVERFLOW_PROBE_SIZE
                 )
                 .isEmpty()
-        ) throw reject("RESOURCE_CONTEXT_REQUIRES_NARROWING");
+        ) {
+            throw reject("RESOURCE_CONTEXT_REQUIRES_NARROWING");
+        }
         var facts = new ArrayList<>(turn.state.facts());
-        for (var event : events)
+        for (var event : events) {
             if (facts.stream().noneMatch(item -> item.fact().factId().equals(event.factId()))) {
                 facts.add(
                     inputs.fact(
@@ -95,23 +102,22 @@ final class IntentTurnAuthorization {
                     )
                 );
             }
+        }
         var focus = turn.state.focus();
         if (focus.origin() == FocusOrigin.NONE && !events.isEmpty()) {
             String device = null;
             String dashboard = null;
             for (var event : events) {
-                if (event.output().resourceKind() == PlanningResourceKind.DEVICE) device =
-                    event.factId();
-                if (event.output().resourceKind() == PlanningResourceKind.DASHBOARD) dashboard =
-                    event.factId();
+                if (event.output().resourceKind() == PlanningResourceKind.DEVICE) {
+                    device = event.factId();
+                }
+                if (event.output().resourceKind() == PlanningResourceKind.DASHBOARD) {
+                    dashboard = event.factId();
+                }
             }
-            if (device != null || dashboard != null) focus = new Focus(
-                device,
-                dashboard,
-                null,
-                null,
-                FocusOrigin.RECENT_RESULT
-            );
+            if (device != null || dashboard != null) {
+                focus = new Focus(device, dashboard, null, null, FocusOrigin.RECENT_RESULT);
+            }
         }
         turn.state = turn.state.revise(
             turn.state.revision(),

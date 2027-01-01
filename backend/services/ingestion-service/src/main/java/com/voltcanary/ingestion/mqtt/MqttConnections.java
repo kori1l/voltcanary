@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "app.ingestion.mqtt", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 class MqttConnections {
+
     private static final String DEFAULT_BROKER = "default";
     private final IngressOrchestrator orchestrator;
     private final MeterRegistry registry;
@@ -27,11 +28,19 @@ class MqttConnections {
     void start() throws Exception {
         var mqtt = properties.getMqtt();
         var brokers = mqtt.getBrokers();
-        if (brokers.isEmpty()) brokers = Map.of(DEFAULT_BROKER, mqtt);
-        else validateScopes(brokers);
+        if (brokers.isEmpty()) {
+            brokers = Map.of(DEFAULT_BROKER, mqtt);
+        } else {
+            validateScopes(brokers);
+        }
         try {
             for (var broker : brokers.entrySet()) {
-                var session = new MqttIngress(orchestrator, registry, broker.getValue(), broker.getKey());
+                var session = new MqttIngress(
+                    orchestrator,
+                    registry,
+                    broker.getValue(),
+                    broker.getKey()
+                );
                 sessions.add(session);
                 session.start();
             }
@@ -49,10 +58,17 @@ class MqttConnections {
         var owners = new HashSet<String>();
         var clients = new HashSet<String>();
         for (var broker : brokers.values()) {
-            if (broker.getAccountId() == null || broker.getSourceIds().isEmpty() ||
-                !clients.add(broker.getClientId())) throw new IllegalArgumentException("MQTT broker scope");
+            if (
+                broker.getAccountId() == null ||
+                broker.getSourceIds().isEmpty() ||
+                !clients.add(broker.getClientId())
+            ) {
+                throw new IllegalArgumentException("MQTT broker scope");
+            }
             for (var source : broker.getSourceIds()) {
-                if (source.isBlank() || !owners.add(source)) throw new IllegalArgumentException("MQTT source ownership");
+                if (source.isBlank() || !owners.add(source)) {
+                    throw new IllegalArgumentException("MQTT source ownership");
+                }
             }
         }
     }
@@ -64,11 +80,16 @@ class MqttConnections {
             try {
                 session.stop();
             } catch (Exception problem) {
-                if (failure == null) failure = problem;
-                else failure.addSuppressed(problem);
+                if (failure == null) {
+                    failure = problem;
+                } else {
+                    failure.addSuppressed(problem);
+                }
             }
         }
         sessions.clear();
-        if (failure != null) throw failure;
+        if (failure != null) {
+            throw failure;
+        }
     }
 }

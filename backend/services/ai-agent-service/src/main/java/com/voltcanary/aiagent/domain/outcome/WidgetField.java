@@ -52,7 +52,9 @@ public enum WidgetField {
     }
 
     public List<String> valuePath() {
-        if (isGeometry()) throw new IllegalStateException("Geometry has no definition value");
+        if (isGeometry()) {
+            throw new IllegalStateException("Geometry has no definition value");
+        }
         return paths.getFirst();
     }
 

@@ -28,9 +28,11 @@ public class ReadableResourceQueries {
         if (
             asked.deviceIds().size() > MAX_RESOURCES_PER_KIND ||
             asked.locationIds().size() > MAX_RESOURCES_PER_KIND
-        ) throw DeviceFailure.READABLE_RESOURCES_TOO_MANY.because(
-            "Ask for at most " + MAX_RESOURCES_PER_KIND + " devices and locations"
-        );
+        ) {
+            throw DeviceFailure.READABLE_RESOURCES_TOO_MANY.because(
+                "Ask for at most " + MAX_RESOURCES_PER_KIND + " devices and locations"
+            );
+        }
         UUID account = accounts.currentAccount(user).getId();
         Set<UUID> readableDevices = asked.deviceIds().isEmpty()
             ? Set.of()

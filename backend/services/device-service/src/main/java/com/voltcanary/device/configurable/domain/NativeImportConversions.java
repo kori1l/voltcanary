@@ -16,6 +16,7 @@ import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** The declared conversions of an import column: each one turns a typed literal into another. */
 final class NativeImportConversions {
@@ -47,11 +49,12 @@ final class NativeImportConversions {
         } catch (IllegalArgumentException failure) {
             throw new VclException("IMPORT_CONVERSION_UNSUPPORTED", "");
         }
-        if (method == VclImportConversionMethod.IDENTITY) return literal;
-        if (method == VclImportConversionMethod.RESOLVE_REF) return references.resolve(
-            literal,
-            conversion
-        );
+        if (method == VclImportConversionMethod.IDENTITY) {
+            return literal;
+        }
+        if (method == VclImportConversionMethod.RESOLVE_REF) {
+            return references.resolve(literal, conversion);
+        }
         String text = literal.path("value").asText();
         try {
             var result = switch (method) {
@@ -76,9 +79,11 @@ final class NativeImportConversions {
                     VclImportConversionMethod.PARSE_DECIMAL
                 ).contains(method) &&
                 literal.has("unit")
-            ) result.set("unit", literal.path("unit"));
+            ) {
+                result.set("unit", literal.path("unit"));
+            }
             return PARSER.literal(result.toString());
-        } catch (NumberFormatException | java.time.DateTimeException invalid) {
+        } catch (NumberFormatException | DateTimeException invalid) {
             throw new VclException("TYPE_MISMATCH", "");
         } catch (ArithmeticException loss) {
             throw new VclException("PRECISION_LOSS", "");
@@ -99,9 +104,7 @@ final class NativeImportConversions {
             ""
         ).wireValue();
         require(
-            text.matches(
-                "-?(0|[1-9][0-9]*)(" + java.util.regex.Pattern.quote(separator) + "[0-9]+)?"
-            ),
+            text.matches("-?(0|[1-9][0-9]*)(" + Pattern.quote(separator) + "[0-9]+)?"),
             "TYPE_MISMATCH"
         );
         var number = new BigDecimal(text.replace(separator, ".")).setScale(
@@ -141,7 +144,9 @@ final class NativeImportConversions {
         if (
             VclImportInstantFormat.parse(config.path("format"), "") ==
             VclImportInstantFormat.RFC3339_OFFSET
-        ) return OffsetDateTime.parse(text).toInstant().toString();
+        ) {
+            return OffsetDateTime.parse(text).toInstant().toString();
+        }
         var local = LocalDateTime.parse(text, LOCAL_TIMESTAMP_FORMAT);
         var offsets = ZoneId.of(config.path("timezone").asText()).getRules().getValidOffsets(local);
         require(!offsets.isEmpty(), "DST_GAP");
@@ -161,6 +166,8 @@ final class NativeImportConversions {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

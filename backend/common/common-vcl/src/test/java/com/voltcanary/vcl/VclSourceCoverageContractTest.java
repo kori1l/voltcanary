@@ -139,9 +139,9 @@ class VclSourceCoverageContractTest {
         assertInvalid(wire);
         wire = covered();
         var parts = ((ObjectNode) wire.path("evidence")).putArray("parts");
-        for (int index = 100; index < 164; index++) parts.add(
-            String.format("00000000-0000-0000-0000-%012d", index)
-        );
+        for (int index = 100; index < 164; index++) {
+            parts.add(String.format("00000000-0000-0000-0000-%012d", index));
+        }
         assertTrue(VclSourceCoverage.parse(bytes(wire)).qualifiesEventTime());
         parts.add("00000000-0000-0000-0000-000000000164");
         assertInvalid(wire);

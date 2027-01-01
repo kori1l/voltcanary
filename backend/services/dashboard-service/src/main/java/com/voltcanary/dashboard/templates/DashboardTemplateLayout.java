@@ -23,24 +23,28 @@ public final class DashboardTemplateLayout {
         DashboardTaskTemplates.Template template,
         List<Panel> layout
     ) {
-        if (layout == null) return template.panels();
-        if (layout.isEmpty() || layout.size() > MAX_PANELS) throw invalid(
-            "Select 1–12 template panels"
-        );
+        if (layout == null) {
+            return template.panels();
+        }
+        if (layout.isEmpty() || layout.size() > MAX_PANELS) {
+            throw invalid("Select 1–12 template panels");
+        }
         Set<String> seen = new HashSet<>();
         return layout
             .stream()
             .map(item -> {
-                if (item == null || item.key() == null || !seen.add(item.key())) throw invalid(
-                    "Panel keys must be distinct"
-                );
+                if (item == null || item.key() == null || !seen.add(item.key())) {
+                    throw invalid("Panel keys must be distinct");
+                }
                 if (item.width() != null && PanelWidth.named(item.width()).isEmpty()) {
                     throw invalid("Panel width must be FULL, HALF or THIRD");
                 }
                 if (
                     item.height() != null &&
                     (item.height() < MIN_PANEL_ROWS || item.height() > MAX_PANEL_ROWS)
-                ) throw invalid("Panel height must be 1–12 rows");
+                ) {
+                    throw invalid("Panel height must be 1–12 rows");
+                }
                 return template
                     .panels()
                     .stream()
@@ -54,8 +58,9 @@ public final class DashboardTemplateLayout {
     /** Fills every row from the left and starts a new one below the tallest panel of the last row. */
     Map<String, List<Map<String, Object>>> place(List<Panel> panels) {
         var layouts = new LinkedHashMap<String, List<Map<String, Object>>>();
-        for (LayoutBreakpoint breakpoint : LayoutBreakpoint.values())
+        for (LayoutBreakpoint breakpoint : LayoutBreakpoint.values()) {
             layouts.put(breakpoint.key(), positions(panels, breakpoint.columns()));
+        }
         return layouts;
     }
 

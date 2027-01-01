@@ -1,8 +1,11 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,22 +28,24 @@ public record VclEvidencePolicyDescription(
     private static final VclParser PARSER = new VclParser();
 
     public VclEvidencePolicyDescription {
-        java.util.Objects.requireNonNull(id);
-        java.util.Objects.requireNonNull(accountId);
-        java.util.Objects.requireNonNull(actorId);
-        java.util.Objects.requireNonNull(ruleId);
-        java.util.Objects.requireNonNull(grantId);
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(ruleId);
+        Objects.requireNonNull(grantId);
         if (
             !grantEpoch.matches("[1-9][0-9]{0,18}") ||
             Long.parseLong(grantEpoch) < 1 ||
             !grantDefinitionDigest.matches("[0-9a-f]{64}") ||
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !(usable ? "ACTIVE" : "INACTIVE").equals(status)
-        ) throw new IllegalArgumentException();
-        int year = expiresAt.atOffset(java.time.ZoneOffset.UTC).getYear();
-        if (
-            year < 1 || year > 9999 || expiresAt.getNano() % 1000 != 0
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
+        int year = expiresAt.atOffset(ZoneOffset.UTC).getYear();
+        if (year < 1 || year > 9999 || expiresAt.getNano() % 1000 != 0) {
+            throw new IllegalArgumentException();
+        }
         definition = definition.deepCopy();
         fields(definition, Set.of("mode", "retentionDays", "maxObservationReferences"));
         if (
@@ -48,7 +53,9 @@ public record VclEvidencePolicyDescription(
             !bounded(definition.path("retentionDays"), 30) ||
             !bounded(definition.path("maxObservationReferences"), 100) ||
             !definitionDigest.equals(VclCanonical.sha256(VclCanonical.encode(definition)))
-        ) throw new IllegalArgumentException();
+        ) {
+            throw new IllegalArgumentException();
+        }
     }
 
     @Override
@@ -89,11 +96,13 @@ public record VclEvidencePolicyDescription(
                 value.path("revision").asLong() != 1 ||
                 !value.path("grantEpoch").isTextual() ||
                 !value.path("usable").isBoolean()
-            ) throw new IllegalArgumentException();
+            ) {
+                throw new IllegalArgumentException();
+            }
             var expiry = Instant.parse(value.path("expiresAt").textValue());
-            if (
-                !expiry.toString().equals(value.path("expiresAt").textValue())
-            ) throw new IllegalArgumentException();
+            if (!expiry.toString().equals(value.path("expiresAt").textValue())) {
+                throw new IllegalArgumentException();
+            }
             return new VclEvidencePolicyDescription(
                 uuid(value.path("id")),
                 uuid(value.path("accountId")),
@@ -108,19 +117,19 @@ public record VclEvidencePolicyDescription(
                 value.path("definitionDigest").textValue(),
                 value.path("definition")
             );
-        } catch (
-            IllegalArgumentException
-            | NullPointerException
-            | java.time.DateTimeException failure
-        ) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException failure) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) throw new IllegalArgumentException();
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException();
+        }
         var id = UUID.fromString(value.textValue());
-        if (!id.toString().equals(value.textValue())) throw new IllegalArgumentException();
+        if (!id.toString().equals(value.textValue())) {
+            throw new IllegalArgumentException();
+        }
         return id;
     }
 
@@ -136,6 +145,8 @@ public record VclEvidencePolicyDescription(
     private static void fields(JsonNode node, Set<String> expected) {
         var actual = new HashSet<String>();
         node.fieldNames().forEachRemaining(actual::add);
-        if (!node.isObject() || !actual.equals(expected)) throw new IllegalArgumentException();
+        if (!node.isObject() || !actual.equals(expected)) {
+            throw new IllegalArgumentException();
+        }
     }
 }

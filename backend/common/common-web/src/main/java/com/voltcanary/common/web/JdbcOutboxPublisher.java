@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -15,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class JdbcOutboxPublisher {
 
     private static final String SQL_TEMPLATE_TABLE = "device_event_outbox";
-    private static final java.util.regex.Pattern TABLE_NAME = java.util.regex.Pattern.compile(
+    private static final Pattern TABLE_NAME = Pattern.compile(
         "[a-z][a-z0-9_]{0," + (EventOutboxPolicy.MAX_TABLE_NAME_CHARACTERS - 1) + "}"
     );
 
@@ -30,8 +32,8 @@ public final class JdbcOutboxPublisher {
     private final Sender sender;
     private final String table;
     private final Clock clock;
-    private final java.util.function.BiConsumer<String, OutboxPublishOutcome> metric;
-    private final java.util.function.BiConsumer<OutboxMessage, Exception> failureLog;
+    private final BiConsumer<String, OutboxPublishOutcome> metric;
+    private final BiConsumer<OutboxMessage, Exception> failureLog;
 
     private final String publisherId =
         ManagementFactory.getRuntimeMXBean().getName() + ":" + UUID.randomUUID();
@@ -41,8 +43,8 @@ public final class JdbcOutboxPublisher {
         TransactionTemplate transactionTemplate,
         String table,
         Sender sender,
-        java.util.function.BiConsumer<String, OutboxPublishOutcome> metric,
-        java.util.function.BiConsumer<OutboxMessage, Exception> failureLog
+        BiConsumer<String, OutboxPublishOutcome> metric,
+        BiConsumer<OutboxMessage, Exception> failureLog
     ) {
         this(
             jdbcTemplate,
@@ -60,14 +62,14 @@ public final class JdbcOutboxPublisher {
         TransactionTemplate transactionTemplate,
         String table,
         Sender sender,
-        java.util.function.BiConsumer<String, OutboxPublishOutcome> metric,
-        java.util.function.BiConsumer<OutboxMessage, Exception> failureLog,
+        BiConsumer<String, OutboxPublishOutcome> metric,
+        BiConsumer<OutboxMessage, Exception> failureLog,
         Clock clock
     ) {
         this.clock = clock;
-        if (!TABLE_NAME.matcher(table).matches()) throw new IllegalArgumentException(
-            "Invalid outbox table"
-        );
+        if (!TABLE_NAME.matcher(table).matches()) {
+            throw new IllegalArgumentException("Invalid outbox table");
+        }
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = transactionTemplate;
         this.table = table;
@@ -78,7 +80,9 @@ public final class JdbcOutboxPublisher {
 
     public void publishPending() {
         for (OutboxMessage event : claimPending()) {
-            if (!renewClaim(event)) continue;
+            if (!renewClaim(event)) {
+                continue;
+            }
             try {
                 sender.send(event.topic(), event.messageKey(), event.payloadJson());
                 markPublished(event);
@@ -242,10 +246,9 @@ public final class JdbcOutboxPublisher {
                 event.attempts()
             )
         );
-        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) metric.accept(
-            event.topic(),
-            OutboxPublishOutcome.FAILED
-        );
+        if (Integer.valueOf(EventOutboxPolicy.CLAIMED_ROW_COUNT).equals(updated)) {
+            metric.accept(event.topic(), OutboxPublishOutcome.FAILED);
+        }
     }
 
     private String placeholders(int size) {

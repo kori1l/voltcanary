@@ -42,9 +42,9 @@ final class IntentStepInputs {
             // Initial planner literals are proposals, not current values of an accepted review.
             // Receipt/fact and dependency bindings remain mandatory and are never discarded.
             for (var parameter : turn.state.step(stepId).inputs()) {
-                if (
-                    parameter.binding() instanceof AssistantProtocol.BindingLiteral
-                ) resolved.remove(parameter.field());
+                if (parameter.binding() instanceof AssistantProtocol.BindingLiteral) {
+                    resolved.remove(parameter.field());
+                }
             }
         }
         var old = turn.state.step(stepId);
@@ -65,26 +65,30 @@ final class IntentStepInputs {
         if (
             !step.intentId().equals(AgentTool.CREATE_DASHBOARD.name()) ||
             turn.state.reviews().containsKey(step.stepId())
-        ) return;
+        ) {
+            return;
+        }
         var names = request
             .selection()
             .stream()
             .filter(item -> "name".equals(item.field()))
             .toList();
-        if (names.size() > UNAMBIGUOUS_DASHBOARD_NAME_COUNT) throw reject(
-            "AMBIGUOUS_DASHBOARD_NAME"
-        );
-        if (names.isEmpty()) return;
+        if (names.size() > UNAMBIGUOUS_DASHBOARD_NAME_COUNT) {
+            throw reject("AMBIGUOUS_DASHBOARD_NAME");
+        }
+        if (names.isEmpty()) {
+            return;
+        }
         String name = names.getFirst().ref();
-        if (name.isBlank() || name.length() > MAX_DASHBOARD_NAME_CHARACTERS) throw reject(
-            "REQUIREMENT_NAME_INVALID"
-        );
+        if (name.isBlank() || name.length() > MAX_DASHBOARD_NAME_CHARACTERS) {
+            throw reject("REQUIREMENT_NAME_INVALID");
+        }
         var resolved = new LinkedHashMap<>(turn.resolved);
         var supplied = TextNode.valueOf(name);
         var bound = resolved.putIfAbsent("name", supplied);
-        if (bound != null && !supplied.equals(bound)) throw conflict(
-            "DASHBOARD_NAME_BINDING_CHANGED"
-        );
+        if (bound != null && !supplied.equals(bound)) {
+            throw conflict("DASHBOARD_NAME_BINDING_CHANGED");
+        }
         turn.resolved = Map.copyOf(resolved);
     }
 }

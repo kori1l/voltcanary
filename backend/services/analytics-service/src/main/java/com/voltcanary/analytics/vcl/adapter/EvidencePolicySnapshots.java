@@ -36,14 +36,12 @@ public class EvidencePolicySnapshots {
         UUID id,
         AutomationGrantSnapshot grant
     ) {
-        if (actor == null || account == null) throw new VclException(
-            "OWNER_AUTHENTICATION_REQUIRED",
-            ""
-        );
-        if (id == null || rule == null || grant == null) throw new VclException(
-            "OWNER_TARGET_INVALID",
-            ""
-        );
+        if (actor == null || account == null) {
+            throw new VclException("OWNER_AUTHENTICATION_REQUIRED", "");
+        }
+        if (id == null || rule == null || grant == null) {
+            throw new VclException("OWNER_TARGET_INVALID", "");
+        }
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         var initial = describe(authorization, actor, account, rule, id, grant, deadline);
         return new EvidencePolicySnapshot(initial, () ->
@@ -72,9 +70,9 @@ public class EvidencePolicySnapshots {
             ) {
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
-            if (
-                !value.usable() || !clock.instant().isBefore(value.expiresAt())
-            ) throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
+            if (!value.usable() || !clock.instant().isBefore(value.expiresAt())) {
+                throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
+            }
             grant.requirePolicy(value);
             return value;
         } catch (ConfigurableOwnerReads.Failure failure) {

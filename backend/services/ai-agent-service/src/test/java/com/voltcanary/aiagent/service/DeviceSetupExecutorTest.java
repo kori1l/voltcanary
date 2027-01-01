@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import com.voltcanary.aiagent.adapter.HslDeviceIntegration;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.web.JacksonRestClients;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,8 +24,7 @@ class DeviceSetupExecutorTest {
 
     private final UUID id = UUID.randomUUID();
     private final AiAgentProperties properties = new AiAgentProperties();
-    private final RestClient.Builder builder =
-        com.voltcanary.common.web.JacksonRestClients.builder();
+    private final RestClient.Builder builder = JacksonRestClients.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
     private DeviceSetupExecutor executor() {
@@ -30,9 +33,7 @@ class DeviceSetupExecutorTest {
         return new DeviceSetupExecutor(
             builder,
             properties,
-            java.util.List.of(
-                new com.voltcanary.aiagent.adapter.HslDeviceIntegration(builder, properties)
-            )
+            List.of(new HslDeviceIntegration(builder, properties))
         );
     }
 
@@ -107,7 +108,7 @@ class DeviceSetupExecutorTest {
         var executor = executor();
         server.expect(requestTo("http://hsl/availability")).andRespond(withServiceUnavailable());
         var action = action(true);
-        var result = new ActionExecutionBoundary().run(action, new java.util.HashMap<>(), () ->
+        var result = new ActionExecutionBoundary().run(action, new HashMap<>(), () ->
             executor.execute(action, "Bearer owner", "stable-key")
         );
         assertThat(result.status()).isEqualTo(ActionExecutionStatus.UNKNOWN);

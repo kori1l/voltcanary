@@ -8,6 +8,7 @@ import com.voltcanary.telemetry.domain.PositionReadPolicy;
 import com.voltcanary.telemetry.domain.PositionTarget;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.PositionSources;
+import java.net.http.HttpClient;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class PositionSourceAccess implements PositionSources {
         RestClient.Builder builder
     ) {
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
+            HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
         );
         factory.setReadTimeout(properties.getTimeout());
         client = builder
@@ -47,10 +48,12 @@ public class PositionSourceAccess implements PositionSources {
 
     @Override
     public void requireFleet(String user, List<VehiclePositionTargets.Target> targets) {
-        if (user == null || user.isBlank()) throw new ApplicationFailure(
-            TelemetryFailure.USER_REQUIRED,
-            "Missing authenticated user"
-        );
+        if (user == null || user.isBlank()) {
+            throw new ApplicationFailure(
+                TelemetryFailure.USER_REQUIRED,
+                "Missing authenticated user"
+            );
+        }
         final UUID userId;
         try {
             userId = UUID.fromString(user);
@@ -74,12 +77,12 @@ public class PositionSourceAccess implements PositionSources {
                     );
                 })
                 .body(JsonNode.class);
-            if (
-                response == null || !response.path("allowed").asBoolean()
-            ) throw new ApplicationFailure(
-                TelemetryFailure.FLEET_BINDING_DENIED,
-                "Fleet binding access denied"
-            );
+            if (response == null || !response.path("allowed").asBoolean()) {
+                throw new ApplicationFailure(
+                    TelemetryFailure.FLEET_BINDING_DENIED,
+                    "Fleet binding access denied"
+                );
+            }
         } catch (ApplicationFailure exception) {
             throw exception;
         } catch (RestClientException | IllegalStateException exception) {
@@ -109,7 +112,9 @@ public class PositionSourceAccess implements PositionSources {
                     throw foreignSource();
                 })
                 .body(JsonNode.class);
-            if (response == null || !confirms(response, device, source)) throw foreignSource();
+            if (response == null || !confirms(response, device, source)) {
+                throw foreignSource();
+            }
         } catch (ApplicationFailure exception) {
             throw exception;
         } catch (RestClientException | IllegalStateException exception) {
@@ -149,7 +154,9 @@ public class PositionSourceAccess implements PositionSources {
                 )
                 .map(FoundSource::deviceId)
                 .collect(Collectors.toSet());
-            if (!confirmed.equals(sources.keySet())) throw foreignSource();
+            if (!confirmed.equals(sources.keySet())) {
+                throw foreignSource();
+            }
         } catch (ApplicationFailure exception) {
             throw exception;
         } catch (RestClientException | IllegalStateException exception) {

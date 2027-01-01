@@ -1,9 +1,9 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,8 +14,12 @@ import java.util.UUID;
 public record ReviewSubject(UUID reviewId, FocusOrigin origin) {
     /** The dashboard offered to the planner: selected, focused, or produced by the latest receipt. */
     static Optional<ReviewSubject> forPlanner(String selectedReviewId, IntentPlans.State state) {
-        if (selectedReviewId != null) return selected(selectedReviewId);
-        if (focusedOnOtherWork(state)) return recentDashboard(state).or(() -> focused(state));
+        if (selectedReviewId != null) {
+            return selected(selectedReviewId);
+        }
+        if (focusedOnOtherWork(state)) {
+            return recentDashboard(state).or(() -> focused(state));
+        }
         return focused(state).or(() -> recentDashboard(state));
     }
 
@@ -36,7 +40,9 @@ public record ReviewSubject(UUID reviewId, FocusOrigin origin) {
             .stream()
             .filter(step -> step.status() == StepStatus.PREPARING)
             .anyMatch(step -> DashboardSkillContract.UPDATE.equals(step.intentId()));
-        if (editsDraft) return forPlanner(selectedReviewId, state);
+        if (editsDraft) {
+            return forPlanner(selectedReviewId, state);
+        }
         return selectedReviewId == null ? focused(state) : selected(selectedReviewId);
     }
 

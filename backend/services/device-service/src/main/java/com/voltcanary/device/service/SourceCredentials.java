@@ -75,9 +75,9 @@ public class SourceCredentials {
         DataSource dataSource = lockOwnedDataSource(device, dataSourceId);
         Snapshot previous = SourceChanges.snapshot(device, dataSource);
         dataSource.setTokenRevokedAt(clock.instant());
-        if (dataSource.getStatus() != SourceStatus.DISABLED) dataSource.setStatus(
-            SourceStatus.REVOKED
-        );
+        if (dataSource.getStatus() != SourceStatus.DISABLED) {
+            dataSource.setStatus(SourceStatus.REVOKED);
+        }
         dataSource.advanceRuntimeVersion(clock.instant());
         DataSource saved = sources.save(dataSource);
         changes.recorded(user, device, previous, saved, SourceChange.TOKEN_REVOKED);

@@ -31,7 +31,9 @@ public class AnalyticsJobRunner {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void run(UUID jobId, String owner) {
         AnalyticsJob job = state.start(jobId, owner);
-        if (job == null) return;
+        if (job == null) {
+            return;
+        }
         Timer.Sample timer = Timer.start(meterRegistry);
         MDC.put("jobId", job.getId().toString());
         MDC.put("deviceId", job.getDeviceId().toString());

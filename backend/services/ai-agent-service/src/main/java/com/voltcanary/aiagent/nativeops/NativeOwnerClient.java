@@ -1,15 +1,23 @@
 package com.voltcanary.aiagent.nativeops;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.vcl.VclBooleanTokens;
+import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclSourceBindingDescription;
+import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceFieldType;
+import com.voltcanary.vcl.VclSourceMappingReview;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -17,6 +25,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -125,10 +137,7 @@ public class NativeOwnerClient {
     public Review prepare(String authorization, UUID reservationId, JsonNode document) {
         require(document != null, "NATIVE_DOCUMENT_REQUIRED");
         var collection = parser.parse(document.toString());
-        require(
-            collection.kind() == com.voltcanary.vcl.VclDocument.Kind.COLLECTION,
-            "NATIVE_COLLECTION_REQUIRED"
-        );
+        require(collection.kind() == VclDocument.Kind.COLLECTION, "NATIVE_COLLECTION_REQUIRED");
         return review(
             post(
                 "/data/dataset-reviews",
@@ -168,7 +177,7 @@ public class NativeOwnerClient {
 
     public JsonNode previewMapping(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
+        AuthorizedPlanningContext.Scope scope,
         UUID bindingId,
         long revision,
         UUID fieldId,
@@ -178,15 +187,14 @@ public class NativeOwnerClient {
         var source = sourceCapture(authorization, scope, bindingId, revision).source();
         require(source.sourceActive(), "NATIVE_SOURCE_INACTIVE");
         require(
-            java.util.stream.StreamSupport.stream(
-                source.definition().path("fields").spliterator(),
-                false
-            ).anyMatch(field -> fieldId.toString().equals(field.path("id").textValue())),
+            StreamSupport.stream(source.definition().path("fields").spliterator(), false).anyMatch(
+                field -> fieldId.toString().equals(field.path("id").textValue())
+            ),
             "NATIVE_MAPPING_FIELD_UNAVAILABLE"
         );
         // The owner can accept raw TEXT for a field whose published type reflects a previously applied conversion.
         require(sample.isBoolean() || sample.isTextual(), "NATIVE_MAPPING_SAMPLE_INVALID");
-        var expectedLiteral = com.voltcanary.vcl.VclSourceMappingReview.convert(
+        var expectedLiteral = VclSourceMappingReview.convert(
             sample.isBoolean() ? VclSourceFieldType.BOOLEAN : VclSourceFieldType.TEXT,
             conversion,
             sample
@@ -205,7 +213,7 @@ public class NativeOwnerClient {
                 sample
             )
         );
-        String digest = com.voltcanary.vcl.VclSourceMappingReview.digest(
+        String digest = VclSourceMappingReview.digest(
             source.definitionDigest(),
             source.accessScopeDigest(),
             fieldId,
@@ -226,9 +234,9 @@ public class NativeOwnerClient {
         return result;
     }
 
-    public com.voltcanary.vcl.VclSourceCaptureDescription sourceCapture(
+    public VclSourceCaptureDescription sourceCapture(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
+        AuthorizedPlanningContext.Scope scope,
         UUID bindingId,
         long revision
     ) {
@@ -240,8 +248,8 @@ public class NativeOwnerClient {
             "/data/source-bindings/" + bindingId + "/capture?schemaRevision=" + revision,
             authorization
         );
-        var capture = com.voltcanary.vcl.VclSourceCaptureDescription.parse(
-            response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var capture = VclSourceCaptureDescription.parse(
+            response.toString().getBytes(StandardCharsets.UTF_8)
         );
         var source = capture.source();
         require(
@@ -256,7 +264,7 @@ public class NativeOwnerClient {
 
     public JsonNode confirmMapping(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
+        AuthorizedPlanningContext.Scope scope,
         UUID bindingId,
         long revision,
         UUID fieldId,
@@ -266,7 +274,7 @@ public class NativeOwnerClient {
         var base = mappingSource(authorization, scope, bindingId, revision);
         require(
             base.sourceActive() &&
-                com.voltcanary.vcl.VclSourceMappingReview.digest(
+                VclSourceMappingReview.digest(
                     base.definitionDigest(),
                     base.accessScopeDigest(),
                     fieldId,
@@ -274,7 +282,7 @@ public class NativeOwnerClient {
                 ).equals(reviewedDigest),
             "NATIVE_MAPPING_REVIEW_CHANGED"
         );
-        com.voltcanary.vcl.VclBooleanTokens.parse(conversion, "/conversion");
+        VclBooleanTokens.parse(conversion, "/conversion");
         try {
             var receipt = post(
                 "/data/source-bindings/" + bindingId + "/mapping-confirmation",
@@ -305,7 +313,7 @@ public class NativeOwnerClient {
 
     public JsonNode inspectMapping(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
+        AuthorizedPlanningContext.Scope scope,
         UUID bindingId,
         long revision,
         UUID fieldId,
@@ -341,8 +349,8 @@ public class NativeOwnerClient {
 
     private JsonNode verifyMappingReceipt(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
-        com.voltcanary.vcl.VclSourceBindingDescription base,
+        AuthorizedPlanningContext.Scope scope,
+        VclSourceBindingDescription base,
         UUID fieldId,
         String reviewedDigest,
         JsonNode receipt
@@ -365,7 +373,7 @@ public class NativeOwnerClient {
             applied.deviceId().equals(base.deviceId()) &&
                 applied.snapshotId().equals(uuid(receipt.path("schemaSnapshotId"))) &&
                 applied.definitionDigest().equals(receipt.path("definitionDigest").textValue()) &&
-                java.util.stream.StreamSupport.stream(
+                StreamSupport.stream(
                     applied.definition().path("fields").spliterator(),
                     false
                 ).anyMatch(
@@ -378,9 +386,9 @@ public class NativeOwnerClient {
         return receipt;
     }
 
-    private com.voltcanary.vcl.VclSourceBindingDescription mappingSource(
+    private VclSourceBindingDescription mappingSource(
         String authorization,
-        com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope scope,
+        AuthorizedPlanningContext.Scope scope,
         UUID bindingId,
         long revision
     ) {
@@ -392,8 +400,8 @@ public class NativeOwnerClient {
             "/data/source-bindings/" + bindingId + "?schemaRevision=" + revision,
             authorization
         );
-        var source = com.voltcanary.vcl.VclSourceBindingDescription.parse(
-            response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        var source = VclSourceBindingDescription.parse(
+            response.toString().getBytes(StandardCharsets.UTF_8)
         );
         require(
             bindingId.equals(source.id()) &&
@@ -411,7 +419,7 @@ public class NativeOwnerClient {
         return client
             .get()
             .uri(path)
-            .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
             .exchange((request, response) -> body(response, deadline));
     }
 
@@ -421,37 +429,36 @@ public class NativeOwnerClient {
         return client
             .post()
             .uri(path)
-            .header(org.springframework.http.HttpHeaders.AUTHORIZATION, authorization)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
             .body(body)
             .exchange((request, response) -> body(response, deadline));
     }
 
-    private JsonNode body(
-        org.springframework.http.client.ClientHttpResponse response,
-        long deadline
-    ) throws IOException {
+    private JsonNode body(ClientHttpResponse response, long deadline) throws IOException {
         int status = response.getStatusCode().value();
         if (
-            status == org.springframework.http.HttpStatus.UNAUTHORIZED.value() ||
-            status == org.springframework.http.HttpStatus.FORBIDDEN.value() ||
-            status == org.springframework.http.HttpStatus.NOT_FOUND.value()
-        ) throw new IllegalArgumentException("NATIVE_OWNER_ACCESS_UNAVAILABLE");
-        if (
-            status != org.springframework.http.HttpStatus.OK.value() &&
-            status != org.springframework.http.HttpStatus.CREATED.value() &&
-            status != org.springframework.http.HttpStatus.ACCEPTED.value()
+            status == HttpStatus.UNAUTHORIZED.value() ||
+            status == HttpStatus.FORBIDDEN.value() ||
+            status == HttpStatus.NOT_FOUND.value()
         ) {
-            if (response.getStatusCode().is4xxClientError()) throw new IllegalArgumentException(
-                "NATIVE_OWNER_REJECTED"
-            );
+            throw new IllegalArgumentException("NATIVE_OWNER_ACCESS_UNAVAILABLE");
+        }
+        if (
+            status != HttpStatus.OK.value() &&
+            status != HttpStatus.CREATED.value() &&
+            status != HttpStatus.ACCEPTED.value()
+        ) {
+            if (response.getStatusCode().is4xxClientError()) {
+                throw new IllegalArgumentException("NATIVE_OWNER_REJECTED");
+            }
             throw new Uncertain("NATIVE_OWNER_UNAVAILABLE");
         }
-        var output = new java.io.ByteArrayOutputStream();
+        var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[RESPONSE_BUFFER_BYTES];
         while (output.size() <= VclParser.MAX_BYTES) {
-            if (System.nanoTime() - deadline >= 0) throw new Uncertain(
-                "NATIVE_OWNER_RESPONSE_TIMEOUT"
-            );
+            if (System.nanoTime() - deadline >= 0) {
+                throw new Uncertain("NATIVE_OWNER_RESPONSE_TIMEOUT");
+            }
             int count = response
                 .getBody()
                 .read(
@@ -462,11 +469,15 @@ public class NativeOwnerClient {
                         VclParser.MAX_BYTES + RESPONSE_OVERFLOW_PROBE_BYTES - output.size()
                     )
                 );
-            if (count < 0) break;
+            if (count < 0) {
+                break;
+            }
             output.write(buffer, 0, count);
         }
         byte[] bytes = output.toByteArray();
-        if (bytes.length > VclParser.MAX_BYTES) throw new Uncertain("NATIVE_OWNER_RESPONSE_LIMIT");
+        if (bytes.length > VclParser.MAX_BYTES) {
+            throw new Uncertain("NATIVE_OWNER_RESPONSE_LIMIT");
+        }
         try {
             return parser.readJson(bytes);
         } catch (IllegalArgumentException invalid) {
@@ -527,7 +538,9 @@ public class NativeOwnerClient {
         String digest = optionalDigest(value.path("reviewDigest"));
         String semantic = optionalDigest(value.path("semanticDigest"));
         JsonNode diff = value.path("typedDiff");
-        if (digest != null) require(semantic != null && diff.isObject(), "NATIVE_REVIEW_INVALID");
+        if (digest != null) {
+            require(semantic != null && diff.isObject(), "NATIVE_REVIEW_INVALID");
+        }
         try {
             return new Review(
                 uuid(value.path("reviewId")),
@@ -569,7 +582,9 @@ public class NativeOwnerClient {
     }
 
     private static String optionalDigest(JsonNode node) {
-        if (node.isMissingNode() || node.isNull()) return null;
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
         require(
             node.isTextual() && node.textValue().matches("[0-9a-f]{64}"),
             "NATIVE_REVIEW_INVALID"
@@ -587,7 +602,9 @@ public class NativeOwnerClient {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new IllegalArgumentException(code);
+        if (!condition) {
+            throw new IllegalArgumentException(code);
+        }
     }
 
     public static final class Uncertain extends RuntimeException {

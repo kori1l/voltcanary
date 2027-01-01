@@ -5,15 +5,16 @@ import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
 import com.voltcanary.vcl.VclDocument;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 public interface NativeSharedRows {
     record SharedTable(UUID accountId, UUID datasetId, UUID grantId, String label) {}
 
-    record SharedTables(java.util.List<SharedTable> items, UUID nextAfterGrant) {
+    record SharedTables(List<SharedTable> items, UUID nextAfterGrant) {
         public SharedTables {
-            items = java.util.List.copyOf(items);
+            items = List.copyOf(items);
         }
     }
 

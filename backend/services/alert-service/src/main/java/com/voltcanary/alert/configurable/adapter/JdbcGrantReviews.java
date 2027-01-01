@@ -37,7 +37,9 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 key,
                 reservationDigest
             );
-            if (existing != null) return existing;
+            if (existing != null) {
+                return existing;
+            }
             var parent = GrantReservations.parent(connection, account, actor, ruleReviewId);
             GrantReservations.requireFreeReview(connection, account);
             UUID id = UUID.randomUUID();
@@ -147,7 +149,9 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 "REVIEW_CONFLICT"
             );
             require(review.reservationKey().equals(key), "IDEMPOTENCY_KEY_REUSED");
-            if (review.status() == GrantReviewStatus.SUCCEEDED) return review;
+            if (review.status() == GrantReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(
                 List.of(
                     GrantReviewStatus.PREPARED,
@@ -178,7 +182,9 @@ public class JdbcGrantReviews implements GrantReviewStore {
     public GrantReview complete(UUID account, UUID actor, UUID id) {
         return sql.transaction(account, connection -> {
             var review = sql.review(connection, account, actor, id);
-            if (review.status() == GrantReviewStatus.SUCCEEDED) return review;
+            if (review.status() == GrantReviewStatus.SUCCEEDED) {
+                return review;
+            }
             require(review.status() == GrantReviewStatus.APPLYING, "REVIEW_STATE_CONFLICT");
             var now = GrantSql.now(connection);
             var scope = AutomationGrantScope.parse(GrantJson.read(review.canonicalDefinition()));
@@ -250,7 +256,9 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 !List.of(GrantReviewStatus.APPLYING, GrantReviewStatus.UNKNOWN).contains(
                     review.status()
                 )
-            ) return review;
+            ) {
+                return review;
+            }
             // Every possible grant insert takes this account/review fence and checks the same lease.
             // After expiry and absence under the fence, there is no remaining authorized insert.
             try (
@@ -287,6 +295,8 @@ public class JdbcGrantReviews implements GrantReviewStore {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

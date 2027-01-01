@@ -1,6 +1,9 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -24,18 +27,20 @@ public record VclSourceBindingDescription(
     private static final VclParser PARSER = new VclParser();
 
     public VclSourceBindingDescription {
-        java.util.Objects.requireNonNull(id);
-        java.util.Objects.requireNonNull(accountId);
-        java.util.Objects.requireNonNull(actorId);
-        java.util.Objects.requireNonNull(deviceId);
-        java.util.Objects.requireNonNull(snapshotId);
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(actorId);
+        Objects.requireNonNull(deviceId);
+        Objects.requireNonNull(snapshotId);
         if (
             schemaRevision < 1 ||
             currentSchemaRevision < schemaRevision ||
             !definitionDigest.matches("[0-9a-f]{64}") ||
             !accessScopeDigest.matches("[0-9a-f]{64}") ||
             !sourceStateDigest.matches("[0-9a-f]{64}")
-        ) throw new IllegalArgumentException("Invalid source binding snapshot");
+        ) {
+            throw new IllegalArgumentException("Invalid source binding snapshot");
+        }
         definition = definition.deepCopy();
         VclSourceBindingProfile.sampleHoldUs(definition);
         VclSourceBindingProfile.intervalFields(definition);
@@ -78,7 +83,7 @@ public record VclSourceBindingDescription(
     public static VclSourceBindingDescription parse(byte[] bytes) {
         try {
             var json = PARSER.readJson(bytes);
-            var fields = new java.util.HashSet<String>();
+            var fields = new HashSet<String>();
             json.fieldNames().forEachRemaining(fields::add);
             if (
                 !fields.equals(
@@ -109,7 +114,7 @@ public record VclSourceBindingDescription(
                 throw new VclException("OWNER_SNAPSHOT_INVALID", "");
             }
             return VclJson.PLAIN.treeToValue(json, VclSourceBindingDescription.class);
-        } catch (java.io.IOException | IllegalArgumentException | NullPointerException failure) {
+        } catch (IOException | IllegalArgumentException | NullPointerException failure) {
             throw new VclException("OWNER_SNAPSHOT_INVALID", "");
         }
     }

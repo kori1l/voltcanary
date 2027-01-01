@@ -17,6 +17,7 @@ import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class WorkerGrantReviewsTest {
                 new AutomationGrantScope.Resource(UUID.randomUUID(), 1, List.of(UUID.randomUUID()))
             ),
             List.of(),
-            Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+            Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS)
         );
         var canonical = VclCanonical.encode(definition.json());
         var pins = JsonNodeFactory.instance.arrayNode();

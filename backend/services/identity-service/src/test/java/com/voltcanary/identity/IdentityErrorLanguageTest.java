@@ -77,7 +77,9 @@ class IdentityErrorLanguageTest {
 
     private void expect(String language, String path, int status, String code, String message) {
         var headers = new HttpHeaders();
-        if (language != null) headers.set(HttpHeaders.ACCEPT_LANGUAGE, language);
+        if (language != null) {
+            headers.set(HttpHeaders.ACCEPT_LANGUAGE, language);
+        }
         var body = Map.of("email", "nobody@example.test", "password", "onlylowercase");
 
         var response = rest.exchange(

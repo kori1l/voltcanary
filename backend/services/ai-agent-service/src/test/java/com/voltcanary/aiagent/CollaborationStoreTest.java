@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.aiagent.adapter.JdbcCollaborationStore;
+import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
@@ -12,6 +13,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
 import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.GoalDisposition;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
@@ -20,6 +22,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestKind;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 class CollaborationStoreTest {
@@ -143,13 +147,13 @@ class CollaborationStoreTest {
         var fixture = fixture(new IntentScenarioSupport());
         var f = fixture.f;
         var turn = fixture.turn;
-        var store = new com.voltcanary.aiagent.adapter.JdbcIntentPlanStore(
+        var store = new JdbcIntentPlanStore(
             f.jdbc,
             f.transactions,
             f.mapper,
             f.validator,
             f.clock,
-            java.time.Duration.ofSeconds(30),
+            Duration.ofSeconds(30),
             fixture.store
         );
         var slot = new Requirements.Slot(
@@ -262,13 +266,7 @@ class CollaborationStoreTest {
             List.of(goal),
             List.of(),
             null,
-            new AssistantProtocol.Focus(
-                null,
-                null,
-                null,
-                null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
-            ),
+            new AssistantProtocol.Focus(null, null, null, null, FocusOrigin.NONE),
             Map.of(),
             Map.of(),
             Map.of()
@@ -283,23 +281,20 @@ class CollaborationStoreTest {
     static void verifyQuestionPublication(Fixture fixture) {
         var f = fixture.f;
         var turn = fixture.turn;
-        var store = new com.voltcanary.aiagent.adapter.JdbcIntentPlanStore(
+        var store = new JdbcIntentPlanStore(
             f.jdbc,
             f.transactions,
             f.mapper,
             f.validator,
             f.clock,
-            java.time.Duration.ofSeconds(30),
+            Duration.ofSeconds(30),
             fixture.store
         );
         var current = store.read(turn.owner(), turn.planId());
         UUID id = UUID.randomUUID();
         var question = new AssistantProtocol.PendingQuestion(
             id.toString(),
-            com.voltcanary.aiagent.adapter.JdbcIntentPlanStore.stable(
-                turn.requestId(),
-                "REPLY"
-            ).toString(),
+            JdbcIntentPlanStore.stable(turn.requestId(), "REPLY").toString(),
             "dashboard",
             current.revision() + 1,
             new AssistantProtocol.Question("Which name?", List.of("name"), List.of())
@@ -332,13 +327,7 @@ class CollaborationStoreTest {
             List.of(goal),
             List.of(),
             question,
-            new AssistantProtocol.Focus(
-                null,
-                null,
-                null,
-                null,
-                com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
-            ),
+            new AssistantProtocol.Focus(null, null, null, null, FocusOrigin.NONE),
             Map.of(),
             Map.of(),
             Map.of()
@@ -396,7 +385,7 @@ class CollaborationStoreTest {
         var f = fixture.f;
         var turn = fixture.turn;
         var id = UUID.randomUUID();
-        var request = new com.voltcanary.aiagent.orchestration.collaboration.Consultations.Request(
+        var request = new Consultations.Request(
             turn.planId(),
             "assess",
             "schema",
@@ -407,14 +396,14 @@ class CollaborationStoreTest {
             "Assess",
             "result-v1"
         );
-        var task = new com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task(
+        var task = new Consultations.Task(
             id,
             request,
-            com.voltcanary.aiagent.orchestration.collaboration.Consultations.Reason.SCHEMA_REASONING,
+            Consultations.Reason.SCHEMA_REASONING,
             "request",
             "obligation",
             2,
-            com.voltcanary.aiagent.orchestration.collaboration.Consultations.Status.QUEUED,
+            Consultations.Status.QUEUED,
             0,
             0,
             0,
@@ -503,13 +492,7 @@ class CollaborationStoreTest {
                 List.of(goal),
                 List.of(),
                 null,
-                new AssistantProtocol.Focus(
-                    null,
-                    null,
-                    null,
-                    null,
-                    com.voltcanary.aiagent.orchestration.contract.FocusOrigin.NONE
-                ),
+                new AssistantProtocol.Focus(null, null, null, null, FocusOrigin.NONE),
                 Map.of(),
                 Map.of("device", review),
                 Map.of()
@@ -568,7 +551,7 @@ class CollaborationStoreTest {
                 Set.of("device"),
                 "Updated"
             )
-        ).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        ).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(f.store.read(f.session.owner(), ready.planId())).isEqualTo(claim.state());
         assertThat(f.reviews.find(review.reviewId(), f.session.owner()).status()).isEqualTo(
             ReviewedPlanStatus.READY
@@ -677,7 +660,7 @@ class CollaborationStoreTest {
             .get(fixture.slot);
         assertThat(confirmed.origin()).isEqualTo(Requirements.Origin.USER_TEXT);
         assertThat(confirmed.sourceMessages()).containsExactly(
-            com.voltcanary.aiagent.adapter.JdbcIntentPlanStore.stable(answerRequest, "INPUT")
+            JdbcIntentPlanStore.stable(answerRequest, "INPUT")
         );
         assertThat(confirmed.value().get("value").textValue()).isEqualTo("Exact new name");
     }

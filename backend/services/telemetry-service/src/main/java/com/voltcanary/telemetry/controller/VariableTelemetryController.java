@@ -94,9 +94,9 @@ public class VariableTelemetryController {
             defaultValue = DEFAULT_REDUCER
         ) VariableSeriesReducer reducer
     ) {
-        if (metric != null) throw new IllegalArgumentException(
-            "Choose metric or variableId, not both"
-        );
+        if (metric != null) {
+            throw new IllegalArgumentException("Choose metric or variableId, not both");
+        }
         authorize(headers, device, source);
         return queries.read(
             device,
@@ -133,9 +133,9 @@ public class VariableTelemetryController {
     }
 
     private void authorize(HttpHeaders headers, UUID device, UUID source) {
-        if (device == null || source == null) throw new IllegalArgumentException(
-            "Device and source are required"
-        );
+        if (device == null || source == null) {
+            throw new IllegalArgumentException("Device and source are required");
+        }
         authorizeDevice(headers, device);
         sources.require(device, source);
     }

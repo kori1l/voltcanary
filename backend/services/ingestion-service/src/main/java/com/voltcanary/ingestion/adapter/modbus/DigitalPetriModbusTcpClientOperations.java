@@ -66,30 +66,42 @@ class DigitalPetriModbusTcpClientOperations implements ModbusTcpClientOperations
 
     private static long remaining(long deadline) throws TimeoutException {
         long nanos = deadline - System.nanoTime();
-        if (nanos <= 0) throw new TimeoutException();
+        if (nanos <= 0) {
+            throw new TimeoutException();
+        }
         return nanos;
     }
 
     private static <T> T await(CompletionStage<T> operation, long deadline)
-        throws InterruptedException, ExecutionException, TimeoutException {
+        throws InterruptedException, ExecutionException, TimeoutException
+    {
         return operation.toCompletableFuture().get(remaining(deadline), TimeUnit.NANOSECONDS);
     }
 
-    private ModbusReadResult read(ModbusTcpClient client, int unitId, ModbusReadRequest request, long deadline)
-        throws InterruptedException, ExecutionException, TimeoutException
-    {
+    private ModbusReadResult read(
+        ModbusTcpClient client,
+        int unitId,
+        ModbusReadRequest request,
+        long deadline
+    ) throws InterruptedException, ExecutionException, TimeoutException {
         int[] registers = switch (request.function()) {
             case HOLDING_REGISTER -> toRegisters(
-                await(client.readHoldingRegistersAsync(
+                await(
+                    client.readHoldingRegistersAsync(
                         unitId,
                         new ReadHoldingRegistersRequest(request.address(), request.quantity())
-                    ), deadline).registers()
+                    ),
+                    deadline
+                ).registers()
             );
             case INPUT_REGISTER -> toRegisters(
-                await(client.readInputRegistersAsync(
+                await(
+                    client.readInputRegistersAsync(
                         unitId,
                         new ReadInputRegistersRequest(request.address(), request.quantity())
-                    ), deadline).registers()
+                    ),
+                    deadline
+                ).registers()
             );
         };
         return new ModbusReadResult(request, registers);

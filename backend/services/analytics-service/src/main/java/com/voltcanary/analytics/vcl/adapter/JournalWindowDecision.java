@@ -19,6 +19,7 @@ import com.voltcanary.vcl.VclUnits;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Checked terminal decision of the direct journal window graph profile. */
@@ -96,15 +97,12 @@ record JournalWindowDecision(
             .graph()
             .stream()
             .filter(node ->
-                java.util.Set.of(VclGraphMethod.FILTER, VclGraphMethod.LOOKUP_ASOF).contains(
-                    node.method()
-                )
+                Set.of(VclGraphMethod.FILTER, VclGraphMethod.LOOKUP_ASOF).contains(node.method())
             )
             .count();
-        if (compilation.graph().size() != 4 + projections) throw new VclException(
-            "WINDOW_GRAPH_UNSUPPORTED",
-            ""
-        );
+        if (compilation.graph().size() != 4 + projections) {
+            throw new VclException("WINDOW_GRAPH_UNSUPPORTED", "");
+        }
         var compare = compilation
             .graph()
             .stream()

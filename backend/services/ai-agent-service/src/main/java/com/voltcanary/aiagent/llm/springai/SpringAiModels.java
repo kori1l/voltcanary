@@ -1,14 +1,23 @@
 package com.voltcanary.aiagent.llm.springai;
 
+import com.anthropic.models.messages.ToolChoiceAny;
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
+import com.openai.client.OpenAIClientImpl;
+import com.openai.core.ClientOptions;
+import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.aiagent.trace.LocalModelCapture;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.anthropic.AnthropicSetup;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
@@ -34,11 +43,11 @@ public final class SpringAiModels {
                 client.close();
             } catch (Exception cleanupFailure) {
                 // A completed provider exchange must not become retryable because connection cleanup failed.
-                com.voltcanary.aiagent.trace.AssistantTrace.event(
+                AssistantTrace.event(
                     "CAPTURE",
                     TraceStatus.UNKNOWN,
                     "PROVIDER_CLIENT_CLEANUP_FAILED",
-                    java.util.Map.of()
+                    Map.of()
                 );
             }
         }
@@ -93,13 +102,13 @@ public final class SpringAiModels {
         String schema,
         boolean tools
     ) {
-        var client = org.springframework.ai.anthropic.AnthropicSetup.setupSyncClient(
+        var client = AnthropicSetup.setupSyncClient(
             settings.base(),
             selected.apiKey(),
             settings.timeout(),
             0,
             null,
-            java.util.Map.of()
+            Map.of()
         );
         var options = AnthropicChatOptions.builder()
             .model(selected.modelConfig().getModelId())
@@ -108,14 +117,16 @@ public final class SpringAiModels {
             .topP(settings.topP())
             .maxRetries(0)
             .timeout(settings.timeout());
-        if (schema != null && !tools) options.outputSchema(schema);
-        if (tools) options.toolChoice(
-            com.anthropic.models.messages.ToolChoice.ofAny(
-                com.anthropic.models.messages.ToolChoiceAny.builder()
-                    .disableParallelToolUse(true)
-                    .build()
-            )
-        );
+        if (schema != null && !tools) {
+            options.outputSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice(
+                com.anthropic.models.messages.ToolChoice.ofAny(
+                    ToolChoiceAny.builder().disableParallelToolUse(true).build()
+                )
+            );
+        }
         return new Lease(
             AnthropicChatModel.builder()
                 .anthropicClient(client)
@@ -144,15 +155,17 @@ public final class SpringAiModels {
             .maxOutputTokens(settings.output())
             .temperature(settings.temperature())
             .topP(settings.topP());
-        if (schema != null && !tools) options
-            .responseMimeType("application/json")
-            .responseSchema(schema);
-        if (tools) options.toolChoice(
-            new GoogleGenAiChatOptions.ToolChoice(
-                GoogleGenAiChatOptions.ToolChoice.Mode.ANY,
-                java.util.List.of()
-            )
-        );
+        if (schema != null && !tools) {
+            options.responseMimeType("application/json").responseSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice(
+                new GoogleGenAiChatOptions.ToolChoice(
+                    GoogleGenAiChatOptions.ToolChoice.Mode.ANY,
+                    List.of()
+                )
+            );
+        }
         return new Lease(
             GoogleGenAiChatModel.builder()
                 .genAiClient(client)
@@ -171,16 +184,13 @@ public final class SpringAiModels {
         boolean tools
     ) {
         var http = SpringAiOpenAiHttpClient.builder().timeout(settings.timeout());
-        if (
-            selected.provider().getProviderType() ==
-            com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI
-        ) {
-            com.voltcanary.aiagent.trace.LocalModelCapture.current().ifPresent(capture ->
+        if (selected.provider().getProviderType() == AiModelProviderType.OPENAI) {
+            LocalModelCapture.current().ifPresent(capture ->
                 http.interceptor(capture.interceptor())
             );
         }
-        var client = new com.openai.client.OpenAIClientImpl(
-            com.openai.core.ClientOptions.builder()
+        var client = new OpenAIClientImpl(
+            ClientOptions.builder()
                 .httpClient(http.build())
                 .apiKey(selected.apiKey().isBlank() ? "local" : selected.apiKey())
                 .baseUrl(settings.base())
@@ -194,13 +204,17 @@ public final class SpringAiModels {
             .topP(settings.topP())
             .maxRetries(0)
             .timeout(settings.timeout());
-        if (
-            selected.provider().getProviderType() ==
-            com.voltcanary.aiagent.domain.AiModelProviderType.OPENAI
-        ) options.maxCompletionTokens(settings.output()).store(false);
-        else options.maxTokens(settings.output());
-        if (schema != null && !tools) options.outputSchema(schema);
-        if (tools) options.toolChoice("required").parallelToolCalls(false).strict(true);
+        if (selected.provider().getProviderType() == AiModelProviderType.OPENAI) {
+            options.maxCompletionTokens(settings.output()).store(false);
+        } else {
+            options.maxTokens(settings.output());
+        }
+        if (schema != null && !tools) {
+            options.outputSchema(schema);
+        }
+        if (tools) {
+            options.toolChoice("required").parallelToolCalls(false).strict(true);
+        }
         return new Lease(
             OpenAiChatModel.builder()
                 .openAiClient(client)

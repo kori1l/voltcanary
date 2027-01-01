@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -52,26 +53,50 @@ class HttpPollingTelemetryAdapterTest {
                 out.write("{}".getBytes(StandardCharsets.UTF_8));
             }
         });
-        var source = config(Map.of("url", endpoint("/large"), "pollingInterval", "1s"), Map.of(), Map.of());
-        assertThatThrownBy(() -> adapter(Map.of()).poll(source))
-            .isInstanceOfSatisfying(AdapterFailure.class, failure ->
-                assertThat(AdapterFailure.classify(failure)).isEqualTo(AdapterFailure.Code.RESPONSE_TOO_LARGE));
+        var source = config(
+            Map.of("url", endpoint("/large"), "pollingInterval", "1s"),
+            Map.of(),
+            Map.of()
+        );
+        assertThatThrownBy(() -> adapter(Map.of()).poll(source)).isInstanceOfSatisfying(
+            AdapterFailure.class,
+            failure ->
+                assertThat(AdapterFailure.classify(failure)).isEqualTo(
+                    AdapterFailure.Code.RESPONSE_TOO_LARGE
+                )
+        );
     }
 
     @Test
     void frozenResponsePreservesTheActualClockAcrossPolls() throws IOException {
-        server = server(exchange -> respond(exchange, 200,
-            exchange.getRequestURI().getPath().equals("/timed")
-                ? "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"metrics\":{\"activePowerW\":301}}"
-                : "{\"metrics\":{\"activePowerW\":301}}"));
+        server = server(exchange ->
+            respond(
+                exchange,
+                200,
+                exchange.getRequestURI().getPath().equals("/timed")
+                    ? "{\"timestamp\":\"2026-01-01T00:00:00Z\",\"metrics\":{\"activePowerW\":301}}"
+                    : "{\"metrics\":{\"activePowerW\":301}}"
+            )
+        );
         var client = adapter(Map.of());
-        var timed = config(Map.of("url", endpoint("/timed"), "pollingInterval", "1s"), Map.of(), Map.of());
-        var untimed = config(Map.of("url", endpoint("/untimed"), "pollingInterval", "1s"), Map.of(), Map.of());
+        var timed = config(
+            Map.of("url", endpoint("/timed"), "pollingInterval", "1s"),
+            Map.of(),
+            Map.of()
+        );
+        var untimed = config(
+            Map.of("url", endpoint("/untimed"), "pollingInterval", "1s"),
+            Map.of(),
+            Map.of()
+        );
         var first = client.poll(timed).getFirst();
         var replay = client.poll(timed).getFirst();
         assertThat(first.origin().clock()).isEqualTo(ObservationClock.SOURCE);
         assertThat(replay.occurredAt()).isEqualTo(first.occurredAt());
-        for (var sample : List.of(client.poll(untimed).getFirst(), client.poll(untimed).getFirst())) {
+        for (var sample : List.of(
+            client.poll(untimed).getFirst(),
+            client.poll(untimed).getFirst()
+        )) {
             assertThat(sample.origin().clock()).isEqualTo(ObservationClock.RECEIPT);
             assertThat(sample.occurredAt()).isEqualTo(sample.receivedAt());
             assertThat(sample.origin().adapterVersion()).isEqualTo(untimed.version());
@@ -86,22 +111,46 @@ class HttpPollingTelemetryAdapterTest {
                 respond(exchange, 403, "{}");
                 return;
             }
-            if (!"POST".equals(exchange.getRequestMethod()) ||
-                !body.equals(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8))) {
+            if (
+                !"POST".equals(exchange.getRequestMethod()) ||
+                !body.equals(
+                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
+                )
+            ) {
                 respond(exchange, 400, "{}");
                 return;
             }
-            respond(exchange, 200, """
+            respond(
+                exchange,
+                200,
+                """
                 {"timestamp":"2026-01-01T00:00:00Z","metrics":{"activePowerW":301}}
-                """);
+                """
+            );
         });
-        var source = config(Map.of("url", endpoint("/meter"), "pollingInterval", "1s",
-                "method", "POST", "requestBody", body,
-                "credentialHeaders", Map.of("Authorization", "token")),
-            Map.of(), Map.of("token", "credential:meter"));
-        assertThatThrownBy(() -> adapter(Map.of("credential:meter", "Bearer denied")).poll(source))
-            .isInstanceOfSatisfying(AdapterFailure.class, failure ->
-                assertThat(AdapterFailure.classify(failure)).isEqualTo(AdapterFailure.Code.ACCESS_DENIED));
+        var source = config(
+            Map.of(
+                "url",
+                endpoint("/meter"),
+                "pollingInterval",
+                "1s",
+                "method",
+                "POST",
+                "requestBody",
+                body,
+                "credentialHeaders",
+                Map.of("Authorization", "token")
+            ),
+            Map.of(),
+            Map.of("token", "credential:meter")
+        );
+        assertThatThrownBy(() ->
+            adapter(Map.of("credential:meter", "Bearer denied")).poll(source)
+        ).isInstanceOfSatisfying(AdapterFailure.class, failure ->
+            assertThat(AdapterFailure.classify(failure)).isEqualTo(
+                AdapterFailure.Code.ACCESS_DENIED
+            )
+        );
         assertThat(adapter(Map.of("credential:meter", "Bearer granted")).poll(source)).hasSize(1);
     }
 
@@ -201,15 +250,26 @@ class HttpPollingTelemetryAdapterTest {
 
     @Test
     void refusesUngrantedCredentialBeforeSendingTheRequest() throws IOException {
-        var called = new java.util.concurrent.atomic.AtomicBoolean();
+        var called = new AtomicBoolean();
         server = server(exchange -> {
             called.set(true);
             respond(exchange, 200, "{}");
         });
-        var source = config(Map.of("url", endpoint("/meter"), "pollingInterval", "1s",
-                "credentialHeaders", Map.of("Authorization", "token")),
-            Map.of(), Map.of("token", "credential:meter"));
-        assertThatThrownBy(() -> adapter(Map.of()).poll(source)).isInstanceOf(SecurityException.class);
+        var source = config(
+            Map.of(
+                "url",
+                endpoint("/meter"),
+                "pollingInterval",
+                "1s",
+                "credentialHeaders",
+                Map.of("Authorization", "token")
+            ),
+            Map.of(),
+            Map.of("token", "credential:meter")
+        );
+        assertThatThrownBy(() -> adapter(Map.of()).poll(source)).isInstanceOf(
+            SecurityException.class
+        );
         assertThat(called).isFalse();
     }
 

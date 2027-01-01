@@ -13,9 +13,9 @@ public final class DashboardProposalTools {
     private DashboardProposalTools() {}
 
     public static String select(JsonNode request, boolean assessing) {
-        if (
-            assessing || !"step.request".equals(request.path("kind").asText())
-        ) return ReviewedProposalTool.NAME;
+        if (assessing || !"step.request".equals(request.path("kind").asText())) {
+            return ReviewedProposalTool.NAME;
+        }
         return switch (request.path("intentId").asText()) {
             case DashboardSkillContract.CREATE -> CREATE;
             case DashboardSkillContract.REFINE -> REFINE;

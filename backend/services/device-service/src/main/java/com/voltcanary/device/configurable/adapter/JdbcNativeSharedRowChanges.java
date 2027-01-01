@@ -65,7 +65,9 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
             Set.of(NativeReviewStatus.SUCCEEDED, NativeReviewStatus.FAILED).contains(
                 prepared.status()
             )
-        ) return prepared;
+        ) {
+            return prepared;
+        }
         try {
             return new JdbcNativeRowMutations(clock, transactions(access)).apply(
                 access.account(),
@@ -81,7 +83,9 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
                     "WORKSPACE_AUTHORITY_UNAVAILABLE",
                     "NATIVE_GRANT_INTEGRITY"
                 ).contains(failure.code())
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             return reviews.outcome(
                 access.account(),
                 access.actor(),

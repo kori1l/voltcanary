@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.EnumSet;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -27,7 +28,7 @@ public class TelemetryOperationalMetrics {
     ) {
         this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
-        for (EventOutboxStatus status : java.util.EnumSet.of(
+        for (EventOutboxStatus status : EnumSet.of(
             EventOutboxStatus.PENDING,
             EventOutboxStatus.PROCESSING,
             EventOutboxStatus.FAILED

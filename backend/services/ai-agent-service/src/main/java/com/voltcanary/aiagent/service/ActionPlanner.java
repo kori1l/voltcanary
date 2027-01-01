@@ -74,25 +74,29 @@ public class ActionPlanner {
     ) {
         AgentPlan fallback = RuleBasedPlanning.plan(user, message, context, clock);
         var model = aiModelResolver.resolve(user, providerId, modelConfigId);
-        if (model.isPresent()) return planWithModel(
-            new ModelRequest(
-                user,
-                message,
-                context,
-                model.get(),
-                modelMessage(message, context),
-                systemPrompt(context),
-                fallback
-            )
-        );
+        if (model.isPresent()) {
+            return planWithModel(
+                new ModelRequest(
+                    user,
+                    message,
+                    context,
+                    model.get(),
+                    modelMessage(message, context),
+                    systemPrompt(context),
+                    fallback
+                )
+            );
+        }
         for (LlmPlanProvider provider : llmPlanProviders) {
             var draft = provider.plan(message, context);
-            if (draft.isPresent()) return llmPlanSanitizer.sanitize(
-                user,
-                message,
-                DeviceOutputNormalization.normalize(draft.get(), context),
-                fallback
-            );
+            if (draft.isPresent()) {
+                return llmPlanSanitizer.sanitize(
+                    user,
+                    message,
+                    DeviceOutputNormalization.normalize(draft.get(), context),
+                    fallback
+                );
+            }
         }
         AssistantTrace.event(
             "PLANNER",
@@ -128,13 +132,18 @@ public class ActionPlanner {
 
     private static String systemPrompt(Map<String, Object> context) {
         boolean dashboard = context.containsKey(WIDGET_TYPES);
-        if (context.containsKey(DEVICE_REQUEST) && !dashboard) return DeviceCreationPrompt.SYSTEM;
+        if (context.containsKey(DEVICE_REQUEST) && !dashboard) {
+            return DeviceCreationPrompt.SYSTEM;
+        }
         String prompt = SYSTEM_PROMPT;
-        if (DashboardRefinementPrompt.applies(context)) prompt = DashboardRefinementPrompt.SYSTEM;
-        else if (dashboard) prompt = DashboardCreationPrompt.SYSTEM;
-        if (
-            DashboardOperationProtocol.VERSION.equals(context.get("dashboardPlanningProtocol"))
-        ) prompt = DashboardOperationPrompt.SYSTEM;
+        if (DashboardRefinementPrompt.applies(context)) {
+            prompt = DashboardRefinementPrompt.SYSTEM;
+        } else if (dashboard) {
+            prompt = DashboardCreationPrompt.SYSTEM;
+        }
+        if (DashboardOperationProtocol.VERSION.equals(context.get("dashboardPlanningProtocol"))) {
+            prompt = DashboardOperationPrompt.SYSTEM;
+        }
         return !dashboard && context.containsKey("deviceSetupCapabilities")
             ? prompt + HSL_SETUP_EXTENSION
             : prompt;
@@ -154,7 +163,9 @@ public class ActionPlanner {
                 request.context().containsKey(DEVICE_REQUEST) &&
                 !request.dashboard() &&
                 plan.safetyNotes().contains("MODEL_CONTRACT_REJECTED")
-            ) plan = repairedDevicePlan(request);
+            ) {
+                plan = repairedDevicePlan(request);
+            }
             record(request, ModelRunStatus.SUCCESS, startedNanos, null, null, plan.id());
             return withModelMetadata(plan, request.model(), false);
         } catch (Exception failure) {
@@ -178,10 +189,9 @@ public class ActionPlanner {
         ) {
             var repair = new LinkedHashMap<>(DashboardModelContext.forModel(context));
             repair.put("taskMemory", TaskConversationMemory.facts(context));
-            if (invalidComposition) repair.put(
-                "compositionRepair",
-                DashboardCompositionRepair.context(draft)
-            );
+            if (invalidComposition) {
+                repair.put("compositionRepair", DashboardCompositionRepair.context(draft));
+            }
             repair.put("clarificationRepair", CLARIFICATION_REPAIR);
             AssistantTrace.event(
                 "REPAIR",
@@ -193,11 +203,13 @@ public class ActionPlanner {
             if (
                 withoutActions(draft) &&
                 TaskConversationMemory.asksKnown(draft.clarification(), context)
-            ) throw new IllegalArgumentException(REPEATED_KNOWN_FIELDS);
+            ) {
+                throw new IllegalArgumentException(REPEATED_KNOWN_FIELDS);
+            }
         }
-        if (DashboardCompositionRepair.required(draft, context)) throw new IllegalArgumentException(
-            BOUNDED_EDITS_REQUIRED
-        );
+        if (DashboardCompositionRepair.required(draft, context)) {
+            throw new IllegalArgumentException(BOUNDED_EDITS_REQUIRED);
+        }
         return DeviceOutputNormalization.normalize(draft, context);
     }
 
@@ -249,8 +261,9 @@ public class ActionPlanner {
             ? PlanningFailure.MODEL_OUTPUT_LIMIT.name()
             : PlanningFailure.PROVIDER_FAILED.name();
         String reason = failure.getClass().getSimpleName();
-        if (REPORTED_REASONS.contains(String.valueOf(failure.getMessage()))) reason +=
-            ": " + failure.getMessage();
+        if (REPORTED_REASONS.contains(String.valueOf(failure.getMessage()))) {
+            reason += ": " + failure.getMessage();
+        }
         record(request, ModelRunStatus.FAILED, startedNanos, code, reason, planId);
         var model = request.model();
         return new AgentPlan(

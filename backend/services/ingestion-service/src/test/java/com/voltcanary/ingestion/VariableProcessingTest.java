@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
@@ -107,7 +108,7 @@ class VariableProcessingTest {
             Instant.now()
         );
         var json = mapper.valueToTree(original);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) json).remove("processingContext");
+        ((ObjectNode) json).remove("processingContext");
         assertThat(
             mapper.treeToValue(json, TelemetryReceivedEvent.class).processingContext()
         ).isNull();

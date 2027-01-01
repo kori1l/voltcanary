@@ -1,11 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.DurableZoneSession;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclJournalInputPlan;
 import com.voltcanary.analytics.vcl.VclTimingPlan;
+import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
 import com.voltcanary.analytics.vcl.VclZoneSessionKernel;
 import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.SessionObservation;
 import com.voltcanary.analytics.vcl.adapter.RuleSessionPreparation.UnresolvedSessionInput;
@@ -45,9 +47,9 @@ final class RuleZoneBatch {
     ) {
         var at = Instant.parse(event.path("eventTime").textValue());
         var recorded = Instant.parse(event.path("recordedAt").textValue());
-        if (
-            timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        if (timing.classify(at, recorded) == VclTimingPlan.Admission.QUARANTINED_FUTURE) {
+            return Optional.empty();
+        }
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
         var config = node.config();
         var subject = ObservationFields.value(
@@ -63,9 +65,13 @@ final class RuleZoneBatch {
             occurrence.status() != ScalarValue.Status.OK ||
             subject.isNull() ||
             occurrence.isNull()
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var selection = input.select(ObservationFields.all(event, id));
-        if (selection == VclJournalInputPlan.Selection.EXCLUDED) return Optional.empty();
+        if (selection == VclJournalInputPlan.Selection.EXCLUDED) {
+            return Optional.empty();
+        }
         var position = ObservationFields.value(
             ObservationFields.field(event, config.path("positionFieldId").textValue()),
             id
@@ -79,12 +85,12 @@ final class RuleZoneBatch {
             accuracyId == null
                 ? null
                 : ObservationFields.value(ObservationFields.field(event, accuracyId), id);
-        var key = new com.voltcanary.analytics.vcl.KeyedStateStore.Key(
+        var key = new KeyedStateStore.Key(
             journal.accountId(),
             UUID.fromString(snapshot.document.spec().path("ruleId").textValue()),
             epoch,
-            com.voltcanary.analytics.vcl.VclWindowSessionKernel.identity(subject),
-            com.voltcanary.analytics.vcl.VclWindowSessionKernel.identity(occurrence)
+            VclWindowSessionKernel.identity(subject),
+            VclWindowSessionKernel.identity(occurrence)
         );
         return Optional.of(
             new SessionObservation<>(
@@ -123,10 +129,10 @@ final class RuleZoneBatch {
             );
     }
 
-    com.voltcanary.analytics.vcl.DurableZoneSession durable(
+    DurableZoneSession durable(
         JdbcKeyedStateStore store,
         RuleDeployment deployment,
-        com.voltcanary.analytics.vcl.KeyedStateStore.Key key,
+        KeyedStateStore.Key key,
         UUID zone,
         long revision,
         WorkerCircleReads circles,
@@ -146,7 +152,7 @@ final class RuleZoneBatch {
         );
     }
 
-    com.voltcanary.analytics.vcl.DurableZoneSession durable(
+    DurableZoneSession durable(
         JdbcKeyedStateStore store,
         RuleDeployment deployment,
         KeyedStateStore.Key key,
@@ -160,13 +166,8 @@ final class RuleZoneBatch {
     ) {
         String scope = compilation.accessScopeDigest();
         var geometry = circles.read(deployment, zone, revision, scope);
-        var plan = com.voltcanary.analytics.vcl.VclZoneSessionKernel.compile(
-            compilation,
-            node.id(),
-            geometry,
-            zone
-        );
-        return new com.voltcanary.analytics.vcl.DurableZoneSession(
+        var plan = VclZoneSessionKernel.compile(compilation, node.id(), geometry, zone);
+        return new DurableZoneSession(
             store,
             plan,
             key,

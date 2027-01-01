@@ -6,6 +6,7 @@ import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.VariableSources;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesData.Descriptor;
+import java.net.http.HttpClient;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -31,7 +32,7 @@ public class VariableSourceAccess implements VariableSources {
         RestClient.Builder builder
     ) {
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
+            HttpClient.newBuilder().connectTimeout(properties.getTimeout()).build()
         );
         factory.setReadTimeout(properties.getTimeout());
         client = builder
@@ -75,11 +76,15 @@ public class VariableSourceAccess implements VariableSources {
 
     @Override
     public Set<ActiveVariable> active(UUID device, List<Descriptor> descriptors) {
-        if (descriptors.isEmpty()) return Set.of();
-        if (descriptors.size() > MAX_CAPABILITY_TARGETS) throw new ApplicationFailure(
-            TelemetryFailure.VARIABLE_CATALOGUE_TOO_LARGE,
-            "Variable catalogue exceeds batch budget"
-        );
+        if (descriptors.isEmpty()) {
+            return Set.of();
+        }
+        if (descriptors.size() > MAX_CAPABILITY_TARGETS) {
+            throw new ApplicationFailure(
+                TelemetryFailure.VARIABLE_CATALOGUE_TOO_LARGE,
+                "Variable catalogue exceeds batch budget"
+            );
+        }
         var targets = descriptors
             .stream()
             .map(item -> new ActiveVariable(item.dataSourceId(), item.variableId()))
@@ -92,7 +97,9 @@ public class VariableSourceAccess implements VariableSources {
                 .body(new CapabilityRequest(device, targets))
                 .retrieve()
                 .body(ActiveVariable[].class);
-            if (active == null) throw new IllegalStateException("Missing capabilities");
+            if (active == null) {
+                throw new IllegalStateException("Missing capabilities");
+            }
             return Set.copyOf(Arrays.asList(active));
         } catch (RestClientException | IllegalStateException failure) {
             throw new ApplicationFailure(

@@ -198,15 +198,25 @@ public final class VariableValidation {
             return left == VariableUnit.NONE ? right : left;
         }
         if (operation == VariableOperation.MULTIPLY) {
-            if (left == VariableUnit.NONE || left == VariableUnit.RATIO) return right;
-            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) return left;
+            if (left == VariableUnit.NONE || left == VariableUnit.RATIO) {
+                return right;
+            }
+            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) {
+                return left;
+            }
             if (
                 (left == VariableUnit.VOLT && right == VariableUnit.AMPERE) ||
                 (left == VariableUnit.AMPERE && right == VariableUnit.VOLT)
-            ) return VariableUnit.WATT;
+            ) {
+                return VariableUnit.WATT;
+            }
         } else {
-            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) return left;
-            if (compatible(left, right)) return VariableUnit.RATIO;
+            if (right == VariableUnit.NONE || right == VariableUnit.RATIO) {
+                return left;
+            }
+            if (compatible(left, right)) {
+                return VariableUnit.RATIO;
+            }
         }
         throw new InvalidRequestException(DeviceMessages.UNIT_COMBINATION_UNSUPPORTED);
     }
@@ -225,6 +235,8 @@ public final class VariableValidation {
     }
 
     private static void require(boolean valid, DeviceMessages reason) {
-        if (!valid) throw new InvalidRequestException(reason);
+        if (!valid) {
+            throw new InvalidRequestException(reason);
+        }
     }
 }

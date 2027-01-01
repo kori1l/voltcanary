@@ -13,6 +13,7 @@ import javax.net.ssl.TrustManagerFactory;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 
 final class MqttTls {
+
     private static final String TLS_SCHEME = "ssl";
     private static final String TCP_SCHEME = "tcp";
     private static final String KEY_ALIAS = "subscriber";
@@ -22,21 +23,29 @@ final class MqttTls {
     static void validate(MqttBroker settings) {
         URI endpoint = URI.create(settings.getBrokerUrl());
         boolean secure = TLS_SCHEME.equals(endpoint.getScheme());
-        if (endpoint.getHost() == null || endpoint.getUserInfo() != null ||
+        if (
+            endpoint.getHost() == null ||
+            endpoint.getUserInfo() != null ||
             (!secure && !TCP_SCHEME.equals(endpoint.getScheme())) ||
             (settings.getClientCertificate() == null) != (settings.getPrivateKey() == null) ||
-            (!secure && (settings.getTrustList() != null || settings.getClientCertificate() != null))) {
+            (!secure &&
+                (settings.getTrustList() != null || settings.getClientCertificate() != null))
+        ) {
             throw new IllegalArgumentException("MQTT TLS configuration");
         }
     }
 
     static void configure(MqttBroker settings, MqttConnectOptions options) throws Exception {
-        if (!TLS_SCHEME.equals(URI.create(settings.getBrokerUrl()).getScheme())) return;
+        if (!TLS_SCHEME.equals(URI.create(settings.getBrokerUrl()).getScheme())) {
+            return;
+        }
         var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         KeyStore anchors = null;
         if (settings.getTrustList() != null) {
             anchors = emptyStore();
-            var certificates = ConnectorCertificates.certificates(Files.readString(settings.getTrustList()));
+            var certificates = ConnectorCertificates.certificates(
+                Files.readString(settings.getTrustList())
+            );
             for (var certificate : certificates) {
                 anchors.setCertificateEntry(Integer.toString(anchors.size()), certificate);
             }
@@ -44,11 +53,21 @@ final class MqttTls {
         trust.init(anchors);
         KeyManager[] keys = {};
         if (settings.getClientCertificate() != null) {
-            var chain = ConnectorCertificates.certificates(Files.readString(settings.getClientCertificate()));
-            var pair = ConnectorCertificates.keyPair(chain.getFirst(), Files.readString(settings.getPrivateKey()));
+            var chain = ConnectorCertificates.certificates(
+                Files.readString(settings.getClientCertificate())
+            );
+            var pair = ConnectorCertificates.keyPair(
+                chain.getFirst(),
+                Files.readString(settings.getPrivateKey())
+            );
             var identities = emptyStore();
             char[] transientPassword = new char[0];
-            identities.setKeyEntry(KEY_ALIAS, pair.getPrivate(), transientPassword, chain.toArray(X509Certificate[]::new));
+            identities.setKeyEntry(
+                KEY_ALIAS,
+                pair.getPrivate(),
+                transientPassword,
+                chain.toArray(X509Certificate[]::new)
+            );
             var factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             factory.init(identities, transientPassword);
             keys = factory.getKeyManagers();

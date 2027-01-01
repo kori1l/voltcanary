@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.config;
 
 import com.voltcanary.common.web.JacksonRestClients;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Bean;
@@ -43,31 +44,25 @@ public class RestClientConfig {
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(
-            properties.getMlService().getTimeout(),
-            java.net.http.HttpClient.Version.HTTP_1_1
-        );
+        return bounded(properties.getMlService().getTimeout(), HttpClient.Version.HTTP_1_1);
     }
 
     @Bean
     @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     RestClient.Builder mlTrainingRestClientBuilder(AnalyticsDownstreamProperties properties) {
-        return bounded(
-            properties.getMlTrainingTimeout(),
-            java.net.http.HttpClient.Version.HTTP_1_1
-        );
+        return bounded(properties.getMlTrainingTimeout(), HttpClient.Version.HTTP_1_1);
     }
 
     private RestClient.Builder bounded(Duration timeout) {
-        return bounded(timeout, java.net.http.HttpClient.Version.HTTP_2);
+        return bounded(timeout, HttpClient.Version.HTTP_2);
     }
 
-    private RestClient.Builder bounded(Duration timeout, java.net.http.HttpClient.Version version) {
+    private RestClient.Builder bounded(Duration timeout, HttpClient.Version version) {
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Downstream timeout must be positive");
         }
         var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder()
+            HttpClient.newBuilder()
                 .version(version)
                 .connectTimeout(
                     timeout.compareTo(MAX_CONNECT_TIMEOUT) > 0 ? MAX_CONNECT_TIMEOUT : timeout

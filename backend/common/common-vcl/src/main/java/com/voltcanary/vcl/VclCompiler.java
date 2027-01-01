@@ -1,6 +1,7 @@
 package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 
 /** Static front end over owner-authorized immutable metadata snapshots; no SQL/network/runtime effects. */
 public final class VclCompiler {
@@ -183,12 +185,16 @@ public final class VclCompiler {
                 String id = field.path("id").asText().toLowerCase(Locale.ROOT);
                 var type = VclType.from(field);
                 VclException.require(type.kind() != VclType.Kind.NULL, "INVALID_FIELD_TYPE", path);
-                if (type.numeric()) units.require(type.unit(), path);
-                if (field.has("scale")) VclException.require(
-                    field.path("scale").asInt() <= field.path("precision").asInt(),
-                    "PRECISION_LOSS",
-                    path
-                );
+                if (type.numeric()) {
+                    units.require(type.unit(), path);
+                }
+                if (field.has("scale")) {
+                    VclException.require(
+                        field.path("scale").asInt() <= field.path("precision").asInt(),
+                        "PRECISION_LOSS",
+                        path
+                    );
+                }
                 VclException.require(result.putIfAbsent(id, type) == null, "DUPLICATE_FIELD", path);
             }
             return Map.copyOf(result);
@@ -212,8 +218,9 @@ public final class VclCompiler {
                     "/spec/keyFieldIds"
                 );
             }
-            for (var id : spec.at("/storage/indexedFieldIds"))
+            for (var id : spec.at("/storage/indexedFieldIds")) {
                 VclExpressionTypes.field(fields, id.asText(), "/spec/storage/indexedFieldIds");
+            }
             if (VclStorageMode.EXTERNAL.matches(spec.at("/storage/mode"))) {
                 permit(
                     VclMetadata.Resource.CONNECTION,
@@ -226,10 +233,12 @@ public final class VclCompiler {
         void query(JsonNode spec) {
             var dataset = dataset(spec.path("target"), "/spec/target");
             var scope = datasetFields(dataset);
-            for (var id : spec.path("select"))
+            for (var id : spec.path("select")) {
                 VclExpressionTypes.field(scope, id.asText(), "/spec/select");
-            for (var sort : spec.path("order"))
+            }
+            for (var sort : spec.path("order")) {
                 VclExpressionTypes.field(scope, sort.path("fieldId").asText(), "/spec/order");
+            }
             expressions.predicate(spec.path("where"), scope, "/spec/where");
         }
 
@@ -312,16 +321,13 @@ public final class VclCompiler {
                 return;
             }
             target.compatible(VclType.from(literal), path);
-            if (target.kind() == VclType.Kind.REF) permit(
-                VclMetadata.Resource.REFERENCE,
-                literal.path("value").asText(),
-                path
-            );
-            if (id.equals(dataset.at("/systemFields/recordIdFieldId").asText())) return;
-            var definition = java.util.stream.StreamSupport.stream(
-                dataset.path("fields").spliterator(),
-                false
-            )
+            if (target.kind() == VclType.Kind.REF) {
+                permit(VclMetadata.Resource.REFERENCE, literal.path("value").asText(), path);
+            }
+            if (id.equals(dataset.at("/systemFields/recordIdFieldId").asText())) {
+                return;
+            }
+            var definition = StreamSupport.stream(dataset.path("fields").spliterator(), false)
                 .filter(f -> f.path("id").asText().equalsIgnoreCase(id))
                 .findFirst()
                 .orElseThrow();
@@ -333,13 +339,15 @@ public final class VclCompiler {
                     path
                 );
             }
-            if (target.kind() == VclType.Kind.ENUM) VclException.require(
-                strings(definition.path("values")).contains(literal.path("value").asText()),
-                "ENUM_VALUE_INVALID",
-                path
-            );
+            if (target.kind() == VclType.Kind.ENUM) {
+                VclException.require(
+                    strings(definition.path("values")).contains(literal.path("value").asText()),
+                    "ENUM_VALUE_INVALID",
+                    path
+                );
+            }
             if (target.kind() == VclType.Kind.DECIMAL && definition.has("precision")) {
-                var number = new java.math.BigDecimal(literal.path("value").asText());
+                var number = new BigDecimal(literal.path("value").asText());
                 VclException.require(
                     Math.max(0, number.scale()) <= definition.path("scale").asInt() &&
                         number.setScale(definition.path("scale").asInt()).precision() <=
@@ -391,13 +399,15 @@ public final class VclCompiler {
                     "/spec/targetPrecondition"
                 );
             }
-            if (mode == VclStorageMode.EXTERNAL) VclException.require(
-                dataset
-                    .at("/storage/schemaFingerprint")
-                    .equals(precondition.path("schemaFingerprint")),
-                "SCHEMA_DRIFT",
-                "/spec/targetPrecondition/schemaFingerprint"
-            );
+            if (mode == VclStorageMode.EXTERNAL) {
+                VclException.require(
+                    dataset
+                        .at("/storage/schemaFingerprint")
+                        .equals(precondition.path("schemaFingerprint")),
+                    "SCHEMA_DRIFT",
+                    "/spec/targetPrecondition/schemaFingerprint"
+                );
+            }
         }
 
         void connection(JsonNode spec) {
@@ -412,8 +422,9 @@ public final class VclCompiler {
 
     static Set<String> unique(JsonNode items, String property, String path) {
         var result = new LinkedHashSet<String>();
-        for (var item : items)
+        for (var item : items) {
             VclException.require(result.add(item.path(property).asText()), "DUPLICATE_FIELD", path);
+        }
         return result;
     }
 

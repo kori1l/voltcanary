@@ -19,14 +19,16 @@ class MqttTopicResolverTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "voltcanary/devices/sim-fridge-001/telemetry",
-        "voltcanary/sources/sim-fridge-001/telemetry/",
-        "voltcanary/sources/ sim-fridge-001/telemetry",
-        "voltcanary/sources/sim-fridge-001 /telemetry",
-        "voltcanary/sources/+/telemetry",
-        "voltcanary/sources//telemetry"
-    })
+    @ValueSource(
+        strings = {
+            "voltcanary/devices/sim-fridge-001/telemetry",
+            "voltcanary/sources/sim-fridge-001/telemetry/",
+            "voltcanary/sources/ sim-fridge-001/telemetry",
+            "voltcanary/sources/sim-fridge-001 /telemetry",
+            "voltcanary/sources/+/telemetry",
+            "voltcanary/sources//telemetry",
+        }
+    )
     void rejectsUnsupportedTopic(String topic) {
         assertThat(resolver.sourceId(topic)).isEmpty();
     }

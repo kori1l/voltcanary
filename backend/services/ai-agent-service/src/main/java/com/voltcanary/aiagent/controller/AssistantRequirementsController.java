@@ -11,6 +11,8 @@ import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.ApplicationFailureHandler;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +45,7 @@ public final class AssistantRequirementsController {
         Consultations.Status status,
         long revision,
         int exchanges,
-        java.util.List<UUID> children
+        List<UUID> children
     ) {}
 
     @GetMapping("/requirements")
@@ -61,10 +63,12 @@ public final class AssistantRequirementsController {
         @RequestBody JsonNode body
     ) {
         var owner = scope(authorization);
-        if (!assistant.enabled()) throw new Requirements.Rejected(
-            FailureKind.UNAVAILABLE,
-            "ASSISTANT_GENERATION_DISABLED"
-        );
+        if (!assistant.enabled()) {
+            throw new Requirements.Rejected(
+                FailureKind.UNAVAILABLE,
+                "ASSISTANT_GENERATION_DISABLED"
+            );
+        }
         if (!body.has("expectedQuestionRevision") || !body.has("expectedRequirementsRevision")) {
             throw new Requirements.Rejected(
                 FailureKind.PRECONDITION_REQUIRED,
@@ -74,7 +78,9 @@ public final class AssistantRequirementsController {
         try {
             plans.submitRequirementAnswer(answers, owner, planId, body);
         } catch (IllegalArgumentException invalid) {
-            if (invalid instanceof Requirements.Rejected rejected) throw rejected;
+            if (invalid instanceof Requirements.Rejected rejected) {
+                throw rejected;
+            }
             throw Requirements.invalid("INVALID_REQUIREMENT_ANSWER");
         }
         return collaboration.read(owner, planId).requirements();
@@ -91,15 +97,14 @@ public final class AssistantRequirementsController {
             .consultations()
             .tasks()
             .get(taskId);
-        if (task == null) throw new Requirements.Rejected(
-            FailureKind.NOT_FOUND,
-            "CONSULTATION_UNAVAILABLE"
-        );
+        if (task == null) {
+            throw new Requirements.Rejected(FailureKind.NOT_FOUND, "CONSULTATION_UNAVAILABLE");
+        }
         return status(task);
     }
 
     @GetMapping("/consultations")
-    public java.util.List<ConsultationStatus> consultations(
+    public List<ConsultationStatus> consultations(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("planId") UUID planId
     ) {
@@ -109,7 +114,7 @@ public final class AssistantRequirementsController {
             .tasks()
             .values()
             .stream()
-            .sorted(java.util.Comparator.comparing(Consultations.Task::id))
+            .sorted(Comparator.comparing(Consultations.Task::id))
             .map(AssistantRequirementsController::status)
             .toList();
     }
@@ -122,10 +127,12 @@ public final class AssistantRequirementsController {
         @RequestBody Cancellation request
     ) {
         var owner = scope(authorization);
-        if (request.expectedTaskRevision() == null) throw new Requirements.Rejected(
-            FailureKind.PRECONDITION_REQUIRED,
-            "CONSULTATION_REVISION_REQUIRED"
-        );
+        if (request.expectedTaskRevision() == null) {
+            throw new Requirements.Rejected(
+                FailureKind.PRECONDITION_REQUIRED,
+                "CONSULTATION_REVISION_REQUIRED"
+            );
+        }
         return status(
             collaboration.cancel(
                 owner,

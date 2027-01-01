@@ -18,12 +18,14 @@ public final class WorkspaceRoleJsonDeserializer extends StdDeserializer<Workspa
         JsonParser parser,
         DeserializationContext context
     ) throws IOException {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) throw context.wrongTokenException(
-            parser,
-            WorkspaceRole.class,
-            JsonToken.VALUE_STRING,
-            "Workspace role must be a textual name"
-        );
+        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+            throw context.wrongTokenException(
+                parser,
+                WorkspaceRole.class,
+                JsonToken.VALUE_STRING,
+                "Workspace role must be a textual name"
+            );
+        }
         String value = parser.getText();
         try {
             return WorkspaceRole.valueOf(value);

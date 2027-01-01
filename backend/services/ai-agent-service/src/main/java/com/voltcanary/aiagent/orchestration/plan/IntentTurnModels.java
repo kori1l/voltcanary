@@ -90,7 +90,9 @@ final class IntentTurnModels {
             question -> turn.question(turn.selectedStep, question)
         );
         turn.state = decision.state();
-        if (decision.reply() != null) turn.reply = decision.reply();
+        if (decision.reply() != null) {
+            turn.reply = decision.reply();
+        }
         if (decision.replan()) {
             turn.replanning = true;
             turn.allowReplan = false;

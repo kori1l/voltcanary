@@ -1,10 +1,14 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclSourceCoverage;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.UUID;
 
 final class SessionAlertProposal {
@@ -80,7 +84,7 @@ final class SessionAlertProposal {
             coverageDigest,
             profile,
             null,
-            java.util.List.of()
+            List.of()
         );
     }
 
@@ -95,7 +99,7 @@ final class SessionAlertProposal {
         VclSourceCoverage proof,
         String coverageDigest,
         String profile,
-        com.fasterxml.jackson.databind.JsonNode evidence,
+        JsonNode evidence,
         int limit
     ) {
         return create(
@@ -115,20 +119,22 @@ final class SessionAlertProposal {
         );
     }
 
-    static java.util.List<String> observationReferences(
-        com.fasterxml.jackson.databind.JsonNode measure
-    ) {
-        var references = new java.util.LinkedHashSet<String>();
-        for (String field : java.util.List.of("firstWitness", "lastWitness")) {
+    static List<String> observationReferences(JsonNode measure) {
+        var references = new LinkedHashSet<String>();
+        for (String field : List.of("firstWitness", "lastWitness")) {
             var value = measure.path(field);
-            if (value.isTextual()) references.add(value.textValue());
+            if (value.isTextual()) {
+                references.add(value.textValue());
+            }
         }
         measure.path("positionWitnesses").forEach(value -> references.add(value.textValue()));
-        for (String field : java.util.List.of("entryObservation", "exitObservation")) {
+        for (String field : List.of("entryObservation", "exitObservation")) {
             var value = measure.path(field);
-            if (value.isTextual()) references.add(value.textValue());
+            if (value.isTextual()) {
+                references.add(value.textValue());
+            }
         }
-        return java.util.List.copyOf(references);
+        return List.copyOf(references);
     }
 
     static KeyedStateStore.Output createIntervalPrefix(
@@ -141,7 +147,7 @@ final class SessionAlertProposal {
         long revision,
         VclSourceCoverage proof,
         String coverageDigest,
-        java.time.Instant measuredThrough,
+        Instant measuredThrough,
         boolean count
     ) {
         return create(
@@ -157,7 +163,7 @@ final class SessionAlertProposal {
             coverageDigest,
             count ? COUNT_PREFIX : INTERVAL_PREFIX,
             measuredThrough,
-            java.util.List.of()
+            List.of()
         );
     }
 
@@ -173,8 +179,8 @@ final class SessionAlertProposal {
         VclSourceCoverage proof,
         String coverageDigest,
         String profile,
-        java.time.Instant measuredThrough,
-        java.util.List<String> references
+        Instant measuredThrough,
+        List<String> references
     ) {
         String dedup = VclCanonical.sha256(
             String.join(
@@ -211,7 +217,9 @@ final class SessionAlertProposal {
             .put("measureDigest", measure.payload().digest())
             .put("coverageProof", proof.proofId().toString())
             .put("coverageDigest", coverageDigest);
-        if (measuredThrough != null) body.put("measuredThrough", measuredThrough.toString());
+        if (measuredThrough != null) {
+            body.put("measuredThrough", measuredThrough.toString());
+        }
         if (!references.isEmpty()) {
             var array = body.putArray("observationReferences");
             references.forEach(array::add);

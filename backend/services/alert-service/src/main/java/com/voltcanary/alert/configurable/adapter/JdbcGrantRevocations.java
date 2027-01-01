@@ -76,7 +76,9 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
             if (
                 review.status() == GrantRevocationStatus.SUCCEEDED ||
                 review.status() == GrantRevocationStatus.FAILED
-            ) return review;
+            ) {
+                return review;
+            }
             var grant = sql.grant(connection, actor, review.grantId());
             if (grant.epoch() != review.expectedEpoch()) {
                 GrantSql.execute(
@@ -162,6 +164,8 @@ public class JdbcGrantRevocations implements GrantRevocationStore {
     }
 
     private static void require(boolean condition, String code) {
-        if (!condition) throw new VclException(code, "");
+        if (!condition) {
+            throw new VclException(code, "");
+        }
     }
 }

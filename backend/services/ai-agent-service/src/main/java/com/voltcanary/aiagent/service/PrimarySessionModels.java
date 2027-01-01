@@ -1,6 +1,5 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.AgentGraphRunner;
@@ -9,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 

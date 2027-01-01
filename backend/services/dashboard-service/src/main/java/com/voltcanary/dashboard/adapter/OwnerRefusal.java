@@ -13,7 +13,9 @@ enum OwnerRefusal {
 
     DashboardFailure of(int statusCode) {
         HttpStatus status = HttpStatus.resolve(statusCode);
-        if (status == null) return unavailable();
+        if (status == null) {
+            return unavailable();
+        }
         return switch (status) {
             case UNAUTHORIZED, FORBIDDEN -> new DashboardFailure(
                 DashboardFailureCode.NO_ACCESS,

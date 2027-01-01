@@ -165,7 +165,9 @@ public final class VclWorkerDatasetRowsController {
         String route,
         byte[] body
     ) {
-        if (verifier == null) throw denied();
+        if (verifier == null) {
+            throw denied();
+        }
         var path = "/internal/vcl/datasets/" + id + "/" + route;
         try {
             return verifier.verify(

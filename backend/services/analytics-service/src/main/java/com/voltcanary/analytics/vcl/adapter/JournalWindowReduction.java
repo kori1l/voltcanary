@@ -41,11 +41,13 @@ final class JournalWindowReduction {
         var eventIds = new HashSet<UUID>();
         String cutDigest = input.cutDigest();
         var fingerprints = new StringBuilder("RULE_JOURNAL_INPUT/1\n").append(cutDigest);
-        if (range != null) fingerprints
-            .append('\n')
-            .append(range.startInclusive())
-            .append('\n')
-            .append(range.endExclusive());
+        if (range != null) {
+            fingerprints
+                .append('\n')
+                .append(range.startInclusive())
+                .append('\n')
+                .append(range.endExclusive());
+        }
         String after = input.generationStartCheckpoint();
         long remainingBytes = encodedByteBudget;
         VclObservationPage page;
@@ -61,10 +63,9 @@ final class JournalWindowReduction {
                           range.endExclusive()
                       );
             int bytes = page.bytes().length;
-            if (bytes > remainingBytes) throw new VclException(
-                "WINDOW_INPUT_BYTE_BUDGET_EXCEEDED",
-                ""
-            );
+            if (bytes > remainingBytes) {
+                throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            }
             remainingBytes -= bytes;
             for (var observation : page.observations()) {
                 if (!eventIds.add(UUID.fromString(observation.path("inputEventId").textValue()))) {
@@ -112,12 +113,16 @@ final class JournalWindowReduction {
         for (var page : retained.pages()) {
             for (var event : page.observations()) {
                 var at = Instant.parse(event.path("eventTime").textValue());
-                if (!window.contains(at)) continue;
+                if (!window.contains(at)) {
+                    continue;
+                }
                 UUID id = UUID.fromString(event.path("inputEventId").textValue());
                 var sample = RuleSustainedPreparation.sustainedSample(event, id, at);
                 if (
                     batch.prepared == null && otherSubject(sample.fields().get(subjectId), subject)
-                ) continue;
+                ) {
+                    continue;
+                }
                 for (var row : JournalInputRows.expand(
                     batch.prepared,
                     batch.input.steps(),
@@ -131,13 +136,14 @@ final class JournalWindowReduction {
                         identity != null &&
                         identity.status() == ScalarValue.Status.OK &&
                         !identity.isNull();
-                    if (knownSubject && !subject.literal().equals(identity.literal())) continue;
+                    if (knownSubject && !subject.literal().equals(identity.literal())) {
+                        continue;
+                    }
                     String reason = unresolvedReason(row, knownSubject, sample);
                     if (reason != null) {
-                        if (unresolved == null) unresolved = ScalarValue.unknown(
-                            reason,
-                            List.of(id)
-                        );
+                        if (unresolved == null) {
+                            unresolved = ScalarValue.unknown(reason, List.of(id));
+                        }
                         continue;
                     }
                     rows.add(
@@ -162,8 +168,12 @@ final class JournalWindowReduction {
             rows,
             batch.compilation.accessScopeDigest()
         );
-        if (!lowerBound && !result.isFailure() && unresolved != null) result = unresolved;
-        if (batch.prepared != null) batch.prepared.verifyManifests();
+        if (!lowerBound && !result.isFailure() && unresolved != null) {
+            result = unresolved;
+        }
+        if (batch.prepared != null) {
+            batch.prepared.verifyManifests();
+        }
         return new WindowPreview(VclCanonical.sha256(fingerprints.toString()), result);
     }
 
@@ -172,8 +182,12 @@ final class JournalWindowReduction {
         boolean knownSubject,
         VclSustainedPlan.Sample sample
     ) {
-        if (row.eligibility() != null) return "WINDOW_FILTER_UNKNOWN";
-        if (!knownSubject) return "WINDOW_SUBJECT_UNKNOWN";
+        if (row.eligibility() != null) {
+            return "WINDOW_FILTER_UNKNOWN";
+        }
+        if (!knownSubject) {
+            return "WINDOW_SUBJECT_UNKNOWN";
+        }
         return batch.timing.classify(sample.at(), sample.recordedAt()) ==
             VclTimingPlan.Admission.QUARANTINED_FUTURE
             ? "WINDOW_FUTURE_OBSERVATION"

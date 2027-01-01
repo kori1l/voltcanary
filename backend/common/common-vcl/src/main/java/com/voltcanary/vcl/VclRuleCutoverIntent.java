@@ -21,7 +21,9 @@ public record VclRuleCutoverIntent(
             bundleId == null ||
             !digest(bundleDigest) ||
             !digest(checkpointDigest)
-        ) throw new VclException("RULE_CUTOVER_INTENT_INVALID", "");
+        ) {
+            throw new VclException("RULE_CUTOVER_INTENT_INVALID", "");
+        }
     }
 
     public String reviewDigest(UUID account, UUID actor, UUID review, long grantEpoch) {

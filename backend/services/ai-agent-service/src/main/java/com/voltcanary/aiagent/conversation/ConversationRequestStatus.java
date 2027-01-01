@@ -11,7 +11,9 @@ public enum ConversationRequestStatus {
 
     @JsonCreator
     public static ConversationRequestStatus fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Protocol selection is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Protocol selection is required");
+        }
         return valueOf(value);
     }
 

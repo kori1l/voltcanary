@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,8 +124,10 @@ class NativeCollectionDraftTest {
             .toList();
         var registry = new SkillRegistry(VALIDATOR, all);
         var legacy = new SkillRegistry(VALIDATOR, previous);
-        var names = new java.util.HashSet<String>();
-        for (AgentTool tool : AgentTool.values()) names.add(tool.name());
+        var names = new HashSet<String>();
+        for (AgentTool tool : AgentTool.values()) {
+            names.add(tool.name());
+        }
         names.add("REFINE_DASHBOARD_REVIEW");
         names.add(DeviceGroupSkill.INTENT);
         assertEquals(legacy.versionDigest(), registry.versionDigest(names, Set.of()));

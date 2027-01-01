@@ -30,8 +30,12 @@ class CurrentWidgetInventoryTest {
             assertEquals(6, inventory.path("widgets").size());
             for (var item : inventory.path("widgets")) {
                 String key = item.path("key").asText();
-                if (key.startsWith("current_")) assertEquals("CURRENT", item.path("role").asText());
-                if (key.startsWith("history_")) assertEquals("HISTORY", item.path("role").asText());
+                if (key.startsWith("current_")) {
+                    assertEquals("CURRENT", item.path("role").asText());
+                }
+                if (key.startsWith("history_")) {
+                    assertEquals("HISTORY", item.path("role").asText());
+                }
                 assertTrue(item.path("binding").isObject());
                 assertTrue(item.at("/breakpoints/desktop/w").asInt() > 0);
             }

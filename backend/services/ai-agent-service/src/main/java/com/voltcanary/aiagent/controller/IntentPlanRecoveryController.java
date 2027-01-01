@@ -49,7 +49,9 @@ public class IntentPlanRecoveryController {
         @PathVariable("id") UUID id
     ) {
         var recovery = recovery(authorization, id);
-        if (recovery.plan() == null) throw IntentPlans.conflict("INITIAL_PLAN_AWAITS_INPUT");
+        if (recovery.plan() == null) {
+            throw IntentPlans.conflict("INITIAL_PLAN_AWAITS_INPUT");
+        }
         return recovery.plan();
     }
 

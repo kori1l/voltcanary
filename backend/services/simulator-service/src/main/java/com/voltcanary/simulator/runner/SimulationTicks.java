@@ -59,7 +59,9 @@ class SimulationTicks {
             active.stopOwned(runId, denied.decision().reason().name());
             return;
         }
-        if (!active.extendLease(runId, model)) return;
+        if (!active.extendLease(runId, model)) {
+            return;
+        }
         if (
             model.profile() == SimulationProfile.VEHICLE_GPS &&
             clock.instant().isAfter(run.getStartedAt().plus(model.duration()))
@@ -68,8 +70,12 @@ class SimulationTicks {
             return;
         }
         long number = run.getGeneratedPoints() + 1;
-        if (!telemetry.sendPoint(run, number, model, sourceToken)) return;
+        if (!telemetry.sendPoint(run, number, model, sourceToken)) {
+            return;
+        }
         // The end of a run forgets the generator state, but this tick can have created it again.
-        if (!active.recordPoint(runId, number, model)) telemetry.forget(runId);
+        if (!active.recordPoint(runId, number, model)) {
+            telemetry.forget(runId);
+        }
     }
 }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.service.DashboardMaintenanceReads;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -20,7 +22,7 @@ public class DashboardMaintenanceController {
 
     @PostMapping("/workspaces/{workspace}/maintenance/query")
     public ObjectNode workspaceRead(
-        @org.springframework.web.bind.annotation.PathVariable java.util.UUID workspace,
+        @PathVariable UUID workspace,
         @RequestHeader("Authorization") String authorization,
         @RequestBody DashboardOwnerReadRequest request
     ) {

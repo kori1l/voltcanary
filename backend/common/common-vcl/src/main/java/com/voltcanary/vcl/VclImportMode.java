@@ -11,7 +11,9 @@ public enum VclImportMode {
 
     @JsonCreator
     public static VclImportMode fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Import selection is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Import selection is required");
+        }
         return valueOf(value);
     }
 

@@ -27,7 +27,9 @@ final class PrimaryPlannerBindings {
                 authority.capabilities()
             );
             for (var rule : manifest.parameterRules()) {
-                if (intent.inputKeys().contains(rule.field())) types.put(rule.field(), rule.type());
+                if (intent.inputKeys().contains(rule.field())) {
+                    types.put(rule.field(), rule.type());
+                }
             }
             inputs.put(intent.intentId(), types);
             var produced = new LinkedHashMap<String, String>();

@@ -8,6 +8,7 @@ import com.voltcanary.analytics.domain.MlImportedMetricRow;
 import com.voltcanary.analytics.dto.MlCsvSchemaMapping;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -50,9 +51,9 @@ public class MlExternalImportParser {
         for (var record : table.records()) {
             long rowNumber = record.getRecordNumber() + 1;
             try {
-                if (record.size() != table.headers().size()) throw new IllegalArgumentException(
-                    "CSV_COLUMN_COUNT_MISMATCH"
-                );
+                if (record.size() != table.headers().size()) {
+                    throw new IllegalArgumentException("CSV_COLUMN_COUNT_MISMATCH");
+                }
                 var row = toImportedRow(
                     accountId,
                     importedFileId,
@@ -97,10 +98,7 @@ public class MlExternalImportParser {
 
         try (
             BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                    new java.io.ByteArrayInputStream(content),
-                    StandardCharsets.UTF_8
-                )
+                new InputStreamReader(new ByteArrayInputStream(content), StandardCharsets.UTF_8)
             )
         ) {
             String line;
@@ -353,9 +351,9 @@ public class MlExternalImportParser {
         UUID ownerAccountId = owners.computeIfAbsent(matchedDeviceId, id ->
             accessService.accountIdForDevice(id, null)
         );
-        if (!accountId.equals(ownerAccountId)) throw new IllegalArgumentException(
-            "DEVICE_OWNERSHIP_MISMATCH"
-        );
+        if (!accountId.equals(ownerAccountId)) {
+            throw new IllegalArgumentException("DEVICE_OWNERSHIP_MISMATCH");
+        }
         row.setMatchedDeviceId(matchedDeviceId);
     }
 

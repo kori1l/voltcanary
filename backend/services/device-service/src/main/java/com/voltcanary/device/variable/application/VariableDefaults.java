@@ -14,6 +14,7 @@ import com.voltcanary.device.variable.port.VariableDefaultStore;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ public class VariableDefaults {
         if (definition.archived() || definition.version() != edit.expectedVersion()) {
             throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed or archived");
         }
-        java.util.Objects.requireNonNull(edit.sourceType(), "Source type is required");
+        Objects.requireNonNull(edit.sourceType(), "Source type is required");
         var revision = variables.revision(variable, edit.revision());
         if (
             revision.state() != VariableRevisionState.PUBLISHED ||
@@ -62,9 +63,13 @@ public class VariableDefaults {
     public List<Outcome> reconcile(AuthenticatedUser user, String type, UUID variable) {
         UUID account = accounts.currentAccount(user).getId();
         var definition = variables.get(account, type, variable);
-        if (definition.archived()) return List.of();
+        if (definition.archived()) {
+            return List.of();
+        }
         var configured = defaults.find(variable);
-        if (configured.isEmpty() || definition.defaultRevision() == null) return List.of();
+        if (configured.isEmpty() || definition.defaultRevision() == null) {
+            return List.of();
+        }
         var binding = configured.orElseThrow();
         DataSourceType sourceType = binding.sourceType();
         Map<String, String> paths = binding.inputPaths();
@@ -107,11 +112,13 @@ public class VariableDefaults {
         Map<String, String> paths
     ) {
         List<UUID> candidates = defaults.activeSources(device, sourceType);
-        if (candidates.size() != VariablePolicy.UNAMBIGUOUS_SOURCE_COUNT) return new Outcome(
-            device,
-            VariableDefaultStatus.UNBOUND,
-            "Select exactly one source of the configured role"
-        );
+        if (candidates.size() != VariablePolicy.UNAMBIGUOUS_SOURCE_COUNT) {
+            return new Outcome(
+                device,
+                VariableDefaultStatus.UNBOUND,
+                "Select exactly one source of the configured role"
+            );
+        }
         // Validate before mutation; a policy mismatch is a visible unbound outcome.
         try {
             bindings.inherit(

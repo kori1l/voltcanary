@@ -18,9 +18,13 @@ import com.voltcanary.ingestion.source.SourceTokenValidator;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 class SourceResolverTest {
 
@@ -28,21 +32,16 @@ class SourceResolverTest {
     private final SourceResolver resolver = new SourceResolver(
         cache,
         new SourceTokenValidator(),
-        org.mockito.Mockito.mock(SourceRegistryLookup.class)
+        Mockito.mock(SourceRegistryLookup.class)
     );
 
     @Test
     void coldCacheRecoversAuthenticatedPolicyAndCachesItWithoutRotatingCredentials() {
-        var registry = org.mockito.Mockito.mock(
-            com.voltcanary.ingestion.source.SourceRegistryLookup.class
-        );
+        var registry = Mockito.mock(SourceRegistryLookup.class);
         var coldCache = new SourceRegistryCache();
         var recovering = new SourceResolver(coldCache, new SourceTokenValidator(), registry);
         var original = source("valid-test-token", UUID.randomUUID(), "ACTIVE", "REST");
-        var mapping = Map.<String, Object>of(
-            "telemetryPolicy",
-            Map.of("fields", java.util.List.of())
-        );
+        var mapping = Map.<String, Object>of("telemetryPolicy", Map.of("fields", List.of()));
         var registered = new InternalDataSourceResponse(
             original.accountId(),
             original.deviceId(),
@@ -56,25 +55,21 @@ class SourceResolverTest {
             mapping,
             10L
         );
-        org.mockito.Mockito.when(registry.tokenPrefix(original.tokenPrefix())).thenReturn(
-            java.util.Optional.of(registered)
+        Mockito.when(registry.tokenPrefix(original.tokenPrefix())).thenReturn(
+            Optional.of(registered)
         );
         assertThat(recovering.resolve(message("valid-test-token")).mapping()).isEqualTo(mapping);
         assertThat(recovering.resolve(message("valid-test-token")).deviceId()).isEqualTo(
             original.deviceId()
         );
-        org.mockito.Mockito.verify(registry, org.mockito.Mockito.times(1)).tokenPrefix(
-            original.tokenPrefix()
-        );
-        var outage = org.mockito.Mockito.mock(
-            com.voltcanary.ingestion.source.SourceRegistryLookup.class
-        );
-        org.mockito.Mockito.when(
-            outage.tokenPrefix(org.mockito.ArgumentMatchers.anyString())
-        ).thenThrow(new ApplicationFailure(
+        Mockito.verify(registry, Mockito.times(1)).tokenPrefix(original.tokenPrefix());
+        var outage = Mockito.mock(SourceRegistryLookup.class);
+        Mockito.when(outage.tokenPrefix(ArgumentMatchers.anyString())).thenThrow(
+            new ApplicationFailure(
                 IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
                 "Source registry unavailable"
-            ));
+            )
+        );
         assertThatThrownBy(() ->
             new SourceResolver(
                 new SourceRegistryCache(),
@@ -97,10 +92,11 @@ class SourceResolverTest {
     void rejectsInvalidToken() {
         cache.put(source("different-token", UUID.randomUUID(), "ACTIVE", "REST"), 1L);
 
-        assertThatThrownBy(() -> resolver.resolve(message("vc_src_live_test_token")))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
-            );
+        assertThatThrownBy(() ->
+            resolver.resolve(message("vc_src_live_test_token"))
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
+        );
     }
 
     @Test
@@ -117,10 +113,10 @@ class SourceResolverTest {
         String token = "vc_src_live_test_token";
         cache.put(source(token, UUID.randomUUID(), "REVOKED", "REST"), 1L);
 
-        assertThatThrownBy(() -> resolver.resolve(message(token)))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message(token))).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -141,10 +137,10 @@ class SourceResolverTest {
             false
         );
 
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -164,10 +160,10 @@ class SourceResolverTest {
             false
         );
 
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test
@@ -175,13 +171,20 @@ class SourceResolverTest {
         var registered = source(null, UUID.randomUUID(), "ACTIVE", "MQTT");
         cache.put(registered, 1L);
         var message = new IncomingTelemetryMessage(
-            registered.externalId(), null, UUID.randomUUID(), Instant.now(), Instant.now(),
-            Map.of("activePowerW", 120), TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
-            IngestionContext.empty(), false);
-        assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
-                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
-            );
+            registered.externalId(),
+            null,
+            UUID.randomUUID(),
+            Instant.now(),
+            Instant.now(),
+            Map.of("activePowerW", 120),
+            TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
+            IngestionContext.empty(),
+            false
+        );
+        assertThatThrownBy(() -> resolver.resolve(message)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+        );
     }
 
     @Test

@@ -69,10 +69,9 @@ record DueIntervalWindow(
         requireSchedule(recipe.planDigest().equals(evaluator.planDigest()));
         var prior = recipe.previousFinal() == null ? null : prior(store, due, recipe);
         if (prior != null && prior.referenceOverride() != null) {
-            if (restored == null || ownerContext.checkpoints == null) throw new VclException(
-                "INTERVAL_REFERENCE_CHANGED",
-                ""
-            );
+            if (restored == null || ownerContext.checkpoints == null) {
+                throw new VclException("INTERVAL_REFERENCE_CHANGED", "");
+            }
             var corrected = ownerContext.checkpoints.restoreWindowReferences(
                 active,
                 compiler,
@@ -184,6 +183,8 @@ record DueIntervalWindow(
     }
 
     static void requireSchedule(boolean valid) {
-        if (!valid) throw new VclException(SCHEDULE_CHANGED, "");
+        if (!valid) {
+            throw new VclException(SCHEDULE_CHANGED, "");
+        }
     }
 }

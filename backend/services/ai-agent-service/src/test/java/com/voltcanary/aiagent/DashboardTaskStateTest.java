@@ -3,6 +3,7 @@ package com.voltcanary.aiagent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
@@ -144,7 +145,7 @@ class DashboardTaskStateTest {
             .containsEntry(first, "source-A")
             .containsEntry(second, "source-B");
         assertThat(failed.selection().sourcesByDevice()).doesNotContainKey(second);
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var mapper = new ObjectMapper().findAndRegisterModules();
         assertThat(
             mapper
                 .readValue(mapper.writeValueAsString(continued), DashboardTaskState.class)

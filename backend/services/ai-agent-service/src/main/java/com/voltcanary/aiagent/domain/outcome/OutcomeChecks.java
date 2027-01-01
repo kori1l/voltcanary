@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.domain.DashboardWidgetRole;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -28,9 +30,15 @@ final class OutcomeChecks {
         facts(input, base, candidate, failures);
         inventory(input, base, candidate, failures);
         candidate.widgets().forEach((id, widget) -> {
-            if (!consistentBinding(widget)) failures.accept(
-                VerificationFailure.widget(VerificationCheck.WIDGET_BINDING_CONSISTENT, id, QUERY)
-            );
+            if (!consistentBinding(widget)) {
+                failures.accept(
+                    VerificationFailure.widget(
+                        VerificationCheck.WIDGET_BINDING_CONSISTENT,
+                        id,
+                        QUERY
+                    )
+                );
+            }
         });
     }
 
@@ -156,7 +164,7 @@ final class OutcomeChecks {
     private static Stream<VerificationFailure> wrongSize(
         String id,
         DashboardLayouts layouts,
-        java.util.function.BiPredicate<DashboardBreakpoint, DashboardLayouts.Placement> wrong
+        BiPredicate<DashboardBreakpoint, DashboardLayouts.Placement> wrong
     ) {
         return layouts
             .breakpoints()
@@ -178,7 +186,7 @@ final class OutcomeChecks {
         DefinitionView candidate,
         Consumer<VerificationFailure> failures
     ) {
-        var before = base == null ? java.util.Set.<String>of() : base.widgets().keySet();
+        var before = base == null ? Set.<String>of() : base.widgets().keySet();
         var after = candidate.widgets();
         for (String id : before) {
             boolean requested =
@@ -191,12 +199,16 @@ final class OutcomeChecks {
                             expected.outcome() instanceof ExpectedOutcome.WidgetRemoved removed &&
                             removed.widgetId().equals(id)
                     );
-            if (!after.containsKey(id) && !requested) failures.accept(
-                VerificationFailure.widget(VerificationCheck.REMOVAL_REQUESTED, id, List.of())
-            );
+            if (!after.containsKey(id) && !requested) {
+                failures.accept(
+                    VerificationFailure.widget(VerificationCheck.REMOVAL_REQUESTED, id, List.of())
+                );
+            }
         }
         for (String id : after.keySet()) {
-            if (before.contains(id)) continue;
+            if (before.contains(id)) {
+                continue;
+            }
             boolean requested =
                 input.mask().permits(id, WidgetChanges.Kind.CREATE) &&
                 input
@@ -209,18 +221,26 @@ final class OutcomeChecks {
                             (expected.outcome() instanceof ExpectedOutcome.WidgetRole role &&
                                 role.widgetId().equals(id))
                     );
-            if (!requested) failures.accept(
-                VerificationFailure.widget(VerificationCheck.CREATION_REQUESTED, id, List.of())
-            );
+            if (!requested) {
+                failures.accept(
+                    VerificationFailure.widget(VerificationCheck.CREATION_REQUESTED, id, List.of())
+                );
+            }
             boolean duplicate = after
                 .entrySet()
                 .stream()
                 .anyMatch(
                     other -> !other.getKey().equals(id) && sameView(other.getValue(), after.get(id))
                 );
-            if (duplicate) failures.accept(
-                VerificationFailure.widget(VerificationCheck.EXISTING_WIDGET_REUSED, id, List.of())
-            );
+            if (duplicate) {
+                failures.accept(
+                    VerificationFailure.widget(
+                        VerificationCheck.EXISTING_WIDGET_REUSED,
+                        id,
+                        List.of()
+                    )
+                );
+            }
         }
     }
 
@@ -249,20 +269,32 @@ final class OutcomeChecks {
         var devices = JsonDifferences.at(widget, WidgetField.DEVICES.valuePath());
         var series = JsonDifferences.at(widget, SERIES);
         if (!series.isMissingNode()) {
-            if (!series.isArray() || series.size() != devices.size()) return false;
+            if (!series.isArray() || series.size() != devices.size()) {
+                return false;
+            }
             var metric = JsonDifferences.at(widget, WidgetField.METRIC.valuePath());
             for (int index = 0; index < series.size(); index++) {
                 var item = series.get(index);
                 if (
                     !item.path(SERIES_DEVICE).equals(devices.path(index)) ||
                     !item.path(SERIES_METRIC).equals(metric)
-                ) return false;
+                ) {
+                    return false;
+                }
             }
         }
         var sources = JsonDifferences.at(widget, VEHICLE_SOURCES);
-        if (sources.isMissingNode()) return true;
-        if (!sources.isObject() || sources.size() != devices.size()) return false;
-        for (var device : devices) if (!sources.has(device.asText())) return false;
+        if (sources.isMissingNode()) {
+            return true;
+        }
+        if (!sources.isObject() || sources.size() != devices.size()) {
+            return false;
+        }
+        for (var device : devices) {
+            if (!sources.has(device.asText())) {
+                return false;
+            }
+        }
         return true;
     }
 }

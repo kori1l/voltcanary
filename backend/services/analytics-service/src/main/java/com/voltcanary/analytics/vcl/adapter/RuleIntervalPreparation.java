@@ -9,6 +9,7 @@ import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPrevie
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
+import com.voltcanary.vcl.VclCoverageSearch;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
@@ -16,11 +17,15 @@ import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclWindowEmission;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 final class RuleIntervalPreparation {
 
@@ -71,10 +76,9 @@ final class RuleIntervalPreparation {
     }
 
     String sourceCutDigest() {
-        if (snapshot.journals.size() != 1) throw new VclException(
-            "WINDOW_DIRECT_JOURNAL_REQUIRED",
-            ""
-        );
+        if (snapshot.journals.size() != 1) {
+            throw new VclException("WINDOW_DIRECT_JOURNAL_REQUIRED", "");
+        }
         return snapshot.journals.values().iterator().next().cutDigest();
     }
 
@@ -118,15 +122,13 @@ final class RuleIntervalPreparation {
             .map(VclCompilation.Node::method)
             .filter(
                 method ->
-                    !java.util.Set.of(VclGraphMethod.LOOKUP_ASOF, VclGraphMethod.FILTER).contains(
-                        method
-                    )
+                    !Set.of(VclGraphMethod.LOOKUP_ASOF, VclGraphMethod.FILTER).contains(method)
             )
             .toList();
         if (
             methods.size() != REQUIRED_PROFILE_METHODS ||
-            !java.util.Set.copyOf(methods).equals(
-                java.util.Set.of(
+            !Set.copyOf(methods).equals(
+                Set.of(
                     VclGraphMethod.READ_STREAM,
                     VclGraphMethod.INTERVAL_UNION_WINDOW,
                     VclGraphMethod.COMPARE,
@@ -156,7 +158,9 @@ final class RuleIntervalPreparation {
             .stream()
             .filter(dependency -> dependency.kind() == VclMetadata.Resource.BINDING)
             .toList();
-        if (sources.size() != 1) throw new VclException("INTERVAL_SOURCE_COVERAGE_UNAVAILABLE", "");
+        if (sources.size() != 1) {
+            throw new VclException("INTERVAL_SOURCE_COVERAGE_UNAVAILABLE", "");
+        }
         var source = sources.getFirst();
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
@@ -166,12 +170,9 @@ final class RuleIntervalPreparation {
         }
         var schema = journal.binding(source.id(), source.revision()).orElseThrow().definition();
         var latest = timing.windowCloseDueAt(
-            Instant.EPOCH.plus(
-                plan.maximumReportingRangeUs(schema),
-                java.time.temporal.ChronoUnit.MICROS
-            )
+            Instant.EPOCH.plus(plan.maximumReportingRangeUs(schema), ChronoUnit.MICROS)
         );
-        if (latest.isAfter(Instant.EPOCH.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL))) {
+        if (latest.isAfter(Instant.EPOCH.plus(VclCoverageSearch.MAX_INTERVAL))) {
             throw new VclException("INTERVAL_COVERAGE_RANGE_LIMIT", "");
         }
         owner.reauthorizeInputs();
@@ -206,7 +207,7 @@ final class RuleIntervalPreparation {
         String subjectDigest,
         VclWindowPlan.Window window,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         return finalizeJournalIntervalUnion(
             snapshot.compile(compiler),
@@ -228,7 +229,7 @@ final class RuleIntervalPreparation {
         VclWindowPlan.Window window,
         Instant through,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         var compilation = snapshot.compile(compiler);
         requireIntervalLowerBound(compilation, nodeId, window, through);
@@ -271,7 +272,7 @@ final class RuleIntervalPreparation {
         VclWindowPlan.Window window,
         Instant measuredThrough,
         long minimumCheckpoint,
-        java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
+        BiFunction<Instant, Instant, UUID> discoverProof
     ) {
         var plan = VclIntervalUnionPlan.compile(compilation, nodeId, owner);
         var timing = VclTimingPlan.compile(compilation);
@@ -287,7 +288,9 @@ final class RuleIntervalPreparation {
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(source.id(), source.revision())
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
         if (
             minimumCheckpoint > VclObservationReadiness.checkpoint(journal.capturedHeadCheckpoint())
         ) {
@@ -297,23 +300,25 @@ final class RuleIntervalPreparation {
         var horizon = plan.reportingHorizon(window, measuredThrough, definition);
         var from = window.startInclusive();
         var due = timing.windowCloseDueAt(horizon);
-        if (
-            java.time.Duration.between(from, due).compareTo(
-                com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL
-            ) > 0
-        ) {
+        if (Duration.between(from, due).compareTo(VclCoverageSearch.MAX_INTERVAL) > 0) {
             throw new VclException("INTERVAL_COVERAGE_RANGE_LIMIT", "");
         }
         UUID proofId = discoverProof.apply(from, due);
-        if (proofId == null) return Optional.empty();
+        if (proofId == null) {
+            return Optional.empty();
+        }
         var proof = journal.coverage(proofId, from, due, true);
-        if (!proof.qualifiesEventTime()) return Optional.empty();
+        if (!proof.qualifiesEventTime()) {
+            return Optional.empty();
+        }
         // The sealed reference manifests are a separate gate, not source event-time progress.
         if (
             proof.evidence().until().isBefore(due) ||
             timing.classify(proof.evidence().until(), proof.acceptedAt()) ==
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
-        ) return Optional.empty();
+        ) {
+            return Optional.empty();
+        }
         var covered = journal.forFinalization(proof);
         var result = previewJournalIntervalUnion(
             compilation,
@@ -327,11 +332,12 @@ final class RuleIntervalPreparation {
             horizon,
             measuredThrough
         );
-        if (!proof.equals(covered.coverage(proofId, from, due))) throw new VclException(
-            "INTERVAL_COVERAGE_CHANGED",
-            ""
-        );
-        if (prepared != null) prepared.verifyManifests();
+        if (!proof.equals(covered.coverage(proofId, from, due))) {
+            throw new VclException("INTERVAL_COVERAGE_CHANGED", "");
+        }
+        if (prepared != null) {
+            prepared.verifyManifests();
+        }
         owner.reauthorizeInputs();
         return Optional.of(
             new IntervalFinalization(
@@ -372,8 +378,12 @@ final class RuleIntervalPreparation {
                 source.config().path("schemaRevision").longValue()
             )
         );
-        if (journal == null) throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
-        if (covered != null) journal = covered;
+        if (journal == null) {
+            throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
+        }
+        if (covered != null) {
+            journal = covered;
+        }
         var plan = VclIntervalUnionPlan.compile(compilation, nodeId, owner);
         var horizon = reportingHorizon;
         if (horizon == null) {
@@ -398,9 +408,9 @@ final class RuleIntervalPreparation {
                 window.endExclusive().toString()
             )
         );
-        if (!measuredThrough.equals(window.endExclusive())) fingerprints
-            .append("\nprefix\n")
-            .append(measuredThrough);
+        if (!measuredThrough.equals(window.endExclusive())) {
+            fingerprints.append("\nprefix\n").append(measuredThrough);
+        }
         var rows = new ArrayList<VclIntervalUnionPlan.Row>();
         UUID future = null;
         // A report can arrive after the measured window and still overlap it.
@@ -414,13 +424,14 @@ final class RuleIntervalPreparation {
                 horizon
             );
             byteBudget -= page.bytes().length;
-            if (byteBudget < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            if (byteBudget < 0) {
+                throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
+            }
             for (var event : page.observations()) {
                 var id = UUID.fromString(event.path("inputEventId").textValue());
-                if (rows.size() >= VclIntervalUnionKernel.MAX_INPUTS) throw new VclException(
-                    "INTERVAL_INPUT_LIMIT",
-                    ""
-                );
+                if (rows.size() >= VclIntervalUnionKernel.MAX_INPUTS) {
+                    throw new VclException("INTERVAL_INPUT_LIMIT", "");
+                }
                 var sample = RuleSustainedPreparation.sustainedSample(
                     event,
                     id,
@@ -454,10 +465,9 @@ final class RuleIntervalPreparation {
             rows,
             owner.accessScopeDigest()
         );
-        if (future != null && !result.isFailure()) result = ScalarValue.unknown(
-            "INTERVAL_FUTURE_OBSERVATION",
-            List.of(future)
-        );
+        if (future != null && !result.isFailure()) {
+            result = ScalarValue.unknown("INTERVAL_FUTURE_OBSERVATION", List.of(future));
+        }
         owner.reauthorizeInputs();
         return new WindowPreview(VclCanonical.sha256(fingerprints.toString()), result);
     }

@@ -6,12 +6,15 @@ import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +31,9 @@ public class ReviewedVehicleMonitoring {
         EXPIRED;
 
         private static ReviewStatus of(Long appliedRevision, Instant expiresAt, Instant now) {
-            if (appliedRevision != null) return SUCCEEDED;
+            if (appliedRevision != null) {
+                return SUCCEEDED;
+            }
             return now.isBefore(expiresAt) ? PREPARED : EXPIRED;
         }
     }
@@ -65,7 +70,7 @@ public class ReviewedVehicleMonitoring {
         this.mapper = mapper;
         postgres = Boolean.TRUE.equals(
             jdbc.execute(
-                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) c ->
+                (ConnectionCallback<Boolean>) c ->
                     DatabaseDriver.fromProductName(c.getMetaData().getDatabaseProductName()) ==
                     DatabaseDriver.POSTGRESQL
             )
@@ -122,10 +127,12 @@ public class ReviewedVehicleMonitoring {
             return review;
         }
         var base = current(user, device);
-        if (base.revision() != proposal.expectedRevision()) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-            "Monitoring settings changed; reload and review again"
-        );
+        if (base.revision() != proposal.expectedRevision()) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                "Monitoring settings changed; reload and review again"
+            );
+        }
         UUID id = UUID.randomUUID();
         Instant expiry = now().plus(REVIEW_TTL);
         String before = encode(base.settings()),
@@ -197,15 +204,21 @@ public class ReviewedVehicleMonitoring {
                 "Monitoring confirmation differs from the review"
             );
         }
-        if (review.status() == ReviewStatus.SUCCEEDED) return review;
-        if (!now().isBefore(review.expiresAt())) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_REVIEW_EXPIRED,
-            "Monitoring review expired"
-        );
-        if (current(user, device).revision() != review.baseRevision()) throw new ApplicationFailure(
-            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-            "Monitoring settings changed; reload and review again"
-        );
+        if (review.status() == ReviewStatus.SUCCEEDED) {
+            return review;
+        }
+        if (!now().isBefore(review.expiresAt())) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_REVIEW_EXPIRED,
+                "Monitoring review expired"
+            );
+        }
+        if (current(user, device).revision() != review.baseRevision()) {
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                "Monitoring settings changed; reload and review again"
+            );
+        }
         long next = Math.addExact(review.baseRevision(), 1);
         if (review.baseRevision() == 0) {
             jdbc.update(
@@ -226,10 +239,12 @@ public class ReviewedVehicleMonitoring {
                 device,
                 review.baseRevision()
             );
-            if (changed != 1) throw new ApplicationFailure(
-                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
-                "Monitoring settings changed"
-            );
+            if (changed != 1) {
+                throw new ApplicationFailure(
+                    TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                    "Monitoring settings changed"
+                );
+            }
         }
         jdbc.update(
             "update telemetry.vehicle_monitoring_reviews set applied_revision=? where id=?",
@@ -259,7 +274,7 @@ public class ReviewedVehicleMonitoring {
         return jdbc
             .queryForObject(
                 postgres ? "select clock_timestamp()" : "select current_timestamp",
-                java.time.OffsetDateTime.class
+                OffsetDateTime.class
             )
             .toInstant();
     }
@@ -289,7 +304,7 @@ public class ReviewedVehicleMonitoring {
             return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))
             );
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

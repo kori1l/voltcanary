@@ -18,7 +18,9 @@ public enum VclWorkerOperation {
     WINDOW_ALERT_SETTLEMENT;
 
     public static VclWorkerOperation fromWire(String value) {
-        if (value == null) throw new IllegalArgumentException("Worker operation is required");
+        if (value == null) {
+            throw new IllegalArgumentException("Worker operation is required");
+        }
         return valueOf(value);
     }
 }

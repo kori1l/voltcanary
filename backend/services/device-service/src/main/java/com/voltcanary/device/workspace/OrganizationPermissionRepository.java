@@ -14,22 +14,34 @@ public class OrganizationPermissionRepository {
     private final JdbcTemplate jdbc;
 
     public Set<OrganizationCapability> list(UUID workspace, UUID subject) {
-        return Set.copyOf(jdbc.query(
-            "SELECT capability FROM organization_capabilities WHERE workspace_id=? AND user_id=?",
-            (row, index) -> OrganizationCapability.valueOf(row.getString("capability")),
-            workspace, subject
-        ));
+        return Set.copyOf(
+            jdbc.query(
+                "SELECT capability FROM organization_capabilities WHERE workspace_id=? AND user_id=?",
+                (row, index) -> OrganizationCapability.valueOf(row.getString("capability")),
+                workspace,
+                subject
+            )
+        );
     }
 
-    public void replace(UUID workspace, UUID account, UUID subject, Set<OrganizationCapability> values) {
+    public void replace(
+        UUID workspace,
+        UUID account,
+        UUID subject,
+        Set<OrganizationCapability> values
+    ) {
         jdbc.update(
             "DELETE FROM organization_capabilities WHERE workspace_id=? AND user_id=?",
-            workspace, subject
+            workspace,
+            subject
         );
         for (var capability : values) {
             jdbc.update(
                 "INSERT INTO organization_capabilities(workspace_id, account_id, user_id, capability) VALUES (?,?,?,?)",
-                workspace, account, subject, capability.name()
+                workspace,
+                account,
+                subject,
+                capability.name()
             );
         }
     }

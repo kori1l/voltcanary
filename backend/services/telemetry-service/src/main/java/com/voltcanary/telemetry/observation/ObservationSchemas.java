@@ -29,25 +29,30 @@ public class ObservationSchemas {
         var pin = event.pin();
         var definition = definition(pin, event.canonicalDefinition());
         ObservationProjection.validateSchema(definition);
-        if (!fence.writable(pin.deviceId())) return;
+        if (!fence.writable(pin.deviceId())) {
+            return;
+        }
         var existing = find(pin);
         if (existing.isPresent()) {
-            if (!existing.get().equals(definition)) throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_SCHEMA_CONFLICT
-            );
+            if (!existing.get().equals(definition)) {
+                throw new ObservationCaptureUnavailable(
+                    ObservationFailureCode.OBSERVATION_SCHEMA_CONFLICT
+                );
+            }
             return;
         }
         var streams = jdbc.queryForList(
             "SELECT account_id,device_id FROM cfg_observation_stream WHERE binding_id=?",
             pin.bindingId()
         );
-        if (streams.isEmpty()) jdbc.update(
-            "INSERT INTO cfg_observation_stream(binding_id,account_id,device_id) VALUES(?,?,?)",
-            pin.bindingId(),
-            pin.accountId(),
-            pin.deviceId()
-        );
-        else if (
+        if (streams.isEmpty()) {
+            jdbc.update(
+                "INSERT INTO cfg_observation_stream(binding_id,account_id,device_id) VALUES(?,?,?)",
+                pin.bindingId(),
+                pin.accountId(),
+                pin.deviceId()
+            );
+        } else if (
             !pin.accountId().equals(streams.getFirst().get("account_id")) ||
             !pin.deviceId().equals(streams.getFirst().get("device_id"))
         ) {
@@ -114,9 +119,11 @@ public class ObservationSchemas {
             !pin.bindingId().toString().equals(value.path("id").asText()) ||
             !value.path("schemaRevision").isIntegralNumber() ||
             value.path("schemaRevision").asLong() != pin.schemaRevision()
-        ) throw new ObservationCaptureUnavailable(
-            ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
-        );
+        ) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_SCHEMA_INVALID
+            );
+        }
         return value;
     }
 }

@@ -15,6 +15,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -55,7 +56,7 @@ class ModbusPollDeadlineTest {
                     return input.read();
                 }
             });
-            java.util.concurrent.Callable<Boolean> serveHealthy = () -> {
+            Callable<Boolean> serveHealthy = () -> {
                 try (var socket = healthy.accept()) {
                     var request = socket.getInputStream().readNBytes(REQUEST_BYTES);
                     reply(request, new DataOutputStream(socket.getOutputStream()));
@@ -65,19 +66,30 @@ class ModbusPollDeadlineTest {
             var client = new DigitalPetriModbusTcpClientOperations(host -> {});
             // Initialize Netty and its codecs before measuring the two-read wire deadline.
             var warmup = pool.submit(serveHealthy);
-            assertThat(client.read(config(healthy, false)).getFirst().registers()).containsExactly(301);
+            assertThat(client.read(config(healthy, false)).getFirst().registers()).containsExactly(
+                301
+            );
             assertThat(warmup.get()).isTrue();
             var sibling = pool.submit(serveHealthy);
             long started = System.nanoTime();
             var group = pool.submit(() -> client.read(config(slow, true)));
             assertThat(firstRead.await(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
-            assertThat(client.read(config(healthy, false)).getFirst().registers()).containsExactly(301);
+            assertThat(client.read(config(healthy, false)).getFirst().registers()).containsExactly(
+                301
+            );
             assertThat(sibling.get()).isTrue();
             assertThat(group.isDone()).isFalse();
-            assertThatThrownBy(group::get).isInstanceOf(ExecutionException.class)
-                .cause().isInstanceOfSatisfying(AdapterFailure.class, failure ->
-                    assertThat(AdapterFailure.classify(failure)).isEqualTo(AdapterFailure.Code.TIMEOUT));
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(POLL_TIMEOUT.plus(CLEANUP_MARGIN));
+            assertThatThrownBy(group::get)
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOfSatisfying(AdapterFailure.class, failure ->
+                    assertThat(AdapterFailure.classify(failure)).isEqualTo(
+                        AdapterFailure.Code.TIMEOUT
+                    )
+                );
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(
+                POLL_TIMEOUT.plus(CLEANUP_MARGIN)
+            );
             assertThat(stalled.get()).isEqualTo(-1);
             assertThat(secondRead.getCount()).isZero();
         }
@@ -91,19 +103,35 @@ class ModbusPollDeadlineTest {
 
     private static void reply(byte[] request, DataOutputStream output) throws Exception {
         assertThat(request).hasSize(REQUEST_BYTES);
-        output.write(new byte[] {request[0], request[1], 0, 0, 0, 5, 1, 3, 2, 1, 45});
+        output.write(new byte[] { request[0], request[1], 0, 0, 0, 5, 1, 3, 2, 1, 45 });
         output.flush();
     }
 
     private static ModbusTcpAdapterConfig config(ServerSocket server, boolean grouped) {
         var first = register("power", 0);
         var registers = grouped ? List.of(first, register("voltage", 1)) : List.of(first);
-        return new ModbusTcpAdapterConfig(server.getInetAddress().getHostAddress(), server.getLocalPort(),
-            1, POLL_TIMEOUT, POLL_TIMEOUT, ModbusTimestampPolicy.POLL_TIME, registers);
+        return new ModbusTcpAdapterConfig(
+            server.getInetAddress().getHostAddress(),
+            server.getLocalPort(),
+            1,
+            POLL_TIMEOUT,
+            POLL_TIMEOUT,
+            ModbusTimestampPolicy.POLL_TIME,
+            registers
+        );
     }
 
     private static ModbusRegisterMapping register(String metric, int address) {
-        return new ModbusRegisterMapping(metric, ModbusRegisterFunction.HOLDING_REGISTER, address,
-            ModbusDataType.UINT16, 1, 0, null, ModbusByteOrder.BIG_ENDIAN, ModbusWordOrder.BIG_ENDIAN);
+        return new ModbusRegisterMapping(
+            metric,
+            ModbusRegisterFunction.HOLDING_REGISTER,
+            address,
+            ModbusDataType.UINT16,
+            1,
+            0,
+            null,
+            ModbusByteOrder.BIG_ENDIAN,
+            ModbusWordOrder.BIG_ENDIAN
+        );
     }
 }

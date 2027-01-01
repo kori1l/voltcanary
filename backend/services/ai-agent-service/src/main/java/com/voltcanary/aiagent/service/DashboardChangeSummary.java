@@ -42,7 +42,9 @@ final class DashboardChangeSummary {
         for (var difference : differences) {
             String id = difference.widgetId();
             var kind = kind(difference, mask);
-            if (kind == null) continue;
+            if (kind == null) {
+                continue;
+            }
             if (kind == RefinementChangeKind.LAYOUT_REFLOWED) {
                 reflowed = true;
                 continue;
@@ -63,15 +65,17 @@ final class DashboardChangeSummary {
             );
         }
         var changes = new ArrayList<>(result.values());
-        if (reflowed) changes.add(
-            new AssistantProtocol.RefinementChange(
-                RefinementChangeKind.LAYOUT_REFLOWED,
-                null,
-                null,
-                null,
-                null
-            )
-        );
+        if (reflowed) {
+            changes.add(
+                new AssistantProtocol.RefinementChange(
+                    RefinementChangeKind.LAYOUT_REFLOWED,
+                    null,
+                    null,
+                    null,
+                    null
+                )
+            );
+        }
         return changes.stream().limit(AssistantProtocol.MAX_REFINEMENT_CHANGES).toList();
     }
 
@@ -141,14 +145,22 @@ final class DashboardChangeSummary {
     }
 
     private static RefinementChangeKind widgetField(List<String> path) {
-        if (under(path, WidgetField.TITLE.valuePath())) return RefinementChangeKind.WIDGET_RENAMED;
-        if (under(path, WidgetField.PERIOD.valuePath())) return RefinementChangeKind.WIDGET_PERIOD;
-        if (under(path, WidgetField.TEXT.valuePath())) return RefinementChangeKind.WIDGET_TEXT;
+        if (under(path, WidgetField.TITLE.valuePath())) {
+            return RefinementChangeKind.WIDGET_RENAMED;
+        }
+        if (under(path, WidgetField.PERIOD.valuePath())) {
+            return RefinementChangeKind.WIDGET_PERIOD;
+        }
+        if (under(path, WidgetField.TEXT.valuePath())) {
+            return RefinementChangeKind.WIDGET_TEXT;
+        }
         if (
             under(path, QUERY) ||
             under(path, BINDING) ||
             under(path, WidgetField.VEHICLE_FIELD.valuePath())
-        ) return RefinementChangeKind.WIDGET_DATA;
+        ) {
+            return RefinementChangeKind.WIDGET_DATA;
+        }
         return RefinementChangeKind.WIDGET_DISPLAY;
     }
 
@@ -158,8 +170,12 @@ final class DashboardChangeSummary {
         DashboardChangeMask mask
     ) {
         var changes = mask.widgets().get(difference.widgetId());
-        if (changes == null) return RefinementChangeKind.LAYOUT_REFLOWED;
-        if (difference.changesSize()) return RefinementChangeKind.WIDGET_RESIZED;
+        if (changes == null) {
+            return RefinementChangeKind.LAYOUT_REFLOWED;
+        }
+        if (difference.changesSize()) {
+            return RefinementChangeKind.WIDGET_RESIZED;
+        }
         return changes.fields().contains(WidgetField.ORDER)
             ? RefinementChangeKind.WIDGET_MOVED
             : RefinementChangeKind.LAYOUT_REFLOWED;
@@ -174,7 +190,9 @@ final class DashboardChangeSummary {
     }
 
     private static String period(String wire) {
-        if (wire == null) return AssistantMessages.REFINEMENT_PERIOD_UNSET.text();
+        if (wire == null) {
+            return AssistantMessages.REFINEMENT_PERIOD_UNSET.text();
+        }
         return (switch (Period.fromWire(wire)) {
             case LAST_1_HOUR -> AssistantMessages.REFINEMENT_PERIOD_LAST_1_HOUR;
             case LAST_6_HOURS -> AssistantMessages.REFINEMENT_PERIOD_LAST_6_HOURS;
@@ -188,7 +206,9 @@ final class DashboardChangeSummary {
         var result = new LinkedHashMap<String, String>();
         for (var widget : definition.path(WIDGETS)) {
             String title = widget.path(TITLE).asText();
-            if (!title.isBlank()) result.put(widget.path(WIDGET_ID).asText(), title);
+            if (!title.isBlank()) {
+                result.put(widget.path(WIDGET_ID).asText(), title);
+            }
         }
         return result;
     }

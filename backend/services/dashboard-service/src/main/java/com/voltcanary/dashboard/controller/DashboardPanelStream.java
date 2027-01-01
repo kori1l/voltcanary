@@ -38,7 +38,9 @@ public class DashboardPanelStream {
         var groups = new Groups(output);
         try {
             var batch = queries.query(authorization, actor, id, request, false, groups);
-            if (!groups.delivered) line(output, batch);
+            if (!groups.delivered) {
+                line(output, batch);
+            }
             line(
                 output,
                 mapper
@@ -76,7 +78,9 @@ public class DashboardPanelStream {
             delivered = true;
             Map<String, JsonNode> scopes = new LinkedHashMap<>();
             group.scopes().forEach((key, value) -> {
-                if (sentScopes.add(key)) scopes.put(key, value);
+                if (sentScopes.add(key)) {
+                    scopes.put(key, value);
+                }
             });
             try {
                 line(

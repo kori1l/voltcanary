@@ -38,9 +38,11 @@ public sealed interface ExpectedOutcome {
         public WidgetValue {
             requireId(widgetId);
             Objects.requireNonNull(expected, "Expected value is required");
-            if (field.isGeometry()) throw new IllegalArgumentException(
-                "Use the width, height or order outcome for geometry"
-            );
+            if (field.isGeometry()) {
+                throw new IllegalArgumentException(
+                    "Use the width, height or order outcome for geometry"
+                );
+            }
         }
     }
 
@@ -66,7 +68,9 @@ public sealed interface ExpectedOutcome {
             if (
                 rows < DashboardCompositionLimits.MIN_HEIGHT_ROWS ||
                 rows > DashboardCompositionLimits.MAX_HEIGHT_ROWS
-            ) throw new IllegalArgumentException("Expected height is outside the row limits");
+            ) {
+                throw new IllegalArgumentException("Expected height is outside the row limits");
+            }
         }
     }
 
@@ -74,9 +78,9 @@ public sealed interface ExpectedOutcome {
     record WidgetOrder(List<String> widgetIds) implements ExpectedOutcome {
         public WidgetOrder {
             widgetIds = List.copyOf(widgetIds);
-            if (
-                widgetIds.isEmpty() || new HashSet<>(widgetIds).size() != widgetIds.size()
-            ) throw new IllegalArgumentException("Order needs distinct widget IDs");
+            if (widgetIds.isEmpty() || new HashSet<>(widgetIds).size() != widgetIds.size()) {
+                throw new IllegalArgumentException("Order needs distinct widget IDs");
+            }
         }
     }
 
@@ -88,8 +92,8 @@ public sealed interface ExpectedOutcome {
     }
 
     private static void requireId(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException(
-            "Outcome identity is required"
-        );
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Outcome identity is required");
+        }
     }
 }

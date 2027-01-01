@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
@@ -11,6 +12,8 @@ import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.SourceCaptureDescriptions;
 import com.voltcanary.device.configurable.application.SourceObservationReads;
+import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationRead;
@@ -18,17 +21,20 @@ import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import com.voltcanary.vcl.VclSourceCoverage;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class VclWorkerSourceControllerTest {
 
     @Test
     void signedExactReadRenewsLocalOwnerAndRejectsWrongScope() {
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var signing = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var actor = UUID.randomUUID();
         var account = UUID.randomUUID();
@@ -65,10 +71,8 @@ class VclWorkerSourceControllerTest {
         );
         assertSame(response, controller.capture(token, binding, 1));
         verify(owner).describe(argThat(value -> actor.equals(value.id())), eq(binding), eq(1L));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.capture(token, binding, 2)
-        );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () -> controller.capture(token, binding, 2));
+        assertThrows(ResponseStatusException.class, () ->
             controller.capture(token, UUID.randomUUID(), 1)
         );
         when(source.accountId()).thenReturn(UUID.randomUUID());
@@ -87,7 +91,7 @@ class VclWorkerSourceControllerTest {
             mock(DatasetDescriptions.class),
             new VclWorkerIdentityProperties("", "worker-1")
         );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.capture(null, UUID.randomUUID(), 1)
         );
         verifyNoInteractions(owner);
@@ -96,7 +100,7 @@ class VclWorkerSourceControllerTest {
     @Test
     void observationAndCoverageReadsBindExactBodyAndFreshOwner() {
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var signer = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var actor = UUID.randomUUID();
         var account = UUID.randomUUID();
@@ -138,13 +142,13 @@ class VclWorkerSourceControllerTest {
             30
         );
         assertSame(page, controller.observations(token, binding, body));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.observations(token, binding, new byte[] { '{', '}' })
         );
         var proof = UUID.randomUUID();
-        byte[] pinBody = com.voltcanary.vcl.VclCanonical.encode(
-            new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pin)
-        ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] pinBody = VclCanonical.encode(new ObjectMapper().valueToTree(pin)).getBytes(
+            StandardCharsets.UTF_8
+        );
         var coverage = mock(VclSourceCoverage.class);
         when(
             owner.coverage(
@@ -169,7 +173,7 @@ class VclWorkerSourceControllerTest {
             30
         );
         assertSame(coverage, controller.coverage(coverageToken, binding, proof, pinBody));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () ->
             controller.coverage(coverageToken, binding, UUID.randomUUID(), pinBody)
         );
     }
@@ -177,13 +181,13 @@ class VclWorkerSourceControllerTest {
     @Test
     void datasetDescriptionRequiresScopedMachineAssertionAndAccount() {
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var signer = new VclWorkerAssertion(key, "worker-1", "device-service", Clock.systemUTC());
         var actor = UUID.randomUUID();
         var account = UUID.randomUUID();
         var dataset = UUID.randomUUID();
         var owner = mock(DatasetDescriptions.class);
-        var response = mock(com.voltcanary.vcl.VclDatasetDescription.class);
+        var response = mock(VclDatasetDescription.class);
         when(owner.describeForAccount(actor, account, dataset, 1L)).thenReturn(response);
         var controller = new VclWorkerSourceController(
             mock(SourceCaptureDescriptions.class),
@@ -206,10 +210,8 @@ class VclWorkerSourceControllerTest {
             30
         );
         assertSame(response, controller.dataset(token, dataset, 1));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-            controller.dataset(token, dataset, 2)
-        );
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ResponseStatusException.class, () -> controller.dataset(token, dataset, 2));
+        assertThrows(ResponseStatusException.class, () ->
             controller.dataset(token, UUID.randomUUID(), 1)
         );
         verify(owner).describeForAccount(actor, account, dataset, 1L);

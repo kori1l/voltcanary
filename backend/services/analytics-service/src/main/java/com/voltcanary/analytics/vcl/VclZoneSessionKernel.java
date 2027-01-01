@@ -230,7 +230,9 @@ public final class VclZoneSessionKernel {
     ) {
         fence(plan, state, current.scopeDigest());
         require(state.key().equals(sample.key()), "SESSION_OCCURRENCE_CHANGED");
-        if (terminal(state) || sample.position() == null) return state;
+        if (terminal(state) || sample.position() == null) {
+            return state;
+        }
         if (
             !plan.circle().id().equals(sample.zone()) ||
             !plan.circle().equals(current.circles().get(sample.zone()))
@@ -244,7 +246,9 @@ public final class VclZoneSessionKernel {
                     (at.equals(state.lastAt()) && sample.id().compareTo(state.lastId()) > 0),
                 "SESSION_CORRECTION_REQUIRED"
             );
-            if (!at.isBefore(state.deadline())) return unknown(state, "SESSION_TIMEOUT");
+            if (!at.isBefore(state.deadline())) {
+                return unknown(state, "SESSION_TIMEOUT");
+            }
             if (
                 state.phase() == Phase.OPEN &&
                 VclWindowPlan.micros(at) - VclWindowPlan.micros(state.lastAt()) > plan.maxGapUs()
@@ -256,7 +260,9 @@ public final class VclZoneSessionKernel {
         if (at.equals(state.lastAt()) && region != state.lastRegion()) {
             region = Wgs84ScalarKernel.Region.UNCERTAIN;
         }
-        if (state.phase() == Phase.OPEN) return advanceExit(plan, state, sample, region);
+        if (state.phase() == Phase.OPEN) {
+            return advanceExit(plan, state, sample, region);
+        }
         boolean observedOutside =
             state.lastAt() != null &&
             state.lastRegion() == Wgs84ScalarKernel.Region.OUTSIDE &&
@@ -343,7 +349,9 @@ public final class VclZoneSessionKernel {
 
     public static State timeout(Plan plan, State state, Instant dueAt, String scope) {
         fence(plan, state, scope);
-        if (terminal(state)) return state;
+        if (terminal(state)) {
+            return state;
+        }
         require(
             state.deadline() != null && !dueAt.isBefore(state.deadline()),
             "SESSION_TIMER_NOT_DUE"
@@ -389,6 +397,8 @@ public final class VclZoneSessionKernel {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

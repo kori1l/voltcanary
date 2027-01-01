@@ -7,7 +7,12 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /** Commits typed session transitions and timer receipts together in the keyed store. */
 public final class DurableWindowSession {
@@ -31,7 +36,7 @@ public final class DurableWindowSession {
 
     @FunctionalInterface
     public interface Replay {
-        java.util.List<VclWindowSessionKernel.Observation> read(Instant from, Instant through);
+        List<VclWindowSessionKernel.Observation> read(Instant from, Instant through);
     }
 
     public DurableWindowSession(
@@ -48,7 +53,7 @@ public final class DurableWindowSession {
             ownerPinsDigest,
             authorize,
             (target, lease, transition, openedAt) -> store.commit(target, lease, transition),
-            java.util.function.UnaryOperator.identity()
+            UnaryOperator.identity()
         );
     }
 
@@ -59,7 +64,7 @@ public final class DurableWindowSession {
         String ownerPinsDigest,
         Runnable authorize,
         Commit commit,
-        java.util.function.UnaryOperator<Instant> timeoutDue
+        UnaryOperator<Instant> timeoutDue
     ) {
         require(plan.rule().equals(key.ruleId()), "SESSION_OCCURRENCE_CHANGED");
         this.plan = plan;
@@ -101,16 +106,18 @@ public final class DurableWindowSession {
         Replay history,
         boolean included
     ) {
-        if (!included) return transactions.observe(
-            observation.id(),
-            VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
-            holder,
-            null,
-            stored -> {
-                var state = decode(stored);
-                return update(state, state);
-            }
-        );
+        if (!included) {
+            return transactions.observe(
+                observation.id(),
+                VclCanonical.sha256("SESSION_FILTER_UNKNOWN\n" + digest(observation)),
+                holder,
+                null,
+                stored -> {
+                    var state = decode(stored);
+                    return update(state, state);
+                }
+            );
+        }
         return transactions.observe(
             observation.id(),
             digest(observation),
@@ -133,8 +140,9 @@ public final class DurableWindowSession {
                     reorder || timedOut
                         ? replay(before, observation, history)
                         : kernel.observe(plan, before, observation, plan.scope());
-                if (timedOut && after.phase() != VclWindowSessionKernel.Phase.CLOSED) after =
-                    before;
+                if (timedOut && after.phase() != VclWindowSessionKernel.Phase.CLOSED) {
+                    after = before;
+                }
                 return update(before, after);
             }
         );
@@ -145,24 +153,24 @@ public final class DurableWindowSession {
         VclWindowSessionKernel.Observation observation,
         Replay history
     ) {
-        var from = before
-            .firstAt()
-            .minus(plan.maxDurationUs(), java.time.temporal.ChronoUnit.MICROS);
-        if (observation.eventTime().isBefore(from)) from = observation.eventTime();
+        var from = before.firstAt().minus(plan.maxDurationUs(), ChronoUnit.MICROS);
+        if (observation.eventTime().isBefore(from)) {
+            from = observation.eventTime();
+        }
         var through = observation.eventTime().isAfter(before.lastAt())
             ? observation.eventTime()
             : before.lastAt();
         var rows = history.read(from, through);
         require(rows.size() <= VclDurationWitnessKernel.MAX_INPUTS, "SESSION_REPLAY_INPUT_LIMIT");
         var state = VclWindowSessionKernel.empty(plan, key);
-        var seen = new java.util.HashSet<UUID>();
+        var seen = new HashSet<UUID>();
         boolean reachedHead = false;
         for (var row : rows
             .stream()
             .sorted(
-                java.util.Comparator.comparing(
-                    VclWindowSessionKernel.Observation::eventTime
-                ).thenComparing(VclWindowSessionKernel.Observation::id)
+                Comparator.comparing(VclWindowSessionKernel.Observation::eventTime).thenComparing(
+                    VclWindowSessionKernel.Observation::id
+                )
             )
             .toList()) {
             require(
@@ -317,6 +325,8 @@ public final class DurableWindowSession {
     }
 
     private static void require(boolean valid, String code) {
-        if (!valid) throw new VclException(code, "");
+        if (!valid) {
+            throw new VclException(code, "");
+        }
     }
 }

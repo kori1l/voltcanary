@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class VclBoundaryTest {
 
@@ -137,7 +140,9 @@ class VclBoundaryTest {
         JsonNode literal = mapper.readTree(
             "{\"op\":\"CONST\",\"literal\":{\"type\":\"BOOLEAN\",\"value\":true}}"
         );
-        for (int i = 0; i < 128; i++) fresh.predicate(literal, Map.of(), "/where");
+        for (int i = 0; i < 128; i++) {
+            fresh.predicate(literal, Map.of(), "/where");
+        }
         assertCode("EXPRESSION_LIMIT", () -> fresh.predicate(literal, Map.of(), "/where"));
     }
 
@@ -178,13 +183,7 @@ class VclBoundaryTest {
              {"op":"CONST","literal":{"type":"ENUM","value":"MISSPELLED"}}]}
             """
         );
-        var type = new VclType(
-            VclType.Kind.ENUM,
-            false,
-            "1",
-            null,
-            java.util.Set.of("WORK", "BREAK")
-        );
+        var type = new VclType(VclType.Kind.ENUM, false, "1", null, Set.of("WORK", "BREAK"));
         assertCode("ENUM_VALUE_INVALID", () ->
             types().predicate(expression, Map.of("status", type), "/where")
         );
@@ -235,12 +234,12 @@ class VclBoundaryTest {
             )
         ) {
             return mapper.readTree(input).path("documents").get(i).deepCopy();
-        } catch (java.io.IOException error) {
+        } catch (IOException error) {
             throw new IllegalStateException(error);
         }
     }
 
-    private void assertCode(String code, org.junit.jupiter.api.function.Executable action) {
+    private void assertCode(String code, Executable action) {
         assertEquals(code, assertThrows(VclException.class, action).code());
     }
 }

@@ -12,15 +12,21 @@ import com.voltcanary.analytics.vcl.adapter.WorkerPolicyReads;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
+import com.voltcanary.common.test.OwnerMigrationChain;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.common.web.VclWorkerIdentityProperties;
+import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
+import com.voltcanary.vcl.VclParser;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,20 +44,18 @@ class WorkerGrantReadsTest {
             "sa",
             ""
         );
-        com.voltcanary.common.test.OwnerMigrationChain.apply(database, "vcl_");
+        OwnerMigrationChain.apply(database, "vcl_");
         var account = UUID.randomUUID();
         var actor = UUID.randomUUID();
         var compilation = BundleFixtures.compilation("machine-grant");
         var rule = UUID.fromString(
-            new com.voltcanary.vcl.VclParser()
+            new VclParser()
                 .readJson(compilation.canonicalDocument().getBytes(StandardCharsets.UTF_8))
                 .at("/spec/ruleId")
                 .asText()
         );
         var grant = BundleFixtures.GRANT;
-        var expiry = Instant.now()
-            .plusSeconds(3600)
-            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var expiry = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
         var definition = new ObjectMapper().createObjectNode().put("expiresAt", expiry.toString());
         definition
             .putArray("sourceBindings")
@@ -116,10 +120,7 @@ class WorkerGrantReadsTest {
             .put("definitionDigest", policyDefinitionDigest);
         policyJson.set("definition", policyDefinition);
         byte[] policyBody = policyJson.toString().getBytes(StandardCharsets.UTF_8);
-        assertEquals(
-            policy,
-            com.voltcanary.vcl.VclEvidencePolicyDescription.parse(policyBody).id()
-        );
+        assertEquals(policy, VclEvidencePolicyDescription.parse(policyBody).id());
         var json = new ObjectMapper()
             .createObjectNode()
             .put("id", grant.toString())
@@ -135,7 +136,7 @@ class WorkerGrantReadsTest {
         json.putArray("effects").add("ALERT");
         json.putArray("deliveryChannels");
         byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
-        assertEquals(grant, com.voltcanary.vcl.VclAutomationGrantDescription.parse(body).id());
+        assertEquals(grant, VclAutomationGrantDescription.parse(body).id());
         var base = BundleFixtures.validation(compilation);
         var execution = base.execution();
         var pins = execution
@@ -188,7 +189,7 @@ class WorkerGrantReadsTest {
             ignored -> {}
         );
         var key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        new SecureRandom().nextBytes(key);
         var verifier = new VclWorkerAssertion(key, "worker-1", "alert-service", Clock.systemUTC());
         var revokePolicy = new AtomicBoolean();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -211,7 +212,9 @@ class WorkerGrantReadsTest {
             assertEquals(actor, scope.actor());
             assertEquals(active.epoch(), scope.epoch());
             assertEquals(rule, scope.rule());
-            if (policyRead && revokePolicy.get()) registry.revoke(account, active.epoch());
+            if (policyRead && revokePolicy.get()) {
+                registry.revoke(account, active.epoch());
+            }
             byte[] answer = policyRead ? policyBody : body;
             exchange.sendResponseHeaders(200, answer.length);
             try (var output = exchange.getResponseBody()) {

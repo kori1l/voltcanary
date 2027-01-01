@@ -74,15 +74,17 @@ class FirstPassDiagnosticTest {
             }
         };
         var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
-            if (preparations.incrementAndGet() == 1) throw new StepPreparationFailure(
-                new AssistantProtocol.Diagnostic(
-                    "OUTCOME",
-                    "INTENT_OUTCOME_REJECTED",
-                    "Fixture verified mismatch",
-                    List.of(),
-                    true
-                )
-            );
+            if (preparations.incrementAndGet() == 1) {
+                throw new StepPreparationFailure(
+                    new AssistantProtocol.Diagnostic(
+                        "OUTCOME",
+                        "INTENT_OUTCOME_REJECTED",
+                        "Fixture verified mismatch",
+                        List.of(),
+                        true
+                    )
+                );
+            }
             assertEquals("Corrected", command.payload().path("name").asText());
             return f.compile(input, skill, command, session);
         });

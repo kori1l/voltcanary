@@ -14,6 +14,9 @@ import static org.mockito.Mockito.verify;
 
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.Commercial;
+import com.voltcanary.common.web.CommercialClient;
+import com.voltcanary.common.web.UsageDenied;
+import com.voltcanary.simulator.client.VehicleSimulationTarget;
 import com.voltcanary.simulator.domain.SimulationFailure;
 import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.domain.SimulationProtocol;
@@ -37,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -50,12 +54,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class SimulationPersistenceTest {
 
     @MockitoBean
-    private com.voltcanary.simulator.client.VehicleSimulationTarget target;
+    private VehicleSimulationTarget target;
 
     private final UUID ownerAccount = UUID.randomUUID();
 
     @MockitoBean
-    private com.voltcanary.common.web.CommercialClient commercial;
+    private CommercialClient commercial;
 
     @Test
     void expiredTrialStopsRunningJobAndRefusesAnotherStart() {
@@ -64,31 +68,23 @@ class SimulationPersistenceTest {
         profileService.save(user, device, request(UUID.randomUUID(), "sim-trial", "trial"));
         var run = runManager.start(user, device);
         verify(commercial).require(
-            com.voltcanary.common.web.Commercial.Request.one(
-                ownerAccount,
-                run.runId(),
-                com.voltcanary.common.web.Commercial.Meter.SIMULATOR
-            )
+            Commercial.Request.one(ownerAccount, run.runId(), Commercial.Meter.SIMULATOR)
         );
-        var denial = new com.voltcanary.common.web.Commercial.Decision(
-            com.voltcanary.common.web.Commercial.Reason.EXPIRED,
-            com.voltcanary.common.web.Commercial.Recovery.CONTACT_OPERATOR,
-            com.voltcanary.common.web.Commercial.Meter.SIMULATOR,
+        var denial = new Commercial.Decision(
+            Commercial.Reason.EXPIRED,
+            Commercial.Recovery.CONTACT_OPERATOR,
+            Commercial.Meter.SIMULATOR,
             0,
             null
         );
-        org.mockito.Mockito.doThrow(new com.voltcanary.common.web.UsageDenied(denial))
-            .when(commercial)
-            .require(any());
+        Mockito.doThrow(new UsageDenied(denial)).when(commercial).require(any());
         doReturn(Map.of(run.runId(), denial)).when(commercial).reserveSimulatorRuns(anyList());
         reconciliation.reconcileExpiredLeases();
         verify(scheduledFuture).cancel(false);
         assertThat(runRepository.findById(run.runId()).orElseThrow().getStatus()).isEqualTo(
             SimulationRunStatus.STOPPED
         );
-        assertThatThrownBy(() -> runManager.start(user, device)).isInstanceOf(
-            com.voltcanary.common.web.UsageDenied.class
-        );
+        assertThatThrownBy(() -> runManager.start(user, device)).isInstanceOf(UsageDenied.class);
     }
 
     @Test

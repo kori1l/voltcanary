@@ -85,7 +85,9 @@ public class WidgetQueryPreparation {
         );
         List<Prepared> prepared = new ArrayList<>();
         for (Widget widget : definition.widgets()) {
-            if (request.widgetIds() != null && !request.widgetIds().contains(widget.id())) continue;
+            if (request.widgetIds() != null && !request.widgetIds().contains(widget.id())) {
+                continue;
+            }
             prepared.add(prepareOrFail(context, id, widget));
         }
         return List.copyOf(prepared);
@@ -96,13 +98,15 @@ public class WidgetQueryPreparation {
         var manifest = manifests
             .find(widget.type(), widget.typeVersion())
             .filter(Manifest::supported);
-        if (manifest.isEmpty()) return Prepared.failed(
-            widget,
-            new DashboardFailure(
-                DashboardFailureCode.UNSUPPORTED_WIDGET,
-                "Widget version or dependency is unavailable"
-            )
-        );
+        if (manifest.isEmpty()) {
+            return Prepared.failed(
+                widget,
+                new DashboardFailure(
+                    DashboardFailureCode.UNSUPPORTED_WIDGET,
+                    "Widget version or dependency is unavailable"
+                )
+            );
+        }
         try {
             return widget.kind().showsConfiguredEvidence()
                 ? configured(context, widget)
@@ -111,7 +115,9 @@ public class WidgetQueryPreparation {
             if (
                 failure.code() == DashboardFailureCode.LIMIT_EXCEEDED &&
                 !widget.kind().showsPositions()
-            ) throw failure;
+            ) {
+                throw failure;
+            }
             return Prepared.failed(widget, failure);
         } catch (InterruptedException interrupted) {
             throw QueryFailureDiagnostics.interrupted();
@@ -131,19 +137,24 @@ public class WidgetQueryPreparation {
     private Prepared configured(Context context, Widget widget)
         throws InterruptedException, ExecutionException, TimeoutException
     {
-        if (widget.kind() == WidgetType.CONFIGURED_RECORDS) NativeDashboardRows.validate(
-            widget.query()
-        );
-        else DashboardRuleMeasure.parse(widget.query());
+        if (widget.kind() == WidgetType.CONFIGURED_RECORDS) {
+            NativeDashboardRows.validate(widget.query());
+        } else {
+            DashboardRuleMeasure.parse(widget.query());
+        }
         if (
             context.defaults().scope().workspaceId() != null ||
             context.runtime().scope().workspaceId() != null ||
             decoder.scope(widget.binding()).workspaceId() != null
-        ) throw new DashboardFailure(
-            DashboardFailureCode.NO_ACCESS,
-            "Configured evidence requires a private dashboard"
-        );
-        if (context.checks() != null) context.checks().configured(widget);
+        ) {
+            throw new DashboardFailure(
+                DashboardFailureCode.NO_ACCESS,
+                "Configured evidence requires a private dashboard"
+            );
+        }
+        if (context.checks() != null) {
+            context.checks().configured(widget);
+        }
         var scope = new ScopeSnapshot(
             context.actor().userId(),
             context.actor().accountId(),
@@ -187,7 +198,9 @@ public class WidgetQueryPreparation {
         );
         WidgetQueryRules.requirePeriod(widget.kind(), frame, context.asOf());
         Config authorized = WidgetQueryRules.authorizedSeries(widget.kind(), config, scope);
-        if (context.checks() != null) context.checks().evidence(widget, authorized, scope, frame);
+        if (context.checks() != null) {
+            context.checks().evidence(widget, authorized, scope, frame);
+        }
         return new Prepared(widget, authorized, scope, frame, null);
     }
 }
