@@ -72,6 +72,7 @@ No automatic expansion of launch scope. Require an explicit request or an actual
 | Stage | Owner | Dependency and acceptance |
 | --- | --- | --- |
 | Optional | [suggest-device-names-from-inventory](suggest-device-names-from-inventory/tasks.md) | After group creation, sample only authorized examples in the current account. Test sibling collisions and an explicit override. Confirm the final names with one group approval. |
+| Optional | [clean-up-code-quality-debt](clean-up-code-quality-debt/tasks.md) | Start on explicit request. Section 2 holds real defects and may be taken separately before launch. Land mechanical rewrites only when no other worktree has unmerged backend work. |
 | Optional | [adopt-netty-multiprotocol-ingestion](adopt-netty-multiprotocol-ingestion/tasks.md) | Baseline current adapters and failure semantics before changing transport. Trigger only on explicit transport work. Compare per-protocol delivery, admission and reconnect results before rollout. |
 | GX | [connect-external-business-databases](connect-external-business-databases/tasks.md) | Start with G1 identity and capability discovery on an isolated database. Verify revoked grants, partial results and uncertain writes by independent readback before enabling mutation. |
 | G2 | [manage-spatial-features-and-map-selection](manage-spatial-features-and-map-selection/tasks.md) | Use G1 record IDs. Verify geometry validity, revision conflicts and map to table selection without leaking inaccessible records. Reuse this selector in G6. |
