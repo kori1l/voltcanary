@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { DashboardDefinition } from "../../../dashboards/dashboardsApi";
+import i18n, { Language } from "../../../i18n";
 import { blankDashboard } from "../model/dashboardLayout";
 import { dashboardScreens, screenDefinition } from "../model/dashboardScreens";
 import { DashboardScreenNavigation } from "./DashboardScreenNavigation";
@@ -58,4 +59,32 @@ it("creates three task screens, switches through an accessible screen selector a
   expect(current.widgets).toHaveLength(total);
   expect(dashboardScreens(current)).toHaveLength(2);
   expect(new Set(current.screens!.flatMap((screen) => screen.widgetIds)).size).toBe(total);
+});
+
+it.each(Object.values(Language))("adds the widgets of the chosen task in %s", async (language) => {
+  await act(() => i18n.changeLanguage(language));
+  try {
+    const onEdit = vi.fn<(definition: DashboardDefinition) => void>();
+    render(
+      <DashboardScreenNavigation
+        definition={blankDashboard("Work")}
+        activeId="main"
+        onEdit={onEdit}
+        onSelect={vi.fn()}
+      >
+        <p>Work</p>
+      </DashboardScreenNavigation>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("features.addScreen") }));
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: i18n.t("features.startThisScreenFrom") }),
+      i18n.t("features.monitoring"),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("features.createWorkingScreen") }),
+    );
+    expect(onEdit.mock.calls[0][0].widgets.length).toBeGreaterThan(0);
+  } finally {
+    await act(() => i18n.changeLanguage(Language.English));
+  }
 });

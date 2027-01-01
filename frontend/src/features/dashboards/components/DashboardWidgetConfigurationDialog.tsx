@@ -1,3 +1,11 @@
+import {
+  MoveDirection,
+  moveWidget,
+  shiftWidget,
+  resizeWidget,
+  placeRelative,
+  removeWidget,
+} from "../model/dashboardLayoutCommands";
 import { t } from "../../../i18n";
 import { Dialog } from "../../../components/Dialog";
 import {
@@ -8,14 +16,7 @@ import {
 } from "../../../dashboards/dashboardsApi";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import type { DashboardEditorState } from "../hooks/useDashboardEditor";
-import {
-  moveWidget,
-  shiftWidget,
-  resizeWidget,
-  placeRelative,
-  normalizeLayouts,
-  removeWidget,
-} from "../model/dashboardLayout";
+import { normalizeLayouts } from "../model/dashboardLayout";
 import { transferWidget } from "../model/dashboardScreens";
 import { DashboardPanelLayoutSettings } from "./DashboardPanelLayoutSettings";
 import { WidgetConfiguration } from "./WidgetConfiguration";
@@ -68,9 +69,19 @@ export function DashboardWidgetConfigurationDialog({
             limitReached={editor.definition.widgets.length >= 24}
             onMove={(direction) => {
               editCanvas(
-                direction === "up" || direction === "down"
-                  ? moveWidget(canvas, widget.id, direction === "up" ? -1 : 1, breakpoint)
-                  : shiftWidget(canvas, widget.id, direction === "left" ? -1 : 1, breakpoint),
+                direction === MoveDirection.UP || direction === MoveDirection.DOWN
+                  ? moveWidget(
+                      canvas,
+                      widget.id,
+                      direction === MoveDirection.UP ? -1 : 1,
+                      breakpoint,
+                    )
+                  : shiftWidget(
+                      canvas,
+                      widget.id,
+                      direction === MoveDirection.LEFT ? -1 : 1,
+                      breakpoint,
+                    ),
               );
             }}
             onResize={(w, h) => editCanvas(resizeWidget(canvas, widget.id, w, h, breakpoint))}
@@ -99,7 +110,7 @@ export function DashboardWidgetConfigurationDialog({
               const duplicate = {
                 ...widget,
                 id: commandKey(),
-                title: `${widget.title.slice(0, 110)} copy`,
+                title: t("features.valueCopy", { value0: widget.title.slice(0, 110) }),
               };
               editCanvas(normalizeLayouts({ ...canvas, widgets: [...canvas.widgets, duplicate] }));
               setConfigured(duplicate.id);

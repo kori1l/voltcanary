@@ -1,15 +1,14 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsJobProperties;
+import com.voltcanary.analytics.repository.AnalyticsJobClaimRepository;
 import java.lang.management.ManagementFactory;
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,10 +22,11 @@ public class AnalyticsJobWorker {
 
     private static final int BATCH_SIZE = 10;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AnalyticsJobClaimRepository jobs;
     private final TransactionTemplate transactionTemplate;
     private final AnalyticsJobRunner jobRunner;
     private final AnalyticsJobProperties properties;
+    private final Clock clock;
     private final String workerId =
         ManagementFactory.getRuntimeMXBean().getName() + ":" + UUID.randomUUID();
 
@@ -36,12 +36,13 @@ public class AnalyticsJobWorker {
             return;
         }
         for (int processed = 0; processed < BATCH_SIZE; processed++) {
-            var claimed = claimJobs();
+            var claimed = claimJob();
             if (claimed.isEmpty()) break;
-            Claim claim = claimed.getFirst();
+            Claim claim = claimed.get();
             try {
                 jobRunner.run(claim.id(), claim.owner());
-            } catch (Exception exception) {
+            } catch (RuntimeException exception) {
+                // The lease of this job ends later and another run takes it; the rest continues.
                 log.warn(
                     "analyticsClaimedJobRunFailed jobId={} reasonCode={}",
                     claim.id(),
@@ -51,67 +52,14 @@ public class AnalyticsJobWorker {
         }
     }
 
-    private List<Claim> claimJobs() {
+    private Optional<Claim> claimJob() {
         return transactionTemplate.execute(status -> {
-            Instant now = Instant.now();
-            String owner = workerId + ":" + UUID.randomUUID();
-            Instant staleBefore = now.minus(AnalyticsJobLease.TTL);
-            List<UUID> ids = claimIds(staleBefore);
-            if (ids.isEmpty()) {
-                return List.of();
-            }
-            jdbcTemplate.update(
-                """
-                update analytics_jobs
-                set status = 'RUNNING',
-                    started_at = coalesce(started_at, ?),
-                    locked_at = ?,
-                    locked_by = ?,
-                    error_message = null
-                where id in (%s)
-                """.formatted(placeholders(ids.size())),
-                parameters(ids, Timestamp.from(now), Timestamp.from(now), owner)
-            );
-            return ids
-                .stream()
-                .map(id -> new Claim(id, owner))
-                .toList();
+            Instant now = clock.instant();
+            var id = jobs.lockNext(properties.isAsync(), now.minus(AnalyticsJobLease.TTL));
+            if (id.isEmpty()) return Optional.empty();
+            var claim = new Claim(id.get(), workerId + ":" + UUID.randomUUID());
+            jobs.markRunning(claim.id(), claim.owner(), now);
+            return Optional.of(claim);
         });
-    }
-
-    private List<UUID> claimIds(Instant staleBefore) {
-        String sql =
-            """
-            select id
-            from analytics_jobs
-            where (status = 'PENDING' and ? = true)
-               or (
-                    status = 'RUNNING'
-                    and locked_at is not null
-                    and locked_at < ?
-               )
-            order by created_at asc
-            limit ?
-            """ + " for update skip locked";
-        return jdbcTemplate.query(
-            sql,
-            (rs, rowNum) -> rs.getObject("id", UUID.class),
-            properties.isAsync(),
-            Timestamp.from(staleBefore),
-            1
-        );
-    }
-
-    private String placeholders(int size) {
-        return String.join(",", Collections.nCopies(size, "?"));
-    }
-
-    private Object[] parameters(List<UUID> ids, Object... prefix) {
-        Object[] parameters = new Object[prefix.length + ids.size()];
-        System.arraycopy(prefix, 0, parameters, 0, prefix.length);
-        for (int index = 0; index < ids.size(); index++) {
-            parameters[prefix.length + index] = ids.get(index);
-        }
-        return parameters;
     }
 }

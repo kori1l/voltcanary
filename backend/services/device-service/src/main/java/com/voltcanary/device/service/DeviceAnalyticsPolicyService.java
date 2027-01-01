@@ -1,14 +1,17 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.DeviceAnalyticsConfig;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigRequest;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.repository.DeviceAnalyticsConfigRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,15 +23,21 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DeviceAnalyticsPolicyService {
 
-    private final DeviceService deviceService;
+    private enum PolicyState {
+        ENABLED,
+        DISABLED,
+    }
+
+    private final OwnedDevices ownedDevices;
     private final DeviceAnalyticsConfigRepository repository;
     private final DeviceAnalyticsPolicyMapper mapper;
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DeviceAnalyticsConfigResponse get(AuthenticatedUser user, UUID deviceId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         return repository
             .findByDeviceId(device.getId())
             .map(mapper::toResponse)
@@ -41,7 +50,7 @@ public class DeviceAnalyticsPolicyService {
         UUID deviceId,
         DeviceAnalyticsConfigRequest request
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Map<String, Object> config = request.config() == null ? Map.of() : request.config();
         DeviceAnalyticsConfig entity = repository.findByDeviceId(device.getId()).orElseGet(() -> {
             DeviceAnalyticsConfig created = new DeviceAnalyticsConfig();
@@ -51,22 +60,21 @@ public class DeviceAnalyticsPolicyService {
         });
         entity.setEnabled(request.enabled());
         entity.setConfigJson(mapper.toJson(config));
-        entity.setUpdatedAt(Instant.now());
+        entity.setUpdatedAt(clock.instant());
         DeviceAnalyticsConfig saved = repository.save(entity);
         auditService.record(
             user,
             device.getAccountId(),
-            "ANALYTICS_CONFIG_UPDATED",
-            "ANALYTICS_CONFIG",
+            AuditedAction.ANALYTICS_CONFIG_UPDATED,
             saved.getId()
         );
         eventPublisher.publish(
-            "ANALYTICS_CONFIG",
-            "UPDATED",
+            RegistryResource.ANALYTICS_CONFIG,
+            RegistryAction.UPDATED,
             device.getAccountId(),
             device.getId(),
             saved.getId(),
-            saved.isEnabled() ? "ENABLED" : "DISABLED"
+            (saved.isEnabled() ? PolicyState.ENABLED : PolicyState.DISABLED).name()
         );
         return mapper.toResponse(saved);
     }

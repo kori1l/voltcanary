@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.common.web.InternalServiceToken;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.UUID;
@@ -40,9 +41,7 @@ public class DeviceMetadataClient {
                 .uri("/internal/devices/{deviceId}/metadata", deviceId)
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(DeviceMetadata.class);

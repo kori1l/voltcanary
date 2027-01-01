@@ -5,18 +5,27 @@ import com.voltcanary.common.web.EventOutboxPolicy;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class TelemetryOperationalMetrics {
 
     private final JdbcTemplate jdbcTemplate;
+    private final Clock clock;
 
-    public TelemetryOperationalMetrics(JdbcTemplate jdbcTemplate, MeterRegistry meterRegistry) {
+    public TelemetryOperationalMetrics(
+        JdbcTemplate jdbcTemplate,
+        MeterRegistry meterRegistry,
+        Clock clock
+    ) {
+        this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
         for (EventOutboxStatus status : java.util.EnumSet.of(
             EventOutboxStatus.PENDING,
@@ -60,7 +69,7 @@ public class TelemetryOperationalMetrics {
                   and locked_at < ?
                 """,
                 EventOutboxStatus.PROCESSING.name(),
-                Timestamp.from(Instant.now().minus(EventOutboxPolicy.LEASE_TTL))
+                Timestamp.from(clock.instant().minus(EventOutboxPolicy.LEASE_TTL))
             )
         ).register(meterRegistry);
     }
@@ -69,7 +78,11 @@ public class TelemetryOperationalMetrics {
         try {
             Long value = jdbcTemplate.queryForObject(sql, Long.class, args);
             return value == null ? 0 : value;
-        } catch (RuntimeException ignored) {
+        } catch (DataAccessException unavailable) {
+            log.debug(
+                "telemetryMetricUnavailable cause={}",
+                unavailable.getClass().getSimpleName()
+            );
             return Double.NaN;
         }
     }
@@ -90,10 +103,14 @@ public class TelemetryOperationalMetrics {
             );
             return timestamp == null
                 ? 0
-                : Math.max(0, Duration.between(timestamp.toInstant(), Instant.now()).toSeconds());
+                : Math.max(0, Duration.between(timestamp.toInstant(), clock.instant()).toSeconds());
         } catch (EmptyResultDataAccessException empty) {
             return 0;
-        } catch (RuntimeException unavailable) {
+        } catch (DataAccessException unavailable) {
+            log.debug(
+                "telemetryMetricUnavailable cause={}",
+                unavailable.getClass().getSimpleName()
+            );
             return Double.NaN;
         }
     }

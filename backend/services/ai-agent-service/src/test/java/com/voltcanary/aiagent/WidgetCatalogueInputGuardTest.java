@@ -3,12 +3,12 @@ package com.voltcanary.aiagent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class WidgetCatalogueInputGuardTest {
 
@@ -43,29 +43,29 @@ class WidgetCatalogueInputGuardTest {
     void fullOwnerCatalogueIsAcceptedButClientLimitsStayUnchanged() {
         var catalogue = catalogue();
         assertDoesNotThrow(() -> guard.inspectWidgetCatalogue(catalogue));
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspect(Map.of("dashboardWidgetTypes", catalogue))
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.validate("client message", Map.of("dashboardWidgetTypes", catalogue))
         );
     }
 
     @Test
     void ownerCatalogueStillRejectsSecretsNonfiniteNumbersAndOversizedInput() {
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(List.of(Map.of("apiKey", "secret")))
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(List.of(Map.of("label", "Bearer private-value")))
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(List.of(Map.of("default", Double.NaN)))
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(java.util.Collections.nCopies(65, Map.of()))
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             guard.inspectWidgetCatalogue(List.of(Map.of("label", "x".repeat(8001))))
         );
     }

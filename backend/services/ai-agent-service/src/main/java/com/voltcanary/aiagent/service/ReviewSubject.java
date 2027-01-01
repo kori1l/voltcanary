@@ -1,6 +1,6 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.FocusOrigin;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;

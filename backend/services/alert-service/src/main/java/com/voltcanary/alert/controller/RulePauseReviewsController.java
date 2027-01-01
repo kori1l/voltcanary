@@ -1,6 +1,7 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.configurable.adapter.RulePauseReviews;
+import com.voltcanary.alert.configurable.domain.RulePauseReview;
+import com.voltcanary.alert.configurable.port.RulePauseConsent;
 import com.voltcanary.vcl.VclRulePauseIntent;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class RulePauseReviewsController {
 
-    private final RulePauseReviews reviews;
+    private final RulePauseConsent reviews;
 
     @PostMapping
-    public RulePauseReviews.Review prepare(
+    public RulePauseReview prepare(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestBody VclRulePauseIntent intent
     ) {
@@ -28,7 +29,7 @@ public class RulePauseReviewsController {
     }
 
     @PostMapping("/{id}/confirm")
-    public RulePauseReviews.Review confirm(
+    public RulePauseReview confirm(
         @RequestHeader("X-User-Id") UUID actor,
         @PathVariable UUID id,
         @RequestBody RuleCutoverReviewsController.Confirmation confirmation
@@ -37,7 +38,7 @@ public class RulePauseReviewsController {
     }
 
     @GetMapping("/{id}/confirmed")
-    public RulePauseReviews.Review confirmed(
+    public RulePauseReview confirmed(
         @RequestHeader("X-User-Id") UUID actor,
         @PathVariable UUID id
     ) {

@@ -1,3 +1,4 @@
+import { ALL_FILTER } from "../shared/filterValues";
 import { z } from "zod";
 export const MaintenanceStatus = {
   SCHEDULED: "SCHEDULED",
@@ -8,7 +9,7 @@ export const MaintenanceStatus = {
 export type MaintenanceStatus = (typeof MaintenanceStatus)[keyof typeof MaintenanceStatus];
 export const maintenanceStatusSchema = z.enum(MaintenanceStatus);
 export const maintenanceStateSchema = z.object({ status: maintenanceStatusSchema });
-export const maintenanceFilterSchema = z.union([z.literal("all"), maintenanceStatusSchema]);
+export const maintenanceFilterSchema = z.union([z.literal(ALL_FILTER), maintenanceStatusSchema]);
 export type MaintenanceStatusFilter = z.infer<typeof maintenanceFilterSchema>;
 export const maintenanceStatusOptions: readonly MaintenanceStatusFilter[] = [
   "all",

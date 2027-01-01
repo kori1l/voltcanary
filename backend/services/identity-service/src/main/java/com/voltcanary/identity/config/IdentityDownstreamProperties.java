@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 public class IdentityDownstreamProperties {
 
     private String deviceServiceBaseUrl = "http://localhost:8082";
-    private String internalServiceToken = "dev-internal-token";
+    private String internalServiceToken;
     private boolean deviceLifecycleReconciliationEnabled = false;
     private int deviceLifecycleReconciliationBatchSize = 100;
 }

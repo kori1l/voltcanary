@@ -1,14 +1,20 @@
+import {
+  WidgetPanelStatus,
+  WidgetType,
+  type WidgetQueryPanel,
+  getDashboardPanelInformation,
+} from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
+import { ReadingQuality } from "../../../telemetry/telemetryEvidenceContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
-import i18n from "../../../i18n";
+import i18n, { t as translate } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Dialog } from "../../../components/Dialog";
 import { Link } from "react-router-dom";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 import { useEvidenceClock } from "../../../components/useEvidenceClock";
-import { getDashboardPanelInformation } from "../../../dashboards/dashboardQueriesApi";
 import { DashboardEvidenceDetails as Evidence } from "./DashboardEvidenceDetails";
 import { DashboardBusinessEvidence } from "./DashboardBusinessEvidence";
 import { DashboardConfiguredRecords } from "./DashboardConfiguredRecords";
@@ -33,23 +39,25 @@ export function DashboardWidgetPanel({
     /^\/(devices|alerts|maintenance|settings)(\/[A-Za-z0-9_-]+)*$/.test(widget.navigation.href)
       ? widget.navigation.href
       : null;
-  const ready = panel?.status === "ready";
+  const ready = panel?.status === WidgetPanelStatus.READY;
   const emptyMaintenance =
-    widget.type === "maintenance-agenda" && panel?.status === "no_data" && panel.evaluatedCount > 0;
+    widget.type === WidgetType.MAINTENANCE_AGENDA &&
+    panel?.status === WidgetPanelStatus.NO_DATA &&
+    panel.evaluatedCount > 0;
   const data = ready ? panel.data : null;
   const { sources, devices, locations, freshness, ...primary } = data ?? {};
   const status = panel
     ? ((
         {
-          ready: "Recorded evidence",
-          no_data: "No data",
-          no_access: "Access unavailable",
-          unavailable: "Unavailable",
-          unsupported: "Unsupported",
-          invalid: "Configure panel",
+          ready: t("features.recordedEvidence2"),
+          no_data: t("devices.noData"),
+          no_access: t("features.accessUnavailable"),
+          unavailable: t("aiAgent.unavailable"),
+          unsupported: t("features.unsupported"),
+          invalid: t("features.configurePanel"),
         } as Record<string, string>
       )[panel.status] ?? panel.status)
-    : "Loading";
+    : t("app.loading");
   function information() {
     return (
       <div className="dashboard-panel-information">
@@ -61,8 +69,8 @@ export function DashboardWidgetPanel({
         {widget.binding?.mode === DashboardScopeMode.UNBOUND ? (
           <p>{t("features.equipmentAndMeasurementHaveNotBeenSelected")}</p>
         ) : null}
-        {panel?.status === "no_data" &&
-        ["energy-period", "peak-and-ranking"].includes(widget.type) ? (
+        {panel?.status === WidgetPanelStatus.NO_DATA &&
+        isOneOf(widget.type, [WidgetType.ENERGY_PERIOD, WidgetType.PEAK_AND_RANKING]) ? (
           <p>{t("features.noCoveredEnergyIsAvailableCheckThePhysicalMeterRecorded")}</p>
         ) : null}
         {ready ? (
@@ -97,7 +105,10 @@ export function DashboardWidgetPanel({
                 ...(panel.time
                   ? { from: panel.time.from, to: panel.time.to, timezone: panel.time.timezone }
                   : {}),
-                evaluatedEquipment: `${panel.evaluatedCount} of ${panel.requestedCount}`,
+                evaluatedEquipment: t("aiAgent.of2", {
+                  value0: panel.evaluatedCount,
+                  value1: panel.requestedCount,
+                }),
                 receivedAt: panel.receivedAt,
                 measuredAt: panel.measuredAt ?? null,
                 age: `${Math.max(0, Math.floor((Date.now() - Date.parse(panel.receivedAt)) / 1000))} s`,
@@ -110,7 +121,7 @@ export function DashboardWidgetPanel({
     );
   }
   const quality =
-    widget.type === "latest-value" && data?.value && typeof data.value === "object"
+    widget.type === WidgetType.LATEST_VALUE && data?.value && typeof data.value === "object"
       ? (data.value as Record<string, unknown>).quality
       : null;
   return (
@@ -149,15 +160,15 @@ export function DashboardWidgetPanel({
           <Link to="/maintenance">{t("features.openMaintenanceCalendar")}</Link>
         </div>
       ) : null}
-      {quality && quality !== "OK" ? (
+      {quality && quality !== ReadingQuality.OK ? (
         <span className="dashboard-state-badge">
           <Trans i18nKey="features.quality4" values={{ value0: String(quality) }} />
         </span>
       ) : null}
       {ready ? (
-        widget.type === "configured-records" ? (
+        widget.type === WidgetType.CONFIGURED_RECORDS ? (
           <DashboardConfiguredRecords widget={widget} value={data?.configuredRecords} />
-        ) : widget.type === "rule-window-result" ? (
+        ) : widget.type === WidgetType.RULE_WINDOW_RESULT ? (
           <DashboardRuleWindowResult value={data?.ruleWindowResult} />
         ) : (
           <StableEvidence widget={widget} panel={panel} />
@@ -166,7 +177,12 @@ export function DashboardWidgetPanel({
       {widget.presentation?.showDetails === true ? (
         <Information panel={panel}>{information}</Information>
       ) : null}
-      {panel && !["ready", "no_data", "unsupported"].includes(panel.status) ? (
+      {panel &&
+      !isOneOf(panel.status, [
+        WidgetPanelStatus.READY,
+        WidgetPanelStatus.NO_DATA,
+        WidgetPanelStatus.UNSUPPORTED,
+      ]) ? (
         <button className="ghost-button" type="button" onClick={onRetry}>
           <Trans i18nKey="features.retry" values={{ value0: widget.title }} />
         </button>
@@ -208,7 +224,9 @@ function Information({
       .catch((error) => {
         if (!controller.signal.aborted)
           setError(
-            error instanceof Error ? error.message : t("features.sourceInformationUnavailable"),
+            error instanceof Error
+              ? error.message
+              : translate("features.sourceInformationUnavailable"),
           );
       });
     return () => controller.abort();

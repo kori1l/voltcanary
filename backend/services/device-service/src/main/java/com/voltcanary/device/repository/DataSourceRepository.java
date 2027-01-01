@@ -2,8 +2,10 @@ package com.voltcanary.device.repository;
 
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.common.events.device.DataSourceProtocol;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,6 +47,19 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
 
     List<DataSource> findByDeviceId(UUID deviceId);
 
+    interface SourceName {
+        UUID getDeviceId();
+        String getSourceId();
+    }
+
+    @org.springframework.data.jpa.repository.Query("""
+        select source.deviceId as deviceId, source.sourceId as sourceId
+        from DataSource source where source.deviceId in :deviceIds
+        """)
+    List<SourceName> findNamesByDeviceIds(
+        @org.springframework.data.repository.query.Param("deviceIds") Collection<UUID> deviceIds
+    );
+
     List<DataSource> findByDeviceIdIn(List<UUID> deviceIds);
 
     @org.springframework.data.jpa.repository.Lock(
@@ -60,6 +75,23 @@ public interface DataSourceRepository extends JpaRepository<DataSource, UUID> {
     long countByProtocol(DataSourceProtocol protocol);
 
     long countByStatus(SourceStatus status);
+
+    @org.springframework.data.jpa.repository.Query("""
+        select count(source) > 0
+        from DataSource source
+        join Device device on device.id = source.deviceId
+        join Account account on account.id = device.accountId
+        where device.id = :deviceId and source.sourceId = :sourceId and source.enabled = true
+          and source.status = :sourceStatus and device.status = :deviceStatus
+          and account.status = :accountStatus
+        """)
+    boolean existsReporting(
+        UUID deviceId,
+        String sourceId,
+        SourceStatus sourceStatus,
+        DeviceStatus deviceStatus,
+        AccountStatus accountStatus
+    );
 
     Optional<DataSource> findByTokenPrefix(String tokenPrefix);
 

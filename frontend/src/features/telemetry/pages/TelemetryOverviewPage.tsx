@@ -1,3 +1,5 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
+import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
 import { MetricDetailPanel } from "../components/MetricDetailPanel";
 import { MetricGrid } from "../components/MetricGrid";
@@ -64,7 +66,7 @@ export function TelemetryOverviewPage({
   const detail = openedMetricKey
     ? mapMetricDetail(overview, openedMetricKey, selectedEventId)
     : null;
-  const rangeLabel = range === "custom" ? t("features.customRange") : range;
+  const rangeLabel = range === CUSTOM_TIME_RANGE ? t("features.customRange") : range;
   const applyDetailRangeSelection = (from: string, to: string) => {
     const fromDate = new Date(from);
     const toDate = new Date(to);
@@ -76,12 +78,13 @@ export function TelemetryOverviewPage({
       return;
     onCustomFromChange(toDateTimeLocalValue(fromDate));
     onCustomToChange(toDateTimeLocalValue(toDate));
-    onRangeChange("custom");
+    onRangeChange(CUSTOM_TIME_RANGE);
   };
 
+  const { lastSampleAt } = overview.health;
   return (
     <section className="panel telemetry-monitoring-panel compact-telemetry-panel">
-      {range === "custom" &&
+      {range === CUSTOM_TIME_RANGE &&
       (!Number.isFinite(Date.parse(customFrom)) ||
         !Number.isFinite(Date.parse(customTo)) ||
         Date.parse(customFrom) >= Date.parse(customTo)) ? (
@@ -130,12 +133,12 @@ export function TelemetryOverviewPage({
           {t("features.noSamplesForTheSelectedMetricsAndIntervalChangeThe")}
         </p>
       ) : null}
-      {overview.health.lastSampleAt ? (
+      {lastSampleAt ? (
         <button
           type="button"
           className="ghost-button"
           onClick={() => {
-            const end = new Date(overview.health.lastSampleAt!);
+            const end = new Date(lastSampleAt);
             applyDetailRangeSelection(
               new Date(end.getTime() - 3_600_000).toISOString(),
               new Date(end.getTime() + 60_000).toISOString(),
@@ -174,7 +177,8 @@ export function TelemetryOverviewPage({
       <EventTimeline
         events={overview.events}
         incompleteEvidence={overview.metrics.some(
-          (metric) => metric.evidence?.aggregationMode === "MIN_MAX_ENVELOPE",
+          (metric) =>
+            metric.evidence?.aggregationMode === TelemetryAggregationMode.MIN_MAX_ENVELOPE,
         )}
         selectedEventId={selectedEventId}
         onSelectEvent={onSelectEvent}

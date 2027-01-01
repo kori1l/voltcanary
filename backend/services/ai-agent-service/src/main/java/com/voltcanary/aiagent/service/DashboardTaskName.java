@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -44,5 +46,37 @@ final class DashboardTaskName {
             name = name.substring(1, name.length() - 1).trim();
         }
         return !name.isBlank() && name.length() <= 80 ? name : null;
+    }
+
+    /** The user, not only the model, gave this name: now, in an answer or by accepting a suggestion. */
+    static boolean grounded(String message, Map<String, Object> context, String name) {
+        String supplied = explicit(message, context);
+        if (supplied != null) return supplied.equals(name);
+        if (name.equals(context.get("name"))) return true;
+        if (
+            context.get("priorSuggestedValues") instanceof Map<?, ?> suggestions &&
+            name.equals(suggestions.get("name"))
+        ) return true;
+        if (
+            context.get("clarificationAnswers") instanceof List<?> answers && answers.contains(name)
+        ) return true;
+        String folded = message.toLowerCase(Locale.ROOT);
+        String value = name.toLowerCase(Locale.ROOT);
+        return (
+            folded.contains("«" + value + "»") ||
+            folded.contains("\"" + value + "\"") ||
+            Pattern.compile(AssistantLanguage.PATTERN_NAMING_PREFIX.value() + Pattern.quote(name))
+                .matcher(message)
+                .find()
+        );
+    }
+
+    static boolean confirmed(String message, Map<String, Object> context, String name) {
+        return (
+            name != null &&
+            !name.isBlank() &&
+            name.length() <= DashboardCompositionLimits.MAX_NAME_CHARACTERS &&
+            grounded(message, context, name)
+        );
     }
 }

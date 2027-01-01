@@ -7,12 +7,11 @@ import com.voltcanary.common.web.Commercial.Permit;
 import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.Commercial.Retention;
 import com.voltcanary.common.web.Commercial.Settlement;
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.device.commercial.Agreements;
 import com.voltcanary.device.commercial.CommercialPolicy;
 import com.voltcanary.device.commercial.UsageLedger;
 import com.voltcanary.device.config.InternalServiceAuth;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +46,17 @@ public class CommercialController {
     ) {
         internal.require(token);
         return ledger.reserve(request);
+    }
+
+    public record SimulatorRuns(List<UsageLedger.SimulatorRun> runs) {}
+
+    @PostMapping("/simulator-runs/reserve")
+    public List<UsageLedger.SimulatorPermit> reserveSimulatorRuns(
+        @RequestHeader(InternalServiceAuth.HEADER) String token,
+        @RequestBody SimulatorRuns request
+    ) {
+        internal.require(token);
+        return ledger.reserveSimulatorRuns(request.runs());
     }
 
     @PostMapping("/settle")
@@ -118,14 +128,8 @@ public class CommercialController {
     }
 
     private void operator(String token) {
-        var expected = policy.getOperatorToken();
         if (
-            expected == null ||
-            expected.isBlank() ||
-            !MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                token.getBytes(StandardCharsets.UTF_8)
-            )
+            !InternalServiceToken.matches(policy.getOperatorToken(), token)
         ) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
 }

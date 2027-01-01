@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { updateDataSource } from "./devicesApi";
 import { ApiError, apiRequest } from "../api/client";
-import { SourceStatus, SourceKind } from "./sourceConnection";
+import { DataSourceType } from "./deviceContract";
+import { SourceStatus } from "./sourceConnection";
 import { getSimulationStatus } from "../simulation/simulationApi";
 import { DeviceActivationSummary, activationRoute } from "./DeviceActivationSummary";
 import type { Device, DataSource } from "./devicesApi";
@@ -83,7 +84,7 @@ it("does not read telemetry for a disabled source", async () => {
   expect(apiRequest).toHaveBeenCalledTimes(1);
 });
 it("labels simulator telemetry separately", async () => {
-  const simulated = { ...owner, sourceType: SourceKind.Simulator };
+  const simulated = { ...owner, sourceType: DataSourceType.SIMULATOR };
   vi.mocked(apiRequest).mockResolvedValueOnce(simulated).mockResolvedValueOnce(evidence);
   render(
     <MemoryRouter>
@@ -129,7 +130,7 @@ it("uses returned simulator failure and preserves an activation deep link throug
     <MemoryRouter>
       <DeviceActivationSummary
         device={device}
-        source={{ ...source, sourceType: SourceKind.Simulator }}
+        source={{ ...source, sourceType: DataSourceType.SIMULATOR }}
       />
     </MemoryRouter>,
   );

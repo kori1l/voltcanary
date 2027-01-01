@@ -1,0 +1,6 @@
+# Values for a developer machine only. Everything an installation shares is in application.yml.
+spring:
+  datasource:
+    password: ${POSTGRES_PASSWORD:voltcanary}
+
+INTERNAL_SERVICE_TOKEN: dev-internal-token

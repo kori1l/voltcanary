@@ -1,17 +1,21 @@
 package com.voltcanary.dashboard.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.domain.DashboardStatusFilter;
 import com.voltcanary.dashboard.port.DashboardStorage;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,13 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardCatalog {
 
-    private enum CreationAction { CREATED, COPIED }
-
     private final DashboardStorage storage;
     private final DashboardAccess access;
     private final DefinitionValidation validation;
     private final DefinitionBindings bindings;
     private final DashboardIdempotency idempotency;
+    private final Clock clock;
 
     @Transactional
     public Dashboard create(
@@ -49,7 +52,7 @@ public class DashboardCatalog {
             Dashboard.class,
             saved -> access.owned(actor, saved.id()),
             () -> {
-                Dashboard saved = insert(actor, definition, CreationAction.CREATED);
+                Dashboard saved = insert(actor, definition, DashboardLifecycleAction.CREATED);
                 if (actor.organizationWorkspaceId() != null) {
                     bindings.requireAuthorized(authorization, actor, access.context(saved.id(), definition));
                 }
@@ -71,7 +74,7 @@ public class DashboardCatalog {
             limit > DashboardCatalogLimits.MAX_PAGE_SIZE
         ) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Invalid list status or page limit",
                 "limit"
             );
@@ -96,7 +99,7 @@ public class DashboardCatalog {
                 access.owned(actor, saved.id())
             )
             .orElseThrow(() ->
-                new DashboardFailure("NOT_FOUND", "Creation receipt is unavailable")
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Creation receipt is unavailable")
             );
     }
 
@@ -113,7 +116,7 @@ public class DashboardCatalog {
         );
         return storage
             .revision(id, revision)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Revision unavailable"))
+            .orElseThrow(() -> new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Revision unavailable"))
             .definition();
     }
 
@@ -142,7 +145,7 @@ public class DashboardCatalog {
                 if (
                     source.publishedRevision() == 0 && !source.ownerUserId().equals(actor.userId())
                 ) throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Publish an initial revision before sharing a copy"
                 );
                 DashboardDefinition original =
@@ -166,14 +169,14 @@ public class DashboardCatalog {
                     safe.screens()
                 );
                 validation.validate(copied);
-                return insert(actor, copied, CreationAction.COPIED);
+                return insert(actor, copied, DashboardLifecycleAction.COPIED);
             }
         );
     }
 
-    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, CreationAction action) {
+    private Dashboard insert(DashboardActor actor, DashboardDefinition definition, DashboardLifecycleAction action) {
         access.quota(actor);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Dashboard dashboard = new Dashboard(
             UUID.randomUUID(),
             actor.userId(),
@@ -191,7 +194,7 @@ public class DashboardCatalog {
             new Draft(dashboard.id(), actor.userId(), 0, UUID.randomUUID(), definition, now)
         );
         access.bindOrganization(actor, dashboard);
-        storage.audit(actor, dashboard.id(), 0, action.name(), now);
+        storage.audit(actor, dashboard.id(), 0, action, now);
         return dashboard;
     }
 }

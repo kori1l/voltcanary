@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryPlannerProjection;
 import com.voltcanary.aiagent.domain.AiModelConfig;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPhase;
 import com.voltcanary.aiagent.orchestration.contract.ModelAttemptPurpose;
@@ -813,11 +813,7 @@ class PrimaryPlannerProjectionTest {
                     ? wire.toString()
                     : mapper.createObjectNode().set("proposal", wire).toString();
             var decoded = transport.complete(
-                new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
-                    text,
-                    null,
-                    null
-                ),
+                new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(text, null, null),
                 mode,
                 body
             );
@@ -1186,7 +1182,7 @@ class PrimaryPlannerProjectionTest {
             proposal.withObject("/steps/0").putArray("inputs");
             validator.validateRegistered(schema, envelope);
             var decoded = transport.complete(
-                new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+                new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
                     envelope.toString(),
                     null,
                     null

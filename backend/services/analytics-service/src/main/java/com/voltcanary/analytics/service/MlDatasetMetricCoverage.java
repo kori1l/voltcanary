@@ -6,10 +6,12 @@ import com.voltcanary.analytics.dto.MlWorkbenchStatus;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
+import com.voltcanary.analytics.telemetry.TelemetrySeries;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +38,12 @@ public class MlDatasetMetricCoverage {
     ) {
         Map<UUID, Map<String, MetricMetadata>> metricsByDevice = metricMetadataByDevice(deviceIds);
         Set<String> metricNames = metricNamesForMode(metricsByDevice.values(), metricSelectionMode);
+        Map<TelemetrySeries, SeriesQuality> qualities = seriesQualities(
+            metricsByDevice,
+            metricNames,
+            from,
+            to
+        );
         return metricNames
             .stream()
             .sorted()
@@ -44,8 +52,7 @@ public class MlDatasetMetricCoverage {
                     metricName,
                     deviceIds,
                     metricsByDevice,
-                    from,
-                    to,
+                    qualities,
                     metricSelectionMode,
                     minSamples,
                     maxGapSeconds
@@ -56,9 +63,10 @@ public class MlDatasetMetricCoverage {
 
     private Map<UUID, Map<String, MetricMetadata>> metricMetadataByDevice(List<UUID> deviceIds) {
         Map<UUID, Map<String, MetricMetadata>> value = new LinkedHashMap<>();
+        var found = telemetryClient.metrics(deviceIds);
         for (UUID deviceId : deviceIds) {
             Map<String, MetricMetadata> metrics = new LinkedHashMap<>();
-            for (TelemetryMetricResponse metric : telemetryClient.metrics(deviceId)) {
+            for (TelemetryMetricResponse metric : found.getOrDefault(deviceId, List.of())) {
                 if (metric.name() == null || metric.name().isBlank()) {
                     continue;
                 }
@@ -105,85 +113,41 @@ public class MlDatasetMetricCoverage {
         String metricName,
         List<UUID> deviceIds,
         Map<UUID, Map<String, MetricMetadata>> metricsByDevice,
-        Instant from,
-        Instant to,
+        Map<TelemetrySeries, SeriesQuality> qualities,
         MlMetricSelectionMode metricSelectionMode,
         int minSamples,
         long maxGapSeconds
     ) {
-        MetricMetadata metadata = metricsByDevice
-            .values()
-            .stream()
-            .map(metrics -> metrics.get(metricName))
-            .filter(item -> item != null)
-            .findFirst()
-            .orElseGet(() -> {
-                MlDatasetNormalizedMetric normalized = support.normalizeMetric(metricName);
-                return new MetricMetadata(
-                    metricName,
-                    metricName,
-                    normalized.canonicalMetricName(),
-                    normalized.canonicalUnit()
-                );
-            });
+        MetricMetadata metadata = metadata(metricName, metricsByDevice);
         int devicesWithMetric = 0;
         long sampleCount = 0;
         long maxGapObserved = 0;
         long duplicateTimestamps = 0;
         long nonFinite = 0;
-        List<String> blockingReasons = new ArrayList<>();
-        List<String> warningReasons = new ArrayList<>();
         for (UUID deviceId : deviceIds) {
             if (!metricsByDevice.getOrDefault(deviceId, Map.of()).containsKey(metricName)) {
                 continue;
             }
             devicesWithMetric++;
-            TelemetryChartResponse readings = telemetryClient.readings(
-                deviceId,
-                metricName,
-                from,
-                to
-            );
-            List<TelemetryChartResponse.Point> points =
-                readings == null || readings.points() == null
-                    ? List.of()
-                    : readings
-                          .points()
-                          .stream()
-                          .sorted(Comparator.comparing(TelemetryChartResponse.Point::timestamp))
-                          .toList();
-            sampleCount += points.size();
-            maxGapObserved = Math.max(maxGapObserved, support.maxGapSeconds(points));
-            duplicateTimestamps += support.duplicateTimestampCount(points);
-            nonFinite += points
-                .stream()
-                .filter(point -> !Double.isFinite(point.value()))
-                .count();
+            SeriesQuality quality = qualities.get(new TelemetrySeries(deviceId, metricName));
+            sampleCount += quality.samples();
+            maxGapObserved = Math.max(maxGapObserved, quality.maxGapSeconds());
+            duplicateTimestamps += quality.duplicateTimestamps();
+            nonFinite += quality.nonFinite();
         }
         double coverageRatio = deviceIds.isEmpty()
             ? 0.0
             : (double) devicesWithMetric / deviceIds.size();
         double duplicateRate = sampleCount == 0 ? 0.0 : (double) duplicateTimestamps / sampleCount;
-        if (devicesWithMetric == 0) {
-            blockingReasons.add("Metric is not available on selected devices.");
-        }
-        if (
-            metricSelectionMode == MlMetricSelectionMode.COMMON &&
-            devicesWithMetric < deviceIds.size()
-        ) {
-            blockingReasons.add("Metric is not present on every selected device.");
-        } else if (
-            metricSelectionMode == MlMetricSelectionMode.ALL_AVAILABLE &&
-            devicesWithMetric < deviceIds.size()
-        ) {
-            warningReasons.add(
-                "Metric is available on only " +
-                    devicesWithMetric +
-                    " of " +
-                    deviceIds.size() +
-                    " selected devices."
-            );
-        }
+        List<String> blockingReasons = new ArrayList<>();
+        List<String> warningReasons = new ArrayList<>();
+        addDeviceReasons(
+            blockingReasons,
+            warningReasons,
+            metricSelectionMode,
+            devicesWithMetric,
+            deviceIds.size()
+        );
         if (sampleCount == 0) {
             warningReasons.add("Metric has no samples in the selected window.");
         }
@@ -198,13 +162,6 @@ public class MlDatasetMetricCoverage {
         if (nonFinite > 0) {
             blockingReasons.add("Metric contains non-finite values.");
         }
-        MlWorkbenchStatus status = blockingReasons.isEmpty()
-            ? warningReasons.isEmpty()
-                ? MlWorkbenchStatus.READY
-                : MlWorkbenchStatus.READY_WITH_WARNINGS
-            : sampleCount == 0
-              ? MlWorkbenchStatus.NO_DATA
-              : MlWorkbenchStatus.BLOCKED;
         return new MlDatasetMetricCoverageDto(
             metricName,
             metadata.displayName(),
@@ -218,11 +175,125 @@ public class MlDatasetMetricCoverage {
             duplicateRate,
             nonFinite,
             0,
-            status,
+            status(blockingReasons, warningReasons, sampleCount),
             List.copyOf(blockingReasons),
             List.copyOf(warningReasons)
         );
     }
+
+    private MetricMetadata metadata(
+        String metricName,
+        Map<UUID, Map<String, MetricMetadata>> metricsByDevice
+    ) {
+        return metricsByDevice
+            .values()
+            .stream()
+            .map(metrics -> metrics.get(metricName))
+            .filter(item -> item != null)
+            .findFirst()
+            .orElseGet(() -> {
+                MlDatasetNormalizedMetric normalized = support.normalizeMetric(metricName);
+                return new MetricMetadata(
+                    metricName,
+                    metricName,
+                    normalized.canonicalMetricName(),
+                    normalized.canonicalUnit()
+                );
+            });
+    }
+
+    private static void addDeviceReasons(
+        List<String> blockingReasons,
+        List<String> warningReasons,
+        MlMetricSelectionMode metricSelectionMode,
+        int devicesWithMetric,
+        int selectedDevices
+    ) {
+        if (devicesWithMetric == 0) {
+            blockingReasons.add("Metric is not available on selected devices.");
+        }
+        if (
+            metricSelectionMode == MlMetricSelectionMode.COMMON &&
+            devicesWithMetric < selectedDevices
+        ) {
+            blockingReasons.add("Metric is not present on every selected device.");
+        } else if (
+            metricSelectionMode == MlMetricSelectionMode.ALL_AVAILABLE &&
+            devicesWithMetric < selectedDevices
+        ) {
+            warningReasons.add(
+                "Metric is available on only " +
+                    devicesWithMetric +
+                    " of " +
+                    selectedDevices +
+                    " selected devices."
+            );
+        }
+    }
+
+    private static MlWorkbenchStatus status(
+        List<String> blockingReasons,
+        List<String> warningReasons,
+        long sampleCount
+    ) {
+        if (!blockingReasons.isEmpty()) {
+            return sampleCount == 0 ? MlWorkbenchStatus.NO_DATA : MlWorkbenchStatus.BLOCKED;
+        }
+        return warningReasons.isEmpty()
+            ? MlWorkbenchStatus.READY
+            : MlWorkbenchStatus.READY_WITH_WARNINGS;
+    }
+
+    /** Reads the points in parts and keeps only their summary, not the points themselves. */
+    private Map<TelemetrySeries, SeriesQuality> seriesQualities(
+        Map<UUID, Map<String, MetricMetadata>> metricsByDevice,
+        Set<String> metricNames,
+        Instant from,
+        Instant to
+    ) {
+        List<TelemetrySeries> series = new ArrayList<>();
+        metricsByDevice.forEach((device, metrics) ->
+            metricNames
+                .stream()
+                .filter(metrics::containsKey)
+                .forEach(metric -> series.add(new TelemetrySeries(device, metric)))
+        );
+        Map<TelemetrySeries, SeriesQuality> qualities = new HashMap<>();
+        int size = TelemetryClient.MAX_SERIES_PER_REQUEST;
+        for (int start = 0; start < series.size(); start += size) {
+            var part = series.subList(start, Math.min(series.size(), start + size));
+            var charts = telemetryClient.readings(part, from, to);
+            for (var item : part) qualities.put(item, quality(charts.get(item)));
+        }
+        return qualities;
+    }
+
+    private SeriesQuality quality(TelemetryChartResponse readings) {
+        List<TelemetryChartResponse.Point> points =
+            readings == null || readings.points() == null
+                ? List.of()
+                : readings
+                      .points()
+                      .stream()
+                      .sorted(Comparator.comparing(TelemetryChartResponse.Point::timestamp))
+                      .toList();
+        return new SeriesQuality(
+            points.size(),
+            support.maxGapSeconds(points),
+            support.duplicateTimestampCount(points),
+            points
+                .stream()
+                .filter(point -> !Double.isFinite(point.value()))
+                .count()
+        );
+    }
+
+    private record SeriesQuality(
+        long samples,
+        long maxGapSeconds,
+        long duplicateTimestamps,
+        long nonFinite
+    ) {}
 
     private record MetricMetadata(
         String metricName,

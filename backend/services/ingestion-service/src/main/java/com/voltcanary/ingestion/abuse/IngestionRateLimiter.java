@@ -1,36 +1,51 @@
 package com.voltcanary.ingestion.abuse;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.security.BoundedWindowRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.HttpStatus;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @Slf4j
 public class IngestionRateLimiter {
 
+    private static final int MAX_LOCAL_COUNTERS = 100_000;
+
+    /** The counter and its expiry are set together: a key without expiry would never be removed. */
+    private static final RedisScript<Long> COUNT_SCRIPT = new DefaultRedisScript<>(
+        "local n=redis.call('INCR',KEYS[1]); if n==1 or redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[1]); end; return n;",
+        Long.class
+    );
+
     private final IngestionProperties properties;
-    private final ConcurrentMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
+    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(
+        MAX_LOCAL_COUNTERS
+    );
     private final StringRedisTemplate redisTemplate;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     public IngestionRateLimiter(
         IngestionProperties properties,
         Optional<StringRedisTemplate> redisTemplate,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        Clock clock
     ) {
+        this.clock = clock;
         this.properties = properties;
         this.redisTemplate = redisTemplate.orElse(null);
         this.meterRegistry = meterRegistry;
@@ -59,9 +74,7 @@ public class IngestionRateLimiter {
             message.sourceToken().isBlank() ||
             source.accountId() == null ||
             source.dataSourceId() == null ||
-            message
-                .occurredAt()
-                .isBefore(java.time.Instant.now().minus(properties.getFallbackReadingAge()))
+            message.occurredAt().isBefore(clock.instant().minus(properties.getFallbackReadingAge()))
         ) return false;
         return Boolean.TRUE.equals(
             allowRedis(
@@ -99,10 +112,11 @@ public class IngestionRateLimiter {
         Timer.Sample sample = Timer.start(meterRegistry);
         String outcome = "allowed";
         try {
-            Long count = redisTemplate.opsForValue().increment(redisKey);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(redisKey, redisTtl());
-            }
+            Long count = redisTemplate.execute(
+                COUNT_SCRIPT,
+                List.of(redisKey),
+                Long.toString(redisTtl().toMillis())
+            );
             boolean allowed = count != null && count <= limit;
             outcome = allowed ? "allowed" : "limited";
             return allowed;
@@ -120,8 +134,8 @@ public class IngestionRateLimiter {
                 exception.getClass().getSimpleName()
             );
             if (!properties.isLocalCorrectnessStateEnabled()) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
+                throw new ApplicationFailure(
+                    IngestionFailure.RATE_LIMIT_STORE_UNAVAILABLE,
                     "Shared ingestion rate limit store unavailable",
                     exception
                 );
@@ -146,13 +160,7 @@ public class IngestionRateLimiter {
                 properties.isLocalCorrectnessStateEnabled() ? "explicit" : "implicit"
             )
             .increment();
-        WindowCounter counter = counters.compute(key, (ignored, existing) -> {
-            if (existing == null || existing.windowStartedAt != windowStartedAt) {
-                return new WindowCounter(windowStartedAt);
-            }
-            return existing;
-        });
-        return counter.count.incrementAndGet() <= limit;
+        return counters.allow(key, windowStartedAt, limit);
     }
 
     private Duration redisTtl() {
@@ -160,25 +168,15 @@ public class IngestionRateLimiter {
     }
 
     private void reject() {
-        throw new ResponseStatusException(
-            HttpStatus.TOO_MANY_REQUESTS,
+        throw new ApplicationFailure(
+            IngestionFailure.RATE_LIMIT_EXCEEDED,
             "Ingestion rate limit exceeded"
         );
     }
 
     private long currentWindowStartedAt() {
         long windowMillis = Math.max(1, properties.getRateLimitWindow().toMillis());
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         return now - (now % windowMillis);
-    }
-
-    private static final class WindowCounter {
-
-        private final long windowStartedAt;
-        private final AtomicInteger count = new AtomicInteger();
-
-        private WindowCounter(long windowStartedAt) {
-            this.windowStartedAt = windowStartedAt;
-        }
     }
 }

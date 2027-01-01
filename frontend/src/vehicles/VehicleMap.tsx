@@ -1,5 +1,6 @@
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { PositionFreshness } from "./positionApi";
-import i18n from "../i18n";
+import i18n, { t as translate } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { VehicleCurrentSpeed } from "./VehicleCurrentSpeed";
 import { PositionFieldDetails } from "./PositionFieldDetails";
@@ -48,9 +49,12 @@ export function VehicleMap({
     stale = evidence?.latest.freshness !== PositionFreshness.FRESH;
   const current = useRef(evidence);
   current.current = evidence;
+  // The map loads asynchronously; it centres on the zones known at that moment.
+  const currentZones = useRef(zones);
+  currentZones.current = zones;
   const pick = useRef(onPickPosition);
   pick.current = onPickPosition;
-  useEffect(() => {
+  useTriggeredEffect([hasPosition, retry], [hasMap], () => {
     if (!hasMap || !container.current) return;
     let disposed = false;
     let observer: ResizeObserver | undefined;
@@ -61,7 +65,7 @@ export function VehicleMap({
         if (disposed || !container.current) return;
         lib.setWorkerUrl(workerUrl);
         const point = current.current?.latest.position ??
-          zones[0] ?? { longitude: 20.4612, latitude: 44.8125 };
+          currentZones.current[0] ?? { longitude: 20.4612, latitude: 44.8125 };
         const instance = new lib.Map({
           container: container.current,
           style:
@@ -72,7 +76,8 @@ export function VehicleMap({
         map.current = instance;
         instance.addControl(new lib.NavigationControl({ showCompass: false }), "top-right");
         instance.on("error", () => {
-          if (!disposed) setError(t("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
+          if (!disposed)
+            setError(translate("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
         });
         instance.on("dragstart", (event) => {
           if (event.originalEvent) setFollow(false);
@@ -85,7 +90,7 @@ export function VehicleMap({
           const arrow = document.createElement("div");
           arrow.className = "vehicle-marker";
           arrow.textContent = "▲";
-          arrow.setAttribute("aria-label", t("vehicles.vehiclePosition"));
+          arrow.setAttribute("aria-label", translate("vehicles.vehiclePosition"));
           if (current.current?.latest.position)
             marker.current = new lib.Marker({ element: arrow, rotationAlignment: "map" })
               .setLngLat([point.longitude, point.latitude])
@@ -125,9 +130,9 @@ export function VehicleMap({
             points.forEach((p) => bounds.extend([p.longitude, p.latitude]));
             instance.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 0 });
           }
-          if (!current.current?.latest.position && zones.length) {
+          if (!current.current?.latest.position && currentZones.current.length) {
             const bounds = new lib.LngLatBounds();
-            zonePolygons(zones).forEach((feature) =>
+            zonePolygons(currentZones.current).forEach((feature) =>
               feature.geometry.coordinates[0].forEach((coordinate) =>
                 bounds.extend(coordinate as [number, number]),
               ),
@@ -140,7 +145,8 @@ export function VehicleMap({
         observer.observe(container.current);
       })
       .catch(() => {
-        if (!disposed) setError(t("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
+        if (!disposed)
+          setError(translate("vehicles.mapUnavailableGpsMeasurementsRemainAvailableBelow"));
       });
     return () => {
       disposed = true;
@@ -150,7 +156,7 @@ export function VehicleMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [hasMap, hasPosition, retry]);
+  });
   useEffect(() => {
     if (!ready || !map.current || !position) return;
     const instance = map.current;

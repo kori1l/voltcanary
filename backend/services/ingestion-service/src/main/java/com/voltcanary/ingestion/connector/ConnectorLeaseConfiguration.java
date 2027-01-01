@@ -12,12 +12,13 @@ public class ConnectorLeaseConfiguration {
     @Bean
     public ConnectorLeaseManager connectorLeaseManager(
         ConnectorRuntimeProperties properties,
-        ObjectProvider<StringRedisTemplate> redisTemplate
+        ObjectProvider<StringRedisTemplate> redisTemplate,
+        Clock clock
     ) {
         StringRedisTemplate template = redisTemplate.getIfAvailable();
         if (template != null) {
             return new RedisConnectorLeaseManager(template, properties);
         }
-        return new InMemoryConnectorLeaseManager(properties, Clock.systemUTC());
+        return new InMemoryConnectorLeaseManager(properties, clock);
     }
 }

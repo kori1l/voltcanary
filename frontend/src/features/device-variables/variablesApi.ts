@@ -1,3 +1,4 @@
+import { type VariableOrigin } from "./variableContract";
 import { apiRequest } from "../../api/client";
 
 export interface Expression {
@@ -17,7 +18,7 @@ export interface VariableContract {
   revision: number;
   key: string;
   label: string;
-  origin: "OBSERVED" | "DERIVED";
+  origin: VariableOrigin;
   unit: string;
   languageVersion: string;
   inputs: Record<string, VariableInput>;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -21,7 +22,7 @@ public class NativeDatasetDependencies {
 
     public JsonNode inspect(UUID account, UUID dataset, long revision) {
         if (revision < 1) throw new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Schema revision must be positive"
         );
         var output = mapper
@@ -33,11 +34,9 @@ public class NativeDatasetDependencies {
             .put("complete", true);
         return scan(account, output, widget -> {
             var document = widget.path("query");
-            var target =
-                document.path("language").asText().equals("VCL/1") &&
-                document.path("kind").asText().equals("QUERY")
-                    ? document.at("/spec/target")
-                    : widget.path("binding");
+            var target = NativeQueryDocument.isQuery(document)
+                ? document.at("/spec/target")
+                : widget.path("binding");
             return (
                 target.path("datasetId").asText().equals(dataset.toString()) &&
                 target.path("schemaRevision").isIntegralNumber() &&
@@ -96,7 +95,10 @@ public class NativeDatasetDependencies {
                             .put("id", rows.getObject(1, UUID.class).toString())
                             .put(
                                 "kind",
-                                rows.getBoolean(2) ? "PUBLISHED_DASHBOARD" : "DASHBOARD_DRAFT"
+                                (rows.getBoolean(2)
+                                    ? DashboardDependencyKind.PUBLISHED_DASHBOARD
+                                    : DashboardDependencyKind.DASHBOARD_DRAFT
+                                ).name()
                             )
                             .put("revision", rows.getString(3));
                         dependency
@@ -115,7 +117,7 @@ public class NativeDatasetDependencies {
 
     private static DashboardFailure unavailable() {
         return new DashboardFailure(
-            "DEPENDENCY_OWNER_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_OWNER_UNAVAILABLE,
             "Complete dashboard dependency observation is unavailable"
         );
     }

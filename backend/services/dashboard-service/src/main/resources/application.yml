@@ -1,12 +1,15 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  # Without Accept-Language the answer is English, whatever the language of the host.
+  web:
+    locale: en
   application:
     name: dashboard-service
   datasource:
     url: ${DASHBOARD_DB_URL:jdbc:postgresql://localhost:5432/voltcanary_dashboard}
     username: ${POSTGRES_USER:voltcanary}
-    password: ${POSTGRES_PASSWORD:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
   flyway:
     enabled: true
 server:
@@ -33,7 +36,7 @@ app:
       telemetry-base-url: ${TELEMETRY_SERVICE_URI:http://localhost:8084}
       analytics-base-url: ${ANALYTICS_SERVICE_URI:http://localhost:8085}
       alert-base-url: ${ALERT_SERVICE_URI:http://localhost:8086}
-      internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+      internal-service-token: ${INTERNAL_SERVICE_TOKEN}
       timeout: 4s
   jwt:
     key-id: ${JWT_KEY_ID:dev-rsa}

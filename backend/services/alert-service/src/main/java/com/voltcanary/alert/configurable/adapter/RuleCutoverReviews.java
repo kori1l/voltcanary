@@ -2,6 +2,8 @@ package com.voltcanary.alert.configurable.adapter;
 
 import com.voltcanary.alert.configurable.application.AutomationGrantReviews;
 import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
+import com.voltcanary.alert.configurable.domain.RuleCutoverReview;
+import com.voltcanary.alert.configurable.port.RuleCutoverConsent;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclRuleCutoverIntent;
 import java.sql.Connection;
@@ -20,24 +22,18 @@ import org.springframework.transaction.annotation.Transactional;
 /** Owns exact cutover consent. Analytics still owns execution and readiness. */
 @Service
 @RequiredArgsConstructor
-public class RuleCutoverReviews {
+public class RuleCutoverReviews implements RuleCutoverConsent {
 
     private final JdbcTemplate jdbc;
     private final AutomationGrantReviews grants;
 
-    public record Review(
-        UUID id,
-        UUID accountId,
-        UUID actorId,
-        long grantEpoch,
-        VclRuleCutoverIntent intent,
-        String reviewDigest,
-        Instant expiresAt,
-        Instant confirmedAt
-    ) {}
-
+    @Override
     @Transactional
-    public Review prepare(UUID actor, String authorization, VclRuleCutoverIntent intent) {
+    public RuleCutoverReview prepare(
+        UUID actor,
+        String authorization,
+        VclRuleCutoverIntent intent
+    ) {
         var grant = grants.grant(actor, authorization, intent.grantId());
         require(
             intent.ruleId().equals(grant.ruleId()) &&
@@ -45,7 +41,7 @@ public class RuleCutoverReviews {
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RuleCutoverReview>) connection -> {
                 lockAccount(connection, grant.accountId());
                 Instant now = OwnerDatabaseClock.now(connection);
                 long epoch = Long.parseLong(grant.epoch());
@@ -109,7 +105,7 @@ public class RuleCutoverReviews {
                     insert.setObject(13, expiry.atOffset(ZoneOffset.UTC));
                     insert.executeUpdate();
                 }
-                return new Review(
+                return new RuleCutoverReview(
                     id,
                     grant.accountId(),
                     actor,
@@ -123,10 +119,16 @@ public class RuleCutoverReviews {
         );
     }
 
+    @Override
     @Transactional
-    public Review confirm(UUID actor, String authorization, UUID id, String reviewDigest) {
+    public RuleCutoverReview confirm(
+        UUID actor,
+        String authorization,
+        UUID id,
+        String reviewDigest
+    ) {
         var observed = jdbc.execute(
-            (ConnectionCallback<Review>) connection -> find(connection, actor, id)
+            (ConnectionCallback<RuleCutoverReview>) connection -> find(connection, actor, id)
         );
         require(observed.reviewDigest().equals(reviewDigest), "REVIEW_CONFLICT");
         var grant = grants.grant(actor, authorization, observed.intent().grantId());
@@ -136,7 +138,7 @@ public class RuleCutoverReviews {
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RuleCutoverReview>) connection -> {
                 lockAccount(connection, observed.accountId());
                 var current = find(connection, actor, id);
                 require(current.reviewDigest().equals(reviewDigest), "REVIEW_CONFLICT");
@@ -160,7 +162,7 @@ public class RuleCutoverReviews {
                     update.setObject(2, id);
                     update.executeUpdate();
                 }
-                return new Review(
+                return new RuleCutoverReview(
                     id,
                     current.accountId(),
                     actor,
@@ -174,10 +176,11 @@ public class RuleCutoverReviews {
         );
     }
 
+    @Override
     @Transactional
-    public Review confirmed(UUID actor, String authorization, UUID id) {
+    public RuleCutoverReview confirmed(UUID actor, String authorization, UUID id) {
         var observed = jdbc.execute(
-            (ConnectionCallback<Review>) connection -> find(connection, actor, id)
+            (ConnectionCallback<RuleCutoverReview>) connection -> find(connection, actor, id)
         );
         var grant = grants.grant(actor, authorization, observed.intent().grantId());
         require(
@@ -186,7 +189,7 @@ public class RuleCutoverReviews {
             "AUTOMATION_GRANT_INACTIVE"
         );
         return jdbc.execute(
-            (ConnectionCallback<Review>) connection -> {
+            (ConnectionCallback<RuleCutoverReview>) connection -> {
                 lockAccount(connection, observed.accountId());
                 var current = find(connection, actor, id);
                 lockGrant(
@@ -254,7 +257,11 @@ public class RuleCutoverReviews {
         }
     }
 
-    private static Review find(Connection connection, UUID actor, UUID id) throws SQLException {
+    private static RuleCutoverReview find(
+        Connection connection,
+        UUID actor,
+        UUID id
+    ) throws SQLException {
         try (
             var query = connection.prepareStatement(
                 "SELECT * FROM cfg_rule_cutover_review WHERE id=? AND actor_id=?"
@@ -269,7 +276,7 @@ public class RuleCutoverReviews {
         }
     }
 
-    private static Review read(ResultSet rows) throws SQLException {
+    private static RuleCutoverReview read(ResultSet rows) throws SQLException {
         UUID id = rows.getObject("id", UUID.class);
         UUID account = rows.getObject("account_id", UUID.class);
         UUID actor = rows.getObject("actor_id", UUID.class);
@@ -286,7 +293,7 @@ public class RuleCutoverReviews {
         String digest = rows.getString("review_digest");
         require(intent.reviewDigest(account, actor, id, epoch).equals(digest), "REVIEW_CONFLICT");
         var confirmed = rows.getObject("confirmed_at", OffsetDateTime.class);
-        return new Review(
+        return new RuleCutoverReview(
             id,
             account,
             actor,

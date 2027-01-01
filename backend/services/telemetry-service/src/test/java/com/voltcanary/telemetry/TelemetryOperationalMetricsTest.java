@@ -25,7 +25,7 @@ class TelemetryOperationalMetricsTest {
             jdbc.queryForObject(anyString(), eq(java.sql.Timestamp.class), any(Object[].class))
         ).thenThrow(new DataAccessResourceFailureException("Database unavailable"));
         var registry = new SimpleMeterRegistry();
-        new TelemetryOperationalMetrics(jdbc, registry);
+        new TelemetryOperationalMetrics(jdbc, registry, java.time.Clock.systemUTC());
         assertThat(
             registry.get("telemetry.outbox.depth").tag("status", "PENDING").gauge().value()
         ).isNaN();

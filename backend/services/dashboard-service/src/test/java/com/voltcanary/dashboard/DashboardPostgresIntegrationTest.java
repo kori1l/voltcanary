@@ -22,6 +22,7 @@ import com.voltcanary.dashboard.application.DashboardPublication;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +48,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -274,19 +277,29 @@ class DashboardPostgresIntegrationTest {
         when(ownership.resolve(any())).thenAnswer(invocation -> {
             String authorization = invocation.getArgument(0);
             if (authorization == null || !actors.containsKey(authorization)) {
-                throw new DashboardFailure("UNAUTHENTICATED", "Authentication is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.UNAUTHENTICATED,
+                    "Authentication is required"
+                );
             }
             if (disabled.contains(authorization)) {
-                throw new DashboardFailure("ACTOR_INACTIVE", "Active user is required");
+                throw new DashboardFailure(
+                    DashboardFailureCode.ACTOR_INACTIVE,
+                    "Active user is required"
+                );
             }
             return actors.get(authorization);
         });
-        when(
-            ownership.canReadDevice(anyString(), any(UUID.class), any(DashboardActor.class))
-        ).thenAnswer(invocation -> !deniedDevices.contains(invocation.getArgument(1)));
-        when(
-            ownership.canReadLocation(anyString(), any(UUID.class), any(DashboardActor.class))
-        ).thenReturn(true);
+        when(ownership.readableDevices(anyString(), any(), any(DashboardActor.class))).thenAnswer(
+            invocation -> {
+                var readable = new java.util.HashSet<UUID>(invocation.getArgument(1));
+                readable.removeAll(deniedDevices);
+                return readable;
+            }
+        );
+        when(ownership.readableLocations(anyString(), any(), any(DashboardActor.class))).thenAnswer(
+            invocation -> invocation.getArgument(1)
+        );
         when(ownership.resolveReadOnly(any())).thenAnswer(invocation ->
             ownership.resolve(invocation.getArgument(0))
         );

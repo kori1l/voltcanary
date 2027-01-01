@@ -2,10 +2,10 @@ from uuid import uuid4
 
 from app.models.failure_evaluation import FailurePredictionEvaluator
 from app.models.failure_prediction_model import FailurePredictionModel
-from app.models.failure_target import FailureTargetBuilder
+from app.models.failure_target import FailureTargetBuilder, FailureTargetSample
 from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.approval_gates import ApprovalGateEvaluator
-from app.services.model_artifact_publisher import ModelArtifactPublisher
+from app.services.model_artifact_publisher import ModelArtifactPublisher, TrainedModelDetails
 from app.services.model_cards import ModelCardBuilder
 from app.services.model_registry_service import ModelRegistryService
 from app.services.training_coordinator import TrainingRunCoordinator
@@ -62,11 +62,7 @@ class FailurePredictionTrainingRunner:
 
         try:
             model = FailurePredictionModel(algorithm)
-            fit_samples = (
-                [sample for sample in samples if sample.split_assignment == "TRAIN"]
-                if any(sample.split_assignment for sample in samples)
-                else samples
-            )
+            fit_samples = self._fit_samples(samples)
             model = fit_with_deadline(
                 model, (fit_samples,), self.coordinator.remaining_seconds(request, started_at)
             )
@@ -93,6 +89,7 @@ class FailurePredictionTrainingRunner:
             metrics=metrics,
             feature_schema_hash=feature_schema_hash,
             evaluation_metadata=evaluation_metadata,
+            artifact_loadable=model.survives_serialization(fit_samples[0].features),
         )
         metrics = {
             **metrics,
@@ -126,14 +123,16 @@ class FailurePredictionTrainingRunner:
             artifact_bundle_id,
             model_payload,
             self.publisher.manifest(
-                model_version_id=model_version_id,
                 run_id=run_id,
                 request=request,
-                feature_schema_hash=feature_schema_hash,
-                metrics=metrics,
-                algorithm=algorithm,
-                evaluation_metadata=evaluation_metadata,
-                approval_metadata=approval_metadata,
+                model=TrainedModelDetails(
+                    version_id=model_version_id,
+                    feature_schema_hash=feature_schema_hash,
+                    algorithm=algorithm,
+                    metrics=metrics,
+                    evaluation=evaluation_metadata,
+                    approval_gates=approval_metadata,
+                ),
             ),
             supporting_files={
                 "model.joblib": model.serialized_pipeline(),
@@ -177,6 +176,13 @@ class FailurePredictionTrainingRunner:
                 f"Registered failure-prediction model {model_name}.",
             ],
         )
+
+    def _fit_samples(self, samples: list[FailureTargetSample]) -> list[FailureTargetSample]:
+        if not any(sample.split_assignment for sample in samples):
+            return samples
+        training = [sample for sample in samples if sample.split_assignment == "TRAIN"]
+        held_out = [sample for sample in samples if sample.split_assignment != "TRAIN"]
+        return FailurePredictionEvaluator().purge_label_overlap(training, held_out)
 
     def _failed_response(
         self,

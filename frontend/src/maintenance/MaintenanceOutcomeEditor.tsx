@@ -6,6 +6,7 @@ import {
 import { isOneOf } from "../shared/valueMembership";
 import { MaintenanceOutcomeSource } from "./maintenanceApi";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { useEffect, useState } from "react";
 import {
   createMaintenanceOutcome,
@@ -90,7 +91,9 @@ export function MaintenanceOutcomeEditor({
       .catch((error) => {
         if (live)
           setError(
-            error instanceof Error ? error.message : t("maintenance.outcomeHistoryUnavailable"),
+            error instanceof Error
+              ? error.message
+              : translate("maintenance.outcomeHistoryUnavailable"),
           );
       });
     return () => {

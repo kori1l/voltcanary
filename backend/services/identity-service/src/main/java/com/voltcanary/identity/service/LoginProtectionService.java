@@ -2,6 +2,8 @@ package com.voltcanary.identity.service;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
+import com.voltcanary.identity.repository.LoginProtectionStore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +46,7 @@ public class LoginProtectionService {
             return emailAllowed && ipAllowed;
         });
         if (!allowed) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
     }
 

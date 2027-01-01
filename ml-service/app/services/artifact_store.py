@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from app.config.settings import Settings, settings
 from app.services.artifact_bundle import ArtifactBundleVerifier, BundleFilePayload, json_bytes
@@ -10,6 +10,8 @@ from app.services.artifact_providers import (
     LocalArtifactStoreProvider,
     S3ArtifactStoreProvider,
 )
+
+MISSING_BUCKET_CODES: Final = frozenset({"404", "NoSuchBucket", "NotFound"})
 
 
 class ArtifactStore:
@@ -135,9 +137,14 @@ class ArtifactStore:
         return self._s3_client
 
     def _ensure_bucket(self) -> None:
+        from botocore.exceptions import ClientError
+
         try:
             self._s3_client.head_bucket(Bucket=self.bucket)
-        except Exception:
+        except ClientError as failure:
+            # Denied access or an outage must not be answered with a new bucket.
+            if failure.response.get("Error", {}).get("Code") not in MISSING_BUCKET_CODES:
+                raise
             self._s3_client.create_bucket(Bucket=self.bucket)
 
     def _json_bytes(self, payload: dict[str, Any]) -> bytes:

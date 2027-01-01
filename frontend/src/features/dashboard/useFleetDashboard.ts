@@ -2,7 +2,7 @@ import { isOneOf } from "../../shared/valueMembership";
 import { HttpStatus } from "../../api/httpStatus";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useEffectEvent } from "react";
 import { listAlerts, type AlertResponse } from "../../alerts/alertsApi";
 import { listDevices, listLocations, type Device, type Location } from "../../devices/devicesApi";
 import { getLatestTelemetry, type LatestTelemetry } from "../../telemetry/telemetryApi";
@@ -79,8 +79,9 @@ export function useFleetDashboard() {
     ]);
     return results.every((result) => result.status === "fulfilled" && result.value !== null);
   }
+  const loadInitial = useEffectEvent(reload);
   useEffect(() => {
-    void reload();
+    void loadInitial();
   }, []);
   const attention = useMemo(() => {
     const priority: Record<string, number> = { CRITICAL: 4, HIGH: 3, WARNING: 2, INFO: 1 };

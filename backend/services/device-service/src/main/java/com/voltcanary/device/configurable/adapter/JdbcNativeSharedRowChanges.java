@@ -1,6 +1,7 @@
 package com.voltcanary.device.configurable.adapter;
 
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
@@ -76,7 +77,7 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
                 Set.of(
                     "DATA_ACCESS_DENIED",
                     "ACCESS_SCOPE_CHANGED",
-                    "ACCOUNT_ACCESS_REVOKED",
+                    NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
                     "WORKSPACE_AUTHORITY_UNAVAILABLE",
                     "NATIVE_GRANT_INTEGRITY"
                 ).contains(failure.code())
@@ -85,7 +86,7 @@ public final class JdbcNativeSharedRowChanges implements NativeSharedRowChanges 
                 access.account(),
                 access.actor(),
                 review,
-                failure.code().equals("ROW_COMMIT_UNCERTAIN")
+                failure.code().equals(NativeFailureCodes.ROW_COMMIT_UNCERTAIN)
                     ? NativeRowOutcome.UNKNOWN
                     : NativeRowOutcome.FAILED,
                 failure.code()

@@ -4,14 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import com.voltcanary.ingestion.source.SourceBindingPins;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class SourceBindingPinsTest {
 
@@ -60,11 +61,11 @@ class SourceBindingPinsTest {
     }
 
     private static void invalid(Map<String, Object> changed) {
-        var failure = assertThrows(ResponseStatusException.class, () ->
+        var failure = assertThrows(ApplicationFailure.class, () ->
             SourceBindingPins.pin(source(Map.of("bindingSchemaPin", changed)))
         );
-        assertEquals(503, failure.getStatusCode().value());
-        assertEquals("Source binding schema is unavailable", failure.getReason());
+        assertEquals(IngestionFailure.BINDING_SCHEMA_UNAVAILABLE, failure.code());
+        assertEquals("Source binding schema is unavailable", failure.getMessage());
     }
 
     private static ResolvedSource source(Map<String, Object> mapping) {

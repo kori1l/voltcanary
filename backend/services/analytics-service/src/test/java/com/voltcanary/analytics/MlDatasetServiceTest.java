@@ -43,26 +43,27 @@ import com.voltcanary.analytics.repository.MlValidationReportRepository;
 import com.voltcanary.analytics.service.MlDatasetLabelReadinessService;
 import com.voltcanary.analytics.service.MlDatasetLifecycleService;
 import com.voltcanary.analytics.service.MlDatasetMaterializationService;
+import com.voltcanary.analytics.service.MlDatasetPreviewCheck;
 import com.voltcanary.analytics.service.MlDatasetPreviewService;
 import com.voltcanary.analytics.service.MlDatasetQueryService;
 import com.voltcanary.analytics.service.MlDatasetResponseMapper;
 import com.voltcanary.analytics.service.MlDatasetService;
 import com.voltcanary.analytics.service.MlDatasetSupportService;
 import com.voltcanary.analytics.service.MlDatasetValidationService;
+import com.voltcanary.analytics.service.MlInternalDatasetRecords;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.analytics.telemetry.TelemetryClient;
 import com.voltcanary.analytics.telemetry.TelemetryMetricResponse;
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlDatasetServiceTest {
 
@@ -95,7 +96,9 @@ class MlDatasetServiceTest {
     private final MaintenanceWindowReadModelRepository maintenanceRepository = mock(
         MaintenanceWindowReadModelRepository.class
     );
-    private final TelemetryClient telemetryClient = mock(TelemetryClient.class);
+    private final TelemetryClient telemetryClient = TelemetryClientStubs.answerBatches(
+        mock(TelemetryClient.class)
+    );
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MlDatasetSupportService support = new MlDatasetSupportService(objectMapper);
     private final MlDatasetValidationService validationService = new MlDatasetValidationService(
@@ -126,13 +129,24 @@ class MlDatasetServiceTest {
         ),
         validationService,
         labelReadinessService,
-        support
+        support,
+        Clock.systemUTC()
     );
     private final MlDatasetResponseMapper mapper = new MlDatasetResponseMapper(objectMapper);
     private final MlDatasetService service = new MlDatasetService(
         previewService,
         new MlDatasetMaterializationService(
-            datasetRepository,
+            validationService,
+            new MlDatasetPreviewCheck(labelReadinessService, previewService, support),
+            new MlInternalDatasetRecords(
+                datasetRepository,
+                versionRepository,
+                reportRepository,
+                lineageRepository,
+                canonicalMetricRowRepository,
+                support,
+                Clock.systemUTC()
+            ),
             new com.voltcanary.analytics.service.MlDatasetWrites(
                 new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
                     protected Object doGetTransaction() {
@@ -152,15 +166,7 @@ class MlDatasetServiceTest {
                         org.springframework.transaction.support.DefaultTransactionStatus status
                     ) {}
                 }
-            ),
-            versionRepository,
-            reportRepository,
-            lineageRepository,
-            canonicalMetricRowRepository,
-            validationService,
-            labelReadinessService,
-            previewService,
-            support
+            )
         ),
         new MlDatasetQueryService(
             datasetRepository,
@@ -176,7 +182,8 @@ class MlDatasetServiceTest {
             featureSnapshotRepository,
             trainingRunRepository,
             modelVersionRepository,
-            mapper
+            mapper,
+            Clock.systemUTC()
         )
     );
 
@@ -187,7 +194,9 @@ class MlDatasetServiceTest {
         UUID deviceId = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             unsortedReadings(deviceId, "activePowerW", from)
         );
@@ -281,7 +290,9 @@ class MlDatasetServiceTest {
         UUID deviceId = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             unsortedReadings(deviceId, "activePowerW", from)
         );
@@ -329,7 +340,9 @@ class MlDatasetServiceTest {
         UUID deviceId = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             readings(deviceId, "activePowerW", from, 1)
         );
@@ -399,7 +412,9 @@ class MlDatasetServiceTest {
             null,
             null
         );
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to))
             .thenReturn(unsortedReadings(deviceId, "activePowerW", from))
             .thenReturn(unsortedReadings(deviceId, "activePowerW", from));
@@ -424,10 +439,10 @@ class MlDatasetServiceTest {
         UUID secondDevice = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(telemetryClient.metrics(firstDevice)).thenReturn(
+        when(telemetryClient.metrics(firstDevice, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"), metric("voltageV", "V", "Voltage"))
         );
-        when(telemetryClient.metrics(secondDevice)).thenReturn(
+        when(telemetryClient.metrics(secondDevice, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"), metric("currentA", "A", "Current"))
         );
         when(maintenanceRepository.findActiveOverlapping(firstDevice, from, to)).thenReturn(
@@ -483,10 +498,10 @@ class MlDatasetServiceTest {
         UUID secondDevice = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(telemetryClient.metrics(firstDevice)).thenReturn(
+        when(telemetryClient.metrics(firstDevice, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"), metric("voltageV", "V", "Voltage"))
         );
-        when(telemetryClient.metrics(secondDevice)).thenReturn(
+        when(telemetryClient.metrics(secondDevice, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"), metric("currentA", "A", "Current"))
         );
         when(maintenanceRepository.findActiveOverlapping(firstDevice, from, to)).thenReturn(
@@ -509,9 +524,6 @@ class MlDatasetServiceTest {
         );
         when(telemetryClient.readings(secondDevice, "currentA", from, to)).thenReturn(
             readings(secondDevice, "currentA", from, 4)
-        );
-        when(telemetryClient.readings(secondDevice, "voltageV", from, to)).thenThrow(
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "Telemetry not found")
         );
 
         var response = service.previewInternalTelemetryDataset(
@@ -561,10 +573,12 @@ class MlDatasetServiceTest {
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-16T00:00:00Z");
         Instant outcomeAt = Instant.parse("2026-07-08T12:00:00Z");
-        when(telemetryClient.metrics(deviceId)).thenReturn(
+        when(telemetryClient.metrics(deviceId, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"))
         );
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             dailyReadings(deviceId, "activePowerW", from, 15)
         );
@@ -623,12 +637,12 @@ class MlDatasetServiceTest {
             "CORRECTIVE_MAINTENANCE"
         );
         outcome.setAccountId(accountId);
-        when(telemetryClient.metrics(deviceId)).thenReturn(
+        when(telemetryClient.metrics(deviceId, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"))
         );
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(
-            List.of(window)
-        );
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of(window));
         when(
             maintenanceOutcomeRepository.findByAccountAndObservedRange(accountId, from, to)
         ).thenReturn(List.of(outcome));
@@ -672,10 +686,12 @@ class MlDatasetServiceTest {
         UUID deviceId = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(telemetryClient.metrics(deviceId)).thenReturn(
+        when(telemetryClient.metrics(deviceId, null, null)).thenReturn(
             List.of(metric("activePowerW", "W", "Active power"))
         );
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(
             maintenanceOutcomeRepository.findByAccountAndObservedRange(accountId, from, to)
         ).thenReturn(List.of());
@@ -716,7 +732,9 @@ class MlDatasetServiceTest {
         UUID deviceId = UUID.randomUUID();
         Instant from = Instant.parse("2026-07-01T00:00:00Z");
         Instant to = Instant.parse("2026-07-02T00:00:00Z");
-        when(maintenanceRepository.findActiveOverlapping(deviceId, from, to)).thenReturn(List.of());
+        when(
+            maintenanceRepository.findActiveOverlappingDevices(List.of(deviceId), from, to)
+        ).thenReturn(List.of());
         when(telemetryClient.readings(deviceId, "activePowerW", from, to)).thenReturn(
             readings(deviceId, "activePowerW", from, 4)
         );

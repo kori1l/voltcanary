@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
+import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.PlanResponse;
+import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
@@ -19,7 +21,11 @@ import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.repository.AiModelConfigRepository;
+import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
+import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -179,21 +185,33 @@ class ParallelConfirmationTest {
             f.ledger(),
             f.runner
         );
-        var ports = mock(PrimaryAssistant.Ports.class, RETURNS_DEEP_STUBS);
-        when(ports.plans()).thenReturn(f.store);
-        when(ports.mapper()).thenReturn(f.mapper);
-        when(ports.authority()).thenReturn(f.contexts);
-        when(ports.runtime().actions()).thenReturn(actions);
+        var runtime = mock(PrimaryRuntime.class);
+        when(runtime.actions()).thenReturn(actions);
+        var journal = mock(PrimaryOrchestrationJournal.class);
         waiting
             .reviews()
             .forEach((step, review) ->
-                when(ports.journal().review(f.session.owner(), review.reviewId())).thenReturn(
+                when(journal.review(f.session.owner(), review.reviewId())).thenReturn(
                     Optional.of(new PrimaryOrchestrationJournal.Binding(waiting.planId(), step))
                 )
             );
         var response = mock(PlanResponse.class, RETURNS_DEEP_STUBS);
-        when(ports.reviews().getPlan(any(), any(), any())).thenReturn(response);
-        return new PrimaryAssistant(ports);
+        var reviews = mock(AiAgentOrchestrator.class);
+        when(reviews.getPlan(any(), any(), any())).thenReturn(response);
+        return new PrimaryAssistant(
+            runtime,
+            journal,
+            f.store,
+            mock(ConversationStore.class),
+            reviews,
+            mock(AiModelResolver.class),
+            mock(AiModelConfigRepository.class),
+            f.contexts,
+            f.mapper,
+            new PrimaryAssistantProperties(),
+            null,
+            f.clock
+        );
     }
 
     /** Two independent creations, prepared one after another. */

@@ -1,6 +1,6 @@
 package com.voltcanary.gateway.error;
 
-import com.voltcanary.gateway.filter.CorrelationIdGlobalFilter;
+import com.voltcanary.gateway.config.GatewayHeaders;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -30,7 +30,7 @@ public final class GatewayErrorResponseWriter {
         String correlationId = exchange
             .getRequest()
             .getHeaders()
-            .getFirst(CorrelationIdGlobalFilter.CORRELATION_ID_HEADER);
+            .getFirst(GatewayHeaders.CORRELATION_ID);
         return """
         {"code":"%s","message":"%s","path":"%s","correlationId":%s,"timestamp":"%s"}\
         """.formatted(

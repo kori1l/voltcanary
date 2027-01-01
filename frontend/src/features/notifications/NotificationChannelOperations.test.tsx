@@ -6,12 +6,13 @@ import {
   NotificationChannelDiagnosticsResponse,
   NotificationChannelResponse,
   testNotificationChannel,
-} from "../../alerts/alertsApi";
+} from "../../alerts/notificationsApi";
 import { NotificationChannelOperations } from "./NotificationChannelOperations";
 
-vi.mock("../../alerts/alertsApi", async () => {
-  const actual =
-    await vi.importActual<typeof import("../../alerts/alertsApi")>("../../alerts/alertsApi");
+vi.mock("../../alerts/notificationsApi", async () => {
+  const actual = await vi.importActual<typeof import("../../alerts/notificationsApi")>(
+    "../../alerts/notificationsApi",
+  );
   return {
     ...actual,
     getNotificationChannelDiagnostics: vi.fn(),

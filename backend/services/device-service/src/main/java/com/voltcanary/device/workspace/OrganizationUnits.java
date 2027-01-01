@@ -1,5 +1,6 @@
 package com.voltcanary.device.workspace;
 
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.workspace.OrganizationUnitRepository.Unit;
 import java.util.HashSet;
 import java.util.List;
@@ -8,10 +9,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -36,11 +35,13 @@ public class OrganizationUnits {
         if (edit.name() == null || edit.name().isBlank() ||
             edit.name().length() > OrganizationAccounts.MAX_NAME_LENGTH ||
             (id == null) != (edit.expectedRevision() == null)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+            throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because("Invalid organization unit");
         }
         Map<UUID, Unit> tree = units.list(account).stream()
             .collect(Collectors.toMap(Unit::id, Function.identity()));
-        if (id != null && !tree.containsKey(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (id != null && !tree.containsKey(id)) throw DeviceFailure.ORGANIZATION_UNIT_NOT_FOUND.because(
+            "Organization unit not found"
+        );
         if (id != null && tree.get(id).revision() != edit.expectedRevision()) conflict();
         var visited = new HashSet<UUID>();
         if (id != null) visited.add(id);
@@ -48,11 +49,13 @@ public class OrganizationUnits {
         while (parent != null) {
             if (!visited.add(parent)) conflict();
             Unit ancestor = tree.get(parent);
-            if (ancestor == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+            if (ancestor == null) throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because(
+                "Unknown parent unit"
+            );
             parent = ancestor.parentId();
         }
         if (edit.locationId() != null && !units.lockLocation(account, edit.locationId())) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+            throw DeviceFailure.ORGANIZATION_UNIT_INVALID.because("Unknown unit location");
         }
         Unit result = new Unit(
             id == null ? UUID.randomUUID() : id,
@@ -81,15 +84,21 @@ public class OrganizationUnits {
 
     private UUID managedAccount(UUID actor, UUID workspace, boolean lock) {
         var binding = organizations.current(actor, workspace);
-        if (!binding.membership().role().canManage()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!binding.membership().role().canManage()) throw DeviceFailure.WORKSPACE_MANAGER_REQUIRED.because(
+            "Workspace manager required"
+        );
         // Serialize graph edits before reading ancestry, including edits of different siblings.
         if (lock && resources.version(workspace, binding.accountId(), true) == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            throw DeviceFailure.ORGANIZATION_ACCOUNT_INACTIVE.because(
+                "Active organization account required"
+            );
         }
         return binding.accountId();
     }
 
     private static void conflict() {
-        throw new ResponseStatusException(HttpStatus.CONFLICT);
+        throw DeviceFailure.ORGANIZATION_UNIT_CHANGED.because(
+            "Organization structure changed or contains a cycle"
+        );
     }
 }

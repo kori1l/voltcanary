@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.DashboardEditScope;
-import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.RefinementChangeKind;

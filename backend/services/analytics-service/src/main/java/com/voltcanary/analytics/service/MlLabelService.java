@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlLabel;
 import com.voltcanary.analytics.domain.MlLabelAudit;
 import com.voltcanary.analytics.domain.MlLabelSource;
@@ -12,14 +13,14 @@ import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.repository.MlLabelAuditRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -27,12 +28,13 @@ public class MlLabelService {
 
     private final MlLabelRepository labelRepository;
     private final MlLabelAuditRepository auditRepository;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<MlLabelDto> list(UUID accountId, UUID datasetVersionId) {
         if (datasetVersionId == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LABEL_INVALID,
                 "datasetVersionId is required"
             );
         }
@@ -46,7 +48,7 @@ public class MlLabelService {
     @Transactional
     public MlLabelDto create(UUID accountId, UUID actorId, MlLabelRequest request) {
         validate(request);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MlLabel label = new MlLabel();
         label.setId(UUID.randomUUID());
         label.setAccountId(accountId);
@@ -72,18 +74,18 @@ public class MlLabelService {
         MlLabel label = labelRepository
             .findById(labelId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found")
+                new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found")
             );
         if (!accountId.equals(label.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found");
+            throw new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found");
         }
         if (request.label() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "label is required");
+            throw new ApplicationFailure(AnalyticsFailure.LABEL_INVALID, "label is required");
         }
         MlLabelType previous = label.getLabel();
         label.setLabel(request.label());
         label.setReason(blankToNull(request.reason()));
-        label.setUpdatedAt(Instant.now());
+        label.setUpdatedAt(clock.instant());
         labelRepository.save(label);
         audit(
             label.getId(),
@@ -101,10 +103,10 @@ public class MlLabelService {
         MlLabel label = labelRepository
             .findById(labelId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found")
+                new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found")
             );
         if (!accountId.equals(label.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found");
+            throw new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found");
         }
         return auditRepository
             .findByLabelIdOrderByEditedAtDesc(labelId)
@@ -133,10 +135,10 @@ public class MlLabelService {
         MlLabel label = labelRepository
             .findById(labelId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found")
+                new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found")
             );
         if (!accountId.equals(label.getAccountId()) || label.getDeletedAt() != null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found");
+            throw new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found");
         }
         String reason = requiredReason(request);
         if (label.getSource() != MlLabelSource.MANUAL) {
@@ -146,7 +148,7 @@ public class MlLabelService {
                 dependency("label", labelId, label.getSource().name(), label.getLineageHash())
             );
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         label.setDeletedAt(now);
         label.setDeletedBy(actorId);
         label.setDeletionReason(reason);
@@ -165,10 +167,10 @@ public class MlLabelService {
         MlLabel label = labelRepository
             .findById(labelId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found")
+                new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found")
             );
         if (!accountId.equals(label.getAccountId()) || label.getDeletedAt() != null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML label not found");
+            throw new ApplicationFailure(AnalyticsFailure.LABEL_NOT_FOUND, "ML label not found");
         }
         boolean blocked = label.getSource() != MlLabelSource.MANUAL;
         String message = blocked
@@ -184,14 +186,14 @@ public class MlLabelService {
 
     private void validate(MlLabelRequest request) {
         if (request.datasetVersionId() == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LABEL_INVALID,
                 "datasetVersionId is required"
             );
         }
         if (request.deviceId() == null && blankToNull(request.externalDeviceKey()) == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LABEL_INVALID,
                 "deviceId or externalDeviceKey is required"
             );
         }
@@ -200,8 +202,8 @@ public class MlLabelService {
             request.labelEndAt() == null ||
             !request.labelEndAt().isAfter(request.labelStartAt())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.TIME_WINDOW_INVALID,
                 "Label time window must end after it starts"
             );
         }
@@ -229,8 +231,8 @@ public class MlLabelService {
     private String requiredReason(MlLifecycleActionRequest request) {
         String value = request == null ? null : request.reason();
         if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LIFECYCLE_REASON_REQUIRED,
                 "Lifecycle reason is required"
             );
         }

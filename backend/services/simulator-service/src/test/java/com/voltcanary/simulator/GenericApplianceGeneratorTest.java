@@ -2,6 +2,9 @@ package com.voltcanary.simulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.simulator.domain.SimulationAnomalyType;
+import com.voltcanary.simulator.domain.SimulationProfile;
+import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.generator.AnomalyInjector;
 import com.voltcanary.simulator.generator.ConstantMetricGenerator;
 import com.voltcanary.simulator.generator.CycleMetricGenerator;
@@ -25,8 +28,8 @@ class GenericApplianceGeneratorTest {
         SimulationConfigModel model = new SimulationConfigModel(
             1,
             "test",
-            "FRIDGE",
-            "HTTP",
+            SimulationProfile.FRIDGE,
+            SimulationProtocol.HTTP,
             "sim-1",
             Duration.ofSeconds(5),
             Duration.ZERO
@@ -59,8 +62,8 @@ class GenericApplianceGeneratorTest {
         SimulationConfigModel model = new SimulationConfigModel(
             1,
             "test",
-            "FRIDGE",
-            "HTTP",
+            SimulationProfile.FRIDGE,
+            SimulationProtocol.HTTP,
             "sim-1",
             Duration.ofSeconds(5),
             Duration.ZERO
@@ -111,7 +114,7 @@ class GenericApplianceGeneratorTest {
     void powerSpikeAnomalyChangesActivePowerW() {
         SimulationConfigModel model = modelWith(
             new AnomalyConfig(
-                "POWER_SPIKE",
+                SimulationAnomalyType.POWER_SPIKE,
                 true,
                 Duration.ZERO,
                 Duration.ofSeconds(20),
@@ -142,7 +145,7 @@ class GenericApplianceGeneratorTest {
     void offlineAnomalySkipsSending() {
         SimulationConfigModel model = modelWith(
             new AnomalyConfig(
-                "OFFLINE",
+                SimulationAnomalyType.OFFLINE,
                 true,
                 Duration.ZERO,
                 Duration.ofMinutes(5),
@@ -169,9 +172,9 @@ class GenericApplianceGeneratorTest {
         return new SimulationConfigModel(
             1,
             "test",
-            "FRIDGE",
+            SimulationProfile.FRIDGE,
             "NORMAL",
-            "HTTP",
+            SimulationProtocol.HTTP,
             new com.voltcanary.simulator.yaml.TargetConfig("sim-1"),
             new com.voltcanary.simulator.yaml.ScheduleConfig(
                 Duration.ofSeconds(5),
@@ -182,6 +185,35 @@ class GenericApplianceGeneratorTest {
             java.util.Map.of(),
             List.of(anomaly)
         );
+    }
+
+    @Test
+    void anEndedRunLeavesNoEnergyTotalBehind() {
+        var energy = new EnergyAccumulator();
+        var context = new SimulationContext(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "sim-1",
+            Instant.now(),
+            Instant.now(),
+            1,
+            modelWith(
+                new AnomalyConfig(
+                    SimulationAnomalyType.OFFLINE,
+                    false,
+                    Duration.ZERO,
+                    null,
+                    null,
+                    null,
+                    null
+                )
+            )
+        );
+        double first = energy.add(context, 100);
+        energy.add(context, 100);
+        energy.release(context.runId());
+        assertThat(energy.add(context, 100)).isEqualTo(first);
     }
 
     private GenericApplianceGenerator generator() {

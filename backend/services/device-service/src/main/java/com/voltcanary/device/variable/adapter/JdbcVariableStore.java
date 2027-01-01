@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.variable.domain.VariableDefinition;
 import com.voltcanary.device.variable.domain.VariablePolicy;
 import com.voltcanary.device.variable.domain.VariableRevision;
@@ -14,22 +16,26 @@ import com.voltcanary.device.variable.port.VariableStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
 public class JdbcVariableStore implements VariableStore {
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
     private final ObjectMapper mapper;
     private final jakarta.persistence.EntityManager entities;
+    private final Clock clock;
 
     public void lockAccount(UUID accountId) {
         entities.flush();
@@ -47,7 +53,7 @@ public class JdbcVariableStore implements VariableStore {
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> new NotFoundException("Variable not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.VARIABLE_NOT_FOUND));
     }
 
     public List<VariableDefinition> list(UUID accountId, String type) {
@@ -60,7 +66,7 @@ public class JdbcVariableStore implements VariableStore {
     }
 
     public void insert(VariableDefinition definition, UUID actor) {
-        Timestamp now = Timestamp.from(Instant.now());
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update(
             """
             insert into device_variables
@@ -98,14 +104,13 @@ public class JdbcVariableStore implements VariableStore {
             archive,
             defaultRevision,
             actor,
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             id,
             expectedVersion
         );
-        if (changed != VariablePolicy.MATCHED_ROW_COUNT) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Variable changed; reload"
-        );
+        if (
+            changed != VariablePolicy.MATCHED_ROW_COUNT
+        ) throw DeviceFailure.VARIABLE_CHANGED.because("Variable changed; reload");
     }
 
     public void insertRevision(UUID id, VariableRevision revision, UUID actor) {
@@ -120,7 +125,7 @@ public class JdbcVariableStore implements VariableStore {
             json(revision.contract()),
             revision.digest(),
             actor,
-            Timestamp.from(Instant.now())
+            Timestamp.from(clock.instant())
         );
     }
 
@@ -134,7 +139,37 @@ public class JdbcVariableStore implements VariableStore {
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> new NotFoundException("Variable revision not found"));
+            .orElseThrow(JdbcVariableStore::revisionNotFound);
+    }
+
+    public Map<RevisionKey, VariableRevision> revisions(Set<RevisionKey> keys) {
+        Map<RevisionKey, VariableRevision> found = new HashMap<>();
+        if (keys.isEmpty()) return found;
+        named.query(
+            "select * from device_variable_revisions where (variable_id,revision) in (:keys)",
+            Map.of(
+                "keys",
+                keys
+                    .stream()
+                    .map(key -> new Object[] { key.variableId(), key.revision() })
+                    .toList()
+            ),
+            row -> {
+                found.put(
+                    new RevisionKey(
+                        row.getObject("variable_id", UUID.class),
+                        row.getInt("revision")
+                    ),
+                    revisionRow(row, 0)
+                );
+            }
+        );
+        if (found.size() != keys.size()) throw revisionNotFound();
+        return found;
+    }
+
+    private static NotFoundException revisionNotFound() {
+        return new NotFoundException(DeviceMessages.VARIABLE_REVISION_NOT_FOUND);
     }
 
     public List<VariableRevision> revisions(UUID id) {
@@ -150,15 +185,14 @@ public class JdbcVariableStore implements VariableStore {
             "update device_variable_revisions set state=?,published_by=?,published_at=? where variable_id=? and revision=? and state=?",
             VariableRevisionState.PUBLISHED.name(),
             actor,
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             id,
             revision,
             VariableRevisionState.DRAFT.name()
         );
-        if (changed != VariablePolicy.MATCHED_ROW_COUNT) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Revision already published"
-        );
+        if (
+            changed != VariablePolicy.MATCHED_ROW_COUNT
+        ) throw DeviceFailure.VARIABLE_REVISION_PUBLISHED.because("Revision already published");
     }
 
     public void rename(UUID id, String label) {

@@ -1,3 +1,4 @@
+import { BuiltInDeviceType } from "../../../devices/deviceContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { apiRequest } from "../../../api/client";
 import { listDevices, listLocations } from "../../../devices/devicesApi";
@@ -15,18 +16,22 @@ export async function dashboardDeviceOptions({ search, offset, limit, signal }: 
   }));
 }
 export async function vehicleDeviceOptions({ search, offset, limit, signal }: Request) {
-  return (await listDevices({ search, offset, limit, type: "VEHICLE" }, signal)).map((device) => ({
+  return (
+    await listDevices({ search, offset, limit, type: BuiltInDeviceType.VEHICLE }, signal)
+  ).map((device) => ({
     id: device.id,
     name: device.name,
     status: device.status,
   }));
 }
 export async function refrigerationDeviceOptions({ search, offset, limit, signal }: Request) {
-  return (await listDevices({ search, offset, limit, type: "FRIDGE" }, signal)).map((device) => ({
-    id: device.id,
-    name: device.name,
-    status: device.status,
-  }));
+  return (await listDevices({ search, offset, limit, type: BuiltInDeviceType.FRIDGE }, signal)).map(
+    (device) => ({
+      id: device.id,
+      name: device.name,
+      status: device.status,
+    }),
+  );
 }
 export async function dashboardLocationOptions({ search, offset, limit, signal }: Request) {
   return (await listLocations({ search, offset, limit }, signal)).map((location) => ({

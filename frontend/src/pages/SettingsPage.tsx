@@ -1,3 +1,5 @@
+import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
+import { UserRole } from "../auth/identityStates";
 import { UsageAllowance } from "../shared/UsageAllowance";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -6,7 +8,6 @@ import { me, MeResponse, requestEmailVerification } from "../auth/authApi";
 import { NotificationChannelSettings } from "../features/notifications/NotificationChannelSettings";
 import { NotificationPreferenceSettings } from "../features/notifications/NotificationPreferenceSettings";
 import { PasswordChangeForm } from "../auth/PasswordChangeForm";
-import { useSectionResource } from "../components/useSectionResource";
 import { SectionFeedback } from "../components/SectionFeedback";
 import { PersonalSessionControls } from "../auth/PersonalSessionControls";
 
@@ -19,8 +20,8 @@ export function SettingsPage() {
   const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
-    void load();
-  }, []);
+    void profileSection.load(me);
+  }, [profileSection.load]);
 
   async function load() {
     await profileSection.load(me);
@@ -83,7 +84,7 @@ export function SettingsPage() {
               <p>
                 {profile
                   ? `${profile.email} / ${profile.role}`
-                  : profileSection.status === "loading"
+                  : profileSection.status === ResourceStatus.LOADING
                     ? t("pages.loadingProfile")
                     : t("pages.profileUnavailable")}
               </p>
@@ -96,11 +97,11 @@ export function SettingsPage() {
             </div>
             <div>
               <dt>{t("features.role")}</dt>
-              <dd>{profile?.role ?? "unknown"}</dd>
+              <dd>{profile?.role ?? t("devices.unknown")}</dd>
             </div>
             <div>
               <dt>{t("devices.status")}</dt>
-              <dd>{profile?.status ?? "unknown"}</dd>
+              <dd>{profile?.status ?? t("devices.unknown")}</dd>
             </div>
             <div>
               <dt>{t("pages.emailVerification")}</dt>
@@ -122,7 +123,7 @@ export function SettingsPage() {
             >
               {t("pages.verifyEmail")}
             </button>
-            {profile?.role === "ADMIN" ? (
+            {profile?.role === UserRole.ADMIN ? (
               <Link className="ghost-button button-link" to="/ai-agent/settings">
                 {t("pages.aiModelSettings2")}
               </Link>

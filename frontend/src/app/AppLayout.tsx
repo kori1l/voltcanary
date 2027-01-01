@@ -20,6 +20,7 @@ import { BrandLogo } from "../components/BrandLogo";
 import { WorkflowDraftProvider } from "../components/WorkflowDraftGuard";
 import { TaskEvidenceProvider } from "../aiAgent/taskEvidence";
 import { NavigationVisibility, SidebarToggle } from "../components/NavigationVisibility";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 
 export function AppLayout() {
   useTranslation();
@@ -73,10 +74,10 @@ function AppLayoutScreen() {
     [profile?.role],
   );
 
-  useEffect(() => {
+  useTriggeredEffect([location.pathname], [], () => {
     setNavigationOpen(false);
     window.scrollTo({ top: 0, left: 0 });
-  }, [location.pathname]);
+  });
 
   const activeDestination = navigation
     .filter(

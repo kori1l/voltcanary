@@ -85,6 +85,10 @@ public final class ProtocolValidator {
         }
     }
 
+    public JsonNode tree(Object value) {
+        return mapper.valueToTree(value);
+    }
+
     public void validate(String definition, JsonNode document) {
         bounded(document, 0);
         var schema = validators.computeIfAbsent(definition, key -> compile(projection(key)));

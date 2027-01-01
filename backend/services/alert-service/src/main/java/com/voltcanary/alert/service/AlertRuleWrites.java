@@ -1,18 +1,18 @@
 package com.voltcanary.alert.service;
 
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertRule;
+import com.voltcanary.alert.notification.application.RuleDestinations;
 import com.voltcanary.alert.repository.AlertRuleRepository;
-import jakarta.persistence.EntityManager;
-import com.voltcanary.common.web.OrganizationAudit;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.OrganizationAudit.Action;
 import com.voltcanary.common.web.OrganizationAudit.Snapshot;
+import com.voltcanary.common.web.OrganizationAudit;
 import com.voltcanary.common.web.OrganizationSelection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Only local persistence follows remote validation; the locked version must still match. */
 @Service
@@ -22,7 +22,6 @@ public class AlertRuleWrites {
     private static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     private final AlertRuleRepository repository;
-    private final EntityManager entityManager;
     private final OrganizationAudit audit;
     private final RuleDestinations destinations;
 
@@ -54,7 +53,11 @@ public class AlertRuleWrites {
         } catch (org.springframework.dao.DataIntegrityViolationException failure) {
             if (failure.getMostSpecificCause() instanceof java.sql.SQLException sql &&
                 UNIQUE_VIOLATION_SQL_STATE.equals(sql.getSQLState())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT);
+                throw new ApplicationFailure(
+                    AlertFailure.ALERT_RULE_DUPLICATE,
+                    "Alert rule already exists",
+                    failure
+                );
             }
             throw failure;
         }
@@ -74,13 +77,12 @@ public class AlertRuleWrites {
 
     private AlertRule requireVersion(UUID id, UUID account, int version) {
         var actual = repository
-            .lockOwned(id, account)
+            .lockCurrentOwned(id, account)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert rule not found")
+                new ApplicationFailure(AlertFailure.ALERT_RULE_NOT_FOUND, "Alert rule not found")
             );
-        entityManager.refresh(actual);
-        if (actual.getVersion() != version) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
+        if (actual.getVersion() != version) throw new ApplicationFailure(
+            AlertFailure.ALERT_RULE_CHANGED,
             "Alert rule changed; reload"
         );
         return actual;

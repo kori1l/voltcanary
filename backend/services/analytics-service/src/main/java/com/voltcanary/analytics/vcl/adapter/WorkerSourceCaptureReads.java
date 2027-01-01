@@ -1,11 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
+import com.voltcanary.analytics.json.PlainJson;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
@@ -18,7 +20,6 @@ import com.voltcanary.vcl.VclSourceCoverage;
 import com.voltcanary.vcl.VclSourceCoverageStatus;
 import java.time.Duration;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -31,20 +32,18 @@ public final class WorkerSourceCaptureReads {
     );
 
     private final JdbcRuleDeployments deployments;
-    private final JdbcCompilationBundleStore bundles;
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
     private final WorkerGrantReads grants;
 
     public WorkerSourceCaptureReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         VclWorkerIdentityProperties identity,
         WorkerGrantReads grants
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         var target = properties.getDeviceService();
         reads = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("device-service");
@@ -211,7 +210,7 @@ public final class WorkerSourceCaptureReads {
         }
         var active = active(account, epoch, binding, revision);
         byte[] body = com.voltcanary.vcl.VclCanonical.encode(
-            new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pin)
+            PlainJson.MAPPER.valueToTree(pin)
         ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var path = "/internal/vcl/source-bindings/" + binding + "/coverage/" + proof;
         var assertion = sign(
@@ -308,12 +307,7 @@ public final class WorkerSourceCaptureReads {
         }
     }
 
-    private JdbcRuleDeployments.Deployment active(
-        UUID account,
-        UUID epoch,
-        UUID binding,
-        long revision
-    ) {
+    private RuleDeployment active(UUID account, UUID epoch, UUID binding, long revision) {
         if (
             account == null || epoch == null || binding == null || revision < 1
         ) throw new VclException("WORKER_TARGET_INVALID", "");
@@ -325,7 +319,7 @@ public final class WorkerSourceCaptureReads {
     }
 
     private String sign(
-        JdbcRuleDeployments.Deployment active,
+        RuleDeployment active,
         UUID binding,
         VclWorkerOperation operation,
         VclWorkerRequestMethod method,
@@ -347,7 +341,7 @@ public final class WorkerSourceCaptureReads {
         );
     }
 
-    private void recheck(JdbcRuleDeployments.Deployment active) {
+    private void recheck(RuleDeployment active) {
         if (
             !active.equals(
                 deployments
@@ -359,14 +353,8 @@ public final class WorkerSourceCaptureReads {
         }
     }
 
-    private UUID requirePinned(JdbcRuleDeployments.Deployment active, UUID binding, long revision) {
-        var bundle = bundles
-            .find(active.account(), active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+    private UUID requirePinned(RuleDeployment active, UUID binding, long revision) {
+        var bundle = deployments.bundle(active);
         var compiled = bundle.json().path("compilation");
         for (var node : compiled.path("graph")) {
             var config = node.path("config");
@@ -379,18 +367,8 @@ public final class WorkerSourceCaptureReads {
         throw new VclException("WORKER_SOURCE_NOT_PINNED", "");
     }
 
-    private String requirePinnedDataset(
-        JdbcRuleDeployments.Deployment active,
-        UUID dataset,
-        long revision
-    ) {
-        var bundle = bundles
-            .find(active.account(), active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+    private String requirePinnedDataset(RuleDeployment active, UUID dataset, long revision) {
+        var bundle = deployments.bundle(active);
         var compiled = bundle.json().path("compilation");
         for (var node : compiled.path("graph")) {
             if (!VclGraphMethod.LOOKUP_ASOF.matches(node.path("method"))) continue;

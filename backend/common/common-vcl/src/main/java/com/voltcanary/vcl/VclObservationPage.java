@@ -29,8 +29,6 @@ public record VclObservationPage(
     private static final long CHECKPOINT_INCREMENT = 1;
     private static final VclParser PARSER = new VclParser();
     private static final VclUnits UNITS = VclUnits.standard();
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-        new com.fasterxml.jackson.databind.ObjectMapper();
 
     public VclObservationPage {
         if (
@@ -172,7 +170,9 @@ public record VclObservationPage(
     }
 
     public byte[] bytes() {
-        byte[] bytes = VclCanonical.encode(JSON.valueToTree(this)).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = VclCanonical.encode(VclJson.PLAIN.valueToTree(this)).getBytes(
+            StandardCharsets.UTF_8
+        );
         if (bytes.length > MAX_BYTES) invalid();
         return bytes;
     }

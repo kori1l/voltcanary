@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.application.DashboardCatalog;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import lombok.RequiredArgsConstructor;
@@ -29,13 +30,16 @@ public class DashboardImportController {
     ) {
         if (
             !body.path("reviewed").asBoolean() || !body.path("definition").isObject()
-        ) throw new DashboardFailure("VALIDATION_ERROR", "Review the template before importing");
+        ) throw new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            "Review the template before importing"
+        );
         ObjectNode definition = ((ObjectNode) body.path("definition")).deepCopy();
         definition.putObject("defaultContext");
         definition.putArray("sections");
         for (JsonNode node : definition.path("widgets")) {
             if (!node.isObject()) throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Invalid template widget"
             );
             ObjectNode widget = (ObjectNode) node;

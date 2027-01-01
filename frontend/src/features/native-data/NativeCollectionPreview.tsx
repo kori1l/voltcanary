@@ -71,7 +71,7 @@ export function NativeCollectionPreview({
   const { t } = useTranslation();
   const fields = definition.fields;
   const labels = (ids: string[]) =>
-    ids.map((id) => fields.find((field) => field.id === id)!.label).join(", ");
+    ids.map((id) => fields.find((field) => field.id === id)?.label ?? id).join(", ");
   return (
     <section className="native-schema-preview" aria-label={t("features.tableSchemaPreview")}>
       <h3>{definition.label}</h3>

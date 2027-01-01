@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.AnalyticsJob;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class AnalyticsJobRunner {
     private final AnalyticsJobState state;
     private final AnalyticsRecalculationService recalculationService;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void run(UUID jobId) {
@@ -43,7 +45,7 @@ public class AnalyticsJobRunner {
             AnalyticsRecalculationService.RecalculationResult result =
                 recalculationService.recalculate(
                     job.getDeviceId(),
-                    job.getWindowEnd() == null ? Instant.now() : job.getWindowEnd(),
+                    job.getWindowEnd() == null ? clock.instant() : job.getWindowEnd(),
                     job
                 );
             state.finish(job, result, null);

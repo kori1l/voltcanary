@@ -1,4 +1,5 @@
-import { useTranslation } from "react-i18next";
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
+import { t as translate } from "../../../i18n";
 import { useEffect, useState } from "react";
 import { variableDescriptors, type VariableDescriptor } from "../../device-variables/variablesApi";
 import { getTelemetryMetrics, type TelemetryMetricMetadata } from "../../../telemetry/telemetryApi";
@@ -11,7 +12,6 @@ export function useWidgetMetricOptions(
   binding: DashboardWidget["binding"],
   needsMetric: boolean,
 ) {
-  const { t } = useTranslation();
   const deviceId = binding.deviceIds?.[0] ?? "";
   const [metrics, setMetrics] = useState<TelemetryMetricMetadata[]>([]);
   const [metricError, setMetricError] = useState<string | null>(null);
@@ -21,14 +21,14 @@ export function useWidgetMetricOptions(
     const controller = new AbortController();
     setVariableOptions([]);
     setVariableError("");
-    if (deviceId && widgetType === "time-series" && !binding.workspaceId)
+    if (deviceId && widgetType === WidgetType.TIME_SERIES && !binding.workspaceId)
       void variableDescriptors(deviceId, controller.signal)
         .then((items) => {
           if (!controller.signal.aborted) setVariableOptions(items);
         })
         .catch(() => {
           if (!controller.signal.aborted)
-            setVariableError(t("features.storedVariableChoicesAreUnavailable"));
+            setVariableError(translate("features.storedVariableChoicesAreUnavailable"));
         });
     return () => controller.abort();
   }, [deviceId, widgetType, binding.workspaceId]);
@@ -60,7 +60,9 @@ export function useWidgetMetricOptions(
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setMetricError(error instanceof Error ? error.message : t("features.metricsUnavailable"));
+          setMetricError(
+            error instanceof Error ? error.message : translate("features.metricsUnavailable"),
+          );
       });
     return () => controller.abort();
   }, [deviceId, needsMetric, binding.workspaceId, binding.accountId]);

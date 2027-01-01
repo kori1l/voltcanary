@@ -12,6 +12,12 @@ import com.voltcanary.common.web.Commercial.Request;
 import com.voltcanary.common.web.Commercial.Retention;
 import com.voltcanary.common.web.Commercial.Settlement;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -24,11 +30,13 @@ import org.springframework.web.client.RestClientException;
 public class CommercialClient {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(4);
+    private static final int MAX_SIMULATOR_RUNS_PER_REQUEST = 100;
+
     private final RestClient client;
 
     public CommercialClient(
         @Value("${DEVICE_SERVICE_URI:http://localhost:8082}") String base,
-        @Value("${INTERNAL_SERVICE_TOKEN:dev-internal-token}") String token
+        @Value("${INTERNAL_SERVICE_TOKEN}") String token
     ) {
         var factory = new JdkClientHttpRequestFactory(
             java.net.http.HttpClient.newBuilder().connectTimeout(TIMEOUT).build()
@@ -58,6 +66,65 @@ public class CommercialClient {
         } catch (RestClientException error) {
             throw unavailable(request.meter());
         }
+    }
+
+    public record SimulatorRun(UUID account, UUID operation) {}
+
+    public record SimulatorRuns(List<SimulatorRun> runs) {}
+
+    public record SimulatorPermit(UUID account, UUID operation, Permit permit) {}
+
+    /**
+     * Checks many simulator runs with few requests. Every run gets a decision: without a readable
+     * answer it is {@link Reason#UNAVAILABLE}, never an approval.
+     */
+    public Map<UUID, Decision> reserveSimulatorRuns(List<SimulatorRun> runs) {
+        Map<UUID, Decision> decisions = new LinkedHashMap<>();
+        for (SimulatorRun run : runs) {
+            decisions.put(run.operation(), unavailable(Meter.SIMULATOR).decision());
+        }
+        var remaining = new ArrayList<>(runs);
+        while (!remaining.isEmpty()) {
+            var page = remaining.subList(
+                0,
+                Math.min(MAX_SIMULATOR_RUNS_PER_REQUEST, remaining.size())
+            );
+            for (SimulatorPermit answer : simulatorPermits(List.copyOf(page))) {
+                decisions.computeIfPresent(answer.operation(), (run, missing) ->
+                    valid(answer.permit()) ? answer.permit().decision() : missing
+                );
+            }
+            page.clear();
+        }
+        return decisions;
+    }
+
+    private List<SimulatorPermit> simulatorPermits(List<SimulatorRun> page) {
+        try {
+            var answer = client
+                .post()
+                .uri("/simulator-runs/reserve")
+                .body(new SimulatorRuns(page))
+                .retrieve()
+                .body(SimulatorPermit[].class);
+            return answer == null
+                ? List.of()
+                : Arrays.stream(answer)
+                      .filter(Objects::nonNull)
+                      .filter(permit -> permit.operation() != null)
+                      .toList();
+        } catch (RestClientException error) {
+            return List.of();
+        }
+    }
+
+    private static boolean valid(Permit permit) {
+        return (
+            permit != null &&
+            permit.decision() != null &&
+            permit.decision().reason() != null &&
+            (!permit.decision().allowed() || (permit.phase() != null && permit.deadline() != null))
+        );
     }
 
     public Retention[] retention() {

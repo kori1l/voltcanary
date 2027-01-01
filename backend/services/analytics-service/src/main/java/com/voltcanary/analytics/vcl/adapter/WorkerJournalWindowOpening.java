@@ -2,11 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
-import com.voltcanary.vcl.VclParser;
-import com.voltcanary.vcl.VclRegistry;
-import com.voltcanary.vcl.VclUnits;
 import java.util.UUID;
-import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -17,16 +13,18 @@ final class WorkerJournalWindowOpening {
     private static final int PAGE_SIZE = 8;
     private final JdbcKeyedStateStore store;
     private final WorkerRuleCompilationSnapshots snapshots;
-    private final VclCompiler compiler = new VclCompiler(
-        new VclRegistry(new VclParser()),
-        VclUnits.standard()
-    );
+    private final VclCompiler compiler;
     private final UUID holder = UUID.randomUUID();
     private int offset;
 
-    WorkerJournalWindowOpening(DataSource source, WorkerRuleCompilationSnapshots snapshots) {
-        store = new JdbcKeyedStateStore(source);
+    WorkerJournalWindowOpening(
+        JdbcKeyedStateStore store,
+        WorkerRuleCompilationSnapshots snapshots,
+        VclCompiler compiler
+    ) {
+        this.store = store;
         this.snapshots = snapshots;
+        this.compiler = compiler;
     }
 
     @Scheduled(fixedDelayString = "${app.vcl.worker.delay:5s}")

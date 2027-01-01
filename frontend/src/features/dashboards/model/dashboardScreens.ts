@@ -126,10 +126,9 @@ export function removeScreenPreservingWidgets(
   screenId: string,
 ): DashboardDefinition {
   const screens = dashboardScreens(definition);
-  if (screens.length < 2) return definition;
   const removed = screens.find((screen) => screen.id === screenId);
-  if (!removed) return definition;
-  const target = screens.find((screen) => screen.id !== screenId)!;
+  const target = screens.find((screen) => screen.id !== screenId);
+  if (!removed || !target) return definition;
   return {
     ...definition,
     screens: screens

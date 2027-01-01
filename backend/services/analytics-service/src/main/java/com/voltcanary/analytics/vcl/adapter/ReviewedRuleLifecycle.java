@@ -1,5 +1,9 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
@@ -7,8 +11,11 @@ import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRuleCutoverIntent;
 import java.time.Duration;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 /** Applies and pauses rules under fresh owner confirmation. */
+@Component
 final class ReviewedRuleLifecycle {
 
     private final JdbcRuleDeployments deployments;
@@ -21,7 +28,7 @@ final class ReviewedRuleLifecycle {
     ReviewedRuleLifecycle(
         JdbcRuleDeployments deployments,
         RuleCompilationSnapshots snapshots,
-        ConfigurableOwnerReads alert,
+        @Qualifier(VclRuleWiring.ALERT_OWNER_READS) ConfigurableOwnerReads alert,
         VclParser parser,
         VclCompiler compiler,
         ReviewedRuleCompilation compilationReads
@@ -34,11 +41,11 @@ final class ReviewedRuleLifecycle {
         this.compilationReads = compilationReads;
     }
 
-    JdbcRuleDeployments.Deployment apply(
+    RuleDeployment apply(
         String authorization,
         UUID actor,
         UUID reviewId,
-        RuleCompilationSnapshots.StartCheckpoint checkpoint
+        RuleStartCheckpoint checkpoint
     ) {
         var review = review(authorization, actor, reviewId);
         var intent = review.intent();
@@ -53,7 +60,7 @@ final class ReviewedRuleLifecycle {
         boolean grantPinned = false;
         for (var pin : grantPins) {
             if (
-                "EXECUTION_GRANT".equals(pin.path("kind").textValue()) &&
+                ResourceKind.EXECUTION_GRANT.matches(pin.path("kind")) &&
                 intent.grantId().toString().equals(pin.path("id").textValue()) &&
                 review.grantEpoch() == pin.path("revision").longValue()
             ) grantPinned = true;
@@ -105,7 +112,7 @@ final class ReviewedRuleLifecycle {
                 checkpoint,
                 bundle,
                 renew,
-                staged.state() != JdbcRuleDeployments.State.STAGED
+                staged.state() != RuleDeploymentState.STAGED
             );
         } catch (VclException pending) {
             if (!"EVALUATOR_READINESS_UNAVAILABLE".equals(pending.code())) throw pending;
@@ -115,12 +122,12 @@ final class ReviewedRuleLifecycle {
         }
     }
 
-    JdbcRuleDeployments.Deployment pause(String authorization, UUID actor, UUID reviewId) {
+    RuleDeployment pause(String authorization, UUID actor, UUID reviewId) {
         var review = pauseReview(authorization, actor, reviewId);
         var intent = review.intent();
         return deployments.pause(review.account(), intent.epoch(), current -> {
             long reviewedRevision =
-                current.state() == JdbcRuleDeployments.State.PAUSED
+                current.state() == RuleDeploymentState.PAUSED
                     ? current.revision() - 1
                     : current.revision();
             if (

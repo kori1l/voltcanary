@@ -5,11 +5,13 @@ import {
 } from "../../../dashboards/dashboardAccessContract";
 import { HttpStatus } from "../../../api/httpStatus";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { t as translate } from "../../../i18n";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../../api/client";
 import { listWorkspaces, type Workspace } from "../../workspaces/workspacesApi";
 import * as api from "../model/dashboardSharingApi";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 const capabilities = Object.values(DashboardCapability);
 export function DashboardSharingSettings({ id }: { id: string }) {
@@ -28,7 +30,7 @@ export function DashboardSharingSettings({ id }: { id: string }) {
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0);
   const lock = useRef(false);
-  useEffect(() => {
+  useTriggeredEffect([reload], [id], () => {
     const c = new AbortController();
     setAudience(null);
     setPreview(null);
@@ -42,15 +44,18 @@ export function DashboardSharingSettings({ id }: { id: string }) {
       })
       .catch((e) => {
         if (!c.signal.aborted && !(e instanceof ApiError && e.status === HttpStatus.NOT_FOUND))
-          setError(e instanceof Error ? e.message : t("features.sharingUnavailable"));
+          setError(e instanceof Error ? e.message : translate("features.sharingUnavailable"));
       });
     void listWorkspaces(c.signal)
       .then((v) => {
         if (!c.signal.aborted) setWorkspaces(v);
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (!c.signal.aborted)
+          setError(e instanceof Error ? e.message : translate("features.workspaceListUnavailable"));
+      });
     return () => c.abort();
-  }, [id, reload]);
+  });
   async function command(task: () => Promise<unknown>, refresh = true) {
     if (lock.current) return;
     lock.current = true;
@@ -240,7 +245,13 @@ export function DashboardSharingSettings({ id }: { id: string }) {
       {error ? (
         <p role="alert">
           {error}
-          <button type="button" onClick={() => setReload((n) => n + 1)}>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setReload((n) => n + 1);
+            }}
+          >
             {t("features.reloadSharingBeforeRetry")}
           </button>
         </p>

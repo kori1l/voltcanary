@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.orchestration.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoadedContext;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.LoaderRequest;
 import com.voltcanary.aiagent.orchestration.contract.ContextCompleteness;
@@ -19,6 +20,7 @@ import java.util.Map;
 /** Registered read-only capabilities. Arguments and results are validated before a continuation. */
 public final class ContextLoading {
 
+    private final ObjectMapper mapper;
     private final SkillRegistry skills;
     private final ProtocolValidator validator;
     private final ContextSources.Cursors cursors;
@@ -26,12 +28,14 @@ public final class ContextLoading {
     private final Clock clock;
 
     public ContextLoading(
+        ObjectMapper mapper,
         SkillRegistry skills,
         ProtocolValidator validator,
         ContextSources.Cursors cursors,
         List<ContextSources.Loader> loaders,
         Clock clock
     ) {
+        this.mapper = mapper;
         this.skills = skills;
         this.validator = validator;
         this.cursors = cursors;
@@ -74,10 +78,7 @@ public final class ContextLoading {
             null,
             page.data().deepCopy()
         );
-        validator.validate(
-            "loadedContext",
-            new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(loaded)
-        );
+        validator.validate("loadedContext", mapper.valueToTree(loaded));
         return loaded;
     }
 
@@ -160,10 +161,10 @@ public final class ContextLoading {
                 budget
             );
             validator.validateRegistered(loader.resultSchema(), page.data());
-            var safe = com.voltcanary.aiagent.conversation.ConversationRedaction.value(
+            var safe = com.voltcanary.aiagent.domain.ConversationRedaction.value(
                 page.data(),
                 JsonNode.class,
-                new com.fasterxml.jackson.databind.ObjectMapper()
+                mapper
             );
             if (!safe.equals(page.data())) throw IntentPlans.reject("CONTEXT_CONTAINS_CREDENTIALS");
             if (page.asOf().isAfter(clock.instant().plusSeconds(5))) throw IntentPlans.reject(
@@ -179,10 +180,7 @@ public final class ContextLoading {
                 cursor,
                 page.data().deepCopy()
             );
-            validator.validate(
-                "loadedContext",
-                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(result)
-            );
+            validator.validate("loadedContext", mapper.valueToTree(result));
             trace.success(
                 Map.of(
                     "snapshotId",
@@ -251,12 +249,12 @@ public final class ContextLoading {
             value
                 .fields()
                 .forEachRemaining(entry -> sorted.put(entry.getKey(), canonical(entry.getValue())));
-            var result = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+            var result = mapper.createObjectNode();
             sorted.forEach(result::set);
             return result;
         }
         if (value.isArray()) {
-            var result = new com.fasterxml.jackson.databind.ObjectMapper().createArrayNode();
+            var result = mapper.createArrayNode();
             value.forEach(item -> result.add(canonical(item)));
             return result;
         }

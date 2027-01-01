@@ -4,6 +4,7 @@ import com.voltcanary.analytics.domain.MaintenanceOutcomeReadModel;
 import com.voltcanary.analytics.dto.MaintenanceOutcomeSnapshot;
 import com.voltcanary.analytics.repository.MaintenanceOutcomeReadModelRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ public class MaintenanceOutcomeProjectionService {
     private final MaintenanceOutcomeReadModelRepository repository;
     private final MeterRegistry meterRegistry;
     private final DeviceHistoryDeletion deletions;
+    private final Clock clock;
 
     @Transactional
     public boolean upsertSnapshot(MaintenanceOutcomeSnapshot snapshot) {
@@ -50,7 +52,7 @@ public class MaintenanceOutcomeProjectionService {
         entity.setSource(snapshot.source());
         entity.setConfidence(snapshot.confidence());
         entity.setVersion(snapshot.version());
-        entity.setUpdatedAt(snapshot.updatedAt() == null ? Instant.now() : snapshot.updatedAt());
+        entity.setUpdatedAt(snapshot.updatedAt() == null ? clock.instant() : snapshot.updatedAt());
         repository.save(entity);
         meterRegistry
             .counter("analytics.maintenance.outcome.reconciliation.projected", "status", "applied")

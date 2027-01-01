@@ -196,8 +196,8 @@ class PlannerConditionalOutputTest {
             provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
             var config = new com.voltcanary.aiagent.domain.AiModelConfig();
             config.setModelId("fixture");
-            var reply = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange(mapper).call(
-                new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(provider, config, "fixture"),
+            var reply = new com.voltcanary.aiagent.llm.springai.SpringAiExchange(mapper).call(
+                new com.voltcanary.aiagent.llm.AiResolvedModel(provider, config, "fixture"),
                 "Route",
                 "request",
                 projection.schema(),

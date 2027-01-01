@@ -1,28 +1,24 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.DeviceStatus;
-import com.voltcanary.common.events.device.MaintenanceStatus;
-import com.voltcanary.common.events.device.MaintenanceWindowEventType;
-import com.voltcanary.device.audit.DeviceAuditService;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenancePolicy;
-import com.voltcanary.device.domain.MaintenanceStatusFilter;
-import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.CancelMaintenanceWindowRequest;
 import com.voltcanary.device.dto.MaintenanceOperationRequest;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
-import com.voltcanary.device.event.MaintenanceWindowEventPublisher;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
-import com.voltcanary.device.repository.MaintenanceWindowRepository;
+import com.voltcanary.device.repository.MaintenanceQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,40 +32,32 @@ public class MaintenanceOperationService {
     private final MaintenanceQueries queries;
     private final MaintenanceOperationViews views;
     private final AccountService accountService;
-    private final DeviceService deviceService;
+    private final OwnedDevices owned;
     private final MaintenanceOperationRepository operationRepository;
-    private final MaintenanceWindowRepository windowRepository;
-    private final DeviceAuditService auditService;
-    private final MaintenanceWindowEventPublisher eventPublisher;
+    private final OperationWindows windows;
+    private final MaintenanceChanges changes;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<MaintenanceOperationResponse> list(
         AuthenticatedUser user,
-        Instant from,
-        Instant to,
-        List<UUID> deviceIds,
-        UUID locationId,
-        MaintenanceStatusFilter status,
-        boolean includeCancelled,
-        Integer limit,
-        Integer offset
+        MaintenanceOperationQuery query
     ) {
         Account account = accountService.currentAccount(user);
-        MaintenanceValues.validateQueryRange(from, to);
-        MaintenanceStatus normalizedStatus = status == null ? null : status.selected();
-        List<UUID> normalizedDeviceIds = MaintenanceValues.normalizeDeviceIds(deviceIds);
+        MaintenanceValues.validateQueryRange(query.from(), query.to());
         var operations = queries.operations(
             MaintenanceOperationFilters.matching(
                 account.getId(),
-                from,
-                to,
-                normalizedStatus,
-                includeCancelled,
-                normalizedDeviceIds,
-                locationId
+                query.from(),
+                query.to(),
+                query.status() == null ? null : query.status().selected(),
+                query.includeCancelled(),
+                MaintenanceValues.normalizeDeviceIds(query.deviceIds()),
+                query.locationId(),
+                clock.instant()
             ),
-            MaintenanceValues.normalizedOffset(offset),
-            MaintenanceValues.normalizedLimit(limit)
+            MaintenanceValues.normalizedOffset(query.offset()),
+            MaintenanceValues.normalizedLimit(query.limit())
         );
         var children = views.devices(operations);
         return operations
@@ -94,7 +82,7 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
         List<Device> devices = loadOwnedDevices(user, request.deviceIds());
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MaintenanceOperation operation = new MaintenanceOperation();
         operation.setId(UUID.randomUUID());
         operation.setAccountId(account.getId());
@@ -106,29 +94,8 @@ public class MaintenanceOperationService {
         operation.setVersion(MaintenancePolicy.INITIAL_REVISION);
         MaintenanceOperation savedOperation = operationRepository.save(operation);
 
-        for (Device device : devices) {
-            MaintenanceWindow window = newWindow(savedOperation, device, user.id(), now);
-            MaintenanceWindow savedWindow = windowRepository.save(window);
-            auditService.record(
-                user,
-                savedWindow.getAccountId(),
-                "MAINTENANCE_WINDOW_CREATED",
-                "MAINTENANCE_WINDOW",
-                savedWindow.getId()
-            );
-            eventPublisher.publish(
-                MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
-                savedWindow,
-                user.id()
-            );
-        }
-        auditService.record(
-            user,
-            savedOperation.getAccountId(),
-            "MAINTENANCE_OPERATION_CREATED",
-            "MAINTENANCE_OPERATION",
-            savedOperation.getId()
-        );
+        windows.create(user, savedOperation, devices, now);
+        changes.operation(user, AuditedAction.MAINTENANCE_OPERATION_CREATED, savedOperation);
         return views.toResponse(savedOperation);
     }
 
@@ -141,99 +108,22 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
         if (operation.getCancelledAt() != null) {
-            throw new IllegalArgumentException(
-                "Cancelled maintenance operations cannot be updated"
-            );
+            throw new InvalidRequestException(DeviceMessages.CANCELLED_OPERATION_CANNOT_BE_UPDATED);
         }
-        if (MaintenanceValues.isFinished(operation, Instant.now())) {
-            throw new IllegalArgumentException("Finished maintenance operations cannot be updated");
+        if (MaintenanceValues.isFinished(operation, clock.instant())) {
+            throw new InvalidRequestException(DeviceMessages.FINISHED_OPERATION_CANNOT_BE_UPDATED);
         }
         MaintenanceValues.validateRange(request.startAt(), request.endAt());
         List<Device> requestedDevices = loadOwnedDevices(user, request.deviceIds());
-        Map<UUID, Device> requestedById = new LinkedHashMap<>();
-        requestedDevices.forEach(device -> requestedById.put(device.getId(), device));
-        List<MaintenanceWindow> windows = windowRepository.findByOperationIdOrderByStartAtAsc(
-            operation.getId()
-        );
-        Map<UUID, MaintenanceWindow> existingByDeviceId = new LinkedHashMap<>();
-        windows.forEach(window -> existingByDeviceId.put(window.getDeviceId(), window));
+        var planned = windows.of(operation);
 
         applyRequest(operation, request);
         touch(operation, user.id());
         MaintenanceOperation savedOperation = operationRepository.save(operation);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
-        for (MaintenanceWindow window : windows) {
-            if (
-                !requestedById.containsKey(window.getDeviceId()) &&
-                window.getCancelledAt() == null &&
-                !MaintenanceValues.isFinished(window, now)
-            ) {
-                window.setCancelledAt(now);
-                window.setCancellationReason("Removed from maintenance operation.");
-                touch(window, user.id());
-                windowRepository.save(window);
-                auditService.record(
-                    user,
-                    window.getAccountId(),
-                    "MAINTENANCE_WINDOW_CANCELLED",
-                    "MAINTENANCE_WINDOW",
-                    window.getId()
-                );
-                eventPublisher.publish(
-                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_CANCELLED,
-                    window,
-                    user.id()
-                );
-            }
-        }
-
-        for (Device device : requestedDevices) {
-            MaintenanceWindow existing = existingByDeviceId.get(device.getId());
-            if (existing == null) {
-                MaintenanceWindow created = windowRepository.save(
-                    newWindow(savedOperation, device, user.id(), now)
-                );
-                auditService.record(
-                    user,
-                    created.getAccountId(),
-                    "MAINTENANCE_WINDOW_CREATED",
-                    "MAINTENANCE_WINDOW",
-                    created.getId()
-                );
-                eventPublisher.publish(
-                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_CREATED,
-                    created,
-                    user.id()
-                );
-            } else if (
-                existing.getCancelledAt() == null && !MaintenanceValues.isFinished(existing, now)
-            ) {
-                applyOperation(existing, savedOperation);
-                touch(existing, user.id());
-                windowRepository.save(existing);
-                auditService.record(
-                    user,
-                    existing.getAccountId(),
-                    "MAINTENANCE_WINDOW_UPDATED",
-                    "MAINTENANCE_WINDOW",
-                    existing.getId()
-                );
-                eventPublisher.publish(
-                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_UPDATED,
-                    existing,
-                    user.id()
-                );
-            }
-        }
-
-        auditService.record(
-            user,
-            savedOperation.getAccountId(),
-            "MAINTENANCE_OPERATION_UPDATED",
-            "MAINTENANCE_OPERATION",
-            savedOperation.getId()
-        );
+        windows.replan(user, savedOperation, requestedDevices, planned, now);
+        changes.operation(user, AuditedAction.MAINTENANCE_OPERATION_UPDATED, savedOperation);
         return views.toResponse(savedOperation);
     }
 
@@ -246,7 +136,7 @@ public class MaintenanceOperationService {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
         if (operation.getCancelledAt() == null) {
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             operation.setCancelledAt(now);
             operation.setCancellationReason(
                 MaintenanceValues.normalizeOptional(
@@ -257,35 +147,8 @@ public class MaintenanceOperationService {
             );
             touch(operation, user.id());
             operationRepository.save(operation);
-            for (MaintenanceWindow window : windowRepository.findByOperationIdOrderByStartAtAsc(
-                operation.getId()
-            )) {
-                if (window.getCancelledAt() == null && !MaintenanceValues.isFinished(window, now)) {
-                    window.setCancelledAt(now);
-                    window.setCancellationReason(operation.getCancellationReason());
-                    touch(window, user.id());
-                    windowRepository.save(window);
-                    auditService.record(
-                        user,
-                        window.getAccountId(),
-                        "MAINTENANCE_WINDOW_CANCELLED",
-                        "MAINTENANCE_WINDOW",
-                        window.getId()
-                    );
-                    eventPublisher.publish(
-                        MaintenanceWindowEventType.MAINTENANCE_WINDOW_CANCELLED,
-                        window,
-                        user.id()
-                    );
-                }
-            }
-            auditService.record(
-                user,
-                operation.getAccountId(),
-                "MAINTENANCE_OPERATION_CANCELLED",
-                "MAINTENANCE_OPERATION",
-                operation.getId()
-            );
+            windows.cancel(user, operation, now);
+            changes.operation(user, AuditedAction.MAINTENANCE_OPERATION_CANCELLED, operation);
         }
         return views.toResponse(operation);
     }
@@ -294,68 +157,36 @@ public class MaintenanceOperationService {
     public MaintenanceOperationResponse finishNow(AuthenticatedUser user, UUID operationId) {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOwned(account.getId(), operationId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (operation.getCancelledAt() != null) {
-            throw new IllegalArgumentException(
-                "Cancelled maintenance operations cannot be finished"
+            throw new InvalidRequestException(
+                DeviceMessages.CANCELLED_OPERATION_CANNOT_BE_FINISHED
             );
         }
         if (now.isBefore(operation.getStartAt())) {
-            throw new IllegalArgumentException(
-                "Scheduled maintenance operations cannot be finished before they start"
-            );
+            throw new InvalidRequestException(DeviceMessages.OPERATION_CANNOT_FINISH_BEFORE_START);
         }
         if (now.isBefore(operation.getEndAt())) {
             operation.setEndAt(now);
             touch(operation, user.id());
             operationRepository.save(operation);
         }
-        for (MaintenanceWindow window : windowRepository.findByOperationIdOrderByStartAtAsc(
-            operation.getId()
-        )) {
-            if (
-                window.getCancelledAt() == null &&
-                !now.isBefore(window.getStartAt()) &&
-                now.isBefore(window.getEndAt())
-            ) {
-                window.setEndAt(now);
-                touch(window, user.id());
-                windowRepository.save(window);
-                auditService.record(
-                    user,
-                    window.getAccountId(),
-                    "MAINTENANCE_WINDOW_FINISHED_NOW",
-                    "MAINTENANCE_WINDOW",
-                    window.getId()
-                );
-                eventPublisher.publish(
-                    MaintenanceWindowEventType.MAINTENANCE_WINDOW_FINISHED,
-                    window,
-                    user.id()
-                );
-            }
-        }
-        auditService.record(
-            user,
-            operation.getAccountId(),
-            "MAINTENANCE_OPERATION_FINISHED_NOW",
-            "MAINTENANCE_OPERATION",
-            operation.getId()
-        );
+        windows.finish(user, operation, now);
+        changes.operation(user, AuditedAction.MAINTENANCE_OPERATION_FINISHED_NOW, operation);
         return views.toResponse(operation);
     }
 
     private List<Device> loadOwnedDevices(AuthenticatedUser user, List<UUID> deviceIds) {
         List<UUID> uniqueIds = MaintenanceValues.normalizeDeviceIds(deviceIds);
         if (uniqueIds.isEmpty()) {
-            throw new IllegalArgumentException("At least one device is required");
+            throw new InvalidRequestException(DeviceMessages.DEVICE_SELECTION_REQUIRED);
         }
         List<Device> devices = new ArrayList<>();
         for (UUID deviceId : uniqueIds) {
-            Device device = deviceService.findOwned(user, deviceId);
+            Device device = owned.find(user, deviceId);
             if (device.getStatus() == DeviceStatus.DECOMMISSIONED) {
-                throw new IllegalArgumentException(
-                    "Decommissioned devices cannot receive maintenance windows"
+                throw new InvalidRequestException(
+                    DeviceMessages.DECOMMISSIONED_DEVICE_CANNOT_BE_MAINTAINED
                 );
             }
             devices.add(device);
@@ -366,27 +197,9 @@ public class MaintenanceOperationService {
     private MaintenanceOperation loadOwned(UUID accountId, UUID operationId) {
         return operationRepository
             .findByIdAndAccountId(operationId, accountId)
-            .orElseThrow(() -> new NotFoundException("Maintenance operation not found"));
-    }
-
-    private MaintenanceWindow newWindow(
-        MaintenanceOperation operation,
-        Device device,
-        UUID userId,
-        Instant now
-    ) {
-        MaintenanceWindow window = new MaintenanceWindow();
-        window.setId(UUID.randomUUID());
-        window.setAccountId(operation.getAccountId());
-        window.setDeviceId(device.getId());
-        window.setOperationId(operation.getId());
-        applyOperation(window, operation);
-        window.setCreatedBy(userId);
-        window.setUpdatedBy(userId);
-        window.setCreatedAt(now);
-        window.setUpdatedAt(now);
-        window.setVersion(MaintenancePolicy.INITIAL_REVISION);
-        return window;
+            .orElseThrow(() ->
+                new NotFoundException(DeviceMessages.MAINTENANCE_OPERATION_NOT_FOUND)
+            );
     }
 
     private void applyRequest(MaintenanceOperation operation, MaintenanceOperationRequest request) {
@@ -413,25 +226,9 @@ public class MaintenanceOperationService {
         operation.setExcludeFromMl(MaintenanceValues.defaultTrue(request.excludeFromMl()));
     }
 
-    private void applyOperation(MaintenanceWindow window, MaintenanceOperation operation) {
-        window.setTitle(operation.getTitle());
-        window.setDescription(operation.getDescription());
-        window.setStartAt(operation.getStartAt());
-        window.setEndAt(operation.getEndAt());
-        window.setSuppressAlerts(operation.isSuppressAlerts());
-        window.setExcludeFromAnalytics(operation.isExcludeFromAnalytics());
-        window.setExcludeFromMl(operation.isExcludeFromMl());
-    }
-
     private void touch(MaintenanceOperation operation, UUID userId) {
         operation.setUpdatedBy(userId);
-        operation.setUpdatedAt(Instant.now());
+        operation.setUpdatedAt(clock.instant());
         operation.setVersion(operation.getVersion() + 1);
-    }
-
-    private void touch(MaintenanceWindow window, UUID userId) {
-        window.setUpdatedBy(userId);
-        window.setUpdatedAt(Instant.now());
-        window.setVersion(window.getVersion() + 1);
     }
 }

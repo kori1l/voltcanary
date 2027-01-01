@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
@@ -25,18 +26,9 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     > reader;
     private final java.util.function.Function<UUID, VclSourceCoverage> coverageReader;
 
-    public record Cut(String head, String digest) {}
-
-    public record CoveredCheckpoint(
-        UUID binding,
-        long schemaRevision,
-        Cut cut,
-        VclSourceCoverage proof
-    ) {}
-
     SourceCaptureSnapshot(
         VclSourceCaptureDescription original,
-        Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         Supplier<VclSourceCaptureDescription> refresh,
         java.util.function.Function<
             com.voltcanary.vcl.VclObservationRead,
@@ -123,8 +115,8 @@ public final class SourceCaptureSnapshot implements VclMetadata {
         return capturedHead;
     }
 
-    Cut cut() {
-        return new Cut(capturedHead, cutDigest());
+    RuleStartCheckpoint.JournalCut cut() {
+        return new RuleStartCheckpoint.JournalCut(capturedHead, cutDigest());
     }
 
     String generationStartCheckpoint() {
@@ -317,7 +309,11 @@ public final class SourceCaptureSnapshot implements VclMetadata {
     }
 
     /** Pin an actual owner-attested interval ending at the requested start boundary. */
-    CoveredCheckpoint coveredCheckpoint(UUID proof, Instant from, Instant boundary) {
+    RuleStartCheckpoint.CoveredSource coveredCheckpoint(
+        UUID proof,
+        Instant from,
+        Instant boundary
+    ) {
         var covered = coverage(proof, from, boundary);
         if (
             !covered.qualifiesEventTime() ||
@@ -326,7 +322,7 @@ public final class SourceCaptureSnapshot implements VclMetadata {
         ) {
             throw new VclException("SOURCE_START_CHECKPOINT_UNAVAILABLE", "");
         }
-        return new CoveredCheckpoint(
+        return new RuleStartCheckpoint.CoveredSource(
             original.source().id(),
             original.source().schemaRevision(),
             cut(),

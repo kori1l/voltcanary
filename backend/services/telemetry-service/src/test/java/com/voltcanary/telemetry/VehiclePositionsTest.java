@@ -3,8 +3,10 @@ package com.voltcanary.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.position.PositionFreshness;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.producer.TelemetryDeadLetterPublisher;
 import com.voltcanary.telemetry.producer.TelemetryValidatedPublisher;
 import com.voltcanary.telemetry.service.PositionReads;
@@ -21,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:vehicle-positions-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.validation.redis-rate-limit-enabled=false",
@@ -203,7 +206,9 @@ class VehiclePositionsTest {
         assertThat(history.points().getLast().recordedAt()).isEqualTo(end);
         assertThatThrownBy(() ->
             reads.history(device, "gps", end.minus(Duration.ofHours(25)), end)
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.POSITION_RANGE_INVALID)
+        );
     }
 
     @Test
@@ -266,10 +271,14 @@ class VehiclePositionsTest {
         assertThat(third.nextCursor()).isNull();
         assertThatThrownBy(() ->
             reads.recordings(device, "gps", at, at.plusSeconds(60), at.minusSeconds(1), 2)
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.RECORDING_PAGE_INVALID)
+        );
         assertThatThrownBy(() ->
             reads.recordings(device, "gps", at, at.plus(Duration.ofDays(32)), null, 2)
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.RECORDING_PAGE_INVALID)
+        );
     }
 
     private TelemetryReceivedEvent event(

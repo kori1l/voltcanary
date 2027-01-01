@@ -27,7 +27,7 @@ public interface AssistantTraceRecorder {
         UUID actionId,
         UUID modelRunId,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long durationMs,
         Map<String, Object> details,
@@ -39,7 +39,7 @@ public interface AssistantTraceRecorder {
         Correlation correlation,
         UUID attemptId,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long durationMs,
         Map<String, Object> details

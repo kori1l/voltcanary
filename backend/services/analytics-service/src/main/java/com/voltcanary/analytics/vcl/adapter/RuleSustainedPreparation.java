@@ -3,26 +3,36 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclSustainedPlan;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.SustainedPreview;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
-import com.voltcanary.vcl.VclObservationPage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 final class RuleSustainedPreparation {
+
+    record SustainedPreview(
+        String cutDigest,
+        String inputDigest,
+        VclDurationWitnessKernel.Result result,
+        List<VclDurationWitnessKernel.Episode> episodes
+    ) {
+        SustainedPreview {
+            episodes = List.copyOf(episodes);
+        }
+    }
 
     private static final int REQUIRED_PROFILE_METHODS = 3;
 
@@ -33,11 +43,7 @@ final class RuleSustainedPreparation {
     }
 
     VclSustainedPlan prepareSustained(VclCompiler compiler, String nodeId) {
-        return VclSustainedPlan.compile(
-            snapshot.compile(compiler),
-            nodeId,
-            snapshot.new Metadata()
-        );
+        return VclSustainedPlan.compile(snapshot.compile(compiler), nodeId, snapshot.metadata());
     }
 
     String sustainedEvaluatorPlanDigest(VclCompiler compiler, String nodeId, String bundleDigest) {
@@ -61,9 +67,10 @@ final class RuleSustainedPreparation {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         }
         snapshot
+            .sessions()
             .sessionAlertIntent(nodeId, bundleDigest)
             .orElseThrow(() -> new VclException("EVALUATOR_PROFILE_UNAVAILABLE", ""));
-        var plan = VclSustainedPlan.compile(compilation, nodeId, snapshot.new Metadata());
+        var plan = VclSustainedPlan.compile(compilation, nodeId, snapshot.metadata());
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(plan.binding(), plan.schemaRevision())
         );
@@ -88,7 +95,7 @@ final class RuleSustainedPreparation {
     void observeSustained(
         VclSustainedPlan plan,
         String nodeId,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore store,
         JsonNode event,
         UUID holder,
@@ -103,7 +110,7 @@ final class RuleSustainedPreparation {
         var at = Instant.parse(event.path("eventTime").textValue());
         if (!deployment.includesWindow(at)) return;
         UUID id = UUID.fromString(event.path("inputEventId").textValue());
-        var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
+        var subject = ObservationFields.identity(event, plan.subjectField(), id);
         if (subject == null) return;
         var sample = sustainedSample(event, id, at);
         if (plan.excludes(sample)) return;
@@ -143,36 +150,28 @@ final class RuleSustainedPreparation {
     ) {
         var rows = new ArrayList<VclSustainedPlan.Sample>();
         var until = through.plus(1, java.time.temporal.ChronoUnit.MICROS);
-        long remaining = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
-        while (from.isBefore(until)) {
-            var end = from.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL);
-            if (end.isAfter(until)) end = until;
-            String after = journal.generationStartCheckpoint();
-            VclObservationPage page;
-            do {
-                page = journal.readPage(after, 128, from, end);
-                remaining -= page.bytes().length;
-                if (remaining < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
-                for (var event : page.observations()) {
-                    UUID id = UUID.fromString(event.path("inputEventId").textValue());
-                    var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
-                    if (subject != null && !key.subjectDigest().equals(subject)) continue;
-                    var sample = sustainedSample(
-                        event,
-                        id,
-                        Instant.parse(event.path("eventTime").textValue())
-                    );
-                    if (plan.excludes(sample)) continue;
-                    if (subject == null) throw new VclException("WITNESS_SUBJECT_UNKNOWN", "");
-                    if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
-                        throw new VclException("WITNESS_INPUT_LIMIT", "");
-                    }
-                    rows.add(sample);
+        JournalRangeReader.read(
+            journal,
+            from,
+            until,
+            RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES,
+            event -> {
+                UUID id = UUID.fromString(event.path("inputEventId").textValue());
+                var subject = ObservationFields.identity(event, plan.subjectField(), id);
+                if (subject != null && !key.subjectDigest().equals(subject)) return;
+                var sample = sustainedSample(
+                    event,
+                    id,
+                    Instant.parse(event.path("eventTime").textValue())
+                );
+                if (plan.excludes(sample)) return;
+                if (subject == null) throw new VclException("WITNESS_SUBJECT_UNKNOWN", "");
+                if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) {
+                    throw new VclException("WITNESS_INPUT_LIMIT", "");
                 }
-                after = page.nextCheckpoint();
-            } while (page.hasMore());
-            from = end;
-        }
+                rows.add(sample);
+            }
+        );
         return rows;
     }
 
@@ -181,7 +180,7 @@ final class RuleSustainedPreparation {
             id,
             at,
             Instant.parse(event.path("recordedAt").textValue()),
-            RuleCompilationSnapshot.observationFields(event, id)
+            ObservationFields.all(event, id)
         );
     }
 
@@ -238,8 +237,6 @@ final class RuleSustainedPreparation {
             throw new VclException("SOURCE_CAPTURE_UNAVAILABLE", "");
         }
         var until = window.endExclusive().plus(1, java.time.temporal.ChronoUnit.MICROS);
-        var rows = new ArrayList<VclSustainedPlan.Sample>();
-        var ids = new HashSet<UUID>();
         String cut = journal.cutDigest();
         var fingerprints = new StringBuilder(
             String.join(
@@ -252,47 +249,11 @@ final class RuleSustainedPreparation {
                 window.endExclusive().toString()
             )
         );
-        UUID unresolved = null;
-        for (var from = window.startInclusive(); from.isBefore(until); ) {
-            var chunkEnd = from.plus(com.voltcanary.vcl.VclCoverageSearch.MAX_INTERVAL);
-            if (chunkEnd.isAfter(until)) chunkEnd = until;
-            String after = journal.generationStartCheckpoint();
-            VclObservationPage page;
-            do {
-                page = journal.readPage(after, 128, from, chunkEnd);
-                byteBudget -= page.bytes().length;
-                if (byteBudget < 0) throw new VclException("WINDOW_INPUT_BYTE_BUDGET_EXCEEDED", "");
-                for (var event : page.observations()) {
-                    UUID id = UUID.fromString(event.path("inputEventId").textValue());
-                    if (!ids.add(id)) throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
-                    var subject = RuleCompilationSnapshot.identity(event, plan.subjectField(), id);
-                    if (subject != null && !key.subjectDigest().equals(subject)) continue;
-                    var sample = sustainedSample(
-                        event,
-                        id,
-                        Instant.parse(event.path("eventTime").textValue())
-                    );
-                    if (plan.excludes(sample)) continue;
-                    fingerprints
-                        .append('\n')
-                        .append(VclCanonical.sha256(VclCanonical.encode(event)));
-                    if (subject == null) {
-                        if (unresolved == null) unresolved = id;
-                        continue;
-                    }
-                    if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) throw new VclException(
-                        "WITNESS_INPUT_LIMIT",
-                        ""
-                    );
-                    rows.add(sample);
-                }
-                after = page.nextCheckpoint();
-            } while (page.hasMore());
-            from = chunkEnd;
-        }
-        var evaluation = plan.episodes(key, window, rows, snapshot.scope);
-        if (unresolved != null && !evaluation.result().value().isFailure()) {
-            var evidence = List.of(unresolved);
+        var input = new SustainedInput(plan, key.subjectDigest(), fingerprints);
+        JournalRangeReader.read(journal, window.startInclusive(), until, byteBudget, input::accept);
+        var evaluation = plan.episodes(key, window, input.rows, snapshot.scope);
+        if (input.unresolved != null && !evaluation.result().value().isFailure()) {
+            var evidence = List.of(input.unresolved);
             evaluation = new VclDurationWitnessKernel.Episodes(
                 new VclDurationWitnessKernel.Result(
                     ScalarValue.unknown("WITNESS_SUBJECT_UNKNOWN", evidence),
@@ -311,5 +272,49 @@ final class RuleSustainedPreparation {
             evaluation.result(),
             evaluation.occurrences()
         );
+    }
+
+    /** The samples of one subject and the digest text of every row that could change them. */
+    private static final class SustainedInput {
+
+        private final VclSustainedPlan plan;
+        private final String subjectDigest;
+        private final StringBuilder fingerprints;
+        private final List<VclSustainedPlan.Sample> rows = new ArrayList<>();
+        private final Set<UUID> ids = new HashSet<>();
+        private UUID unresolved;
+
+        private SustainedInput(
+            VclSustainedPlan plan,
+            String subjectDigest,
+            StringBuilder fingerprints
+        ) {
+            this.plan = plan;
+            this.subjectDigest = subjectDigest;
+            this.fingerprints = fingerprints;
+        }
+
+        private void accept(JsonNode event) {
+            UUID id = UUID.fromString(event.path("inputEventId").textValue());
+            if (!ids.add(id)) throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
+            var subject = ObservationFields.identity(event, plan.subjectField(), id);
+            if (subject != null && !subjectDigest.equals(subject)) return;
+            var sample = sustainedSample(
+                event,
+                id,
+                Instant.parse(event.path("eventTime").textValue())
+            );
+            if (plan.excludes(sample)) return;
+            fingerprints.append('\n').append(VclCanonical.sha256(VclCanonical.encode(event)));
+            if (subject == null) {
+                if (unresolved == null) unresolved = id;
+                return;
+            }
+            if (rows.size() >= VclDurationWitnessKernel.MAX_INPUTS) throw new VclException(
+                "WITNESS_INPUT_LIMIT",
+                ""
+            );
+            rows.add(sample);
+        }
     }
 }

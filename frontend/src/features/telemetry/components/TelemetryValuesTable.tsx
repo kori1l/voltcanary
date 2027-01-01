@@ -1,9 +1,10 @@
-import i18n from "../../../i18n";
+import { ResourceStatus, useSectionResource } from "../../../components/useSectionResource";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
+import i18n, { t as translate } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../../../api/client";
 import { SectionFeedback } from "../../../components/SectionFeedback";
-import { useSectionResource } from "../../../components/useSectionResource";
 import { getTelemetryExportPage, type TelemetryExportPage } from "../../../telemetry/telemetryApi";
 import { formatMetricValue } from "../model/telemetry.utils";
 interface Cursor {
@@ -39,48 +40,61 @@ export function TelemetryValuesTable({
     `${scope}:${cursor.timestamp ?? "first"}:${cursor.sourceId ?? ""}`,
   );
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!current.open) return;
-    const controller = new AbortController();
-    void resource.load(
-      async () => {
-        const page = await getTelemetryExportPage(
-          deviceId,
-          metric,
-          range.from,
-          range.to,
-          cursor.timestamp,
-          controller.signal,
-          cursor.sourceId,
-        );
-        if (
-          page.deviceId !== deviceId ||
-          page.metric !== metric ||
-          !Array.isArray(page.points) ||
-          page.points.length > 50 ||
-          page.points.some(
-            (point) =>
-              !Number.isFinite(point.value) ||
-              !Number.isFinite(Date.parse(point.timestamp)) ||
-              Date.parse(point.timestamp) < Date.parse(range.from) ||
-              Date.parse(point.timestamp) > Date.parse(range.to),
+  useTriggeredEffect(
+    [attempt],
+    [
+      deviceId,
+      metric,
+      range.from,
+      range.to,
+      cursor.timestamp,
+      cursor.sourceId,
+      current.open,
+      resource.load,
+    ],
+    () => {
+      if (!current.open) return;
+      const controller = new AbortController();
+      void resource.load(
+        async () => {
+          const page = await getTelemetryExportPage(
+            deviceId,
+            metric,
+            range.from,
+            range.to,
+            cursor.timestamp,
+            controller.signal,
+            cursor.sourceId,
+          );
+          if (
+            page.deviceId !== deviceId ||
+            page.metric !== metric ||
+            !Array.isArray(page.points) ||
+            page.points.length > 50 ||
+            page.points.some(
+              (point) =>
+                !Number.isFinite(point.value) ||
+                !Number.isFinite(Date.parse(point.timestamp)) ||
+                Date.parse(point.timestamp) < Date.parse(range.from) ||
+                Date.parse(point.timestamp) > Date.parse(range.to),
+            )
           )
-        )
-          throw new Error(t("features.rawValuesUnavailableInvalidResponse"));
-        if (
-          page.nextCursor &&
-          (!Number.isFinite(Date.parse(page.nextCursor)) ||
-            Date.parse(page.nextCursor) < Date.parse(cursor.timestamp ?? range.from) ||
-            Date.parse(page.nextCursor) > Date.parse(range.to) ||
-            (cursor.timestamp === page.nextCursor && cursor.sourceId === page.nextCursorSourceId))
-        )
-          throw new Error(t("features.rawValuesContinuationDidNotAdvance"));
-        return page;
-      },
-      (page) => !page.points.length,
-    );
-    return () => controller.abort();
-  }, [scope, current.open, current.index, attempt]);
+            throw new Error(translate("features.rawValuesUnavailableInvalidResponse"));
+          if (
+            page.nextCursor &&
+            (!Number.isFinite(Date.parse(page.nextCursor)) ||
+              Date.parse(page.nextCursor) < Date.parse(cursor.timestamp ?? range.from) ||
+              Date.parse(page.nextCursor) > Date.parse(range.to) ||
+              (cursor.timestamp === page.nextCursor && cursor.sourceId === page.nextCursorSourceId))
+          )
+            throw new Error(translate("features.rawValuesContinuationDidNotAdvance"));
+          return page;
+        },
+        (page) => !page.points.length,
+      );
+      return () => controller.abort();
+    },
+  );
   const page = resource.data;
   function next() {
     if (!page?.nextCursor) return;
@@ -112,7 +126,7 @@ export function TelemetryValuesTable({
               values={{
                 value0: current.index + 1,
                 value1: page?.points.length ?? 0,
-                value2: unit || "unspecified unit",
+                value2: unit || t("features.unspecifiedUnit"),
                 value3: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }}
             />
@@ -190,7 +204,9 @@ export function TelemetryValuesTable({
             <button
               type="button"
               className="ghost-button"
-              disabled={!page?.nextCursor || resource.refreshing || resource.status === "stale"}
+              disabled={
+                !page?.nextCursor || resource.refreshing || resource.status === ResourceStatus.STALE
+              }
               onClick={next}
             >
               {t("features.nextValuesPage")}

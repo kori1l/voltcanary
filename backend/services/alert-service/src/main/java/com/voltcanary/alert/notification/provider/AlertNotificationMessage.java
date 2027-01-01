@@ -1,6 +1,5 @@
 package com.voltcanary.alert.notification.provider;
 
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -58,7 +57,7 @@ public record AlertNotificationMessage(String subject, String text, Map<String, 
         payload.put("description", command.alert().description());
         payload.put("createdAt", command.alert().occurredAt());
         payload.put("channelId", command.channelId());
-        payload.put("sentAt", Instant.now());
+        payload.put("sentAt", command.sentAt());
         return payload;
     }
 

@@ -2,6 +2,7 @@ package com.voltcanary.common.web;
 
 import java.lang.management.ManagementFactory;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,6 +16,7 @@ public final class JdbcSchedulerLease {
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final java.util.function.BiConsumer<String, Boolean> observer;
+    private final Clock clock;
     private final String ownerId =
         ManagementFactory.getRuntimeMXBean().getName() + ":" + UUID.randomUUID();
 
@@ -23,6 +25,16 @@ public final class JdbcSchedulerLease {
         PlatformTransactionManager transactionManager,
         java.util.function.BiConsumer<String, Boolean> observer
     ) {
+        this(jdbcTemplate, transactionManager, observer, Clock.systemUTC());
+    }
+
+    public JdbcSchedulerLease(
+        JdbcTemplate jdbcTemplate,
+        PlatformTransactionManager transactionManager,
+        java.util.function.BiConsumer<String, Boolean> observer,
+        Clock clock
+    ) {
+        this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
         this.observer = observer;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -33,7 +45,7 @@ public final class JdbcSchedulerLease {
 
     public boolean acquire(String lockName, Duration lease) {
         boolean acquired = transactionTemplate.execute(status -> {
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             Instant lockedUntil = now.plus(lease);
             int updated = jdbcTemplate.update(
                 """
@@ -75,8 +87,8 @@ public final class JdbcSchedulerLease {
                 set locked_until = ?, locked_at = ?
                 where lock_name = ? and locked_by = ?
                 """,
-                Timestamp.from(Instant.now()),
-                Timestamp.from(Instant.now()),
+                Timestamp.from(clock.instant()),
+                Timestamp.from(clock.instant()),
                 lockName,
                 ownerId
             )

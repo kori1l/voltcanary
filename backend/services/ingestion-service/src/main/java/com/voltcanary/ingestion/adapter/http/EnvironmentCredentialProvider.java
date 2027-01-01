@@ -1,6 +1,5 @@
 package com.voltcanary.ingestion.adapter.http;
 
-import com.voltcanary.ingestion.config.ConnectorCredentialGrants;
 import java.net.URI;
 import java.util.Optional;
 import java.util.UUID;

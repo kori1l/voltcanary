@@ -1,18 +1,18 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclAutomationGrantDescription;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -24,19 +24,20 @@ public final class WorkerGrantReads {
         20
     );
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
+    private final Clock clock;
 
     public WorkerGrantReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
-        VclWorkerIdentityProperties identity
+        VclWorkerIdentityProperties identity,
+        Clock clock
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.clock = clock;
+        this.deployments = deployments;
         var target = properties.getAlertService();
         reads = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("alert-service");
@@ -49,20 +50,14 @@ public final class WorkerGrantReads {
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
         if (!active.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
-        var bundle = bundles
-            .find(account, active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var root = bundle.json();
         var pins = root.at("/ownerValidation/execution/resourceRevisions");
         long grantEpoch = -1;
         String expected = null;
         for (var pin : pins) {
             if (
-                "EXECUTION_GRANT".equals(pin.path("kind").textValue()) &&
+                ResourceKind.EXECUTION_GRANT.matches(pin.path("kind")) &&
                 active.grant().toString().equals(pin.path("id").textValue())
             ) {
                 grantEpoch = pin.path("revision").longValue();
@@ -102,11 +97,25 @@ public final class WorkerGrantReads {
             !result.ruleId().equals(active.rule()) ||
             !result.epoch().equals(Long.toString(grantEpoch)) ||
             !"ACTIVE".equals(result.status()) ||
-            !Instant.now().isBefore(result.expiresAt())
+            !clock.instant().isBefore(result.expiresAt())
         ) {
             throw new VclException("AUTOMATION_GRANT_INACTIVE", "");
         }
-        String digest = VclCanonical.sha256(
+        if (!expected.equals(digest(result))) throw new VclException("GRANT_CHANGED", "");
+        if (
+            !active.equals(
+                deployments
+                    .find(account, epoch)
+                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
+            )
+        ) {
+            throw new VclException("DEPLOYMENT_CHANGED", "");
+        }
+        return result;
+    }
+
+    private static String digest(VclAutomationGrantDescription result) {
+        return VclCanonical.sha256(
             "AUTOMATION_GRANT/1:" +
                 result.id() +
                 ":" +
@@ -122,16 +131,5 @@ public final class WorkerGrantReads {
                 ":" +
                 result.definitionDigest()
         );
-        if (!expected.equals(digest)) throw new VclException("GRANT_CHANGED", "");
-        if (
-            !active.equals(
-                deployments
-                    .find(account, epoch)
-                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
-            )
-        ) {
-            throw new VclException("DEPLOYMENT_CHANGED", "");
-        }
-        return result;
     }
 }

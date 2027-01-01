@@ -6,8 +6,8 @@ import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
-import com.voltcanary.device.dto.ProcessingBundleViews.Entry;
-import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeTarget;
+import com.voltcanary.device.domain.SourceVariable;
+import com.voltcanary.device.domain.StoredProcessingBundle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,7 +23,12 @@ public class ProcessingBundleRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
-    public List<Entry> list(long after, int limit, UUID sourceId, Long generation) {
+    public List<StoredProcessingBundle> list(
+        long after,
+        int limit,
+        UUID sourceId,
+        Long generation
+    ) {
         String sql =
             "select sequence_id,bundle_json from source_processing_bundles where sequence_id>?";
         List<Object> arguments = new ArrayList<>(List.of(after));
@@ -41,7 +46,7 @@ public class ProcessingBundleRepository {
             sql,
             (row, index) -> {
                 try {
-                    return new Entry(
+                    return new StoredProcessingBundle(
                         row.getLong("sequence_id"),
                         mapper.readValue(
                             row.getString("bundle_json"),
@@ -77,7 +82,7 @@ public class ProcessingBundleRepository {
         );
     }
 
-    public List<RuntimeTarget> activeBatch(UUID device, List<RuntimeTarget> targets) {
+    public List<SourceVariable> activeBatch(UUID device, List<SourceVariable> targets) {
         String alternatives = String.join(
             " or ",
             Collections.nCopies(targets.size(), "(s.id=? and v.id=?)")
@@ -102,7 +107,7 @@ public class ProcessingBundleRepository {
                 alternatives +
                 ")",
             (row, index) ->
-                new RuntimeTarget(
+                new SourceVariable(
                     row.getObject("source_id", UUID.class),
                     row.getObject("variable_id", UUID.class)
                 ),

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentPlan;
+import com.voltcanary.aiagent.port.PlanStore;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,14 +27,7 @@ final class PrimaryDashboardVerification {
         var action = mapper.valueToTree(prepared.actions().getFirst().parameters());
         var actual = action.path("prepareIntent");
         var definition = action.path("definition");
-        if (
-            !actual.path("name").asText().equals(definition.path("name").asText()) ||
-            actual.path("name").asText().isBlank()
-        ) fail("DASHBOARD_NAME_POSTCONDITION");
-        if (
-            !actual.path("period").isTextual() ||
-            !actual.path("period").equals(definition.at("/defaultContext/time/preset"))
-        ) fail("DASHBOARD_PERIOD_POSTCONDITION");
+        verifyHeader(actual, definition);
         var widgets = indexed(actual.path("widgets"), "key");
         var defined = indexed(definition.path("widgets"), "id");
         JsonNode compiled = mapper.valueToTree(expected.intent());
@@ -42,6 +36,33 @@ final class PrimaryDashboardVerification {
             !expectedOrder.equals(widgetOrder(actual.path("widgets"), "key")) ||
             !widgets.keySet().equals(defined.keySet())
         ) fail("WIDGET_IDENTITY_POSTCONDITION");
+        verifyWidgets(compiled, widgets, defined);
+        if (base != null) verifyUntouched(mapper, base, expected, actual, definition, widgets);
+        verifyOperations(mapper.valueToTree(operations), actual, widgets);
+        verifyLayoutGeometry(definition.path("layouts"), defined.keySet());
+        if (!widgets.isEmpty()) verifyCompositionLayout(
+            definition.path("layouts"),
+            expectedOrder,
+            widgets
+        );
+    }
+
+    private static void verifyHeader(JsonNode actual, JsonNode definition) {
+        if (
+            !actual.path("name").asText().equals(definition.path("name").asText()) ||
+            actual.path("name").asText().isBlank()
+        ) fail("DASHBOARD_NAME_POSTCONDITION");
+        if (
+            !actual.path("period").isTextual() ||
+            !actual.path("period").equals(definition.at("/defaultContext/time/preset"))
+        ) fail("DASHBOARD_PERIOD_POSTCONDITION");
+    }
+
+    private static void verifyWidgets(
+        JsonNode compiled,
+        Map<String, JsonNode> widgets,
+        Map<String, JsonNode> defined
+    ) {
         for (var panel : compiled.path("widgets")) {
             var widget = widgets.get(panel.path("key").asText());
             for (String field : List.of("width", "height")) {
@@ -58,64 +79,75 @@ final class PrimaryDashboardVerification {
                 widget.has("title") && !widget.path("title").equals(defined.get(id).path("title"))
             ) fail("WIDGET_TITLE_POSTCONDITION");
         });
-        if (base != null) {
-            var prior = mapper
-                .valueToTree(base.plan().actions().getFirst().parameters())
-                .path("prepareIntent");
-            var previous = indexed(prior.path("widgets"), "key");
-            previous.forEach((id, old) -> {
-                Set<String> mask = expected.allowedChanges().getOrDefault(id, Set.of());
-                if (!widgets.containsKey(id)) {
-                    if (!mask.contains("removed")) fail("UNEXPECTED_WIDGET_REMOVAL");
-                    return;
-                }
-                if (mask.contains("removed")) fail("REMOVAL_POSTCONDITION");
-                var next = widgets.get(id);
-                var fields = new HashSet<String>();
-                old.fieldNames().forEachRemaining(fields::add);
-                next.fieldNames().forEachRemaining(fields::add);
-                for (String field : fields) {
-                    if (field.equals("settings")) {
-                        var settings = new HashSet<String>();
-                        old.path(field).fieldNames().forEachRemaining(settings::add);
-                        next.path(field).fieldNames().forEachRemaining(settings::add);
-                        for (String key : settings)
-                            if (
-                                !mask.contains("settings." + key) &&
-                                !old.path(field).path(key).equals(next.path(field).path(key))
-                            ) fail("UNTARGETED_SETTING_CHANGED");
-                    } else if (
-                        !mask.contains(field) &&
-                        !field.equals("dataChoiceId") &&
-                        !old.path(field).equals(next.path(field))
-                    ) fail("UNTARGETED_WIDGET_FIELD_CHANGED");
-                }
-            });
-            Set<String> root = expected.allowedChanges().getOrDefault("$dashboard", Set.of());
-            for (String field : List.of("name", "period"))
-                if (!root.contains(field) && !prior.path(field).equals(actual.path(field))) fail(
-                    "UNTARGETED_DASHBOARD_FIELD_CHANGED"
-                );
-            var geometric = new HashSet<String>();
-            expected.allowedChanges().forEach((id, fields) -> {
-                if (
-                    fields
-                        .stream()
-                        .anyMatch(
-                            Set.of("order", "width", "height", "created", "removed")::contains
-                        )
-                ) geometric.add(id);
-            });
-            verifyLayouts(
-                mapper
-                    .valueToTree(base.plan().actions().getFirst().parameters())
-                    .path("definition"),
-                definition,
-                geometric
+    }
+
+    /** Everything outside the changes that the operations allow must equal the reviewed base. */
+    private static void verifyUntouched(
+        ObjectMapper mapper,
+        PlanStore.Stored base,
+        DashboardOperationCompiler.Result expected,
+        JsonNode actual,
+        JsonNode definition,
+        Map<String, JsonNode> widgets
+    ) {
+        var prior = mapper
+            .valueToTree(base.plan().actions().getFirst().parameters())
+            .path("prepareIntent");
+        var previous = indexed(prior.path("widgets"), "key");
+        previous.forEach((id, old) -> {
+            Set<String> mask = expected.allowedChanges().getOrDefault(id, Set.of());
+            if (!widgets.containsKey(id)) {
+                if (!mask.contains("removed")) fail("UNEXPECTED_WIDGET_REMOVAL");
+                return;
+            }
+            if (mask.contains("removed")) fail("REMOVAL_POSTCONDITION");
+            var next = widgets.get(id);
+            var fields = new HashSet<String>();
+            old.fieldNames().forEachRemaining(fields::add);
+            next.fieldNames().forEachRemaining(fields::add);
+            for (String field : fields) {
+                if (field.equals("settings")) {
+                    var settings = new HashSet<String>();
+                    old.path(field).fieldNames().forEachRemaining(settings::add);
+                    next.path(field).fieldNames().forEachRemaining(settings::add);
+                    for (String key : settings)
+                        if (
+                            !mask.contains("settings." + key) &&
+                            !old.path(field).path(key).equals(next.path(field).path(key))
+                        ) fail("UNTARGETED_SETTING_CHANGED");
+                } else if (
+                    !mask.contains(field) &&
+                    !field.equals("dataChoiceId") &&
+                    !old.path(field).equals(next.path(field))
+                ) fail("UNTARGETED_WIDGET_FIELD_CHANGED");
+            }
+        });
+        Set<String> root = expected.allowedChanges().getOrDefault("$dashboard", Set.of());
+        for (String field : List.of("name", "period"))
+            if (!root.contains(field) && !prior.path(field).equals(actual.path(field))) fail(
+                "UNTARGETED_DASHBOARD_FIELD_CHANGED"
             );
-        }
-        // Check explicit targeted values independently of compiler-generated masks.
-        var envelope = mapper.valueToTree(operations);
+        var geometric = new HashSet<String>();
+        expected.allowedChanges().forEach((id, fields) -> {
+            if (
+                fields
+                    .stream()
+                    .anyMatch(Set.of("order", "width", "height", "created", "removed")::contains)
+            ) geometric.add(id);
+        });
+        verifyLayouts(
+            mapper.valueToTree(base.plan().actions().getFirst().parameters()).path("definition"),
+            definition,
+            geometric
+        );
+    }
+
+    /** Checks explicit targeted values independently of the masks that the compiler generates. */
+    private static void verifyOperations(
+        JsonNode envelope,
+        JsonNode actual,
+        Map<String, JsonNode> widgets
+    ) {
         for (var operation : envelope.path("operations")) {
             String op = operation.path("op").asText();
             if (
@@ -134,12 +166,6 @@ final class PrimaryDashboardVerification {
                 ) fail("WIDTH_POSTCONDITION");
             }
         }
-        verifyLayoutGeometry(definition.path("layouts"), defined.keySet());
-        if (!widgets.isEmpty()) verifyCompositionLayout(
-            definition.path("layouts"),
-            expectedOrder,
-            widgets
-        );
     }
 
     static void verifyCompositionLayout(

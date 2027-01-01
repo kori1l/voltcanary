@@ -2,8 +2,8 @@ package com.voltcanary.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
 import java.time.Instant;
 import java.util.Map;

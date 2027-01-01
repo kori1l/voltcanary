@@ -1,6 +1,5 @@
 package com.voltcanary.ingestion.canonical;
 
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;

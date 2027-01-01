@@ -10,10 +10,14 @@ import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
+import com.voltcanary.aiagent.service.PrimaryRuntime;
 import com.voltcanary.common.security.UserRole;
 import java.util.List;
 import java.util.Optional;
@@ -23,11 +27,26 @@ import org.mockito.ArgumentCaptor;
 
 class PrimaryReadExecutionTest {
 
-    private final PrimaryAssistant.Ports ports = mock(
-        PrimaryAssistant.Ports.class,
-        RETURNS_DEEP_STUBS
+    private final PrimaryRuntime runtime = mock(PrimaryRuntime.class);
+    private final IntentPlanActions actions = mock(IntentPlanActions.class);
+    private final PrimaryOrchestrationJournal journal = mock(PrimaryOrchestrationJournal.class);
+    private final IntentPlanStore plans = mock(IntentPlanStore.class);
+    private final AiAgentOrchestrator reviews = mock(AiAgentOrchestrator.class);
+    private final AuthorizedPlanningContext authority = mock(AuthorizedPlanningContext.class);
+    private final PrimaryAssistant bridge = new PrimaryAssistant(
+        runtime,
+        journal,
+        plans,
+        null,
+        reviews,
+        null,
+        null,
+        authority,
+        new ObjectMapper(),
+        null,
+        null,
+        null
     );
-    private final PrimaryAssistant bridge = new PrimaryAssistant(ports);
     private final AuthenticatedUser user = new AuthenticatedUser(
         UUID.randomUUID(),
         "fixture@example.invalid",
@@ -41,13 +60,13 @@ class PrimaryReadExecutionTest {
     );
 
     private PlanResponse reviewed(boolean requiresConfirmation) {
-        when(ports.authority().scope(user, "Bearer fixture")).thenReturn(scope);
-        when(ports.journal().review(scope, review)).thenReturn(
+        when(authority.scope(user, "Bearer fixture")).thenReturn(scope);
+        when(journal.review(scope, review)).thenReturn(
             Optional.of(new PrimaryOrchestrationJournal.Binding(plan, "read"))
         );
         var response = mock(PlanResponse.class);
         when(response.confirmationRequired()).thenReturn(requiresConfirmation);
-        when(ports.reviews().getPlan(user, review, "Bearer fixture")).thenReturn(response);
+        when(reviews.getPlan(user, review, "Bearer fixture")).thenReturn(response);
         return response;
     }
 
@@ -57,11 +76,9 @@ class PrimaryReadExecutionTest {
         var state = mock(IntentPlans.State.class);
         when(state.planId()).thenReturn(plan);
         when(state.revision()).thenReturn(7L);
-        when(ports.plans().read(scope, plan)).thenReturn(state);
-        when(ports.plans().request(eq(scope), eq(plan), any())).thenReturn(
-            "{\"expectedRevision\":7}"
-        );
-        when(ports.mapper()).thenReturn(new ObjectMapper());
+        when(plans.read(scope, plan)).thenReturn(state);
+        when(plans.request(eq(scope), eq(plan), any())).thenReturn("{\"expectedRevision\":7}");
+        when(runtime.actions()).thenReturn(actions);
         var result = new ExecutePlanResponse(review, ReviewedPlanStatus.SUCCESS, List.of());
         when(response.execution()).thenReturn(result);
         assertEquals(
@@ -69,7 +86,7 @@ class PrimaryReadExecutionTest {
             bridge.execute(user, review, false, 3, "exact-digest", "Bearer fixture")
         );
         var request = ArgumentCaptor.forClass(AssistantProtocol.ConfirmationRequest.class);
-        verify(ports.runtime().actions()).confirm(any(), eq(plan), request.capture());
+        verify(actions).confirm(any(), eq(plan), request.capture());
         assertEquals(review.toString(), request.getValue().reviewId());
         assertEquals(3L, request.getValue().expectedVersion());
         assertEquals("exact-digest", request.getValue().payloadDigest());
@@ -83,7 +100,7 @@ class PrimaryReadExecutionTest {
             bridge.execute(user, review, false, 3, "exact-digest", "Bearer fixture")
         );
         assertEquals("CONFIRMATION_REQUIRED", failure.getMessage());
-        verifyNoInteractions(ports.runtime());
-        verify(ports.plans(), never()).read(any(), any());
+        verifyNoInteractions(runtime);
+        verify(plans, never()).read(any(), any());
     }
 }

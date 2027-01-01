@@ -3,6 +3,7 @@ package com.voltcanary.analytics.controller;
 import com.voltcanary.analytics.dto.MlSettingsRequest;
 import com.voltcanary.analytics.dto.MlSettingsResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
+import com.voltcanary.analytics.service.AuthenticatedUser;
 import com.voltcanary.analytics.service.MlPolicyService;
 import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
@@ -18,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/analytics/ml-settings")
@@ -48,7 +48,7 @@ public class MlSettingsController {
         requireWrite(role);
         return service.saveAccount(
             resolveAccountId(accountId, userId, correlationId),
-            uuid(userId),
+            AuthenticatedUser.id(userId),
             body
         );
     }
@@ -79,7 +79,7 @@ public class MlSettingsController {
         return service.saveDevice(
             resolveDeviceAccountId(accountId, deviceId, correlationId),
             deviceId,
-            uuid(userId),
+            AuthenticatedUser.id(userId),
             body
         );
     }
@@ -100,17 +100,6 @@ public class MlSettingsController {
 
     private void requireWrite(UserRole role) {
         MlWriteAccess.require(role, "ML settings write access denied");
-    }
-
-    private UUID uuid(String value) {
-        try {
-            return UUID.fromString(value);
-        } catch (Exception e) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
-            );
-        }
     }
 
     private UUID resolveAccountId(UUID accountId, String userId, String correlationId) {

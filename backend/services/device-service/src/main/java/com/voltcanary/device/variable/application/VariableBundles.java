@@ -1,17 +1,23 @@
 package com.voltcanary.device.variable.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
+import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.port.VariableBindingAccess;
 import com.voltcanary.device.variable.port.VariableBundleStore;
 import com.voltcanary.device.variable.port.VariableStore;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Instant;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,18 +31,25 @@ public class VariableBundles {
     private final VariableStore variables;
     private final VariableBundleStore store;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     /** Caller holds the source row lock in the same transaction. */
     public SourceProcessingConfigEvent rebuild(
         com.voltcanary.device.variable.port.VariableBindingAccess.Source source
     ) {
-        List<SourceProcessingConfigEvent.Binding> bindings = rows
+        List<VariableBinding> enabledBindings = rows
             .bindings(source.sourceId())
             .stream()
-            .filter(binding -> binding.enabled())
+            .filter(VariableBinding::enabled)
+            .toList();
+        var revisions = variables.revisions(
+            enabledBindings.stream().map(VariableBundles::revisionKey).collect(Collectors.toSet())
+        );
+        List<SourceProcessingConfigEvent.Binding> bindings = enabledBindings
+            .stream()
             .map(binding ->
                 new SourceProcessingConfigEvent.Binding(
-                    variables.revision(binding.variableId(), binding.revision()).contract(),
+                    revisions.get(revisionKey(binding)).contract(),
                     normalizedPaths(source, binding.inputPaths())
                 )
             )
@@ -48,7 +61,7 @@ public class VariableBundles {
         if (
             bindings.size() > SourceProcessingConfigEvent.MAX_BINDINGS ||
             nodes > SourceProcessingConfigEvent.MAX_EXPRESSION_NODES
-        ) throw new IllegalArgumentException("Source calculation budget exceeded");
+        ) throw new InvalidRequestException(DeviceMessages.SOURCE_CALCULATION_BUDGET_EXCEEDED);
         long generation = store.desiredGeneration(source.sourceId()) + 1;
         boolean enabled = source.active() && !bindings.isEmpty();
         String digest = digest(List.of(source.sourceId(), generation, enabled, bindings));
@@ -63,11 +76,15 @@ public class VariableBundles {
             digest,
             enabled,
             bindings,
-            Instant.now(),
+            clock.instant(),
             "device-service"
         );
         store.publish(event);
         return event;
+    }
+
+    private static VariableStore.RevisionKey revisionKey(VariableBinding binding) {
+        return new VariableStore.RevisionKey(binding.variableId(), binding.revision());
     }
 
     private int count(com.voltcanary.common.events.telemetry.VariableExpression expression) {
@@ -78,7 +95,7 @@ public class VariableBundles {
         com.voltcanary.device.variable.port.VariableBindingAccess.Source source,
         java.util.Map<String, String> paths
     ) {
-        var mapping = com.voltcanary.device.telemetry.SourceRuntimeJson.objectMap(
+        var mapping = com.voltcanary.device.domain.SourceRuntimeJson.objectMap(
             mapper,
             source.mappingJson()
         );
@@ -109,7 +126,7 @@ public class VariableBundles {
                 .writer()
                 .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsString(value);
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot serialize processing bundle", failure);
         }
     }
@@ -121,7 +138,7 @@ public class VariableBundles {
                     json(value).getBytes(StandardCharsets.UTF_8)
                 )
             );
-        } catch (Exception failure) {
+        } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException("Cannot hash processing bundle", failure);
         }
     }

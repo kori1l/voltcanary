@@ -1,3 +1,5 @@
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
+import { LoadFailure } from "../../components/LoadFailure";
 import { RowMutationOperation, rowMutationTitles } from "./nativeRowMutationContract";
 import { NativeReviewStatus, nativeReviewStatusLabels } from "./nativeReviewContract";
 import { isOneOf } from "../../shared/valueMembership";
@@ -30,18 +32,23 @@ export function NativeReviewPanel({
   const { t } = useTranslation();
   const [loadedDataset, setDataset] = useState<Dataset | null>(null);
   const dataset = scopedDataset ?? loadedDataset;
+  const [datasetFailed, setDatasetFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [clock, setClock] = useState(Date.now());
   const operation = review.typedDiff?.operation;
-  useEffect(() => {
+  useTriggeredEffect([attempt], [review.resourceId, operation, scopedDataset], () => {
     setDataset(null);
+    setDatasetFailed(false);
     if (!operation || scopedDataset) return;
     const controller = new AbortController();
     void nativeDataApi
       .describe(review.resourceId, controller.signal)
       .then(setDataset)
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setDatasetFailed(true);
+      });
     return () => controller.abort();
-  }, [review.resourceId, operation, scopedDataset]);
+  });
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), REVIEW_CLOCK_REFRESH_MS);
     return () => clearInterval(timer);
@@ -79,7 +86,14 @@ export function NativeReviewPanel({
       ) : null}
       {operation ? (
         <>
-          <h3>{dataset?.definition.label ?? t("features.loadingTable")}</h3>
+          {datasetFailed && !dataset ? (
+            <LoadFailure
+              message={t("features.reviewedTableDidNotLoad")}
+              onRetry={() => setAttempt((value) => value + 1)}
+            />
+          ) : (
+            <h3>{dataset?.definition.label ?? t("features.loadingTable")}</h3>
+          )}
           <dl>
             {pairs.map((pair) => (
               <div key={pair.fieldId}>

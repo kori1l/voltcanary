@@ -1,29 +1,44 @@
 package com.voltcanary.device.business;
 
+import static com.voltcanary.device.business.OperationalRepository.MAX_FACTS_PER_READ;
+import static com.voltcanary.device.business.OperationalRepository.MAX_SCHEDULE_REVISIONS;
+
 import com.voltcanary.common.business.OperatingSchedule;
 import com.voltcanary.common.business.OperationalFact;
-import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.service.BusinessResourceAuthorization;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
 public class OperationalFacts {
 
+    private static final int MAX_IMPORTED_FACTS = 100;
+    private static final Duration MAX_INTERVAL = Duration.ofDays(31);
+
+    public record DeviceOperations(
+        UUID deviceId,
+        List<OperationalFact> facts,
+        List<OperatingSchedule> schedules
+    ) {}
+
     private final OperationalRepository repository;
     private final BusinessResourceAuthorization access;
     private final DeviceAuditService audit;
+    private final Clock clock;
 
     public List<OperationalFact> read(
         AuthenticatedUser actor,
@@ -33,21 +48,61 @@ public class OperationalFacts {
         Instant from,
         Instant to
     ) {
-        if (
-            from == null ||
-            to == null ||
-            !from.isBefore(to) ||
-            Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0
-        ) throw invalid();
+        requireInterval(from, to);
         access.device(actor, account, workspace, ResourceAction.OPERATIONAL_READ, device);
         var facts = repository.facts(
             access.account(actor, account, workspace, ResourceAction.OPERATIONAL_READ),
-            device,
+            Set.of(device),
             from,
             to
         );
-        if (facts.size() > 500) throw invalid();
+        if (facts.size() > MAX_FACTS_PER_READ) throw OperationalInputChecks.invalid();
         return facts;
+    }
+
+    /** Facts and schedules of several devices, in the order of the request. */
+    public List<DeviceOperations> read(
+        AuthenticatedUser actor,
+        UUID account,
+        UUID workspace,
+        List<UUID> devices,
+        Instant from,
+        Instant to
+    ) {
+        requireInterval(from, to);
+        Set<UUID> distinct = Set.copyOf(devices);
+        if (
+            access
+                .subset(actor, account, workspace, ResourceAction.OPERATIONAL_READ, distinct)
+                .size() != devices.size()
+        ) throw DeviceFailure.OPERATIONAL_SCOPE_CHANGED.because("Operational scope changed");
+        UUID owner =
+            account == null
+                ? access.account(actor, null, workspace, ResourceAction.OPERATIONAL_READ)
+                : account;
+        var facts = repository.facts(owner, distinct, from, to);
+        if (facts.size() > MAX_FACTS_PER_READ) {
+            throw DeviceFailure.OPERATIONAL_SCOPE_TOO_LARGE.because(
+                "Choose a narrower operational scope"
+            );
+        }
+        var factsByDevice = facts
+            .stream()
+            .collect(Collectors.groupingBy(OperationalFact::deviceId));
+        var schedulesByDevice = repository
+            .schedules(owner, distinct)
+            .stream()
+            .collect(Collectors.groupingBy(OperatingSchedule::deviceId));
+        return devices
+            .stream()
+            .map(device ->
+                new DeviceOperations(
+                    device,
+                    factsByDevice.getOrDefault(device, List.of()),
+                    schedulesByDevice.getOrDefault(device, List.of())
+                )
+            )
+            .toList();
     }
 
     public List<OperatingSchedule> schedules(
@@ -59,7 +114,7 @@ public class OperationalFacts {
         access.device(actor, account, workspace, ResourceAction.OPERATIONAL_READ, device);
         return repository.schedules(
             access.account(actor, account, workspace, ResourceAction.OPERATIONAL_READ),
-            device
+            Set.of(device)
         );
     }
 
@@ -71,7 +126,9 @@ public class OperationalFacts {
         List<OperationalFact> facts,
         boolean reviewed
     ) {
-        if (facts == null || facts.isEmpty() || facts.size() > 100 || !reviewed) throw invalid();
+        if (
+            facts == null || facts.isEmpty() || facts.size() > MAX_IMPORTED_FACTS || !reviewed
+        ) throw OperationalInputChecks.invalid();
         return facts
             .stream()
             .map(fact -> save(actor, account, workspace, fact, true))
@@ -86,29 +143,7 @@ public class OperationalFacts {
         OperationalFact request,
         boolean reviewed
     ) {
-        if (
-            request == null ||
-            !reviewed ||
-            request.deviceId() == null ||
-            request.sourceId() == null ||
-            request.sourceEventId() == null ||
-            !request.sourceEventId().matches("[A-Za-z0-9_.:-]{1,160}") ||
-            request.version() < 0 ||
-            request.kind() == null ||
-            request.completeness() == null ||
-            request.startAt() == null ||
-            request.startAt().isAfter(Instant.now()) ||
-            (request.endAt() != null &&
-                (!request.startAt().isBefore(request.endAt()) ||
-                    request.endAt().isAfter(Instant.now()))) ||
-            (request.completeness() == OperationalFactCompleteness.COMPLETED &&
-                request.endAt() == null) ||
-            request.reason() == null ||
-            request.reason().isBlank() ||
-            request.reason().length() > 500 ||
-            (request.evidence() != null &&
-                !request.evidence().equals("/devices/" + request.deviceId()))
-        ) throw invalid();
+        OperationalInputChecks.fact(request, reviewed, clock.instant());
         access.device(
             actor,
             account,
@@ -118,29 +153,19 @@ public class OperationalFacts {
         );
         account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
-        if (!repository.sourceOwned(request.deviceId(), request.sourceId())) throw invalid();
+        if (
+            !repository.sourceOwned(request.deviceId(), request.sourceId())
+        ) throw OperationalInputChecks.invalid();
         OperationalFact previous = repository.bySource(
             account,
             request.sourceId(),
             request.sourceEventId()
         );
         if (previous != null && request.version() == 0) {
-            var retry = new OperationalFact(
-                previous.eventId(),
-                previous.version(),
-                request.deviceId(),
-                request.sourceId(),
-                request.sourceEventId(),
-                request.kind(),
-                request.completeness(),
-                request.startAt(),
-                request.endAt(),
-                request.reason(),
-                request.evidence()
-            );
-            if (retry.equals(previous)) return previous;
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            if (stored(previous.eventId(), previous.version(), request).equals(previous)) {
+                return previous;
+            }
+            throw DeviceFailure.SOURCE_EVENT_REUSED.because(
                 "Source event already exists with different facts"
             );
         }
@@ -150,29 +175,19 @@ public class OperationalFacts {
             (previous != null &&
                 request.eventId() != null &&
                 !previous.eventId().equals(request.eventId()))
-        ) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Operational fact revision changed"
-        );
-        OperationalFact saved = new OperationalFact(
+        ) throw DeviceFailure.OPERATIONAL_FACT_CHANGED.because("Operational fact revision changed");
+        OperationalFact saved = stored(
             previous == null ? UUID.randomUUID() : previous.eventId(),
             request.version() + 1,
-            request.deviceId(),
-            request.sourceId(),
-            request.sourceEventId(),
-            request.kind(),
-            request.completeness(),
-            request.startAt(),
-            request.endAt(),
-            request.reason(),
-            request.evidence()
+            request
         );
         repository.append(account, actor.id(), saved);
         audit.record(
             actor,
             account,
-            previous == null ? "OPERATIONAL_FACT_CREATED" : "OPERATIONAL_FACT_CORRECTED",
-            "operational",
+            previous == null
+                ? AuditedAction.OPERATIONAL_FACT_CREATED
+                : AuditedAction.OPERATIONAL_FACT_CORRECTED,
             saved.eventId()
         );
         return saved;
@@ -186,51 +201,7 @@ public class OperationalFacts {
         OperatingSchedule request,
         boolean reviewed
     ) {
-        if (
-            request == null ||
-            !reviewed ||
-            request.deviceId() == null ||
-            request.version() < 0 ||
-            request.effectiveFrom() == null ||
-            request.effectiveTo() == null ||
-            !request.effectiveFrom().isBefore(request.effectiveTo()) ||
-            request.weekSlots() == null ||
-            request.weekSlots().size() > 28 ||
-            request.holidays() == null ||
-            request.holidays().size() > 366 ||
-            request.holidays().stream().anyMatch(java.util.Objects::isNull) ||
-            request.weekSlots().stream().anyMatch(java.util.Objects::isNull) ||
-            request.reason() == null ||
-            request.reason().isBlank() ||
-            request.reason().length() > 500
-        ) throw invalid();
-        try {
-            ZoneId.of(request.timezone());
-        } catch (Exception bad) {
-            throw invalid();
-        }
-        for (var slot : request.weekSlots()) {
-            if (
-                slot == null ||
-                slot.dayOfWeek() < 1 ||
-                slot.dayOfWeek() > 7 ||
-                slot.from() == null ||
-                slot.to() == null ||
-                !slot.from().isBefore(slot.to())
-            ) throw invalid();
-            if (
-                request
-                    .weekSlots()
-                    .stream()
-                    .filter(
-                        other ->
-                            other.dayOfWeek() == slot.dayOfWeek() &&
-                            slot.from().isBefore(other.to()) &&
-                            other.from().isBefore(slot.to())
-                    )
-                    .count() != 1
-            ) throw invalid();
-        }
+        OperationalInputChecks.schedule(request, reviewed);
         access.device(
             actor,
             account,
@@ -240,8 +211,8 @@ public class OperationalFacts {
         );
         account = access.account(actor, account, workspace, ResourceAction.OPERATIONAL_WRITE);
         repository.lock(account);
-        var history = repository.schedules(account, request.deviceId());
-        if (history.size() >= 100) throw invalid();
+        var history = repository.schedules(account, Set.of(request.deviceId()));
+        if (history.size() >= MAX_SCHEDULE_REVISIONS) throw OperationalInputChecks.invalid();
         UUID id = request.scheduleId() == null ? UUID.randomUUID() : request.scheduleId();
         int latest = history
             .stream()
@@ -249,8 +220,7 @@ public class OperationalFacts {
             .mapToInt(OperatingSchedule::version)
             .max()
             .orElse(0);
-        if (latest != request.version()) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
+        if (latest != request.version()) throw DeviceFailure.OPERATING_SCHEDULE_CHANGED.because(
             "Schedule revision changed"
         );
         if (
@@ -262,7 +232,7 @@ public class OperationalFacts {
                         request.effectiveFrom().isBefore(s.effectiveTo()) &&
                         s.effectiveFrom().isBefore(request.effectiveTo())
                 )
-        ) throw invalid();
+        ) throw OperationalInputChecks.invalid();
         OperatingSchedule saved = new OperatingSchedule(
             id,
             latest + 1,
@@ -275,14 +245,32 @@ public class OperationalFacts {
             request.reason()
         );
         repository.append(account, actor.id(), saved);
-        audit.record(actor, account, "OPERATING_SCHEDULE_REVISION", "schedule", id);
+        audit.record(actor, account, AuditedAction.OPERATING_SCHEDULE_REVISION, id);
         return saved;
     }
 
-    private ResponseStatusException invalid() {
-        return new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "Review valid confirmed operational facts, source identity and schedule boundaries"
+    private static OperationalFact stored(UUID eventId, int version, OperationalFact request) {
+        return new OperationalFact(
+            eventId,
+            version,
+            request.deviceId(),
+            request.sourceId(),
+            request.sourceEventId(),
+            request.kind(),
+            request.completeness(),
+            request.startAt(),
+            request.endAt(),
+            request.reason(),
+            request.evidence()
         );
+    }
+
+    private void requireInterval(Instant from, Instant to) {
+        if (
+            from == null ||
+            to == null ||
+            !from.isBefore(to) ||
+            Duration.between(from, to).compareTo(MAX_INTERVAL) > 0
+        ) throw OperationalInputChecks.invalid();
     }
 }

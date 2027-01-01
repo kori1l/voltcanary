@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.RoutedIntentModels;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Map;
@@ -62,7 +63,7 @@ public final class DashboardAssessment {
             ),
             call,
             "OUTCOME_VERIFICATION",
-            accepted ? "PASSED" : "FAILED",
+            accepted ? TraceStatus.PASSED : TraceStatus.FAILED,
             accepted ? null : "INTENT_OUTCOME_" + report.verdict(),
             null,
             Map.of(

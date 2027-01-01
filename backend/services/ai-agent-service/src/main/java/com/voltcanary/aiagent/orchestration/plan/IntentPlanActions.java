@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
 
 /** Typed user controls use no language routing, model call or independent retry budget. */
 public final class IntentPlanActions {
@@ -265,32 +266,7 @@ public final class IntentPlanActions {
             "validate_confirmation",
             nodes,
             work.state.planId() + ":" + work.token.requestId(),
-            new AgentGraphRunner.Persistence() {
-                @Override
-                public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public void save(AgentGraphRunner.Checkpoint position) {
-                    boolean terminal = position.next().equals(AgentGraphRunner.END);
-                    var change = work.change;
-                    work.change = UnaryOperator.identity();
-                    commit(
-                        work,
-                        session,
-                        current -> checkpoint(change.apply(current), work.token, position),
-                        next ->
-                            terminal
-                                ? ExecutionReply.render(
-                                      next.step(request.stepId()).status(),
-                                      work.executed
-                                  )
-                                : null,
-                        terminal
-                    );
-                }
-            }
+            new ConfirmationJournal(work, session, request.stepId())
         );
     }
 
@@ -329,6 +305,37 @@ public final class IntentPlanActions {
                 position.values()
             )
         );
+    }
+
+    /** Stores every position of the confirmation; the receipt itself stays with its owner. */
+    @RequiredArgsConstructor
+    private final class ConfirmationJournal implements AgentGraphRunner.Persistence {
+
+        private final ConfirmationWork work;
+        private final OrchestrationPorts.Session session;
+        private final String stepId;
+
+        @Override
+        public java.util.Optional<AgentGraphRunner.Checkpoint> load() {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public void save(AgentGraphRunner.Checkpoint position) {
+            boolean terminal = position.next().equals(AgentGraphRunner.END);
+            var change = work.change;
+            work.change = UnaryOperator.identity();
+            commit(
+                work,
+                session,
+                current -> checkpoint(change.apply(current), work.token, position),
+                next ->
+                    terminal
+                        ? ExecutionReply.render(next.step(stepId).status(), work.executed)
+                        : null,
+                terminal
+            );
+        }
     }
 
     private static final class ConfirmationWork {
@@ -372,27 +379,7 @@ public final class IntentPlanActions {
             state = switch (request.action()) {
                 case CANCEL -> cancel(state, session);
                 case RETRY -> retry(state, request.stepId(), session);
-                case RESUME -> {
-                    if (
-                        !Set.of(
-                            PlanStatus.PAUSED,
-                            PlanStatus.ACTIVE,
-                            PlanStatus.WAITING_DATA
-                        ).contains(state.status())
-                    ) throw conflict("PLAN_NOT_RESUMABLE");
-                    yield state.revise(
-                        state.revision(),
-                        PlanStatus.ACTIVE,
-                        IntentPlanGraph.refresh(state.steps()),
-                        state.goals(),
-                        state.facts(),
-                        state.pendingQuestion(),
-                        state.focus(),
-                        state.skills(),
-                        state.reviews(),
-                        state.outputs()
-                    );
-                }
+                case RESUME -> resume(state);
             };
             state = store.commit(
                 claim.token(),
@@ -400,22 +387,11 @@ public final class IntentPlanActions {
                 AssistantMessages.PLAN_STATUS.text() + state.status(),
                 true
             );
-            if (request.action() == ControlAction.CANCEL) {
-                try {
-                    ledger.cancel(
-                        new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
-                            session.owner(),
-                            state.conversationId(),
-                            state.planId(),
-                            claim.token().requestId()
-                        )
-                    );
-                } catch (
-                    com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop unavailable
-                ) {
-                    if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) throw unavailable; // No provider attempt exists yet.
-                }
-            }
+            if (request.action() == ControlAction.CANCEL) cancelAttempts(
+                claim.token(),
+                state,
+                session
+            );
             span.success(java.util.Map.of("status", state.status()));
             return state;
         } catch (RuntimeException failure) {
@@ -428,6 +404,45 @@ public final class IntentPlanActions {
                 true
             );
             throw failure;
+        }
+    }
+
+    private static IntentPlans.State resume(IntentPlans.State state) {
+        if (
+            !Set.of(PlanStatus.PAUSED, PlanStatus.ACTIVE, PlanStatus.WAITING_DATA).contains(
+                state.status()
+            )
+        ) throw conflict("PLAN_NOT_RESUMABLE");
+        return state.revise(
+            state.revision(),
+            PlanStatus.ACTIVE,
+            IntentPlanGraph.refresh(state.steps()),
+            state.goals(),
+            state.facts(),
+            state.pendingQuestion(),
+            state.focus(),
+            state.skills(),
+            state.reviews(),
+            state.outputs()
+        );
+    }
+
+    private void cancelAttempts(
+        IntentPlans.Token token,
+        IntentPlans.State state,
+        OrchestrationPorts.Session session
+    ) {
+        try {
+            ledger.cancel(
+                new com.voltcanary.aiagent.orchestration.routing.AttemptLedger.Turn(
+                    session.owner(),
+                    state.conversationId(),
+                    state.planId(),
+                    token.requestId()
+                )
+            );
+        } catch (com.voltcanary.aiagent.orchestration.routing.ModelRouting.Stop unavailable) {
+            if (!unavailable.getMessage().equals("BUDGET_UNAVAILABLE")) throw unavailable; // No provider attempt exists yet.
         }
     }
 

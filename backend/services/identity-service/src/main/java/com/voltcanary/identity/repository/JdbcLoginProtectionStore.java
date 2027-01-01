@@ -1,8 +1,7 @@
 package com.voltcanary.identity.repository;
 
-import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
-import com.voltcanary.identity.service.LoginProtectionStore;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -34,22 +33,22 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
     public JdbcLoginProtectionStore(
         JdbcTemplate jdbc,
         PlatformTransactionManager manager,
-        IdentityAuthProperties properties
+        int trackedKeyLimit
     ) {
-        this(jdbc, manager, properties, null);
+        this(jdbc, manager, trackedKeyLimit, null);
     }
 
     public JdbcLoginProtectionStore(
         JdbcTemplate jdbc,
         PlatformTransactionManager manager,
-        IdentityAuthProperties properties,
+        int trackedKeyLimit,
         Clock clock
     ) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactions.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
-        this.capacity = properties.getLogin().getTrackedKeyLimit();
+        this.capacity = trackedKeyLimit;
         this.clock = clock;
     }
 
@@ -145,7 +144,9 @@ public class JdbcLoginProtectionStore implements LoginProtectionStore {
                         Integer.class
                     ) >= capacity
                 ) {
-                    throw new AuthenticationFailedException("Invalid email or password");
+                    throw new AuthenticationFailedException(
+                        IdentityMessages.INVALID_EMAIL_OR_PASSWORD
+                    );
                 }
                 jdbc.update(
                     """

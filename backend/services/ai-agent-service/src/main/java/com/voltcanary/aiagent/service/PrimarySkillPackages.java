@@ -2,29 +2,41 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
+import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
-import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.nativeops.NativeMappingSkill;
+import com.voltcanary.aiagent.nativeops.NativeSourceCaptureLoader;
+import com.voltcanary.aiagent.nativeops.NativeTableSkill;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Deployment-owned tool contracts. Only the model interprets names, periods, types and replies. */
 public final class PrimarySkillPackages {
 
+    private static final String INITIAL_VERSION = "1";
     private static final Set<String> ARRAY_FIELDS = Set.of(
         "deviceIds",
         "widgetKeys",
@@ -43,331 +55,354 @@ public final class PrimarySkillPackages {
         AlertRuleReview.ALL_CHANNELS
     );
 
-    private PrimarySkillPackages() {}
+    private final ObjectMapper mapper;
+    private final ProtocolValidator validator;
+    private final List<ScopedDomainContextLoaders.Definition> domain;
+
+    private PrimarySkillPackages(
+        ObjectMapper mapper,
+        ProtocolValidator validator,
+        List<ScopedDomainContextLoaders.Definition> domain
+    ) {
+        this.mapper = mapper;
+        this.validator = validator;
+        this.domain = domain;
+    }
 
     public static List<SkillRegistry.Package> build(
         ObjectMapper mapper,
         ProtocolValidator validator,
         List<ScopedDomainContextLoaders.Definition> domain
     ) {
+        var skills = new PrimarySkillPackages(mapper, validator, domain);
         var packages = new ArrayList<SkillRegistry.Package>();
-        var intents = new ArrayList<>(
-            java.util.Arrays.stream(AgentTool.values()).map(Enum::name).toList()
+        for (var tool : AgentTool.values()) packages.add(skills.forTool(tool));
+        packages.add(skills.declared(DashboardSkillContract.REFINE, AgentTool.CREATE_DASHBOARD));
+        packages.add(DeviceGroupSkill.create(mapper, validator));
+        return packages;
+    }
+
+    private SkillRegistry.Package forTool(AgentTool tool) {
+        return switch (tool) {
+            case UPDATE_VEHICLE_MONITORING -> VehicleMonitoringSkill.create(mapper, validator);
+            case APPLY_SOURCE_MAPPING -> NativeMappingSkill.create(mapper, validator);
+            case CREATE_NATIVE_TABLE -> NativeTableSkill.create(mapper, validator);
+            default -> declared(tool.name(), tool);
+        };
+    }
+
+    private SkillRegistry.Package declared(String id, AgentTool tool) {
+        boolean dashboard = DashboardSkillContract.supports(id);
+        String version = dashboard ? DashboardSkillContract.VERSION : INITIAL_VERSION;
+        var fields = fields(tool);
+        if (id.equals(DashboardSkillContract.UPDATE)) fields.put(
+            ExplicitDashboardLookup.TARGET_FIELD,
+            ExplicitDashboardLookup.TARGET_TYPE
         );
-        intents.add(DashboardSkillContract.REFINE);
-        intents.add(DeviceGroupSkill.INTENT);
-        for (String id : intents) {
-            if (id.equals(DeviceGroupSkill.INTENT)) {
-                packages.add(DeviceGroupSkill.create(mapper, validator));
-                continue;
-            }
-            if (id.equals(com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill.INTENT)) {
-                packages.add(
-                    com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill.create(mapper, validator)
-                );
-                continue;
-            }
-            if (id.equals(AgentTool.APPLY_SOURCE_MAPPING.name())) {
-                packages.add(
-                    com.voltcanary.aiagent.nativeops.NativeMappingSkill.create(mapper, validator)
-                );
-                continue;
-            }
-            if (id.equals(com.voltcanary.aiagent.nativeops.NativeTableSkill.INTENT)) {
-                packages.add(
-                    com.voltcanary.aiagent.nativeops.NativeTableSkill.create(mapper, validator)
-                );
-                continue;
-            }
-            var tool = id.equals(DashboardSkillContract.REFINE)
-                ? AgentTool.CREATE_DASHBOARD
-                : AgentTool.valueOf(id);
-            boolean dashboard = DashboardSkillContract.supports(id);
-            String version = dashboard ? DashboardSkillContract.VERSION : "1";
-            var fields = fields(tool);
-            if (id.equals(DashboardSkillContract.UPDATE)) fields.put(
-                ExplicitDashboardLookup.TARGET_FIELD,
-                ExplicitDashboardLookup.TARGET_TYPE
-            );
-            if (dashboard && !id.equals(DashboardSkillContract.CREATE)) fields.put(
-                "widgetKeys",
-                "array"
-            );
-            var input = mapper
-                .createObjectNode()
-                .put("type", "object")
-                .put("additionalProperties", false);
-            var properties = input.putObject("properties");
-            var rules = new ArrayList<AssistantProtocol.ManifestParameterRulesItem>();
-            fields.forEach((field, type) -> {
-                var schema = properties
-                    .putObject(field)
-                    .put("type", type.endsWith("-id") ? "string" : type);
-                if (field.endsWith("Id")) schema.put("format", "uuid");
-                if (type.equals("array")) schema.putObject("items").put("type", "string");
-                if (field.equals("period")) {
-                    var values = schema.putArray("enum");
-                    for (var period : DashboardOperationValues.Period.values())
-                        values.add(period.wireValue());
-                }
-                if (field.equals("name")) schema.put(
-                    "maxLength",
-                    tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT
-                        ? com.voltcanary.aiagent.domain.DashboardCompositionLimits.MAX_NAME_CHARACTERS
-                        : PrimarySkillLimits.MAX_GENERAL_NAME_CHARACTERS
-                );
-                if (
-                    tool == AgentTool.CREATE_DEVICE &&
-                    (field.equals("manufacturer") || field.equals("model"))
-                ) schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
-                if (field.equals(ThresholdWindowEvent.OPENING_DELAY_SECONDS)) schema
-                    .put("minimum", 0)
-                    .put("maximum", ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS);
-                if (field.equals("ruleType")) {
-                    var values = schema.putArray("enum");
-                    for (var ruleType : AlertRuleType.values()) values.add(ruleType.name());
-                }
-                if (field.equals("conditionType")) {
-                    var values = schema.putArray("enum");
-                    for (var conditionType : AlertRuleConditionType.values())
-                        values.add(conditionType.name());
-                }
-                boolean mandatory = required(tool).contains(field);
-                ParameterProposalPolicy policy =
-                    tool == AgentTool.CREATE_DEVICE && field.equals("type")
-                        ? ParameterProposalPolicy.USER_ONLY
-                        : ParameterProposalPolicy.MODEL_MAY_PROPOSE;
-                rules.add(
-                    new AssistantProtocol.ManifestParameterRulesItem(
-                        field,
-                        type,
-                        mandatory,
-                        false,
-                        field,
-                        type.equals("string")
-                            ? PrimarySkillLimits.MAX_STRING_PARAMETER_CHARACTERS
-                            : null,
-                        List.of(),
-                        policy
-                    )
-                );
-            });
-            JsonNode command = input.deepCopy();
-            if (dashboard) command = DashboardSkillContract.schema(mapper, id);
-            else {
-                var required = ((com.fasterxml.jackson.databind.node.ObjectNode) command).putArray(
-                    "required"
-                );
-                required(tool).forEach(required::add);
-                if (tool == AgentTool.CREATE_DEVICE || tool == AgentTool.CREATE_DATA_SOURCE) {
-                    var commandFields = command.path("properties");
-                    String modeField = tool == AgentTool.CREATE_DEVICE
-                        ? HslReviewTarget.CREATE_MODE_FIELD : HslReviewTarget.SOURCE_MODE_FIELD;
-                    String keyField = tool == AgentTool.CREATE_DEVICE
-                        ? HslReviewTarget.CREATE_KEY_FIELD : HslReviewTarget.SOURCE_KEY_FIELD;
-                    var modes = ((com.fasterxml.jackson.databind.node.ObjectNode) commandFields.path(modeField))
-                        .putArray("enum");
-                    for (var mode : HslReviewTarget.Mode.values()) modes.add(mode.wireValue());
-                    ((com.fasterxml.jackson.databind.node.ObjectNode) commandFields.path(keyField))
-                        .put("pattern", HslReviewTarget.VEHICLE_KEY_PATTERN);
-                }
-                if (tool == AgentTool.CREATE_DATA_SOURCE) {
-                    (
-                        (com.fasterxml.jackson.databind.node.ObjectNode) command
-                            .path("properties")
-                            .path("provider")
-                    )
-                        .putArray("enum")
-                        .add(HslReviewTarget.PROVIDER);
-                }
-            }
-            List<AssistantProtocol.ManifestOutputsItem> outputs = switch (tool) {
-                case CREATE_DEVICE, CREATE_DEMO_DEVICE -> List.of(
-                    new AssistantProtocol.ManifestOutputsItem("deviceId", "device-id")
-                );
-                case CREATE_DASHBOARD, UPDATE_DASHBOARD_DRAFT -> List.of(
-                    new AssistantProtocol.ManifestOutputsItem("dashboardId", "dashboard-id")
-                );
-                case CREATE_DATA_SOURCE -> List.of(
-                    new AssistantProtocol.ManifestOutputsItem("dataSourceId", "source-id")
-                );
-                case CREATE_ALERT_RULE -> List.of(
-                    new AssistantProtocol.ManifestOutputsItem("ruleId", "rule-id")
-                );
-                default -> List.of();
-            };
-            String instructions = dashboard
-                ? DashboardSkillGuide.render(mapper, id)
-                : PrimarySkillGuide.render(
-                      tool,
-                      description(tool),
-                      "Prepare " +
-                          id +
-                          " only through command schema " +
-                          id +
-                          ":command:" +
-                          version +
-                          ". " +
-                          "command.schemaVersion='" +
-                          version +
-                          "'. Only registered parameters, no execution claims. " +
-                          "Use the exact current message, mandatory history/question/options and confirmed facts. " +
-                          "Optional fields remain optional; propose a suitable name rather than asking for optional metadata. " +
-                          (tool == AgentTool.CREATE_DEVICE
-                              ? "For an explicitly selected location, set locationId to its exact ref from the current locations catalogue. " +
-                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_VEHICLE_TYPE_EXAMPLE.value() + " " +
-                                "When the user identifies a real HSL bus or tram by its exact vehicle key, put that key in hslVehicleKey " +
-                                "and the transport mode in hslMode (bus or tram), even if a later step connects the feed. " +
-                                "These fields are used to check whether the device already exists before confirmation. " +
-                                "For example, a request to add HSL bus 0012-02512 uses hslMode=bus and hslVehicleKey=0012-02512. " +
-                                "The vehicle key does not belong in manufacturer or model. Omit the two HSL fields for ordinary devices. "
-                              : "") +
-                          (tool == AgentTool.CREATE_DATA_SOURCE
-                              ? "If contract.resolvedInputs contains deviceId, copy that exact deviceId to the command. " +
-                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_VALIDATE_HSL_VEHICLE_KEY
-                                    .value().formatted(HslReviewTarget.VEHICLE_KEY_PATTERN) + " " +
-                                com.voltcanary.aiagent.i18n.AssistantLanguage.PROMPT_HANDLE_SOURCE_FOLLOW_UP.value() + " "
-                              : "") +
-                          "USER_ONLY fields must be resolved from the current message, prior user answers or confirmed facts; catalogue membership alone is not a user choice. Ask when their meaning remains missing. " +
-                          "QUESTION.missingFields uses declared parameterRules only; missing domain data uses a registered loader. " +
-                          "Resource labels/UUIDs are not permission; never invent observations or integrations."
-                  );
-            var loaderSchemas = new LinkedHashMap<String, String>();
-            var schemas = new LinkedHashMap<String, JsonNode>();
-            schemas.put(id + ":input:" + version, input);
-            schemas.put(id + ":command:" + version, command);
-            var outputSchema = validator.projection("stepResponse");
-            var commandProperties =
-                (com.fasterxml.jackson.databind.node.ObjectNode) outputSchema.at(
-                    "/$defs/command/properties"
-                );
-            commandProperties.set(
-                "schemaId",
-                mapper.valueToTree(Map.of("const", id + ":command:" + version))
-            );
-            commandProperties.set("schemaVersion", mapper.valueToTree(Map.of("const", version)));
-            commandProperties.set("payload", command.deepCopy());
-            schemas.put(id + ":output:" + version, outputSchema);
-            domain
+        if (dashboard && !id.equals(DashboardSkillContract.CREATE)) fields.put(
+            "widgetKeys",
+            "array"
+        );
+        var input = mapper
+            .createObjectNode()
+            .put("type", "object")
+            .put("additionalProperties", false);
+        var properties = input.putObject("properties");
+        var rules = new ArrayList<AssistantProtocol.ManifestParameterRulesItem>();
+        fields.forEach((field, type) -> {
+            describeParameter(properties.putObject(field), tool, field, type);
+            rules.add(rule(tool, field, type));
+        });
+        JsonNode command = dashboard
+            ? DashboardSkillContract.schema(mapper, id)
+            : command(tool, input);
+        String instructions = dashboard
+            ? DashboardSkillGuide.render(mapper, id)
+            : instructions(id, tool, version);
+        var loaderSchemas = new LinkedHashMap<String, String>();
+        var schemas = new LinkedHashMap<String, JsonNode>();
+        schemas.put(id + ":input:" + version, input);
+        schemas.put(id + ":command:" + version, command);
+        schemas.put(id + ":output:" + version, output(id, version, command));
+        addLoaders(tool, dashboard, loaderSchemas, schemas);
+        var manifest = new AssistantProtocol.Manifest(
+            AssistantProtocol.VERSION,
+            "skill.manifest",
+            id.toLowerCase(Locale.ROOT),
+            version,
+            id,
+            workflowDescription(id, tool, command),
+            List.of(AssistantProtocol.VERSION),
+            id + ":input:" + version,
+            id + ":output:" + version,
+            id + ":command:" + version,
+            rules,
+            outputs(tool),
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
+            loaderSchemas.keySet().stream().sorted().toList(),
+            List.of(id),
+            List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
+            "primary",
+            PrimarySkillLimits.MAX_CONTEXT_BYTES,
+            new AssistantProtocol.ManifestInstructions(
+                instructions,
+                SkillRegistry.digest(instructions)
+            )
+        );
+        return new SkillRegistry.Package(
+            mapper.valueToTree(manifest),
+            schemas,
+            Set.of(),
+            loaderSchemas,
+            fields
+                .entrySet()
                 .stream()
-                .filter(def ->
-                    def
-                        .id()
-                        .equals(com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.ID) ||
-                    def
-                        .id()
-                        .equals(
-                            com.voltcanary.aiagent.adapter.PrivateKnowledgeSearchLoader.RESOLVE
-                        ) ||
-                    def.id().equals(com.voltcanary.aiagent.nativeops.NativeSourceCaptureLoader.ID)
-                        ? tool == AgentTool.CREATE_ALERT_RULE
-                        : !dashboard || DashboardSkillContract.loaderIds().contains(def.id())
+                .filter(
+                    field -> field.getValue().endsWith("-id") || field.getKey().equals("deviceIds")
                 )
-                .forEach(def -> {
-                    loaderSchemas.put(def.id(), def.argumentsSchemaId());
-                    schemas.put(def.argumentsSchemaId(), def.argumentsSchema());
-                });
-            loaderSchemas.put(
-                ContextLoaderIds.WORKFLOW_CONTEXT,
-                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA
-            );
-            schemas.put(
-                ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA,
-                mapper.valueToTree(
-                    Map.of(
-                        "type",
-                        "object",
-                        "properties",
-                        Map.of(
-                            "deviceIds",
-                            Map.of(
-                                "type",
-                                "array",
-                                "maxItems",
-                                PrimarySkillLimits.MAX_WORKFLOW_CONTEXT_DEVICES,
-                                "items",
-                                Map.of("type", "string", "format", "uuid")
-                            )
-                        ),
-                        "additionalProperties",
-                        false
-                    )
-                )
-            );
-            loaderSchemas.put(
-                ContextLoaderIds.CONVERSATION_HISTORY,
-                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA
-            );
-            schemas.put(
-                ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA,
-                mapper.valueToTree(
-                    Map.of(
-                        "type",
-                        "object",
-                        "properties",
-                        Map.of(
-                            "limit",
-                            Map.of(
-                                "type",
-                                "integer",
-                                "minimum",
-                                HistoryPagePolicy.MIN_MESSAGES,
-                                "maximum",
-                                HistoryPagePolicy.MAX_MESSAGES
-                            )
-                        ),
-                        "required",
-                        List.of("limit"),
-                        "additionalProperties",
-                        false
-                    )
-                )
-            );
-            var manifest = new AssistantProtocol.Manifest(
-                AssistantProtocol.VERSION,
-                "skill.manifest",
-                id.toLowerCase(java.util.Locale.ROOT),
-                version,
-                id,
-                workflowDescription(id, tool, command),
-                List.of(AssistantProtocol.VERSION),
-                id + ":input:" + version,
-                id + ":output:" + version,
-                id + ":command:" + version,
-                rules,
-                outputs,
-                "MODEL",
-                "REVIEW_REQUIRED",
-                loaderSchemas.keySet().stream().sorted().toList(),
-                List.of(id),
-                List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),
-                "primary",
-                PrimarySkillLimits.MAX_CONTEXT_BYTES,
-                new AssistantProtocol.ManifestInstructions(
-                    instructions,
-                    SkillRegistry.digest(instructions)
-                )
-            );
-            packages.add(
-                new SkillRegistry.Package(
-                    mapper.valueToTree(manifest),
-                    schemas,
-                    Set.of(),
-                    loaderSchemas,
-                    fields
-                        .entrySet()
-                        .stream()
-                        .filter(
-                            field ->
-                                field.getValue().endsWith("-id") ||
-                                field.getKey().equals("deviceIds")
-                        )
-                        .map(Map.Entry::getKey)
-                        .collect(java.util.stream.Collectors.toSet())
-                )
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet())
+        );
+    }
+
+    private static void describeParameter(
+        ObjectNode schema,
+        AgentTool tool,
+        String field,
+        String type
+    ) {
+        schema.put("type", type.endsWith("-id") ? "string" : type);
+        if (field.endsWith("Id")) schema.put("format", "uuid");
+        if (type.equals("array")) schema.putObject("items").put("type", "string");
+        if (field.equals("period")) {
+            var values = schema.putArray("enum");
+            for (var period : DashboardOperationValues.Period.values())
+                values.add(period.wireValue());
+        }
+        if (field.equals("name")) schema.put(
+            "maxLength",
+            tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT
+                ? DashboardCompositionLimits.MAX_NAME_CHARACTERS
+                : PrimarySkillLimits.MAX_GENERAL_NAME_CHARACTERS
+        );
+        if (
+            tool == AgentTool.CREATE_DEVICE &&
+            (field.equals("manufacturer") || field.equals("model"))
+        ) schema.put("maxLength", PrimarySkillLimits.MAX_DEVICE_DETAILS_CHARACTERS);
+        if (field.equals(ThresholdWindowEvent.OPENING_DELAY_SECONDS)) schema
+            .put("minimum", 0)
+            .put("maximum", ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS);
+        if (field.equals("ruleType")) {
+            var values = schema.putArray("enum");
+            for (var ruleType : AlertRuleType.values()) values.add(ruleType.name());
+        }
+        if (field.equals("conditionType")) {
+            var values = schema.putArray("enum");
+            for (var conditionType : AlertRuleConditionType.values())
+                values.add(conditionType.name());
+        }
+    }
+
+    private static AssistantProtocol.ManifestParameterRulesItem rule(
+        AgentTool tool,
+        String field,
+        String type
+    ) {
+        boolean mandatory = required(tool).contains(field);
+        ParameterProposalPolicy policy =
+            tool == AgentTool.CREATE_DEVICE && field.equals("type")
+                ? ParameterProposalPolicy.USER_ONLY
+                : ParameterProposalPolicy.MODEL_MAY_PROPOSE;
+        return new AssistantProtocol.ManifestParameterRulesItem(
+            field,
+            type,
+            mandatory,
+            false,
+            field,
+            type.equals("string") ? PrimarySkillLimits.MAX_STRING_PARAMETER_CHARACTERS : null,
+            List.of(),
+            policy
+        );
+    }
+
+    private static JsonNode command(AgentTool tool, ObjectNode input) {
+        var command = input.deepCopy();
+        var required = command.putArray("required");
+        required(tool).forEach(required::add);
+        if (tool == AgentTool.CREATE_DEVICE || tool == AgentTool.CREATE_DATA_SOURCE) {
+            var commandFields = command.path("properties");
+            String modeField =
+                tool == AgentTool.CREATE_DEVICE
+                    ? HslReviewTarget.CREATE_MODE_FIELD
+                    : HslReviewTarget.SOURCE_MODE_FIELD;
+            String keyField =
+                tool == AgentTool.CREATE_DEVICE
+                    ? HslReviewTarget.CREATE_KEY_FIELD
+                    : HslReviewTarget.SOURCE_KEY_FIELD;
+            var modes = ((ObjectNode) commandFields.path(modeField)).putArray("enum");
+            for (var mode : HslReviewTarget.Mode.values()) modes.add(mode.wireValue());
+            ((ObjectNode) commandFields.path(keyField)).put(
+                "pattern",
+                HslReviewTarget.VEHICLE_KEY_PATTERN
             );
         }
-        return packages;
+        if (tool == AgentTool.CREATE_DATA_SOURCE) {
+            ((ObjectNode) command.path("properties").path("provider"))
+                .putArray("enum")
+                .add(HslReviewTarget.PROVIDER);
+        }
+        return command;
+    }
+
+    private static List<AssistantProtocol.ManifestOutputsItem> outputs(AgentTool tool) {
+        return switch (tool) {
+            case CREATE_DEVICE, CREATE_DEMO_DEVICE -> List.of(
+                new AssistantProtocol.ManifestOutputsItem("deviceId", "device-id")
+            );
+            case CREATE_DASHBOARD, UPDATE_DASHBOARD_DRAFT -> List.of(
+                new AssistantProtocol.ManifestOutputsItem("dashboardId", "dashboard-id")
+            );
+            case CREATE_DATA_SOURCE -> List.of(
+                new AssistantProtocol.ManifestOutputsItem("dataSourceId", "source-id")
+            );
+            case CREATE_ALERT_RULE -> List.of(
+                new AssistantProtocol.ManifestOutputsItem("ruleId", "rule-id")
+            );
+            default -> List.of();
+        };
+    }
+
+    private static String instructions(String id, AgentTool tool, String version) {
+        return PrimarySkillGuide.render(
+            tool,
+            description(tool),
+            "Prepare " +
+                id +
+                " only through command schema " +
+                id +
+                ":command:" +
+                version +
+                ". " +
+                "command.schemaVersion='" +
+                version +
+                "'. Only registered parameters, no execution claims. " +
+                "Use the exact current message, mandatory history/question/options and confirmed facts. " +
+                "Optional fields remain optional; propose a suitable name rather than asking for optional metadata. " +
+                (tool == AgentTool.CREATE_DEVICE
+                    ? "For an explicitly selected location, set locationId to its exact ref from the current locations catalogue. " +
+                      AssistantLanguage.PROMPT_VEHICLE_TYPE_EXAMPLE.value() +
+                      " " +
+                      "When the user identifies a real HSL bus or tram by its exact vehicle key, put that key in hslVehicleKey " +
+                      "and the transport mode in hslMode (bus or tram), even if a later step connects the feed. " +
+                      "These fields are used to check whether the device already exists before confirmation. " +
+                      "For example, a request to add HSL bus 0012-02512 uses hslMode=bus and hslVehicleKey=0012-02512. " +
+                      "The vehicle key does not belong in manufacturer or model. Omit the two HSL fields for ordinary devices. "
+                    : "") +
+                (tool == AgentTool.CREATE_DATA_SOURCE
+                    ? "If contract.resolvedInputs contains deviceId, copy that exact deviceId to the command. " +
+                      AssistantLanguage.PROMPT_VALIDATE_HSL_VEHICLE_KEY.value().formatted(
+                          HslReviewTarget.VEHICLE_KEY_PATTERN
+                      ) +
+                      " " +
+                      AssistantLanguage.PROMPT_HANDLE_SOURCE_FOLLOW_UP.value() +
+                      " "
+                    : "") +
+                "USER_ONLY fields must be resolved from the current message, prior user answers or confirmed facts; catalogue membership alone is not a user choice. Ask when their meaning remains missing. " +
+                "QUESTION.missingFields uses declared parameterRules only; missing domain data uses a registered loader. " +
+                "Resource labels/UUIDs are not permission; never invent observations or integrations."
+        );
+    }
+
+    private JsonNode output(String id, String version, JsonNode command) {
+        var outputSchema = validator.projection("stepResponse");
+        var commandProperties = (ObjectNode) outputSchema.at("/$defs/command/properties");
+        commandProperties.set(
+            "schemaId",
+            mapper.valueToTree(Map.of("const", id + ":command:" + version))
+        );
+        commandProperties.set("schemaVersion", mapper.valueToTree(Map.of("const", version)));
+        commandProperties.set("payload", command.deepCopy());
+        return outputSchema;
+    }
+
+    private void addLoaders(
+        AgentTool tool,
+        boolean dashboard,
+        Map<String, String> loaderSchemas,
+        Map<String, JsonNode> schemas
+    ) {
+        domain
+            .stream()
+            .filter(def ->
+                def.id().equals(PrivateKnowledgeSearchLoader.ID) ||
+                def.id().equals(PrivateKnowledgeSearchLoader.RESOLVE) ||
+                def.id().equals(NativeSourceCaptureLoader.ID)
+                    ? tool == AgentTool.CREATE_ALERT_RULE
+                    : !dashboard || DashboardSkillContract.loaderIds().contains(def.id())
+            )
+            .forEach(def -> {
+                loaderSchemas.put(def.id(), def.argumentsSchemaId());
+                schemas.put(def.argumentsSchemaId(), def.argumentsSchema());
+            });
+        loaderSchemas.put(
+            ContextLoaderIds.WORKFLOW_CONTEXT,
+            ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA
+        );
+        schemas.put(ContextLoaderIds.WORKFLOW_ARGUMENTS_SCHEMA, workflowArguments());
+        loaderSchemas.put(
+            ContextLoaderIds.CONVERSATION_HISTORY,
+            ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA
+        );
+        schemas.put(ContextLoaderIds.CONVERSATION_ARGUMENTS_SCHEMA, conversationArguments());
+    }
+
+    private JsonNode workflowArguments() {
+        return mapper.valueToTree(
+            Map.of(
+                "type",
+                "object",
+                "properties",
+                Map.of(
+                    "deviceIds",
+                    Map.of(
+                        "type",
+                        "array",
+                        "maxItems",
+                        PrimarySkillLimits.MAX_WORKFLOW_CONTEXT_DEVICES,
+                        "items",
+                        Map.of("type", "string", "format", "uuid")
+                    )
+                ),
+                "additionalProperties",
+                false
+            )
+        );
+    }
+
+    private JsonNode conversationArguments() {
+        return mapper.valueToTree(
+            Map.of(
+                "type",
+                "object",
+                "properties",
+                Map.of(
+                    "limit",
+                    Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        HistoryPagePolicy.MIN_MESSAGES,
+                        "maximum",
+                        HistoryPagePolicy.MAX_MESSAGES
+                    )
+                ),
+                "required",
+                List.of("limit"),
+                "additionalProperties",
+                false
+            )
+        );
     }
 
     private static String workflowDescription(String intent, AgentTool tool, JsonNode command) {
@@ -535,29 +570,25 @@ public final class PrimarySkillPackages {
         };
         var result = new LinkedHashMap<String, String>();
         for (String name : names)
-            result.put(
-                name,
-                name.equals("deviceId")
-                    ? "device-id"
-                    : name.equals("dataSourceId") ||
-                        ((tool == AgentTool.CREATE_DASHBOARD ||
-                            tool == AgentTool.UPDATE_DASHBOARD_DRAFT) &&
-                            name.equals("sourceId"))
-                      ? "source-id"
-                      : name.equals("ruleId")
-                        ? "rule-id"
-                        : name.equals("alertId")
-                          ? "alert-id"
-                          : name.equals("locationId")
-                            ? "location-id"
-                            : ARRAY_FIELDS.contains(name)
-                              ? "array"
-                              : NUMBER_FIELDS.contains(name)
-                                ? "number"
-                                : BOOLEAN_FIELDS.contains(name)
-                                  ? "boolean"
-                                  : "string"
-            );
+            result.put(name, parameterType(tool, name));
         return result;
+    }
+
+    private static String parameterType(AgentTool tool, String name) {
+        boolean dashboard =
+            tool == AgentTool.CREATE_DASHBOARD || tool == AgentTool.UPDATE_DASHBOARD_DRAFT;
+        if (dashboard && name.equals("sourceId")) return "source-id";
+        return switch (name) {
+            case "deviceId" -> "device-id";
+            case "dataSourceId" -> "source-id";
+            case "ruleId" -> "rule-id";
+            case "alertId" -> "alert-id";
+            case "locationId" -> "location-id";
+            default -> {
+                if (ARRAY_FIELDS.contains(name)) yield "array";
+                if (NUMBER_FIELDS.contains(name)) yield "number";
+                yield BOOLEAN_FIELDS.contains(name) ? "boolean" : "string";
+            }
+        };
     }
 }

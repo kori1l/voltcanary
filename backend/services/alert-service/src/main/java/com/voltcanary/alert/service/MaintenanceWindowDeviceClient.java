@@ -3,6 +3,7 @@ package com.voltcanary.alert.service;
 import com.voltcanary.alert.config.AlertDownstreamProperties;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.dto.MaintenanceWindowSnapshot;
+import com.voltcanary.common.web.InternalServiceToken;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
@@ -55,9 +56,7 @@ public class MaintenanceWindowDeviceClient {
                 )
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(MaintenanceWindowSnapshot[].class);

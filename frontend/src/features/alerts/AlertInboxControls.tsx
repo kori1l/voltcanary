@@ -1,14 +1,16 @@
+import { AlertResponseStatus } from "../../alerts/alertsApi";
+import { ALL_FILTER, UNRESOLVED_FILTER } from "../../shared/filterValues";
 import { useTranslation } from "react-i18next";
 import { CompactEntityFilter } from "../../components/CompactEntityFilter";
 import { ReadRefresh } from "../../components/ReadRefresh";
 import { loadDeviceOptions } from "../../devices/fleetEntityOptions";
 import type { Device } from "../../devices/devicesApi";
-import type { AlertRule } from "../../alerts/alertsApi";
+import type { AlertRule } from "../../alerts/alertRulesApi";
 import { formatEnum } from "./AlertInbox";
 
 interface Props {
   view: string;
-  onView: (value: "inbox" | "rules") => void;
+  onView: (value: AlertsView) => void;
   device: string;
   devices: Device[];
   onDevice: (id: string) => void;
@@ -26,6 +28,12 @@ interface Props {
   scope: string;
   refresh: () => Promise<unknown>;
 }
+export const AlertsView = {
+  INBOX: "inbox",
+  RULES: "rules",
+} as const;
+export type AlertsView = (typeof AlertsView)[keyof typeof AlertsView];
+
 export function AlertInboxControls(p: Props) {
   const { t } = useTranslation();
   return (
@@ -34,25 +42,25 @@ export function AlertInboxControls(p: Props) {
         <div className="action-row">
           <button
             type="button"
-            className={p.view === "inbox" ? "primary-button" : "ghost-button"}
-            onClick={() => p.onView("inbox")}
+            className={p.view === AlertsView.INBOX ? "primary-button" : "ghost-button"}
+            onClick={() => p.onView(AlertsView.INBOX)}
           >
             {t("features.inbox")}
           </button>
           <button
             type="button"
-            className={p.view === "rules" ? "primary-button" : "ghost-button"}
-            onClick={() => p.onView("rules")}
+            className={p.view === AlertsView.RULES ? "primary-button" : "ghost-button"}
+            onClick={() => p.onView(AlertsView.RULES)}
           >
             {t("features.rules")}
           </button>
         </div>
-        {p.view === "inbox" ? (
+        {p.view === AlertsView.INBOX ? (
           <>
             <CompactEntityFilter
               label={t("devices.device")}
               allLabel={t("features.allDevices")}
-              value={p.device === "all" ? "" : p.device}
+              value={p.device === ALL_FILTER ? "" : p.device}
               options={p.devices.map((d) => ({ id: d.id, name: d.name }))}
               loadOptions={loadDeviceOptions}
               onChange={p.onDevice}
@@ -60,7 +68,7 @@ export function AlertInboxControls(p: Props) {
             <label>
               <span className="sr-only">{t("devices.severity")}</span>
               <select value={p.severity} onChange={(e) => p.onSeverity(e.target.value)}>
-                <option value="all">{t("features.allSeverities")}</option>
+                <option value={ALL_FILTER}>{t("features.allSeverities")}</option>
                 {p.severities.map((s) => (
                   <option key={s} value={s}>
                     {formatEnum(s)}
@@ -71,17 +79,19 @@ export function AlertInboxControls(p: Props) {
             <label>
               <span className="sr-only">{t("devices.status")}</span>
               <select value={p.status} onChange={(e) => p.onStatus(e.target.value)}>
-                <option value="active">{t("devices.activeOnly")}</option>
-                <option value="all">{t("devices.allStatuses")}</option>
-                <option value="OPEN">{t("devices.open")}</option>
-                <option value="ACKNOWLEDGED">{t("devices.acknowledged")}</option>
-                <option value="RESOLVED">{t("devices.resolved")}</option>
+                <option value={UNRESOLVED_FILTER}>{t("devices.activeOnly")}</option>
+                <option value={ALL_FILTER}>{t("devices.allStatuses")}</option>
+                <option value={AlertResponseStatus.OPEN}>{t("devices.open")}</option>
+                <option value={AlertResponseStatus.ACKNOWLEDGED}>
+                  {t("devices.acknowledged")}
+                </option>
+                <option value={AlertResponseStatus.RESOLVED}>{t("devices.resolved")}</option>
               </select>
             </label>
             <label>
               <span className="sr-only">{t("features.rule")}</span>
               <select value={p.rule} onChange={(e) => p.onRule(e.target.value)}>
-                <option value="all">{t("features.allRules")}</option>
+                <option value={ALL_FILTER}>{t("features.allRules")}</option>
                 {p.rules.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -89,8 +99,8 @@ export function AlertInboxControls(p: Props) {
                 ))}
               </select>
             </label>
-            {p.rule !== "all" ? (
-              <button type="button" className="ghost-button" onClick={() => p.onRule("all")}>
+            {p.rule !== ALL_FILTER ? (
+              <button type="button" className="ghost-button" onClick={() => p.onRule(ALL_FILTER)}>
                 {t("features.clearRule")}
               </button>
             ) : null}
@@ -102,7 +112,7 @@ export function AlertInboxControls(p: Props) {
         <details className="device-inventory-more">
           <summary>{t("devices.options")}</summary>
           <div className="device-inventory-popover">
-            {p.view === "inbox" ? (
+            {p.view === AlertsView.INBOX ? (
               <label>
                 {t("features.sortAlerts")}{" "}
                 <select value={p.sort} onChange={(e) => p.onSort(e.target.value)}>

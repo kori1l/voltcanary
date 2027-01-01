@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryModelTransport;
 import com.voltcanary.aiagent.adapter.PrimaryOutputCapabilities;
 import com.voltcanary.aiagent.domain.AiModelConfig;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
@@ -213,7 +213,7 @@ class PrimaryStrictOutputTest {
             ModelOutputMode.NATIVE_TOOLS
         )) {
             for (String code : List.of("PROVIDER_REFUSAL", "PROVIDER_RESPONSE_INCOMPLETE")) {
-                var rejected = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+                var rejected = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
                     "private partial output",
                     null,
                     code
@@ -223,7 +223,7 @@ class PrimaryStrictOutputTest {
                 assertEquals("", transport.complete(rejected, mode, body).proposalJson());
             }
         }
-        var malformed = new com.voltcanary.aiagent.adapter.springai.SpringAiExchange.Result(
+        var malformed = new com.voltcanary.aiagent.llm.springai.SpringAiExchange.Result(
             "broken",
             null,
             null

@@ -3,7 +3,8 @@ package com.voltcanary.device.controller;
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.dto.InternalDataSourceResponse;
 import com.voltcanary.device.metrics.DeviceOperationalMetrics;
-import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.InternalSourceReads;
+import com.voltcanary.device.service.SourceCredentials;
 import io.micrometer.core.instrument.Timer;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class InternalDataSourceController {
 
-    private final DataSourceService dataSourceService;
+    private final InternalSourceReads sources;
+    private final SourceCredentials credentials;
     private final InternalServiceAuth internalServiceAuth;
     private final DeviceOperationalMetrics metrics;
 
@@ -31,7 +33,7 @@ public class InternalDataSourceController {
         internalServiceAuth.require(internalToken);
         Timer.Sample sample = metrics.startInternalValidation();
         try {
-            boolean exists = dataSourceService.exists(deviceId, sourceId);
+            boolean exists = sources.exists(deviceId, sourceId);
             metrics.stopInternalValidation(sample, exists ? "allowed" : "rejected");
             return Map.of("exists", exists);
         } catch (RuntimeException exception) {
@@ -46,7 +48,7 @@ public class InternalDataSourceController {
         @PathVariable("tokenPrefix") String tokenPrefix
     ) {
         internalServiceAuth.require(internalToken);
-        return dataSourceService.findInternalByTokenPrefix(tokenPrefix);
+        return sources.findInternalByTokenPrefix(tokenPrefix);
     }
 
     @GetMapping("/internal/data-sources/by-external-id/{externalId}")
@@ -55,7 +57,7 @@ public class InternalDataSourceController {
         @PathVariable("externalId") String externalId
     ) {
         internalServiceAuth.require(internalToken);
-        return dataSourceService.findInternalByExternalId(externalId);
+        return sources.findInternalByExternalId(externalId);
     }
 
     @GetMapping("/internal/data-sources/{dataSourceId}")
@@ -64,7 +66,7 @@ public class InternalDataSourceController {
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
         internalServiceAuth.require(internalToken);
-        return dataSourceService.findInternal(dataSourceId);
+        return sources.findInternal(dataSourceId);
     }
 
     @PostMapping("/internal/data-sources/{dataSourceId}/token-used")
@@ -73,6 +75,6 @@ public class InternalDataSourceController {
         @PathVariable("dataSourceId") UUID dataSourceId
     ) {
         internalServiceAuth.require(internalToken);
-        dataSourceService.markTokenUsed(dataSourceId);
+        credentials.markTokenUsed(dataSourceId);
     }
 }

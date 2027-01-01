@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
+import i18n, { Language } from "../../i18n";
 import { VariableHistory } from "./VariableHistory";
 
 const mocks = vi.hoisted(() => ({
@@ -111,4 +112,32 @@ it("shows denied descriptor access and disables rule actions", async () => {
   expect(await screen.findByText(/Forbidden variable source/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Create threshold rule" })).toBeDisabled();
   expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it.each(Object.values(Language))("sends the published condition code in %s", async (language) => {
+  await act(() => i18n.changeLanguage(language));
+  try {
+    render(
+      <VariableHistory
+        deviceId="device-one"
+        sourceId="source-one"
+        desiredGeneration={1}
+        bindings={[binding]}
+        refreshKey={0}
+      />,
+    );
+    await screen.findByText("0 C");
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: i18n.t("features.condition") }),
+      i18n.t("features.belowThreshold"),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("features.testAgainstRawHistory") }),
+    );
+    expect(JSON.parse(mocks.request.mock.calls[0][1].body).rule.conditionType).toBe(
+      "BELOW_THRESHOLD",
+    );
+  } finally {
+    await act(() => i18n.changeLanguage(Language.English));
+  }
 });

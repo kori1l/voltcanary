@@ -40,11 +40,8 @@ public final class JdbcNativeSharing implements NativeSharing {
         JsonNode definition
     ) {
         key(key);
-        closed(definition, Set.of("workspaceId", "subject", "policy"));
+        requireDefinition(definition);
         UUID workspace = uuid(definition.path("workspaceId"));
-        closed(definition.path("subject"), Set.of("kind", "id"));
-        require(validSubject(definition.at("/subject/kind")), "NATIVE_SCOPE_INVALID");
-        uuid(definition.at("/subject/id"));
         var policy = NativeAccessPolicy.parse(definition.path("policy"));
         var normalized = (ObjectNode) definition.deepCopy();
         normalized.set("policy", policy.json());
@@ -56,55 +53,14 @@ public final class JdbcNativeSharing implements NativeSharing {
                 dataset,
                 NativeRowTransactions.CURRENT_SCHEMA_REVISION
             );
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT id,actor_id,dataset_id,definition_digest FROM cfg_native_access_review WHERE account_id=? AND reservation_key=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, key);
-                try (var row = query.executeQuery()) {
-                    if (!row.next()) return null;
-                    require(
-                        actor.equals(row.getObject(2, UUID.class)) &&
-                            dataset.equals(row.getObject(3, UUID.class)) &&
-                            VclCanonical.sha256(canonical).equals(row.getString(4)),
-                        "IDEMPOTENCY_KEY_REUSED"
-                    );
-                    return view(
-                        load(connection, account, actor, dataset, row.getObject(1, UUID.class))
-                    );
-                }
-            }
+            return reviewedBefore(connection, account, actor, dataset, key, canonical);
         });
         if (existing != null) return existing;
         String membership = subjects(actor, normalized);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
             // The account fence serializes same-key retries as well as grant quota and consent changes.
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT id,definition_digest FROM cfg_native_access_review WHERE account_id=? AND reservation_key=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, key);
-                try (var row = query.executeQuery()) {
-                    if (row.next()) {
-                        var saved = load(
-                            connection,
-                            account,
-                            actor,
-                            dataset,
-                            row.getObject(1, UUID.class)
-                        );
-                        require(
-                            VclCanonical.sha256(canonical).equals(row.getString(2)),
-                            "IDEMPOTENCY_KEY_REUSED"
-                        );
-                        return view(saved);
-                    }
-                }
-            }
+            var saved = reservedMeanwhile(connection, account, actor, dataset, key, canonical);
+            if (saved != null) return saved;
             var current = NativeRowTransactions.head(
                 connection,
                 account,
@@ -114,22 +70,7 @@ public final class JdbcNativeSharing implements NativeSharing {
             policy.validate(current);
             records(connection, current, policy);
             long association = association(connection, workspace, account, actor);
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_native_access_review WHERE account_id=? AND status=? AND expires_at>?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, NativeAccessReviewStatus.PREPARED.name());
-                query.setObject(3, clock.instant().atOffset(ZoneOffset.UTC));
-                try (var row = query.executeQuery()) {
-                    row.next();
-                    require(
-                        row.getLong(1) < NativeSharingLimits.MAX_PREPARED_REVIEWS,
-                        "REVIEW_QUOTA"
-                    );
-                }
-            }
+            requireReviewCapacity(connection, account);
             UUID review = UUID.randomUUID();
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -159,15 +100,105 @@ public final class JdbcNativeSharing implements NativeSharing {
                 membership,
                 clock.instant().plus(NativeSharingLimits.REVIEW_LIFETIME).atOffset(ZoneOffset.UTC)
             );
-            var saved = load(connection, account, actor, dataset, review);
+            var reserved = load(connection, account, actor, dataset, review);
             JdbcNativeDatasetCatalog.execute(
                 connection,
                 "UPDATE cfg_native_access_review SET review_digest=? WHERE id=?",
-                digest(saved),
+                digest(reserved),
                 review
             );
             return view(load(connection, account, actor, dataset, review));
         });
+    }
+
+    private static void requireDefinition(JsonNode definition) {
+        closed(definition, Set.of("workspaceId", "subject", "policy"));
+        uuid(definition.path("workspaceId"));
+        closed(definition.path("subject"), Set.of("kind", "id"));
+        require(validSubject(definition.at("/subject/kind")), "NATIVE_SCOPE_INVALID");
+        uuid(definition.at("/subject/id"));
+    }
+
+    private static JsonNode reviewedBefore(
+        Connection connection,
+        UUID account,
+        UUID actor,
+        UUID dataset,
+        String key,
+        String canonical
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT id,actor_id,dataset_id,definition_digest FROM cfg_native_access_review WHERE account_id=? AND reservation_key=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, key);
+            try (var row = query.executeQuery()) {
+                if (!row.next()) return null;
+                require(
+                    actor.equals(row.getObject(2, UUID.class)) &&
+                        dataset.equals(row.getObject(3, UUID.class)) &&
+                        VclCanonical.sha256(canonical).equals(row.getString(4)),
+                    "IDEMPOTENCY_KEY_REUSED"
+                );
+                return view(
+                    load(connection, account, actor, dataset, row.getObject(1, UUID.class))
+                );
+            }
+        }
+    }
+
+    /** Another request can take the key while the membership is read outside of the transaction. */
+    private static JsonNode reservedMeanwhile(
+        Connection connection,
+        UUID account,
+        UUID actor,
+        UUID dataset,
+        String key,
+        String canonical
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT id,definition_digest FROM cfg_native_access_review WHERE account_id=? AND reservation_key=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, key);
+            try (var row = query.executeQuery()) {
+                if (row.next()) {
+                    var saved = load(
+                        connection,
+                        account,
+                        actor,
+                        dataset,
+                        row.getObject(1, UUID.class)
+                    );
+                    require(
+                        VclCanonical.sha256(canonical).equals(row.getString(2)),
+                        "IDEMPOTENCY_KEY_REUSED"
+                    );
+                    return view(saved);
+                }
+            }
+        }
+        return null;
+    }
+
+    private void requireReviewCapacity(Connection connection, UUID account) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_native_access_review WHERE account_id=? AND status=? AND expires_at>?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, NativeAccessReviewStatus.PREPARED.name());
+            query.setObject(3, clock.instant().atOffset(ZoneOffset.UTC));
+            try (var row = query.executeQuery()) {
+                row.next();
+                require(row.getLong(1) < NativeSharingLimits.MAX_PREPARED_REVIEWS, "REVIEW_QUOTA");
+            }
+        }
     }
 
     @Override
@@ -199,23 +230,8 @@ public final class JdbcNativeSharing implements NativeSharing {
             var saved = load(connection, account, actor, dataset, review);
             confirmation(saved, revision, digest, key);
             if (saved.status() == NativeAccessReviewStatus.SUCCEEDED) return view(saved);
-            require(saved.status() == NativeAccessReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
-            require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
-            require(
-                scope.equals(saved.scopeDigest()) && membership.equals(saved.membershipDigest()),
-                "ACCESS_SCOPE_CHANGED"
-            );
-            var current = NativeRowTransactions.head(
-                connection,
-                account,
-                dataset,
-                saved.expectedSchemaRevision()
-            );
-            require(
-                current.generation().equals(saved.expectedGeneration()) &&
-                    current.dataVersion() == saved.expectedDataVersion(),
-                "VALIDATION_STALE"
-            );
+            requireApplicable(saved, scope, membership);
+            var current = reviewedHead(connection, saved);
             UUID workspace = saved.workspaceId();
             require(
                 association(connection, workspace, account, actor) == saved.associationVersion(),
@@ -224,44 +240,9 @@ public final class JdbcNativeSharing implements NativeSharing {
             var policy = NativeAccessPolicy.parse(definition.path("policy"));
             policy.validate(current);
             records(connection, current, policy);
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_native_access_grant WHERE account_id=? AND status=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, NativeAccessGrantStatus.ACTIVE.name());
-                try (var row = query.executeQuery()) {
-                    row.next();
-                    require(
-                        row.getLong(1) < NativeSharingLimits.MAX_ACTIVE_GRANTS,
-                        "NATIVE_GRANT_QUOTA"
-                    );
-                }
-            }
-            String canonical = VclCanonical.encode(policy.json());
+            requireGrantCapacity(connection, account);
             require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
-            JdbcNativeDatasetCatalog.execute(
-                connection,
-                """
-                INSERT INTO cfg_native_access_grant(id,account_id,workspace_id,dataset_id,schema_revision,subject_kind,subject_id,
-                    canonical_policy,policy_digest,revision,status,review_id,created_by)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                saved.grantId(),
-                account,
-                workspace,
-                dataset,
-                current.schema().revision(),
-                ResourceSubjectKind.fromWire(definition.at("/subject/kind").asText()).name(),
-                uuid(definition.at("/subject/id")),
-                canonical,
-                VclCanonical.sha256(canonical),
-                NativeSharingLimits.INITIAL_GRANT_REVISION,
-                NativeAccessGrantStatus.ACTIVE.name(),
-                review,
-                actor
-            );
+            insertGrant(connection, saved, current, definition, policy);
             String receipt = VclCanonical.encode(receipt(saved));
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -273,6 +254,85 @@ public final class JdbcNativeSharing implements NativeSharing {
             changed(connection, saved, actor, NativeAccessEvent.NATIVE_ACCESS_GRANTED, receipt);
             return view(load(connection, account, actor, dataset, review));
         });
+    }
+
+    private void requireApplicable(NativeAccessReviewRow saved, String scope, String membership) {
+        require(saved.status() == NativeAccessReviewStatus.PREPARED, "REVIEW_STATE_CONFLICT");
+        require(clock.instant().isBefore(saved.expiresAt()), "REVIEW_EXPIRED");
+        require(
+            scope.equals(saved.scopeDigest()) && membership.equals(saved.membershipDigest()),
+            "ACCESS_SCOPE_CHANGED"
+        );
+    }
+
+    private static NativeDataset reviewedHead(
+        Connection connection,
+        NativeAccessReviewRow saved
+    ) throws SQLException {
+        var current = NativeRowTransactions.head(
+            connection,
+            saved.accountId(),
+            saved.datasetId(),
+            saved.expectedSchemaRevision()
+        );
+        require(
+            current.generation().equals(saved.expectedGeneration()) &&
+                current.dataVersion() == saved.expectedDataVersion(),
+            "VALIDATION_STALE"
+        );
+        return current;
+    }
+
+    private static void requireGrantCapacity(
+        Connection connection,
+        UUID account
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_native_access_grant WHERE account_id=? AND status=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, NativeAccessGrantStatus.ACTIVE.name());
+            try (var row = query.executeQuery()) {
+                row.next();
+                require(
+                    row.getLong(1) < NativeSharingLimits.MAX_ACTIVE_GRANTS,
+                    "NATIVE_GRANT_QUOTA"
+                );
+            }
+        }
+    }
+
+    private static void insertGrant(
+        Connection connection,
+        NativeAccessReviewRow saved,
+        NativeDataset current,
+        JsonNode definition,
+        NativeAccessPolicy policy
+    ) throws SQLException {
+        String canonical = VclCanonical.encode(policy.json());
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            """
+            INSERT INTO cfg_native_access_grant(id,account_id,workspace_id,dataset_id,schema_revision,subject_kind,subject_id,
+                canonical_policy,policy_digest,revision,status,review_id,created_by)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            saved.grantId(),
+            saved.accountId(),
+            saved.workspaceId(),
+            saved.datasetId(),
+            current.schema().revision(),
+            ResourceSubjectKind.fromWire(definition.at("/subject/kind").asText()).name(),
+            uuid(definition.at("/subject/id")),
+            canonical,
+            VclCanonical.sha256(canonical),
+            NativeSharingLimits.INITIAL_GRANT_REVISION,
+            NativeAccessGrantStatus.ACTIVE.name(),
+            saved.id(),
+            saved.actorId()
+        );
     }
 
     @Override

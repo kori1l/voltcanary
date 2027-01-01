@@ -1,11 +1,12 @@
-import { t } from "../i18n";
+import { t as translate, t } from "../i18n";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { EntitySelector } from "../components/EntitySelector";
 import { SectionFeedback } from "../components/SectionFeedback";
 import { useSectionResource } from "../components/useSectionResource";
 import { getDevice, type Device } from "./devicesApi";
 import { loadDeviceOptions } from "./fleetEntityOptions";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 export function DeviceChoiceAdder({
   onAdd,
   label = t("devices.addDeviceToSelection"),
@@ -19,14 +20,14 @@ export function DeviceChoiceAdder({
   const resource = useSectionResource<Device>(selected || "none");
   const callback = useRef(onAdd);
   callback.current = onAdd;
-  useEffect(() => {
+  useTriggeredEffect([attempt], [selected, resource.load], () => {
     if (!selected) return;
     const controller = new AbortController();
     void resource
       .load(async () => {
         const result = await getDevice(selected, controller.signal);
         if (result.id !== selected || typeof result.name !== "string")
-          throw new Error(t("devices.selectedDeviceDetailsUnavailable"));
+          throw new Error(translate("devices.selectedDeviceDetailsUnavailable"));
         return result;
       })
       .then((device) => {
@@ -36,7 +37,7 @@ export function DeviceChoiceAdder({
         }
       });
     return () => controller.abort();
-  }, [selected, attempt, resource.load]);
+  });
   return (
     <div>
       <EntitySelector

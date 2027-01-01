@@ -1,9 +1,10 @@
-import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { t as translate } from "../i18n";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useSectionResource } from "./useSectionResource";
 import type { EntityOption } from "./EntitySelector";
+import { useTriggeredEffect } from "./useTriggeredEffect";
 export type EntityOptionLoader = (request: {
   search: string;
   offset: number;
@@ -11,7 +12,6 @@ export type EntityOptionLoader = (request: {
   signal: AbortSignal;
 }) => Promise<EntityOption[]>;
 export function usePagedEntityOptions(query: string, loader?: EntityOptionLoader) {
-  const { t } = useTranslation();
   const search = useDebouncedValue(query.trim());
   const identity = useSyncExternalStore(subscribeSession, sessionIdentityRevision);
   const scope = `${identity}:${search}`;
@@ -27,19 +27,20 @@ export function usePagedEntityOptions(query: string, loader?: EntityOptionLoader
   }>(scope);
   const accumulated = useRef<{ scope: string; options: EntityOption[] }>({ scope, options: [] });
   const enabled = Boolean(loader);
-  useEffect(() => {
+  useTriggeredEffect([attempt], [scope, search, offset, enabled, resource.load], () => {
     if (!enabled) return;
     const controller = new AbortController();
     void resource.load(
       async () => {
-        const records = await latestLoader.current!({
+        const records = await latestLoader.current?.({
           search,
           offset,
           limit: 51,
           signal: controller.signal,
         });
         if (controller.signal.aborted) throw new DOMException("Obsolete choices", "AbortError");
-        if (!Array.isArray(records)) throw new Error(t("components.choicesUnavailableInvalidPage"));
+        if (!Array.isArray(records))
+          throw new Error(translate("components.choicesUnavailableInvalidPage"));
         const previous =
           offset && accumulated.current.scope === scope ? accumulated.current.options : [];
         const options = [
@@ -53,7 +54,7 @@ export function usePagedEntityOptions(query: string, loader?: EntityOptionLoader
       (page) => !page.options.length,
     );
     return () => controller.abort();
-  }, [scope, search, offset, attempt, enabled, resource.load]);
+  });
   return {
     resource,
     applyingSearch: search !== query.trim(),

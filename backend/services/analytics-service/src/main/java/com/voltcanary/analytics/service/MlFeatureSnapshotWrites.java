@@ -1,22 +1,21 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotResponse;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlFeatureRowRepository;
 import com.voltcanary.analytics.repository.MlFeatureSnapshotRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -26,7 +25,7 @@ public class MlFeatureSnapshotWrites {
     private final MlDatasetVersionRepository versions;
     private final MlFeatureSnapshotRepository snapshots;
     private final MlFeatureRowRepository rows;
-    private final EntityManager entities;
+    private final ManagedRows managed;
     private final MlFeatureSnapshotResponseMapper mapper;
     private final MeterRegistry metrics;
 
@@ -38,8 +37,8 @@ public class MlFeatureSnapshotWrites {
         var current = versions
             .findById(captured.version().getId())
             .orElseThrow(() ->
-                new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+                new ApplicationFailure(
+                    AnalyticsFailure.DATASET_CHANGED,
                     "Dataset changed during feature generation"
                 )
             );
@@ -47,13 +46,13 @@ public class MlFeatureSnapshotWrites {
             current.getStatus() != MlDatasetStatus.READY ||
             !Objects.equals(current.getRowRevision(), captured.version().getRowRevision())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_CHANGED,
                 "Dataset changed during feature generation"
             );
         }
         // Lifecycle writes observed before this publication must also lose their stale revision.
-        entities.lock(current, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+        managed.claimRevision(current);
         var snapshot = prepared.snapshot();
         snapshots.save(snapshot);
         if (!prepared.rows().isEmpty()) {

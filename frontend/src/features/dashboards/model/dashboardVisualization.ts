@@ -1,26 +1,40 @@
+import {
+  WidgetPanelStatus,
+  WidgetType,
+  type WidgetQueryPanel,
+} from "../../../dashboards/dashboardQueriesApi";
+import { isOneOf } from "../../../shared/valueMembership";
+import { EvidenceCoverage, EvidenceReducer } from "../../../dashboards/dashboardEvidenceContract";
 import { t } from "../../../i18n";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 
-export const visualizations = [
-  "list",
-  "number",
-  "line",
-  "area",
-  "bar",
-  "horizontal-bar",
-  "stacked-bar",
-  "pie",
-  "donut",
-] as const;
-export type Visualization = (typeof visualizations)[number];
+/** How a dashboard panel draws its values. */
+export const Visualization = {
+  LIST: "list",
+  NUMBER: "number",
+  LINE: "line",
+  AREA: "area",
+  BAR: "bar",
+  HORIZONTAL_BAR: "horizontal-bar",
+  STACKED_BAR: "stacked-bar",
+  PIE: "pie",
+  DONUT: "donut",
+} as const;
+export type Visualization = (typeof Visualization)[keyof typeof Visualization];
+export const visualizations = Object.values(Visualization);
 export const visualizationLabels: Record<Visualization, string> = {
   get list() {
     return t("features.recordedObservations");
   },
-  number: "Number",
-  line: "Line",
-  area: "Area",
+  get number() {
+    return t("telemetry.fieldType.number");
+  },
+  get line() {
+    return t("features.line");
+  },
+  get area() {
+    return t("features.area");
+  },
   get bar() {
     return t("features.verticalBars");
   },
@@ -30,17 +44,48 @@ export const visualizationLabels: Record<Visualization, string> = {
   get "stacked-bar"() {
     return t("features.stackedBars");
   },
-  pie: "Pie",
-  donut: "Donut",
+  get pie() {
+    return t("features.pie");
+  },
+  get donut() {
+    return t("features.donut");
+  },
 };
 export function compatibleVisualizations(type: string): Visualization[] {
-  if (["fleet-count", "quality-and-freshness"].includes(type))
-    return ["number", "bar", "horizontal-bar", "stacked-bar", "pie", "donut"];
-  if (type === "vehicle-timeline") return ["list", "line"];
-  if (type === "time-series") return ["line", "area", "bar", "horizontal-bar"];
-  if (type === "energy-period") return ["number", "bar", "horizontal-bar", "pie", "donut"];
-  if (["latest-value", "metric-summary", "estimated-cost", "uptime-or-cycle"].includes(type))
-    return ["number"];
+  if (isOneOf(type, [WidgetType.FLEET_COUNT, WidgetType.QUALITY_AND_FRESHNESS]))
+    return [
+      Visualization.NUMBER,
+      Visualization.BAR,
+      Visualization.HORIZONTAL_BAR,
+      Visualization.STACKED_BAR,
+      Visualization.PIE,
+      Visualization.DONUT,
+    ];
+  if (type === WidgetType.VEHICLE_TIMELINE) return [Visualization.LIST, Visualization.LINE];
+  if (type === WidgetType.TIME_SERIES)
+    return [
+      Visualization.LINE,
+      Visualization.AREA,
+      Visualization.BAR,
+      Visualization.HORIZONTAL_BAR,
+    ];
+  if (type === WidgetType.ENERGY_PERIOD)
+    return [
+      Visualization.NUMBER,
+      Visualization.BAR,
+      Visualization.HORIZONTAL_BAR,
+      Visualization.PIE,
+      Visualization.DONUT,
+    ];
+  if (
+    isOneOf(type, [
+      WidgetType.LATEST_VALUE,
+      WidgetType.METRIC_SUMMARY,
+      WidgetType.ESTIMATED_COST,
+      WidgetType.UPTIME_OR_CYCLE,
+    ])
+  )
+    return [Visualization.NUMBER];
   return [];
 }
 export interface ChartValue {
@@ -65,12 +110,12 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
     values: ChartValue[] = [];
   const partial =
     panel.requestedCount !== panel.evaluatedCount || row(panel.provenance).partial === true;
-  if (panel.status !== "ready")
+  if (panel.status !== WidgetPanelStatus.READY)
     return { values, partial, reason: t("features.currentAuthorizedEvidenceIsUnavailable") };
-  if (widget.type === "energy-period") {
+  if (widget.type === WidgetType.ENERGY_PERIOD) {
     const energy = row(data.energy),
       devices = Array.isArray(energy.devices) ? energy.devices : [];
-    if (energy.coverage !== "COMPLETE")
+    if (energy.coverage !== EvidenceCoverage.COMPLETE)
       return { values, partial, reason: t("features.distributionRequiresCompleteCoveredEnergy") };
     for (const entry of devices) {
       const device = row(entry),
@@ -81,7 +126,11 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
           partial,
           reason: t("features.equipmentEnergyIsUnknownOrIncompatible"),
         };
-      values.push({ label: String(device.deviceName ?? "Equipment"), value, unit: "kWh" });
+      values.push({
+        label: String(device.deviceName ?? t("features.equipment")),
+        value,
+        unit: "kWh",
+      });
     }
     const total = values.reduce((sum, v) => sum + v.value, 0);
     if (
@@ -100,14 +149,14 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
       reason: total === 0 ? t("features.zeroTotalNoCoveredEnergy") : undefined,
     };
   }
-  if (["fleet-count", "quality-and-freshness"].includes(widget.type)) {
+  if (isOneOf(widget.type, [WidgetType.FLEET_COUNT, WidgetType.QUALITY_AND_FRESHNESS])) {
     const counts = row(data.counts);
     for (const [key, label] of [
-      ["fresh", "Fresh"],
-      ["stale", "Stale"],
+      ["fresh", t("vehicles.fresh")],
+      ["stale", t("features.stale2")],
       ["unknown", t("features.unknownAge")],
       ["manualImport", t("features.manualImport")],
-      ["sparse", "Sparse"],
+      ["sparse", t("features.sparse")],
     ]) {
       const value = counts[key];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
@@ -132,22 +181,22 @@ export function diagramEvidence(widget: DashboardWidget, panel: WidgetQueryPanel
       reason: total === 0 ? t("features.zeroTotalNoEquipment") : undefined,
     };
   }
-  if (widget.type === "time-series") {
+  if (widget.type === WidgetType.TIME_SERIES) {
     const series = Array.isArray(data.series) ? data.series : [];
     if (series.length !== 1)
       return { values, partial, reason: t("features.useTheDefaultChartForMultipleSeries") };
-    const reducer = String(data.reducer ?? "RAW").toUpperCase();
+    const reducer = String(data.reducer ?? EvidenceReducer.RAW).toUpperCase();
     for (const bucket of (Array.isArray(row(series[0]).buckets)
       ? row(series[0]).buckets
       : []) as unknown[]) {
       const bin = row(bucket),
         value =
           bin[
-            reducer === "MIN"
+            reducer === EvidenceReducer.MIN
               ? "minimum"
-              : reducer === "MAX"
+              : reducer === EvidenceReducer.MAX
                 ? "maximum"
-                : reducer === "AVG"
+                : reducer === EvidenceReducer.AVG
                   ? "mean"
                   : "last_value"
           ];

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.ConfiguredFields;
@@ -49,7 +50,7 @@ public class TelemetryFieldReads {
                     reading.getMetricsJson(),
                     new TypeReference<Map<String, Object>>() {}
                 );
-            } catch (Exception failure) {
+            } catch (JsonProcessingException failure) {
                 throw new IllegalStateException("Invalid stored telemetry", failure);
             }
             var fields = ConfiguredFields.values(metrics);
@@ -70,7 +71,10 @@ public class TelemetryFieldReads {
                 );
             } else {
                 metrics.forEach((key, value) -> {
-                    if (value instanceof Map<?, ?> context && key.equals("transport")) {
+                    if (
+                        value instanceof Map<?, ?> context &&
+                        key.equals(TelemetryNormalizer.TRANSPORT_KEY)
+                    ) {
                         context.forEach((name, item) ->
                             addLegacy(
                                 result,
@@ -104,21 +108,12 @@ public class TelemetryFieldReads {
             value == null ||
             !(value instanceof Number || value instanceof String || value instanceof Boolean)
         ) return;
-        result.add(
-            new Field(
-                key,
-                key,
-                value instanceof Number
-                    ? TelemetryFieldType.NUMBER
-                    : value instanceof Boolean
-                      ? TelemetryFieldType.BOOLEAN
-                      : TelemetryFieldType.STRING,
-                "",
-                value,
-                true,
-                source,
-                timestamp
-            )
-        );
+        result.add(new Field(key, key, legacyType(value), "", value, true, source, timestamp));
+    }
+
+    private static TelemetryFieldType legacyType(Object value) {
+        if (value instanceof Number) return TelemetryFieldType.NUMBER;
+        if (value instanceof Boolean) return TelemetryFieldType.BOOLEAN;
+        return TelemetryFieldType.STRING;
     }
 }

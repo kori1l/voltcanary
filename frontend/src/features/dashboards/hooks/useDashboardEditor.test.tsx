@@ -204,6 +204,21 @@ describe("dashboard draft lifecycle", () => {
     expect(result.current.definition.name).toBe("Local");
     expect(result.current.dirty).toBe(true);
   });
+  it("reports a latest conflict draft that did not load and retries it", async () => {
+    vi.mocked(saveDashboardDraft).mockRejectedValue(new ApiError("Concurrent draft", 409));
+    vi.mocked(getDashboardDraft)
+      .mockRejectedValueOnce(new ApiError("Offline", 503))
+      .mockResolvedValue({ ...initial, etag: "latest", baseRevision: 2 });
+    const { result } = renderHook(() => useDashboardEditor(metadata, initial));
+    act(() => result.current.edit({ ...initial.definition, name: "Local" }));
+    await act(async () => {
+      await result.current.save();
+    });
+    await waitFor(() => expect(result.current.latestConflictFailed).toBe(true));
+    act(() => result.current.retryLatestConflict());
+    await waitFor(() => expect(result.current.latestConflict?.etag).toBe("latest"));
+    expect(result.current.latestConflictFailed).toBe(false);
+  });
   it("clears recovery on access denial and ignores an old actor's pending response", async () => {
     vi.mocked(saveDashboardDraft).mockRejectedValueOnce(new ApiError("Access removed", 403));
     const { result } = renderHook(() => useDashboardEditor(metadata, initial));

@@ -92,12 +92,9 @@ class TaskConversationMemoryTest {
             List.of(),
             java.time.Instant.now()
         );
-        var plan = new com.voltcanary.aiagent.llm.LlmPlanSanitizer().sanitize(
-            user,
-            "Request",
-            draft,
-            fallback
-        );
+        var plan = new com.voltcanary.aiagent.llm.LlmPlanSanitizer(
+            java.time.Clock.systemUTC()
+        ).sanitize(user, "Request", draft, fallback);
         assertThat(plan.clarification()).isEqualTo(draft.clarification());
         assertThat(plan.explanation()).isEqualTo(
             LanguageFixtures.text(

@@ -1,17 +1,17 @@
 package com.voltcanary.aiagent.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.config.ToolExecutorFixture;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,11 +36,9 @@ class SimulatorToolContractTest {
         server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setSimulatorBaseUrl("http://simulator");
-        executor = new ToolExecutor(
+        executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            mock(DashboardCreationExecutor.class),
-            new ActionExecutionBoundary(),
             new DeviceSetupExecutor(builder.clone(), properties, List.of())
         );
     }

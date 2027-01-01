@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router-dom";
+import { listDevices, type Device } from "../devices/devicesApi";
 import { it, expect, vi } from "vitest";
 import { VehicleConsole } from "./VehicleConsole";
 
@@ -60,4 +61,25 @@ it("identifies HSL measurements as real and offers the device source instead of 
   expect(screen.getByText(/Real GPS observations/)).toHaveTextContent("Source: HSL HFP open data");
   expect(screen.getByText("Fuel: No data")).toBeInTheDocument();
   view.unmount();
+});
+
+it("selects by the newest address when it changes while vehicles are still loading", async () => {
+  let finish!: (devices: Device[]) => void;
+  vi.mocked(listDevices).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  render(
+    <MemoryRouter initialEntries={["/vehicles?deviceId=removed"]}>
+      <Link to="/vehicles">All vehicles</Link>
+      <VehicleConsole />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("link", { name: "All vehicles" }));
+  await act(async () =>
+    finish([
+      { id: "tram", name: "Tram", type: "VEHICLE", metadata: { feedProvider: "HSL" } },
+    ] as unknown as Device[]),
+  );
+  expect(await screen.findByRole("link", { name: "Device & source" })).toHaveAttribute(
+    "href",
+    "/devices/tram?tab=movement",
+  );
 });

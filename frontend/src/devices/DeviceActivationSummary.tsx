@@ -1,12 +1,13 @@
+import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
+import { DataSourceType, DataSourceProtocol } from "./deviceContract";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { HttpStatus } from "../api/httpStatus";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { SectionFeedback } from "../components/SectionFeedback";
-import { useSectionResource } from "../components/useSectionResource";
-import { checkSource, connectorSchema, SourceKind, SourceProtocol } from "./sourceConnection";
-
+import { checkSource, connectorSchema } from "./sourceConnection";
 import { getSimulationStatus, type SimulationRun } from "../simulation/simulationApi";
 import type { DataSource, Device } from "./devicesApi";
 
@@ -30,9 +31,9 @@ export function DeviceActivationSummary({
   const scope = `${device.id}:${source.id}:${source.configVersion}:${source.status}`;
   const telemetry = useSectionResource<Awaited<ReturnType<typeof checkSource>>>(scope);
   const simulator = useSectionResource<SimulationRun>(scope);
-  const simulatorSource = source.sourceType === SourceKind.Simulator;
+  const simulatorSource = source.sourceType === DataSourceType.SIMULATOR;
   const [stopped, setStopped] = useState(false);
-  const latest = telemetry.status === "ready" ? telemetry.data : null;
+  const latest = telemetry.status === ResourceStatus.READY ? telemetry.data : null;
   const observed = latest && !latest.stale;
   const measured = useRef(false);
   measured.current = Boolean(observed);
@@ -65,11 +66,15 @@ export function DeviceActivationSummary({
       if (request.current === controller) request.current = null;
     }
   }
-  useEffect(() => {
+  const adoptKnownRun = useEffectEvent(() => {
+    if (run) simulator.setData(run);
+  });
+  const readMeasurements = useEffectEvent(refresh);
+  useTriggeredEffect([scope], [], () => {
     measured.current = false;
     setStopped(false);
-    if (run) simulator.setData(run);
-    void refresh();
+    adoptKnownRun();
+    void readMeasurements();
     const started = Date.now();
     const interval = window.setInterval(() => {
       if (Date.now() - started >= AUTO_CHECK_WINDOW_MS) {
@@ -77,14 +82,14 @@ export function DeviceActivationSummary({
         window.clearInterval(interval);
         return;
       }
-      if (!document.hidden && !measured.current) void refresh();
+      if (!document.hidden && !measured.current) void readMeasurements();
     }, POLL_INTERVAL_MS);
     return () => {
       window.clearInterval(interval);
       request.current?.abort();
       request.current = null;
     };
-  }, [scope]);
+  });
   const base = new URL(
     import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080",
     window.location.origin,
@@ -96,7 +101,7 @@ export function DeviceActivationSummary({
   const endpoint = `${base.toString().replace(/\/$/, "")}/ingestion/readings`;
   const sample = JSON.stringify(
     {
-      ...(source.protocol === SourceProtocol.Mqtt
+      ...(source.protocol === DataSourceProtocol.MQTT
         ? {}
         : { deviceId: device.id, sourceId: source.externalId }),
       timestamp: "<ISO-8601 UTC timestamp>",
@@ -126,7 +131,7 @@ export function DeviceActivationSummary({
             })
           : latest?.stale
             ? t("devices.oldSourceReading", { time: latest.recordedAt })
-            : telemetry.status === "no-access"
+            : telemetry.status === ResourceStatus.NO_ACCESS
               ? t("devices.measurementAccessUnavailable")
               : t("devices.awaitingFirstConfirmedMeasurement")}
       </p>
@@ -154,11 +159,11 @@ export function DeviceActivationSummary({
               i18nKey="devices.simulatorGeneratedPoints"
               values={{
                 value0:
-                  simulator.status === "no-access"
+                  simulator.status === ResourceStatus.NO_ACCESS
                     ? t("devices.accessUnavailable")
                     : (simulator.data?.status ?? run?.status ?? t("devices.statusNotConfirmed")),
                 value1: simulator.data?.runId ? ` · ${simulator.data.runId}` : "",
-                value2: simulator.data?.generatedPoints ?? "unknown",
+                value2: simulator.data?.generatedPoints ?? t("devices.unknown"),
               }}
             />
           </p>
@@ -176,13 +181,11 @@ export function DeviceActivationSummary({
       ) : (
         <>
           <h3>
-            {t(
-              source.protocol === SourceProtocol.Mqtt
-                ? "devices.mqttSenderHeading"
-                : "devices.apiSenderHeading",
-            )}
+            {source.protocol === DataSourceProtocol.MQTT
+              ? t("devices.mqttSender")
+              : t("devices.apiSender")}
           </h3>
-          {source.protocol === SourceProtocol.Mqtt ? (
+          {source.protocol === DataSourceProtocol.MQTT ? (
             <>
               <p>
                 {t("devices.useTheAdministratorProvidedBrokerAndMqttAuthorizationSettingsBroker")}

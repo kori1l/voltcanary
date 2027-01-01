@@ -1,5 +1,7 @@
 package com.voltcanary.ingestion.adapter.api;
 
+import com.voltcanary.ingestion.canonical.AdapterType;
+
 public interface TelemetryAdapter {
     AdapterManifest manifest();
 

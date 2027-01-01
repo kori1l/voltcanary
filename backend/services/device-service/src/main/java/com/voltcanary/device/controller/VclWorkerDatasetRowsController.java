@@ -3,7 +3,7 @@ package com.voltcanary.device.controller;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
-import com.voltcanary.device.config.VclWorkerIdentityProperties;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.NativeReviewRequests;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;

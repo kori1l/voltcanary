@@ -4,7 +4,9 @@ import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.dto.MaintenanceWindowSnapshot;
 import com.voltcanary.analytics.repository.MaintenanceWindowReadModelRepository;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,13 +23,16 @@ public class MaintenanceWindowProjectionService {
     private final ProcessedEventService processedEventService;
     private final MaintenanceWindowReadModelRepository repository;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     public MaintenanceWindowProjectionService(
         ProcessedEventService processedEventService,
         MaintenanceWindowReadModelRepository repository,
         MeterRegistry meterRegistry,
-        DeviceHistoryDeletion deletions
+        DeviceHistoryDeletion deletions,
+        Clock clock
     ) {
+        this.clock = clock;
         this.deletions = deletions;
         this.processedEventService = processedEventService;
         this.repository = repository;
@@ -60,7 +65,7 @@ public class MaintenanceWindowProjectionService {
         entity.setExcludeFromMl(event.excludeFromMl());
         entity.setCancelledAt(event.cancelledAt());
         entity.setVersion(event.version());
-        entity.setUpdatedAt(event.occurredAt() == null ? Instant.now() : event.occurredAt());
+        entity.setUpdatedAt(event.occurredAt() == null ? clock.instant() : event.occurredAt());
         repository.save(entity);
         meterRegistry
             .counter("analytics.maintenance.events_projected", "status", "applied")
@@ -91,7 +96,7 @@ public class MaintenanceWindowProjectionService {
         entity.setExcludeFromMl(snapshot.excludeFromMl());
         entity.setCancelledAt(snapshot.cancelledAt());
         entity.setVersion(snapshot.version());
-        entity.setUpdatedAt(snapshot.updatedAt() == null ? Instant.now() : snapshot.updatedAt());
+        entity.setUpdatedAt(snapshot.updatedAt() == null ? clock.instant() : snapshot.updatedAt());
         repository.save(entity);
         meterRegistry
             .counter("analytics.maintenance.reconciliation.projected", "status", "applied")

@@ -1,9 +1,9 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 public final class FeatureTemplateCatalog {
 
@@ -39,8 +39,8 @@ public final class FeatureTemplateCatalog {
                 : templateVersion;
         FeatureTemplate template = TEMPLATES.get(key(id, version));
         if (template == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_TEMPLATE_UNSUPPORTED,
                 "Unsupported ML feature template: " + id + "@" + version
             );
         }

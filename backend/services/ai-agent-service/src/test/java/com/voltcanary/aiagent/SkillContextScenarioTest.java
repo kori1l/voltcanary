@@ -10,11 +10,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.JdbcContextCursors;
 import com.voltcanary.aiagent.adapter.JdbcContextHistory;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.context.BoundedSkillRequests;
+import com.voltcanary.aiagent.orchestration.context.ConfirmedContext;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.ConversationHistoryLoader;
+import com.voltcanary.aiagent.orchestration.context.DialogueContext;
+import com.voltcanary.aiagent.orchestration.context.StepContextLoads;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
@@ -32,9 +34,13 @@ import com.voltcanary.aiagent.orchestration.routing.BudgetedModelCalls;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +60,7 @@ class SkillContextScenarioTest {
         var f = new IntentScenarioSupport();
         assertNull(
             new com.voltcanary.aiagent.adapter.ExistingModelAvailability(
+                f.validator,
                 mock(com.voltcanary.aiagent.llm.adapter.AiModelResolver.class),
                 f.session.user(),
                 Map.of(),
@@ -83,7 +90,7 @@ class SkillContextScenarioTest {
             }
         }
         var history = new JdbcContextHistory(f.jdbc, f.clock);
-        var cursors = new JdbcContextCursors(f.jdbc);
+        var cursors = new JdbcContextCursors(f.jdbc, Clock.systemUTC());
         var historyLoader = new ConversationHistoryLoader(history, f.mapper, f.validator, f.clock);
         var http = com.voltcanary.common.web.JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(http).build();
@@ -178,7 +185,7 @@ class SkillContextScenarioTest {
         modelConfig.setModelId("fixture-model");
         var transport = new com.voltcanary.aiagent.adapter.PrimaryModelTransport(
             f.mapper,
-            new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(
+            new com.voltcanary.aiagent.llm.AiResolvedModel(
                 null,
                 modelConfig,
                 "never-serialize-credentials"
@@ -270,25 +277,33 @@ class SkillContextScenarioTest {
         var loaders = new ArrayList<ContextSources.Loader>();
         loaders.add(historyLoader);
         domain.forEach(def -> loaders.add(def.loader()));
-        var loading = new ContextLoading(registry, f.validator, cursors, loaders, f.clock);
+        var loading = new ContextLoading(
+            f.mapper,
+            registry,
+            f.validator,
+            cursors,
+            loaders,
+            f.clock
+        );
         var requests = new BoundedSkillRequests(
             f.mapper,
             f.validator,
             registry,
-            f.store,
-            history,
-            loading,
+            new DialogueContext(f.mapper, f.validator, f.store, history, loading, 200_000),
+            new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
             (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
-                f.validator,
-                f.mapper
+            new ConfirmedContext(
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
             ),
-            f.clock,
-            200_000
+            f.clock
         );
         var policy = policy();
         var sent = new ArrayList<JsonNode>();
@@ -376,7 +391,8 @@ class SkillContextScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var latest = new AtomicReference<IntentPlans.ModelInput>();
         var plannerCalls = new AtomicInteger();
@@ -548,9 +564,10 @@ class SkillContextScenarioTest {
             cursor
         );
         var restartedLoading = new ContextLoading(
+            f.mapper,
             registry,
             f.validator,
-            new JdbcContextCursors(f.jdbc),
+            new JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             loaders,
             f.clock
         );
@@ -620,20 +637,21 @@ class SkillContextScenarioTest {
                 f.mapper,
                 f.validator,
                 registry,
-                f.store,
-                history,
-                loading,
+                new DialogueContext(f.mapper, f.validator, f.store, history, loading, 256),
+                new StepContextLoads(f.mapper, f.validator, f.store, loading, null, null),
                 (value, session) -> f.skills,
-                f.receipts,
-                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                    f.reviews,
-                    f.store,
-                    f.contexts,
-                    f.validator,
-                    f.mapper
+                new ConfirmedContext(
+                    f.receipts,
+                    new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                        f.reviews,
+                        f.store,
+                        f.contexts,
+                        f.validator,
+                        f.mapper
+                    ),
+                    (ignored, current) -> null
                 ),
-                f.clock,
-                256
+                f.clock
             ).step(input, f.session, UUID.randomUUID())
         );
 
@@ -728,10 +746,10 @@ class SkillContextScenarioTest {
             .expect(requestTo("http://dashboards.test/dashboards/composition/capabilities"))
             .andRespond(withServerError());
         assertEquals(
-            503,
+            FailureKind.UNAVAILABLE,
             assertThrows(IntentPlans.Rejected.class, () ->
                 loading.load(input, f.session, f.skills, "device", capsRequest)
-            ).status()
+            ).kind()
         );
         server.verify();
         state = f.send(
@@ -843,7 +861,8 @@ class SkillContextScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var correctionRuntime = f.orchestration(
             new OrchestrationPorts.Models() {
@@ -945,7 +964,8 @@ class SkillContextScenarioTest {
             f.store,
             f.validator,
             false,
-            f.runner
+            f.runner,
+            f.clock
         );
         var diagnosticRuntime = f.orchestration(
             new OrchestrationPorts.Models() {
@@ -1132,7 +1152,8 @@ class SkillContextScenarioTest {
                 properties,
                 http,
                 null,
-                f.jdbc
+                f.jdbc,
+                f.clock
             );
         server.reset();
         server
@@ -1158,7 +1179,7 @@ class SkillContextScenarioTest {
         server
             .expect(requestTo("http://devices.test/devices/" + device))
             .andRespond(withResourceNotFound());
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             primaryContext.plannerChoices(input, f.session)
         );
         server.verify();

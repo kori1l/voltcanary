@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
@@ -34,6 +35,7 @@ import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceCsv;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.workspace.CurrentWorkspaceMembership;
 import com.voltcanary.device.workspace.OrganizationAccounts;
@@ -50,6 +52,7 @@ import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -57,11 +60,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @org.junit.jupiter.api.Tag("docker")
 @Testcontainers
 @org.springframework.test.annotation.DirtiesContext
@@ -109,6 +112,9 @@ class CommercialPostgresTest {
 
     @Autowired
     DeviceService devices;
+
+    @Autowired
+    DeviceCsv deviceCsv;
 
     @Autowired
     AccountService accounts;
@@ -190,7 +196,7 @@ class CommercialPostgresTest {
     OrganizationPermissions permissions;
 
     @Autowired
-    com.voltcanary.device.config.InternalServiceProperties internal;
+    com.voltcanary.device.settings.InternalServiceProperties internal;
 
     @org.springframework.beans.factory.annotation.Value("${local.server.port}")
     int port;
@@ -373,11 +379,11 @@ class CommercialPostgresTest {
         var second = company();
         var pool = contract(Set.of(new AccountRef(first), new AccountRef(second)), State.ACTIVE);
         assertThatThrownBy(() -> controller.provision("invalid", actor, pool)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() ->
             agreements.provision(actor, new Agreements.Provision(pool.agreement(), Set.of()))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         agreements.provision(actor, pool);
         assertThat(ledger.reserve(one(first, Meter.DEVICE)).decision().remaining()).isOne();
         var barrier = new CyclicBarrier(RACE_PARTIES);
@@ -397,7 +403,7 @@ class CommercialPostgresTest {
         assertThat(ledger.reserve(turn).replay()).isTrue();
         assertThatThrownBy(() ->
             ledger.reserve(new Request(first, turn.operation(), Meter.TURN, 1, 0, 0, "changed"))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(ledger.reserve(one(second, Meter.TURN)).decision().reason()).isEqualTo(
             Reason.EXHAUSTED
         );
@@ -485,7 +491,7 @@ class CommercialPostgresTest {
     void bulkRollbackPartialReconciliationAndFinalDeletion() {
         var id = personal(actor);
         assertThatThrownBy(() ->
-            devices.importCsv(user, "a,FRIDGE\nb,FRIDGE\nc,FRIDGE")
+            deviceCsv.importCsv(user, "a,FRIDGE\nb,FRIDGE\nc,FRIDGE")
         ).isInstanceOf(UsageDenied.class);
         assertThat(ledger.allowance(id).remaining().get(Meter.DEVICE)).isEqualTo(TWO_DEVICES);
         var demo = devices
@@ -636,7 +642,7 @@ class CommercialPostgresTest {
             run.operation()
         );
         ledger.reconcile();
-        assertThatThrownBy(() -> ledger.reserve(run)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> ledger.reserve(run)).isInstanceOf(ApplicationFailure.class);
         assertThat(ledger.reserve(one(id, Meter.SIMULATOR)).decision().allowed()).isTrue();
         try {
             policy.getGlobal().put(Meter.INGRESS, 0L);

@@ -15,6 +15,8 @@ export const MlDeploymentScope = {
   DEVICE: "DEVICE",
 } as const;
 export type MlDeploymentScope = (typeof MlDeploymentScope)[keyof typeof MlDeploymentScope];
+/** Shown as the policy source when no deployment policy applies. */
+export const BASELINE_POLICY_SOURCE = "BASELINE";
 export const MlPolicyFallbackReason = {
   BASELINE_HEURISTIC_FALLBACK: "BASELINE_HEURISTIC_FALLBACK",
   POLICY_DISABLED: "POLICY_DISABLED",

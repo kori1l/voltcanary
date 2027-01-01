@@ -14,6 +14,8 @@ import java.util.List;
 /** Confirmed observation, never measurement absence, defines an uptime denominator. */
 public final class OperationalWindows {
 
+    private static final String DST_POLICY = "GAP_SHIFT_FORWARD_OVERLAP_EARLIER_OFFSET_HALF_OPEN";
+
     public record Interval(Instant from, Instant to) {}
 
     public record Result(
@@ -158,12 +160,8 @@ public final class OperationalWindows {
             down,
             planned,
             duration == 0 ? null : (duration - down) / duration,
-            duration == 0
-                ? DashboardCoverage.UNKNOWN
-                : duration < expected
-                  ? DashboardCoverage.PARTIAL
-                  : DashboardCoverage.COMPLETE,
-            "GAP_SHIFT_FORWARD_OVERLAP_EARLIER_OFFSET_HALF_OPEN"
+            DashboardCoverage.of(duration, expected),
+            DST_POLICY
         );
     }
 

@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.voltcanary.aiagent.adapter.JdbcAssistantTraces;
-import com.voltcanary.aiagent.config.ConversationProperties;
-import com.voltcanary.aiagent.config.TraceProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -24,7 +27,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 class AssistantTraceTest {
 
@@ -36,14 +38,14 @@ class AssistantTraceTest {
             AssistantTrace.modelAttempt(first);
             AssistantTrace.event(
                 "PROVIDER_USAGE",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 null,
                 Map.of("inputTokens", 3, "outputTokens", 2)
             );
             AssistantTrace.modelAttempt(second);
             AssistantTrace.event(
                 "PROVIDER_USAGE",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 null,
                 Map.of("inputTokens", 3, "outputTokens", 2)
             );
@@ -84,9 +86,17 @@ class AssistantTraceTest {
             jdbc,
             transactions,
             new ConversationProperties(),
-            mapper
+            mapper,
+            Clock.systemUTC()
         );
-        traces = new JdbcAssistantTraces(jdbc, transactions, conversations, properties, mapper);
+        traces = new JdbcAssistantTraces(
+            jdbc,
+            transactions,
+            conversations,
+            properties,
+            mapper,
+            Clock.systemUTC()
+        );
         UUID conversation = conversations.create(owner, UUID.randomUUID()).id();
         var request = new ConversationContracts.Submit(
             UUID.randomUUID(),
@@ -112,7 +122,7 @@ class AssistantTraceTest {
         ) {
             AssistantTrace.event(
                 "CANDIDATE",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 null,
                 Map.of(
                     "parameters",
@@ -127,7 +137,7 @@ class AssistantTraceTest {
             );
             AssistantTrace.event(
                 "SANITIZATION",
-                "FAILED",
+                TraceStatus.FAILED,
                 "UNSUPPORTED_FIELDS",
                 Map.of("fieldPaths", java.util.List.of("dataRefs"))
             );
@@ -144,8 +154,8 @@ class AssistantTraceTest {
             .read(owner, correlation.conversationId(), correlation.turnId(), 0, 100)
             .items();
         assertThat(events).hasSize(4);
-        assertThat(events.getFirst().status()).isEqualTo("STARTED");
-        assertThat(events.getLast().status()).isEqualTo("FAILED");
+        assertThat(events.getFirst().status()).isEqualTo(TraceStatus.STARTED);
+        assertThat(events.getLast().status()).isEqualTo(TraceStatus.FAILED);
         assertThat(events.get(2).code()).isEqualTo("UNSUPPORTED_FIELDS");
         assertThat(events).allMatch(
             event ->
@@ -161,7 +171,7 @@ class AssistantTraceTest {
             correlation,
             UUID.randomUUID(),
             "CAPABILITIES",
-            "OBSERVED",
+            TraceStatus.OBSERVED,
             null,
             null,
             Map.of(
@@ -192,14 +202,30 @@ class AssistantTraceTest {
                 0,
                 100
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
     void restartReconcilesInterruptedStagesOnceWithoutReplayingWork() {
         UUID attempt = UUID.randomUUID();
-        traces.append(correlation, attempt, "MODEL_CALL", "STARTED", null, null, Map.of());
-        traces.append(correlation, attempt, "MODEL_CALL", "STARTED", null, null, Map.of());
+        traces.append(
+            correlation,
+            attempt,
+            "MODEL_CALL",
+            TraceStatus.STARTED,
+            null,
+            null,
+            Map.of()
+        );
+        traces.append(
+            correlation,
+            attempt,
+            "MODEL_CALL",
+            TraceStatus.STARTED,
+            null,
+            null,
+            Map.of()
+        );
         assertThat(
             traces.read(owner, correlation.conversationId(), correlation.turnId(), 0, 100).items()
         ).hasSize(1);
@@ -253,7 +279,9 @@ class AssistantTraceTest {
             duration,
             details
         ) -> {
-            if (!"STARTED".equals(status)) throw new IllegalStateException("outcome unavailable");
+            if (status != TraceStatus.STARTED) throw new IllegalStateException(
+                "outcome unavailable"
+            );
         };
         try (
             var session = AssistantTrace.open(failAfterStart, correlation);
@@ -291,7 +319,7 @@ class AssistantTraceTest {
             correlation,
             UUID.randomUUID(),
             "EXECUTION",
-            "STARTED",
+            TraceStatus.STARTED,
             null,
             null,
             Map.of("reviewId", plan)
@@ -304,7 +332,7 @@ class AssistantTraceTest {
             .read(owner, correlation.conversationId(), correlation.turnId(), 0, 100)
             .items();
         assertThat(events.getLast().code()).isEqualTo("RECEIPT_RECOVERY");
-        assertThat(events.getLast().status()).isEqualTo("FAILED");
+        assertThat(events.getLast().status()).isEqualTo(TraceStatus.FAILED);
         assertThat(events.getLast().details())
             .containsEntry("executionStatus", "PARTIAL_SUCCESS")
             .containsEntry("replayed", false);
@@ -320,14 +348,22 @@ class AssistantTraceTest {
             correlation,
             UUID.randomUUID(),
             index == 0 ? "MODEL_CALL" : "CHECK",
-            index == 0 ? "STARTED" : "OBSERVED",
+            index == 0 ? TraceStatus.STARTED : TraceStatus.OBSERVED,
             null,
             null,
             Map.of("index", index)
         );
         assertThatThrownBy(() ->
-            traces.append(correlation, UUID.randomUUID(), "CHECK", "OBSERVED", null, null, Map.of())
-        ).isInstanceOf(ResponseStatusException.class);
+            traces.append(
+                correlation,
+                UUID.randomUUID(),
+                "CHECK",
+                TraceStatus.OBSERVED,
+                null,
+                null,
+                Map.of()
+            )
+        ).isInstanceOf(ApplicationFailure.class);
         jdbc.update(
             "update ai_assistant_trace_events set created_at=?",
             Timestamp.from(Instant.now().minusSeconds(601))

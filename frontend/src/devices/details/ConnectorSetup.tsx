@@ -212,10 +212,10 @@ export function ConnectorSetup({
           )}
           placeholder={
             modbus
-              ? "meter.example"
+              ? t("devices.modbusHostExample")
               : http
-                ? "https://meter.example/read"
-                : "opc.tcp://meter.example:4840"
+                ? t("devices.httpEndpointExample")
+                : t("devices.opcUaEndpointExample")
           }
         />
       </label>

@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,7 +16,11 @@ public final class ScalarValue {
         SCHEMA_UNAVAILABLE,
         ACCESS_REVOKED,
         STATE_LIMIT,
-        OPERATOR_ERROR,
+        OPERATOR_ERROR;
+
+        public boolean matches(JsonNode wireStatus) {
+            return name().equals(wireStatus.textValue());
+        }
     }
 
     private final Status status;
@@ -74,7 +79,12 @@ public final class ScalarValue {
     }
 
     public boolean isNull() {
-        return status == Status.OK && literal.path("type").asText().equals("NULL");
+        return status == Status.OK && hasType(literal, VclType.Kind.NULL);
+    }
+
+    /** Reads the declared type of a typed VCL literal or field. */
+    public static boolean hasType(JsonNode literal, VclType.Kind kind) {
+        return kind.name().equals(literal.path("type").textValue());
     }
 
     public boolean isFailure() {

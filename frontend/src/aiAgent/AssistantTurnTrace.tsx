@@ -1,4 +1,4 @@
-import { t, type MessageKey } from "../i18n";
+import { t as translate, t, type MessageKey } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { sessionIdentityRevision } from "../api/client";
@@ -30,6 +30,8 @@ const stages: Partial<Record<string, MessageKey>> = {
   RECONCILIATION: "aiAgent.checkingOutcome",
   CAPTURE: "aiAgent.diagnosticCompleteness",
 };
+/** Consultations carry their state in the event code instead of the event status. */
+const CONSULTATION_STAGE = "CONSULTATION";
 const statuses: Partial<Record<string, MessageKey>> = {
   STARTED: "aiAgent.started",
   SUCCEEDED: "aiAgent.completed",
@@ -47,13 +49,15 @@ const consultationStatuses: Partial<Record<string, MessageKey>> = {
   EXPIRED: "aiAgent.timedOut",
 };
 function traceLabel(event: AssistantTraceEvent) {
-  if (event.stage === "CONSULTATION")
+  if (event.stage === CONSULTATION_STAGE)
     return t("aiAgent.consultationValue", {
       value0: t(consultationStatuses[event.code ?? ""] ?? "aiAgent.statusUpdated"),
     });
+  const stage = stages[event.stage],
+    status = statuses[event.status];
   return t("aiAgent.stageStatus", {
-    stage: stages[event.stage] ? t(stages[event.stage]!) : event.stage,
-    status: statuses[event.status] ? t(statuses[event.status]!) : event.status,
+    stage: stage ? t(stage) : event.stage,
+    status: status ? t(status) : event.status,
   });
 }
 export function AssistantTraceProgress({
@@ -127,7 +131,9 @@ export function AssistantTurnTrace({
       } catch (failure) {
         if (active())
           setError(
-            failure instanceof Error ? failure.message : t("aiAgent.diagnosticsUnavailable"),
+            failure instanceof Error
+              ? failure.message
+              : translate("aiAgent.diagnosticsUnavailable"),
           );
       }
     };

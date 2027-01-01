@@ -1,12 +1,13 @@
+import { MetricStatus, TelemetryOverviewResponse } from "../model/telemetry.types";
+import { isOneOf } from "../../../shared/valueMembership";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { TelemetryOverviewResponse } from "../model/telemetry.types";
 import { formatMetricValue } from "../model/telemetry.utils";
 
 export function HealthSummaryCards({ overview }: { overview: TelemetryOverviewResponse }) {
   const { t } = useTranslation();
   const problematic = overview.metrics.filter(
-    (metric) => !["normal", "no_data"].includes(metric.status),
+    (metric) => !isOneOf(metric.status, [MetricStatus.NORMAL, MetricStatus.NO_DATA]),
   );
   const worst = problematic[0] ?? overview.metrics[0];
   const totalSamples = overview.metrics.reduce(

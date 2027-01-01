@@ -2,17 +2,17 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.MaintenanceReconciliationProperties;
 import com.voltcanary.alert.dto.MaintenanceWindowSnapshot;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.alert.repository.MaintenanceCheckpointRepository;
+import com.voltcanary.alert.repository.MaintenanceCheckpointRepository.Cursor;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -29,13 +29,15 @@ public class MaintenanceWindowReconciliationService {
 
     private static final String LOCK_NAME = "alert-maintenance-reconciliation";
     private static final String CHECKPOINT_NAME = "device-service-maintenance";
+    private static final Cursor START = new Cursor(Instant.EPOCH, null);
 
     private final MaintenanceReconciliationProperties properties;
     private final SchedulerLockService schedulerLockService;
     private final MaintenanceWindowDeviceClient deviceClient;
     private final MaintenanceWindowProjectionService projectionService;
-    private final JdbcTemplate jdbcTemplate;
+    private final MaintenanceCheckpointRepository checkpoints;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     @Scheduled(fixedDelayString = "#{@maintenanceReconciliationProperties.interval.toMillis()}")
     public void reconcileScheduled() {
@@ -63,7 +65,7 @@ public class MaintenanceWindowReconciliationService {
     }
 
     public ReconciliationResult reconcile() {
-        Cursor checkpoint = checkpoint(CHECKPOINT_NAME);
+        Cursor checkpoint = checkpoints.find(CHECKPOINT_NAME).orElse(START);
         List<MaintenanceWindowSnapshot> changes = deviceClient.changes(
             checkpoint.at(),
             checkpoint.id(),
@@ -77,46 +79,16 @@ public class MaintenanceWindowReconciliationService {
         }
         if (!changes.isEmpty()) {
             var last = changes.getLast();
-            saveCheckpoint(CHECKPOINT_NAME, last.updatedAt(), last.id());
+            checkpoints.save(
+                CHECKPOINT_NAME,
+                new Cursor(last.updatedAt(), last.id()),
+                clock.instant()
+            );
         }
         meterRegistry
             .counter("alert.maintenance.reconciliation.completed", "status", "success")
             .increment();
         return new ReconciliationResult(changes.size(), applied);
-    }
-
-    private record Cursor(Instant at, UUID id) {}
-
-    private Cursor checkpoint(String name) {
-        return jdbcTemplate
-            .query(
-                "select checkpoint_at, checkpoint_id from maintenance_projection_checkpoints where source_name=?",
-                (rs, index) ->
-                    new Cursor(rs.getTimestamp(1).toInstant(), rs.getObject(2, UUID.class)),
-                name
-            )
-            .stream()
-            .findFirst()
-            .orElse(new Cursor(Instant.EPOCH, null));
-    }
-
-    private void saveCheckpoint(String name, Instant at, UUID id) {
-        int updated = jdbcTemplate.update(
-            "update maintenance_projection_checkpoints set checkpoint_at=?, checkpoint_id=?, updated_at=? where source_name=?",
-            Timestamp.from(at),
-            id,
-            Timestamp.from(Instant.now()),
-            name
-        );
-        if (updated == 0) {
-            jdbcTemplate.update(
-                "insert into maintenance_projection_checkpoints(source_name, checkpoint_at, checkpoint_id, updated_at) values(?,?,?,?)",
-                name,
-                Timestamp.from(at),
-                id,
-                Timestamp.from(Instant.now())
-            );
-        }
     }
 
     public record ReconciliationResult(int fetched, int applied) {}

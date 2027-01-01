@@ -3,22 +3,19 @@ package com.voltcanary.device.service;
 import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
-final class MaintenanceWindowOperationSync {
+@Component
+@RequiredArgsConstructor
+class MaintenanceWindowOperationSync {
 
     private final MaintenanceWindowRepository repository;
     private final MaintenanceOperationRepository operationRepository;
-
-    MaintenanceWindowOperationSync(
-        MaintenanceWindowRepository windows,
-        MaintenanceOperationRepository operations
-    ) {
-        repository = windows;
-        operationRepository = operations;
-    }
+    private final Clock clock;
 
     void synchronize(MaintenanceWindow window, UUID userId, String cancellationReason) {
         if (window.getOperationId() == null) {
@@ -43,7 +40,7 @@ final class MaintenanceWindowOperationSync {
                 operation.setCancellationReason(cancellationReason);
             }
             operation.setUpdatedBy(userId);
-            operation.setUpdatedAt(Instant.now());
+            operation.setUpdatedAt(clock.instant());
             operation.setVersion(operation.getVersion() + 1);
             operationRepository.save(operation);
         });

@@ -46,105 +46,35 @@ public class MlDatasetCandidateWindows {
     private final MlDatasetSupportService support;
     private final MlPreviewDecisions decisions;
 
-    public List<MlDatasetCandidateWindowDto> candidateWindows(
+    /** What the previewed selection asks for; every candidate window is judged by the same terms. */
+    public record Search(
         UUID accountId,
         MlDatasetWorkbenchPreviewRequest request,
-        List<String> selectedMetrics,
+        List<String> metrics,
         MlModelFamily modelFamily,
-        MlMetricSelectionMode metricSelectionMode,
+        MlMetricSelectionMode selectionMode,
         List<MlDatasetMetricCoverageDto> availableMetrics,
         int minSamples,
-        long maxGapSeconds,
-        MlDatasetValidationResult selectedValidation,
-        MlDatasetLabelReadinessDto selectedLabelReadiness,
-        PreviewDecision selectedDecision,
+        long maxGapSeconds
+    ) {}
+
+    /** The checks of one window: how much telemetry and how many labels it has. */
+    public record Evidence(
+        MlDatasetValidationResult validation,
+        MlDatasetLabelReadinessDto labelReadiness,
+        PreviewDecision decision
+    ) {}
+
+    public List<MlDatasetCandidateWindowDto> candidateWindows(
+        Search search,
+        Evidence selected,
         int candidateLimit
     ) {
         List<CandidateDraft> drafts = new ArrayList<>();
-        drafts.add(
-            candidateDraft(
-                accountId,
-                request,
-                selectedMetrics,
-                modelFamily,
-                metricSelectionMode,
-                availableMetrics,
-                minSamples,
-                maxGapSeconds,
-                MlCandidateWindowKind.USER_SELECTED,
-                request.from(),
-                request.to(),
-                selectedValidation,
-                selectedLabelReadiness,
-                selectedDecision,
-                "User selected window."
-            )
-        );
-        if (!selectedMetrics.isEmpty() && drafts.size() < candidateLimit) {
-            drafts.add(
-                candidateDraft(
-                    accountId,
-                    request,
-                    selectedMetrics,
-                    modelFamily,
-                    metricSelectionMode,
-                    availableMetrics,
-                    minSamples,
-                    maxGapSeconds,
-                    MlCandidateWindowKind.BEST_COVERAGE,
-                    request.from(),
-                    request.to(),
-                    null,
-                    null,
-                    null,
-                    "Highest coverage in the searched range."
-                )
-            );
-            Instant recentFrom = recentWindowStart(request.from(), request.to());
-            if (recentFrom.isBefore(request.to()) && drafts.size() < candidateLimit) {
-                drafts.add(
-                    candidateDraft(
-                        accountId,
-                        request,
-                        selectedMetrics,
-                        modelFamily,
-                        metricSelectionMode,
-                        availableMetrics,
-                        minSamples,
-                        maxGapSeconds,
-                        MlCandidateWindowKind.RECENT_STABLE,
-                        recentFrom,
-                        request.to(),
-                        null,
-                        null,
-                        null,
-                        "Most recent stable telemetry window."
-                    )
-                );
-            }
-            if (modelFamily == MlModelFamily.FAILURE_PREDICTION && drafts.size() < candidateLimit) {
-                TimeWindow failureWindow = failureRichWindow(accountId, request, selectedMetrics);
-                drafts.add(
-                    candidateDraft(
-                        accountId,
-                        request,
-                        selectedMetrics,
-                        modelFamily,
-                        metricSelectionMode,
-                        availableMetrics,
-                        minSamples,
-                        maxGapSeconds,
-                        MlCandidateWindowKind.FAILURE_RICH,
-                        failureWindow.from(),
-                        failureWindow.to(),
-                        null,
-                        null,
-                        null,
-                        failureWindow.explanation()
-                    )
-                );
-            }
-        }
+        var request = search.request();
+        var window = new TimeWindow(request.from(), request.to(), "User selected window.");
+        drafts.add(candidateDraft(search, MlCandidateWindowKind.USER_SELECTED, window, selected));
+        if (!search.metrics().isEmpty()) addAlternatives(drafts, search, candidateLimit);
         double bestScore = drafts
             .stream()
             .filter(draft -> draft.status() != MlWorkbenchStatus.BLOCKED)
@@ -155,112 +85,148 @@ public class MlDatasetCandidateWindows {
             .stream()
             .limit(candidateLimit)
             .map(draft ->
-                new MlDatasetCandidateWindowDto(
-                    support.candidateId(draft.kind()),
-                    draft.kind(),
-                    draft.from(),
-                    draft.to(),
-                    draft.score(),
-                    draft.status(),
+                candidate(
+                    search,
+                    draft,
                     Double.compare(draft.score(), bestScore) == 0 &&
-                        draft.status() != MlWorkbenchStatus.BLOCKED,
-                    draft.sampleCount(),
-                    request.deviceIds().size(),
-                    selectedMetrics.size(),
-                    draft.coverageRatio(),
-                    draft.maxSamplingGapSeconds(),
-                    draft.positiveLabels(),
-                    draft.normalLabels(),
-                    draft.unobservableLabels(),
-                    draft.maintenanceExcludedLabels(),
-                    draft.blockingReasons(),
-                    draft.warningReasons(),
-                    draft.explanation()
+                        draft.status() != MlWorkbenchStatus.BLOCKED
                 )
             )
             .toList();
     }
 
-    public CandidateDraft candidateDraft(
-        UUID accountId,
-        MlDatasetWorkbenchPreviewRequest request,
-        List<String> selectedMetrics,
-        MlModelFamily modelFamily,
-        MlMetricSelectionMode metricSelectionMode,
-        List<MlDatasetMetricCoverageDto> availableMetrics,
-        int minSamples,
-        long maxGapSeconds,
-        MlCandidateWindowKind kind,
-        Instant from,
-        Instant to,
-        MlDatasetValidationResult existingValidation,
-        MlDatasetLabelReadinessDto existingLabelReadiness,
-        PreviewDecision existingDecision,
-        String explanation
+    private void addAlternatives(List<CandidateDraft> drafts, Search search, int candidateLimit) {
+        var request = search.request();
+        if (drafts.size() < candidateLimit) {
+            var searched = new TimeWindow(
+                request.from(),
+                request.to(),
+                "Highest coverage in the searched range."
+            );
+            drafts.add(candidateDraft(search, MlCandidateWindowKind.BEST_COVERAGE, searched));
+        }
+        Instant recentFrom = recentWindowStart(request.from(), request.to());
+        if (recentFrom.isBefore(request.to()) && drafts.size() < candidateLimit) {
+            var recent = new TimeWindow(
+                recentFrom,
+                request.to(),
+                "Most recent stable telemetry window."
+            );
+            drafts.add(candidateDraft(search, MlCandidateWindowKind.RECENT_STABLE, recent));
+        }
+        if (
+            search.modelFamily() == MlModelFamily.FAILURE_PREDICTION &&
+            drafts.size() < candidateLimit
+        ) {
+            var failures = failureRichWindow(search.accountId(), request, search.metrics());
+            drafts.add(candidateDraft(search, MlCandidateWindowKind.FAILURE_RICH, failures));
+        }
+    }
+
+    private MlDatasetCandidateWindowDto candidate(
+        Search search,
+        CandidateDraft draft,
+        boolean recommended
     ) {
-        MlInternalDatasetRequest candidateRequest = new MlInternalDatasetRequest(
+        return new MlDatasetCandidateWindowDto(
+            support.candidateId(draft.kind()),
+            draft.kind(),
+            draft.from(),
+            draft.to(),
+            draft.score(),
+            draft.status(),
+            recommended,
+            draft.sampleCount(),
+            search.request().deviceIds().size(),
+            search.metrics().size(),
+            draft.coverageRatio(),
+            draft.maxSamplingGapSeconds(),
+            draft.positiveLabels(),
+            draft.normalLabels(),
+            draft.unobservableLabels(),
+            draft.maintenanceExcludedLabels(),
+            draft.blockingReasons(),
+            draft.warningReasons(),
+            draft.explanation()
+        );
+    }
+
+    private CandidateDraft candidateDraft(
+        Search search,
+        MlCandidateWindowKind kind,
+        TimeWindow window
+    ) {
+        return candidateDraft(search, kind, window, evidence(search, window));
+    }
+
+    private Evidence evidence(Search search, TimeWindow window) {
+        var request = search.request();
+        var candidateRequest = new MlInternalDatasetRequest(
             "preview",
             null,
             support.normalizedDeviceIds(request.deviceIds()),
             request.deviceType(),
             request.deviceMetadata(),
-            selectedMetrics,
-            from,
-            to,
+            search.metrics(),
+            window.from(),
+            window.to(),
             support.normalizedSplitStrategy(request.splitStrategy()),
             request.splitConfigJson(),
             support.featureConfigVersion(request.featureConfigVersion()),
-            minSamples,
-            maxGapSeconds,
+            search.minSamples(),
+            search.maxGapSeconds(),
             null,
             null,
-            modelFamily,
+            search.modelFamily(),
             request.horizonDays(),
-            metricSelectionMode
+            search.selectionMode()
         );
-        MlDatasetValidationResult validation =
-            existingValidation == null
-                ? validationService.validateTelemetry(candidateRequest)
-                : existingValidation;
-        MlDatasetLabelReadinessDto labelReadiness =
-            existingLabelReadiness == null
-                ? labelReadinessService.labelReadiness(
-                      accountId,
-                      modelFamily,
-                      request.horizonDays(),
-                      from,
-                      to,
-                      validation
-                  )
-                : existingLabelReadiness;
-        PreviewDecision decision =
-            existingDecision == null
-                ? decisions.previewDecision(
-                      candidateRequest,
-                      modelFamily,
-                      request.horizonDays(),
-                      metricSelectionMode,
-                      availableMetrics,
-                      validation,
-                      labelReadiness
-                  )
-                : existingDecision;
+        var validation = validationService.validateTelemetry(candidateRequest);
+        var labelReadiness = labelReadinessService.labelReadiness(
+            search.accountId(),
+            search.modelFamily(),
+            request.horizonDays(),
+            window.from(),
+            window.to(),
+            validation
+        );
+        var decision = decisions.previewDecision(
+            candidateRequest,
+            search.modelFamily(),
+            request.horizonDays(),
+            search.selectionMode(),
+            search.availableMetrics(),
+            validation,
+            labelReadiness
+        );
+        return new Evidence(validation, labelReadiness, decision);
+    }
+
+    private CandidateDraft candidateDraft(
+        Search search,
+        MlCandidateWindowKind kind,
+        TimeWindow window,
+        Evidence evidence
+    ) {
+        var validation = evidence.validation();
+        var labelReadiness = evidence.labelReadiness();
+        var decision = evidence.decision();
         double coverageRatio = coverageRatio(
             validation,
-            request.deviceIds().size(),
-            selectedMetrics.size()
+            search.request().deviceIds().size(),
+            search.metrics().size()
         );
         return new CandidateDraft(
             kind,
-            from,
-            to,
+            window.from(),
+            window.to(),
             candidateScore(
                 validation,
                 labelReadiness,
-                request.deviceIds().size(),
-                selectedMetrics.size(),
-                minSamples,
-                maxGapSeconds
+                search.request().deviceIds().size(),
+                search.metrics().size(),
+                search.minSamples(),
+                search.maxGapSeconds()
             ),
             decision.status(),
             validation.acceptedRows(),
@@ -272,7 +238,7 @@ public class MlDatasetCandidateWindows {
             labelReadiness == null ? 0 : labelReadiness.maintenanceExcludedLabels(),
             decision.blockingReasons(),
             decision.warningReasons(),
-            explanation
+            window.explanation()
         );
     }
 

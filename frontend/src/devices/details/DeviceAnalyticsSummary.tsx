@@ -67,7 +67,7 @@ export function DeviceAnalyticsSummary({
             <span>
               {risk
                 ? formatEnum(risk.level)
-                : `${formatEnum(analyticsSummary.healthStatus)} health`}
+                : t("devices.valueHealth", { value0: formatEnum(analyticsSummary.healthStatus) })}
             </span>
           </div>
           <div className="analytics-score-reasons">

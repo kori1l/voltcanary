@@ -1,8 +1,10 @@
-import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
+import {
+  MlMetricSelectionMode,
+  type MlDatasetWorkbenchPreviewResponse,
+} from "../../../analytics/mlDatasetPreviewContract";
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
-import type {
-  DatasetWorkbenchDraft,
+import {
+  type DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
 } from "../model/datasetWorkbench.types";
 import {
@@ -13,7 +15,7 @@ import {
   metricStatusReason,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
 
 export function MetricCoverageMatrix({
   draft,
@@ -75,18 +77,18 @@ export function MetricCoverageMatrix({
         </fieldset>
       </div>
 
-      {previewStatus === "idle" && (
+      {previewStatus === DatasetWorkbenchPreviewStatus.IDLE && (
         <div className="empty-state">{t("features.runPreviewToDiscoverRealTelemetryMetrics")}</div>
       )}
-      {previewStatus === "loading" && (
+      {previewStatus === DatasetWorkbenchPreviewStatus.LOADING && (
         <div className="empty-state">{t("features.loadingPreviewMetrics")}</div>
       )}
-      {previewStatus === "error" && (
+      {previewStatus === DatasetWorkbenchPreviewStatus.ERROR && (
         <div className="empty-state">
           {t("features.metricCoverageIsUnavailableUntilPreviewSucceeds")}
         </div>
       )}
-      {previewStatus === "stale" && (
+      {previewStatus === DatasetWorkbenchPreviewStatus.STALE && (
         <div className="warning-message">
           {t("features.previewMetricsAreStaleRefreshPreviewBeforeCreating")}
         </div>
@@ -155,7 +157,9 @@ export function MetricCoverageMatrix({
                     values={{
                       value0:
                         metric.duplicateTimestampRate > 0
-                          ? `${formatPercent(metric.duplicateTimestampRate)} duplicates`
+                          ? t("features.valueDuplicates", {
+                              value0: formatPercent(metric.duplicateTimestampRate),
+                            })
                           : t("features.clean"),
                       value1: metric.nonFiniteImpossibleValueCount,
                     }}

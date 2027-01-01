@@ -4,13 +4,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
+import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardOwnership;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,9 +25,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DefinitionBindings {
 
+    private static final int MAX_RESOURCES_PER_KIND = 500;
+
     private final DashboardOwnership ownership;
     private final ObjectMapper mapper;
-    private final com.voltcanary.dashboard.port.DashboardEvidenceReads reads;
+    private final DashboardEvidenceReads reads;
 
     public DashboardDefinition template(DashboardDefinition definition) {
         ObjectNode tree = mapper.valueToTree(definition);
@@ -45,26 +54,25 @@ public class DefinitionBindings {
         if (definition.defaultContext().path("scope").hasNonNull("workspaceId")) {
             var decoder = new com.voltcanary.dashboard.query.WidgetQueryDecoder(mapper);
             if (reads == null) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Workspace resource authority unavailable"
             );
+            Map<Scope, Set<UUID>> readable = new HashMap<>();
             for (var widget : definition.widgets()) {
                 var binding = decoder.scope(widget.binding());
                 if (binding.workspaceId() == null ||
                     (actor.organizationWorkspaceId() != null &&
                         (!actor.organizationWorkspaceId().equals(binding.workspaceId()) ||
                             !actor.accountId().equals(binding.accountId())))) throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Explicit collaboration binding required"
                 );
-                var snapshot = reads.scope(authorization, actor, binding);
-                var ids = snapshot
-                    .devices()
-                    .stream()
-                    .map(com.voltcanary.dashboard.port.DashboardEvidenceReads.Device::id)
-                    .collect(java.util.stream.Collectors.toSet());
+                // Widgets of one dashboard usually share a scope; it is asked for once.
+                var ids = readable.computeIfAbsent(binding, scope ->
+                    readableDevices(authorization, actor, scope)
+                );
                 if (!ids.containsAll(binding.deviceIds())) throw new DashboardFailure(
-                    "NO_ACCESS",
+                    DashboardFailureCode.NO_ACCESS,
                     "Rebind inaccessible equipment before publication"
                 );
             }
@@ -72,11 +80,20 @@ public class DefinitionBindings {
         }
         if (!unavailable(authorization, actor, mapper.valueToTree(definition)).isEmpty()) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Definition contains inaccessible resource bindings",
                 "binding"
             );
         }
+    }
+
+    private Set<UUID> readableDevices(String authorization, DashboardActor actor, Scope scope) {
+        return reads
+            .scope(authorization, actor, scope)
+            .devices()
+            .stream()
+            .map(DashboardEvidenceReads.Device::id)
+            .collect(Collectors.toSet());
     }
 
     public DashboardDefinition safeCopy(
@@ -119,25 +136,24 @@ public class DefinitionBindings {
         Set<String> deviceIds = new HashSet<>();
         Set<String> locationIds = new HashSet<>();
         collect(tree, deviceIds, locationIds);
-        if (deviceIds.size() > 500 || locationIds.size() > 500) {
+        if (deviceIds.size() > MAX_RESOURCES_PER_KIND || locationIds.size() > MAX_RESOURCES_PER_KIND) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
-                "Definition exceeds 500 resource bindings",
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Definition exceeds " + MAX_RESOURCES_PER_KIND + " resource bindings",
                 "binding"
             );
         }
-        Set<String> denied = new HashSet<>();
-        deviceIds.forEach(id -> {
-            if (!ownership.canReadDevice(authorization, UUID.fromString(id), actor)) {
-                denied.add(id);
-            }
-        });
-        locationIds.forEach(id -> {
-            if (!ownership.canReadLocation(authorization, UUID.fromString(id), actor)) {
-                denied.add(id);
-            }
-        });
+        var devices = ownership.readableDevices(authorization, uuids(deviceIds), actor);
+        var locations = ownership.readableLocations(authorization, uuids(locationIds), actor);
+        deviceIds.removeIf(id -> devices.contains(UUID.fromString(id)));
+        locationIds.removeIf(id -> locations.contains(UUID.fromString(id)));
+        Set<String> denied = new HashSet<>(deviceIds);
+        denied.addAll(locationIds);
         return denied;
+    }
+
+    private static Set<UUID> uuids(Set<String> ids) {
+        return ids.stream().map(UUID::fromString).collect(Collectors.toSet());
     }
 
     private void collect(JsonNode node, Set<String> devices, Set<String> locations) {
@@ -146,13 +162,12 @@ public class DefinitionBindings {
         }
         if (node.isObject()) {
             node.fields().forEachRemaining(entry -> {
-                String normalized = entry.getKey().toLowerCase().replaceAll("[^a-z0-9]", "");
-                Set<String> target =
-                    normalized.equals("deviceid") || normalized.equals("deviceids")
-                        ? devices
-                        : normalized.equals("locationid") || normalized.equals("locationids")
-                          ? locations
-                          : null;
+                String normalized = entry.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                Set<String> target = switch (normalized) {
+                    case "deviceid", "deviceids" -> devices;
+                    case "locationid", "locationids" -> locations;
+                    default -> null;
+                };
                 if (target != null && !entry.getValue().isNull()) {
                     if (entry.getValue().isArray()) {
                         entry.getValue().forEach(value -> target.add(value.asText()));
@@ -170,7 +185,7 @@ public class DefinitionBindings {
                         devices.add(UUID.fromString(id).toString());
                     } catch (IllegalArgumentException exception) {
                         throw new DashboardFailure(
-                            "VALIDATION_ERROR",
+                            DashboardFailureCode.VALIDATION_ERROR,
                             "Device navigation requires a canonical UUID",
                             "navigation"
                         );

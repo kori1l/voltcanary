@@ -1,5 +1,9 @@
 package com.voltcanary.device.variable.application;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.variable.domain.VariablePolicy;
@@ -11,10 +15,8 @@ import com.voltcanary.device.variable.port.VariableStore;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class VariableRollouts {
@@ -63,19 +65,16 @@ public class VariableRollouts {
             UUID account = accounts.currentAccount(user).getId();
             variables.lockAccount(account);
             var definition = variables.get(account, type, variable);
-            if (definition.archived() && request.enabled()) throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Variable archived"
-            );
+            if (
+                definition.archived() && request.enabled()
+            ) throw DeviceFailure.VARIABLE_ARCHIVED.because("Variable archived");
             if (
                 request.targets() == null ||
                 request.targets().isEmpty() ||
                 request.targets().size() > VariablePolicy.MAX_ROLLOUT_TARGETS ||
                 request.targets().stream().distinct().count() != request.targets().size()
             ) {
-                throw new IllegalArgumentException(
-                    "Select one to fifty distinct sources per rollout batch"
-                );
+                throw new InvalidRequestException(DeviceMessages.ROLLOUT_SOURCES_INVALID);
             }
             var revision = variables.revision(variable, request.revision());
             if (
@@ -83,15 +82,15 @@ public class VariableRollouts {
                 request.inputPaths() == null ||
                 !revision.contract().inputs().keySet().equals(request.inputPaths().keySet())
             ) {
-                throw new IllegalArgumentException(
-                    "Rollout requires published revision and input aliases"
+                throw new InvalidRequestException(
+                    DeviceMessages.ROLLOUT_REQUIRES_PUBLISHED_REVISION
                 );
             }
             // Authorize the complete batch before creating any intent.
             request.targets().forEach(target -> {
                 var source = rows.source(account, target.deviceId(), target.sourceId(), false);
-                if (!source.deviceType().equals(type)) throw new IllegalArgumentException(
-                    "Device type mismatch"
+                if (!source.deviceType().equals(type)) throw new InvalidRequestException(
+                    DeviceMessages.ROLLOUT_DEVICE_TYPE_MISMATCH
                 );
             });
             return request
@@ -158,7 +157,7 @@ public class VariableRollouts {
                 store.update(targetId, VariableRolloutStatus.APPLIED, null);
                 return new Result(targetId, source, VariableRolloutStatus.APPLIED, null);
             });
-        } catch (IllegalArgumentException | ResponseStatusException failure) {
+        } catch (IllegalArgumentException | ApplicationFailure failure) {
             String diagnostic = failure.getMessage();
             diagnostic =
                 diagnostic == null

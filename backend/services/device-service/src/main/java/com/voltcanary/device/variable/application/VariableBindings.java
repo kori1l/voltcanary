@@ -1,9 +1,10 @@
 package com.voltcanary.device.variable.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.domain.DeviceFailure;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.service.AccountService;
-import com.voltcanary.device.telemetry.SourceRuntimeJson;
 import com.voltcanary.device.variable.domain.VariableBinding;
 import com.voltcanary.device.variable.domain.VariableDefinition;
 import com.voltcanary.device.variable.domain.VariablePolicy;
@@ -14,10 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -34,12 +33,10 @@ public class VariableBindings {
     private final VariableStore variables;
     private final AccountService accounts;
     private final VariableBindingAccess rows;
-    private final VariableRetentionGuard retention;
+    private final BindingInputChecks inputs;
     private final VariableBundles bundles;
     private final com.voltcanary.device.variable.port.VariableDefaultStore defaults;
     private final com.voltcanary.device.variable.port.VariableBundleStore bundleStore;
-    private final ObjectMapper mapper;
-    private final com.voltcanary.device.config.VariableDefinitionProperties properties;
 
     public List<VariableBinding> list(AuthenticatedUser user, UUID device, UUID source) {
         rows.source(accounts.currentAccount(user).getId(), device, source, false);
@@ -79,8 +76,7 @@ public class VariableBindings {
             context.sourceType() != inheritedDefault.orElseThrow().sourceType() ||
             !edit.inputPaths().equals(inheritedDefault.orElseThrow().inputPaths())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.VARIABLE_BINDING_CHANGED.because(
                 "Default binding changed; retry reconciliation"
             );
         }
@@ -94,14 +90,9 @@ public class VariableBindings {
         boolean inherited
     ) {
         if (edit == null || edit.variableId() == null || edit.inputPaths() == null) {
-            throw new IllegalArgumentException("Variable binding is required");
+            throw new InvalidRequestException(DeviceMessages.VARIABLE_BINDING_REQUIRED);
         }
-        if (edit.enabled() && !properties.isActivationEnabled()) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Variable processing is not enabled for activation"
-            );
-        }
+        if (edit.enabled()) inputs.requireProcessing();
         VariableDefinition definition = variables.get(
             source.accountId(),
             source.deviceType(),
@@ -114,13 +105,12 @@ public class VariableBindings {
                 revision.state() != VariableRevisionState.PUBLISHED ||
                 !source.active())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
+            throw DeviceFailure.VARIABLE_BINDING_NOT_READY.because(
                 "Binding needs a published variable and active source"
             );
         }
-        VariableBinding previous = rows
-            .bindings(source.sourceId())
+        List<VariableBinding> bound = rows.bindings(source.sourceId());
+        VariableBinding previous = bound
             .stream()
             .filter(binding -> binding.variableId().equals(edit.variableId()))
             .findFirst()
@@ -128,48 +118,10 @@ public class VariableBindings {
         int currentVersion =
             previous == null ? VariablePolicy.UNBOUND_BINDING_VERSION : previous.version();
         if (edit.expectedVersion() != currentVersion) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding changed; reload");
+            throw DeviceFailure.VARIABLE_BINDING_CHANGED.because("Binding changed; reload");
         }
-        if (!revision.contract().inputs().keySet().equals(edit.inputPaths().keySet())) {
-            throw new IllegalArgumentException("Input aliases must match the published revision");
-        }
-        var policy = retention.policy(SourceRuntimeJson.objectMap(mapper, source.mappingJson()));
-        for (var entry : edit.inputPaths().entrySet()) {
-            if (
-                entry.getValue() == null ||
-                !entry.getValue().matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){0,3}")
-            ) {
-                throw new IllegalArgumentException("Invalid input path");
-            }
-            if (edit.enabled() && !retention.retained(policy, entry.getValue())) {
-                throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Retain numeric input " + entry.getValue() + " before activation"
-                );
-            }
-            if (edit.enabled() && policy != null) {
-                var inputUnit = revision.contract().inputs().get(entry.getKey()).unit();
-                boolean compatible = policy
-                    .fields()
-                    .stream()
-                    .anyMatch(
-                        field ->
-                            field.path().equals(entry.getValue()) &&
-                            field.unit().equals(inputUnit.symbol())
-                    );
-                if (!compatible) throw new IllegalArgumentException(
-                    "Input unit differs from retained field metadata"
-                );
-            }
-        }
-        if (
-            edit.enabled() &&
-            (previous == null || !previous.enabled()) &&
-            rows.bindings(source.sourceId()).stream().filter(VariableBinding::enabled).count() >=
-                VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
-        ) {
-            throw new IllegalArgumentException("At most 32 enabled variables per source");
-        }
+        inputs.requireRetained(source.mappingJson(), revision.contract(), edit);
+        if (edit.enabled() && (previous == null || !previous.enabled())) requireCapacity(bound);
         rows.save(
             actor,
             new VariableBinding(
@@ -184,5 +136,15 @@ public class VariableBindings {
             previous == null
         );
         bundles.rebuild(source);
+    }
+
+    private static void requireCapacity(List<VariableBinding> bound) {
+        if (
+            bound.stream().filter(VariableBinding::enabled).count() >=
+            VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
+        ) throw new InvalidRequestException(
+            DeviceMessages.SOURCE_VARIABLE_LIMIT_REACHED,
+            VariablePolicy.MAX_ENABLED_SOURCE_BINDINGS
+        );
     }
 }

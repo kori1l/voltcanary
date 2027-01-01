@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.analytics.domain.RiskLevel;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 
 import com.voltcanary.analytics.domain.AnalyticsJobStatus;
@@ -140,7 +141,7 @@ class AnalyticsTransactionBoundaryTest {
         risk.setId(UUID.randomUUID());
         risk.setDeviceId(device);
         risk.setScore(0);
-        risk.setLevel("LOW");
+        risk.setLevel(RiskLevel.LOW);
         risk.setCalculatedAt(now);
         risk.setWindowStart(now.minusSeconds(60));
         risk.setWindowEnd(now);

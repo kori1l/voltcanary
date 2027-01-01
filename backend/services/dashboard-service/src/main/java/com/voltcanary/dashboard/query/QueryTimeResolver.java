@@ -9,6 +9,8 @@ import com.voltcanary.dashboard.contract.QueryTypes.Preset;
 import com.voltcanary.dashboard.contract.QueryTypes.Time;
 import com.voltcanary.dashboard.contract.QueryTypes.TimeMode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,11 +32,12 @@ public class QueryTimeResolver {
     public Frame resolve(Time inherited, Time override, Compare comparison, Instant asOf) {
         boolean local =
             override != null && override.mode() != null && override.mode() != TimeMode.INHERITED;
-        Time selected = local ? override : inherited == null ? Time.defaultTime() : inherited;
+        Time dashboard = inherited == null ? Time.defaultTime() : inherited;
+        Time selected = local ? override : dashboard;
         ZoneId zone;
         try {
             zone = selected.timezone() == null ? DEFAULT_TIMEZONE : ZoneId.of(selected.timezone());
-        } catch (RuntimeException exception) {
+        } catch (DateTimeException exception) {
             throw invalid("Unknown IANA timezone");
         }
         Instant from;
@@ -103,6 +106,6 @@ public class QueryTimeResolver {
     }
 
     private DashboardFailure invalid(String message) {
-        return new DashboardFailure("VALIDATION_ERROR", message, "time");
+        return new DashboardFailure(DashboardFailureCode.VALIDATION_ERROR, message, "time");
     }
 }

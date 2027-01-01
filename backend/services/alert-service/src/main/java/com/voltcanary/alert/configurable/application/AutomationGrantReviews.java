@@ -22,11 +22,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /** One owner lifecycle: preview, exact confirmation, durable receipt recovery and monotone revoke. */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AutomationGrantReviews {
 
     public record Created(UUID grantId, UUID ruleId, String createdEpoch) {}
@@ -143,11 +145,22 @@ public class AutomationGrantReviews {
         try {
             return view(reviews.complete(account, actor, id));
         } catch (RuntimeException failure) {
+            // Any failure here leaves the effect uncertain. The owner reconciles it later.
+            log.warn(
+                "grantEffectUncertain id={} reason={}",
+                id,
+                failure.getClass().getSimpleName()
+            );
             String code =
                 failure instanceof VclException typed ? typed.code() : "GRANT_EFFECT_UNCERTAIN";
             try {
                 return view(reviews.unknown(account, actor, id, code));
             } catch (RuntimeException unavailable) {
+                log.warn(
+                    "grantUncertaintyNotStored id={} reason={}",
+                    id,
+                    unavailable.getClass().getSimpleName()
+                );
                 return view(started, GrantReviewStatus.UNKNOWN, code);
             }
         }
@@ -238,9 +251,19 @@ public class AutomationGrantReviews {
         try {
             return revocation(revocations.complete(actor, started.id()));
         } catch (RuntimeException failure) {
+            log.warn(
+                "grantRevocationUncertain id={} reason={}",
+                started.id(),
+                failure.getClass().getSimpleName()
+            );
             try {
                 return revocation(revocations.unknown(actor, started.id()));
             } catch (RuntimeException unavailable) {
+                log.warn(
+                    "grantUncertaintyNotStored id={} reason={}",
+                    id,
+                    unavailable.getClass().getSimpleName()
+                );
                 return new RevocationView(
                     started.id(),
                     started.receiptId(),

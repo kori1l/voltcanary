@@ -41,7 +41,7 @@ export function ConfirmDialog({
             className="danger-button"
             disabled={busy || (reasonRequired && !reason.trim())}
           >
-            {busy ? "Working…" : title}
+            {busy ? t("components.working") : title}
           </button>
         </>
       }

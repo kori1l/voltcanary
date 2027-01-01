@@ -1,24 +1,36 @@
+import { ControlAction } from "./assistantStates";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import {
   ConversationRequestStatus,
   CONVERSATION_MESSAGE_MAX_CHARACTERS,
 } from "./conversationProtocol";
-import { ReviewedPlanStatus, ConversationResourceStatus } from "./aiAgentApi";
+import {
+  ReviewedPlanStatus,
+  ConversationResourceStatus,
+  AgentPlanPlanningStatus,
+  executeAgentPlan,
+  getAgentPlan,
+  getDashboardTask,
+  type ExecutePlanResponse,
+} from "./aiAgentApi";
 import { HttpStatus } from "../api/httpStatus";
 import { isOneOf } from "../shared/valueMembership";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { t as translate } from "../i18n";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useCallback,
+  useEffectEvent,
+} from "react";
 import {
   ApiError,
   isAuthenticated,
   sessionIdentityRevision,
   subscribeSession,
 } from "../api/client";
-import {
-  executeAgentPlan,
-  getAgentPlan,
-  getDashboardTask,
-  type ExecutePlanResponse,
-} from "./aiAgentApi";
 import {
   lastAssistantTask,
   rememberAssistantTask,
@@ -35,9 +47,11 @@ import {
   submitConversationMessage,
   type SavedConversation,
   type SubmittedMessage,
+  answerRequirement,
+  getRequirements,
+  type RequirementSnapshot,
 } from "./conversationApi";
 import { saveConversationDraft } from "./conversationDrafts";
-import { answerRequirement, getRequirements, type RequirementSnapshot } from "./conversationApi";
 import { planMutates } from "./planPolicy";
 import { choiceContext } from "./questionChoice";
 import type { QuestionChoice } from "./assistantStates";
@@ -80,6 +94,9 @@ export function useServerConversation() {
   const generation = useRef(INITIAL_ASYNC_GENERATION),
     pending = useRef(false),
     mounted = useRef(true);
+  /** Conversation requested while the history is still being restored. It starts afterwards. */
+  const recovering = useRef(false),
+    requestedStart = useRef<{ context: Record<string, unknown>; draft: string } | null>(null);
   const retry = useRef<{ fingerprint: string; body: SubmittedMessage } | null>(null);
   const requirementRetry = useRef<{
     planId: string;
@@ -95,30 +112,42 @@ export function useServerConversation() {
       generation.current++;
     };
   }, []);
-  function active(version: number, actor: number) {
-    return mounted.current && version === generation.current && actor === sessionIdentityRevision();
-  }
-  async function refreshHistory(version: number, actor: number, before?: string) {
-    const result = await listConversations(before);
-    if (active(version, actor)) {
-      setHistory((items) =>
-        before
-          ? [
-              ...items,
-              ...result.conversations.items.filter(
-                (item) => !items.some((old) => old.id === item.id),
-              ),
-            ]
-          : result.conversations.items,
-      );
-      setHistoryCursor(result.conversations.nextCursor);
-    }
-    return result;
-  }
-  useEffect(() => {
+  const active = useCallback(
+    (version: number, actor: number) =>
+      mounted.current && version === generation.current && actor === sessionIdentityRevision(),
+    [],
+  );
+  const refreshHistory = useCallback(
+    async (version: number, actor: number, before?: string) => {
+      const result = await listConversations(before);
+      if (active(version, actor)) {
+        setHistory((items) =>
+          before
+            ? [
+                ...items,
+                ...result.conversations.items.filter(
+                  (item) => !items.some((old) => old.id === item.id),
+                ),
+              ]
+            : result.conversations.items,
+        );
+        setHistoryCursor(result.conversations.nextCursor);
+      }
+      return result;
+    },
+    [active],
+  );
+  const startRequested = useEffectEvent(() => {
+    const requested = requestedStart.current;
+    requestedStart.current = null;
+    if (requested) void newConversation(requested.context, requested.draft);
+  });
+  useTriggeredEffect([identity], [active, refreshHistory], () => {
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     pending.current = false;
+    recovering.current = false;
+    requestedStart.current = null;
     retry.current = null;
     requirementRetry.current = null;
     setConversation(fresh());
@@ -132,30 +161,33 @@ export function useServerConversation() {
       return;
     }
     pending.current = true;
+    recovering.current = true;
     setBusy(true);
     setPhase("recovering");
     void (async () => {
       try {
         const result = await refreshHistory(version, actor);
-        if (result.activeConversationId && active(version, actor)) {
+        if (result.activeConversationId && !requestedStart.current && active(version, actor)) {
           const restored = await hydrate(await getConversation(result.activeConversationId));
-          if (active(version, actor)) setConversation(restored);
+          if (active(version, actor) && !requestedStart.current) setConversation(restored);
         }
       } catch (failure) {
         if (active(version, actor))
           setError(
             failure instanceof Error
               ? failure.message
-              : t("aiAgent.historyUnavailableRefreshTheConversation"),
+              : translate("aiAgent.historyUnavailableRefreshTheConversation"),
           );
       } finally {
         if (active(version, actor)) {
           pending.current = false;
+          recovering.current = false;
           setBusy(false);
+          startRequested();
         }
       }
     })();
-  }, [identity]);
+  });
   function patch(values: Partial<Conversation>) {
     if (values.draft !== undefined)
       setDraftSaved(
@@ -164,7 +196,10 @@ export function useServerConversation() {
     setConversation((previous) => ({ ...previous, ...values }));
   }
   async function newConversation(context: Record<string, unknown> = {}, draft = "") {
-    if (pending.current) return;
+    if (pending.current) {
+      if (recovering.current) requestedStart.current = { context, draft };
+      return;
+    }
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     retry.current = null;
@@ -250,11 +285,15 @@ export function useServerConversation() {
       }
     }
   }
-  useEffect(() => {
+  const pollPendingRequest = useEffectEvent(reload);
+  useTriggeredEffect([conversation.id], [conversation.pendingStatus], () => {
     if (conversation.pendingStatus !== ConversationRequestStatus.PENDING) return;
-    const timer = window.setInterval(() => void reload(), PENDING_REQUEST_POLL_INTERVAL_MS);
+    const timer = window.setInterval(
+      () => void pollPendingRequest(),
+      PENDING_REQUEST_POLL_INTERVAL_MS,
+    );
     return () => window.clearInterval(timer);
-  }, [conversation.id, conversation.pendingStatus]);
+  });
   async function answerTypedName(
     previous: Conversation,
     text: string,
@@ -369,7 +408,7 @@ export function useServerConversation() {
             expectedRevision: previous.revision,
             text,
             context: previous.context,
-            ...(continuation && !continueStepId ? { parentPlanId: previous.plan!.planId } : {}),
+            ...(continuation && !continueStepId ? { parentPlanId: previous.plan?.planId } : {}),
             automatic,
             displayText,
             continueStepId,
@@ -420,7 +459,7 @@ export function useServerConversation() {
         response.pendingStatus === ConversationRequestStatus.COMPLETED &&
         plan.actions.length &&
         !planMutates(plan) &&
-        plan.planningStatus !== "NEEDS_INPUT" &&
+        plan.planningStatus !== AgentPlanPlanningStatus.NEEDS_INPUT &&
         !plan.execution
       ) {
         setPhase("reading");
@@ -546,10 +585,10 @@ export function useServerConversation() {
     );
     void reload();
   }
-  async function control(action: "CANCEL" | "RETRY" | "RESUME", stepId: string | null = null) {
+  async function control(action: ControlAction, stepId: string | null = null) {
     const previous = current.current,
       plan = previous.orchestration;
-    if (!plan || (pending.current && action !== "CANCEL")) return;
+    if (!plan || (pending.current && action !== ControlAction.CANCEL)) return;
     const version = ++generation.current,
       actor = sessionIdentityRevision();
     pending.current = true;

@@ -1,12 +1,6 @@
 import { ConnectorSetup } from "./ConnectorSetup";
-import {
-  Connector,
-  connectorSchema,
-  SourceKind,
-  SourceProtocol,
-  sourceProtocolSchema,
-  sourceKindSchema,
-} from "../sourceConnection";
+import { connectorSchema, sourceKindSchema, sourceProtocolSchema } from "../sourceConnection";
+import { DataSourceProtocol, DataSourceType } from "../deviceContract";
 import { useTranslation } from "react-i18next";
 import { TelemetryTemplatePanel } from "./TelemetryTemplatePanel";
 import { formatEnum } from "./deviceDetailsFormatting";
@@ -18,6 +12,26 @@ import { SourceMappingLauncher } from "./SourceMappingLauncher";
 
 import { useDeviceRegistryActions } from "./useDeviceRegistryActions";
 import { DEFAULT_METRIC_DEFINITIONS } from "../../features/telemetry/model/telemetry.constants";
+const sourceTypes = [
+  DataSourceType.SMART_PLUG,
+  DataSourceType.SENSOR,
+  DataSourceType.SIMULATOR,
+  DataSourceType.MQTT,
+  DataSourceType.API,
+  DataSourceType.CSV,
+  DataSourceType.CUSTOM,
+];
+const sourceProtocols = [
+  DataSourceProtocol.REST,
+  DataSourceProtocol.MQTT,
+  DataSourceProtocol.CSV,
+  DataSourceProtocol.WEBHOOK,
+  DataSourceProtocol.VENDOR_API,
+  DataSourceProtocol.HTTP_POLLING,
+  DataSourceProtocol.MODBUS_TCP,
+  DataSourceProtocol.OPC_UA,
+];
+
 export function DeviceConfigurationPanel({
   registry,
   sourceToken,
@@ -113,7 +127,7 @@ export function DeviceConfigurationPanel({
                 value={dataSourceType}
                 onChange={(event) => setDataSourceType(sourceKindSchema.parse(event.target.value))}
               >
-                {Object.values(SourceKind).map((value) => (
+                {sourceTypes.map((value) => (
                   <option value={value} key={value}>
                     {formatEnum(value)}
                   </option>
@@ -128,7 +142,7 @@ export function DeviceConfigurationPanel({
                   setDataSourceProtocol(sourceProtocolSchema.parse(event.target.value))
                 }
               >
-                {[...Object.values(SourceProtocol), ...Object.values(Connector)].map((value) => (
+                {sourceProtocols.map((value) => (
                   <option value={value} key={value}>
                     {formatEnum(value)}
                   </option>

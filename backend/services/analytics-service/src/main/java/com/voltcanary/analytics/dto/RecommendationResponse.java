@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.dto;
 
+import com.voltcanary.analytics.domain.RecommendationPriority;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,6 +9,6 @@ public record RecommendationResponse(
     UUID deviceId,
     String title,
     String description,
-    String priority,
+    RecommendationPriority priority,
     Instant createdAt
 ) {}

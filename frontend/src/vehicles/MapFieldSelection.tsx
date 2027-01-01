@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getTelemetryFields } from "../telemetry/telemetryFieldsApi";
+const MAX_INSPECTED_DEVICES = 20;
 const defaults = [
   "transport.routeShortName",
   "transport.direction",
@@ -24,13 +25,15 @@ export function MapFieldSelection({
   const { t } = useTranslation();
   const [fields, setFields] = useState<{ key: string; label: string; display: boolean }[]>([]),
     [error, setError] = useState("");
-  const ids = deviceIds.join(",");
+  const ids = JSON.stringify(deviceIds.slice(0, MAX_INSPECTED_DEVICES));
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setError("");
     void Promise.all(
-      deviceIds.slice(0, 20).map((id) => getTelemetryFields(id, undefined, controller.signal)),
+      (JSON.parse(ids) as string[]).map((id) =>
+        getTelemetryFields(id, undefined, controller.signal),
+      ),
     )
       .then((values) => {
         if (active)

@@ -13,14 +13,16 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -136,7 +138,8 @@ class DashboardPreparationRepairTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             compiler,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new ObjectMapper()
         );
         var result = service.prepare(
             user,
@@ -243,7 +246,8 @@ class DashboardPreparationRepairTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             compiler,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new ObjectMapper()
         );
         var result = service.prepare(user, plan.userMessage(), input, null, null, "Bearer owner");
         assertThat(result.plan().actions()).isEmpty();
@@ -251,7 +255,8 @@ class DashboardPreparationRepairTest {
         var remembered = new PlanClarifications(
             mock(PlanStore.class),
             contexts,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            Clock.systemUTC()
         ).remember(result.context(), result.plan(), input, 2, UUID.randomUUID(), List.of());
         var state = (Map<?, ?>) remembered.context().get("_clarification");
         var values = (Map<?, ?>) state.get("input");

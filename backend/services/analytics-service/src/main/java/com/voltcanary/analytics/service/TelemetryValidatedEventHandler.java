@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.common.events.telemetry.TelemetryValidatedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

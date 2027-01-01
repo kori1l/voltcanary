@@ -47,51 +47,14 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             access.target(dataset);
             NativeSharedMutationChecks.writer(access);
             expire(connection, account);
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT id,actor_id,dataset_id,schema_revision FROM cfg_row_review WHERE account_id=? AND reservation_key=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, key);
-                try (var rows = query.executeQuery()) {
-                    if (rows.next()) {
-                        require(
-                            actor.equals(rows.getObject("actor_id", UUID.class)) &&
-                                dataset.equals(rows.getObject("dataset_id", UUID.class)) &&
-                                revision == rows.getLong("schema_revision"),
-                            "IDEMPOTENCY_KEY_REUSED"
-                        );
-                        var reused = NativeRowReviewRows.locked(
-                            connection,
-                            account,
-                            actor,
-                            rows.getObject("id", UUID.class)
-                        );
-                        NativeSharedMutationChecks.review(access, reused);
-                        return reused;
-                    }
-                }
+            UUID existing = reserved(connection, account, actor, dataset, revision, key);
+            if (existing != null) {
+                var reused = NativeRowReviewRows.locked(connection, account, actor, existing);
+                NativeSharedMutationChecks.review(access, reused);
+                return reused;
             }
             NativeRowTransactions.head(connection, account, dataset, revision);
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_row_review WHERE account_id=? AND status IN (?,?,?,?)"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, NativeReviewStatus.RESERVED.name());
-                query.setString(3, NativeReviewStatus.PREPARED.name());
-                query.setString(4, NativeReviewStatus.APPLYING.name());
-                query.setString(5, NativeReviewStatus.UNKNOWN.name());
-                try (var rows = query.executeQuery()) {
-                    rows.next();
-                    require(
-                        rows.getLong(1) < NativeReviewLimits.MAX_ACTIVE_ROW_REVIEWS,
-                        "REVIEW_QUOTA"
-                    );
-                }
-            }
+            requireCapacity(connection, account);
             UUID id = UUID.randomUUID();
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -120,6 +83,57 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
         });
     }
 
+    private static UUID reserved(
+        Connection connection,
+        UUID account,
+        UUID actor,
+        UUID dataset,
+        long revision,
+        String key
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT id,actor_id,dataset_id,schema_revision FROM cfg_row_review WHERE account_id=? AND reservation_key=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, key);
+            try (var rows = query.executeQuery()) {
+                if (rows.next()) {
+                    require(
+                        actor.equals(rows.getObject("actor_id", UUID.class)) &&
+                            dataset.equals(rows.getObject("dataset_id", UUID.class)) &&
+                            revision == rows.getLong("schema_revision"),
+                        "IDEMPOTENCY_KEY_REUSED"
+                    );
+                    return rows.getObject("id", UUID.class);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void requireCapacity(Connection connection, UUID account) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_row_review WHERE account_id=? AND status IN (?,?,?,?)"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, NativeReviewStatus.RESERVED.name());
+            query.setString(3, NativeReviewStatus.PREPARED.name());
+            query.setString(4, NativeReviewStatus.APPLYING.name());
+            query.setString(5, NativeReviewStatus.UNKNOWN.name());
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                require(
+                    rows.getLong(1) < NativeReviewLimits.MAX_ACTIVE_ROW_REVIEWS,
+                    "REVIEW_QUOTA"
+                );
+            }
+        }
+    }
+
     @Override
     public NativeRowReview prepare(UUID account, UUID actor, UUID id, VclDocument document) {
         return transactions.run(account, actor, (connection, access) -> {
@@ -138,22 +152,7 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                 ),
                 "REVIEW_STATE_CONFLICT"
             );
-            var spec = document.spec();
-            require(document.kind() == VclDocument.Kind.MUTATION, "MUTATION_REQUIRED");
-            require(
-                spec.at("/target/datasetId").asText().equals(review.datasetId().toString()) &&
-                    spec.at("/target/schemaRevision").asLong() == review.schemaRevision(),
-                "RESERVED_RESOURCE_MISMATCH"
-            );
-            require(
-                spec.path("reviewId").asText().equals(id.toString()) &&
-                    spec.path("mutationId").asText().equals(review.mutationId().toString()),
-                "RESERVED_RESOURCE_MISMATCH"
-            );
-            require(
-                spec.path("idempotencyKey").asText().equals(review.reservationKey()),
-                "IDEMPOTENCY_KEY_REUSED"
-            );
+            requireReserved(document, review);
             var dataset = NativeRowTransactions.head(
                 connection,
                 account,
@@ -175,22 +174,7 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
                     ? review.revision()
                     : Math.addExact(review.revision(), 1);
             String documentDigest = VclCanonical.sha256(canonical);
-            String digest = VclCanonical.sha256(
-                VclCanonical.encode(
-                    JsonNodeFactory.instance
-                        .objectNode()
-                        .put("version", "native-row-review-1")
-                        .put("reviewId", id.toString())
-                        .put("revision", revision)
-                        .put("accountId", account.toString())
-                        .put("actorId", actor.toString())
-                        .put("documentDigest", documentDigest)
-                        .put("scopeDigest", scope)
-                        .put("createdRecordId", review.createdRecordId().toString())
-                        .put("receiptId", review.receiptId().toString())
-                        .put("expiresAt", review.expiresAt().toString())
-                )
-            );
+            String digest = digest(review, revision, documentDigest, scope);
             String semantic = VclCanonical.semanticDigest(
                 NativeMutationValidation.PARSER.parse(canonical)
             );
@@ -211,6 +195,50 @@ public final class JdbcNativeRowReviews implements NativeRowReviews {
             );
             return NativeRowReviewRows.locked(connection, account, actor, id);
         });
+    }
+
+    /** The document must be written for exactly the identities that the review reserved. */
+    private static void requireReserved(VclDocument document, NativeRowReview review) {
+        var spec = document.spec();
+        require(document.kind() == VclDocument.Kind.MUTATION, "MUTATION_REQUIRED");
+        require(
+            spec.at("/target/datasetId").asText().equals(review.datasetId().toString()) &&
+                spec.at("/target/schemaRevision").asLong() == review.schemaRevision(),
+            "RESERVED_RESOURCE_MISMATCH"
+        );
+        require(
+            spec.path("reviewId").asText().equals(review.id().toString()) &&
+                spec.path("mutationId").asText().equals(review.mutationId().toString()),
+            "RESERVED_RESOURCE_MISMATCH"
+        );
+        require(
+            spec.path("idempotencyKey").asText().equals(review.reservationKey()),
+            "IDEMPOTENCY_KEY_REUSED"
+        );
+    }
+
+    private static String digest(
+        NativeRowReview review,
+        long revision,
+        String documentDigest,
+        String scope
+    ) {
+        return VclCanonical.sha256(
+            VclCanonical.encode(
+                JsonNodeFactory.instance
+                    .objectNode()
+                    .put("version", "native-row-review-1")
+                    .put("reviewId", review.id().toString())
+                    .put("revision", revision)
+                    .put("accountId", review.accountId().toString())
+                    .put("actorId", review.actorId().toString())
+                    .put("documentDigest", documentDigest)
+                    .put("scopeDigest", scope)
+                    .put("createdRecordId", review.createdRecordId().toString())
+                    .put("receiptId", review.receiptId().toString())
+                    .put("expiresAt", review.expiresAt().toString())
+            )
+        );
     }
 
     @Override

@@ -4,15 +4,25 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.events.telemetry.TransportContext;
+import com.voltcanary.telemetry.domain.PositionPoint;
 import com.voltcanary.telemetry.domain.PositionReadPolicy;
-import com.voltcanary.telemetry.dto.PositionEvidence.Point;
+import com.voltcanary.telemetry.domain.PositionTarget;
+import com.voltcanary.telemetry.domain.QualityFlag;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,10 +34,12 @@ public class PositionRepository {
     private final JdbcTemplate jdbc;
     private final boolean postgres;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
-    public PositionRepository(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public PositionRepository(JdbcTemplate jdbc, ObjectMapper mapper, Clock clock) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.clock = clock;
         postgres = Boolean.TRUE.equals(
             jdbc.execute(
                 (ConnectionCallback<Boolean>) connection ->
@@ -38,7 +50,7 @@ public class PositionRepository {
         );
     }
 
-    public void insert(TelemetryReceivedEvent event, UUID readingId, List<String> quality) {
+    public void insert(TelemetryReceivedEvent event, UUID readingId, Set<QualityFlag> quality) {
         String sql = """
         insert into telemetry.positions
         (reading_id,event_id,device_id,source_id,recorded_at,received_at,latitude,longitude,speed_kmh,heading_deg,quality,ignition,fuel_percent,odometer_km,transport_context,configured_fields)
@@ -64,12 +76,14 @@ public class PositionRepository {
             event.deviceId(),
             event.sourceId(),
             Timestamp.from(event.timestamp()),
-            Timestamp.from(event.receivedAt() == null ? Instant.now() : event.receivedAt()),
+            Timestamp.from(event.receivedAt() == null ? clock.instant() : event.receivedAt()),
             value(event, "latitude"),
             value(event, "longitude"),
             value(event, "speedKmh"),
             value(event, "headingDeg"),
-            quality.isEmpty() ? "OK" : String.join(",", quality),
+            quality.isEmpty()
+                ? QualityFlag.OK.name()
+                : quality.stream().map(QualityFlag::name).collect(Collectors.joining(",")),
             value(event, "ignition"),
             value(event, "fuelPercent"),
             value(event, "odometerKm"),
@@ -78,34 +92,107 @@ public class PositionRepository {
         );
     }
 
-    public Point latest(UUID device, String source, Instant asOf) {
-        return jdbc
-            .query(
-                "select * from telemetry.positions where device_id=? and source_id=? and recorded_at<=? order by recorded_at desc limit ?",
-                this::point,
-                device,
-                source,
-                Timestamp.from(asOf),
-                PositionReadPolicy.LATEST_ROWS
-            )
-            .stream()
-            .findFirst()
-            .orElse(null);
+    /**
+     * Newest position of every stream at or before the given time, in one statement. A stream
+     * without a position is absent. The inner limit keeps one index lookup per stream.
+     */
+    public Map<PositionTarget, PositionPoint> latest(
+        Collection<PositionTarget> targets,
+        Instant asOf
+    ) {
+        Map<PositionTarget, PositionPoint> points = new HashMap<>();
+        List<PositionTarget> streams = targets.stream().distinct().toList();
+        if (streams.isEmpty()) return points;
+        List<Object> arguments = new ArrayList<>();
+        arguments.add(Timestamp.from(asOf));
+        arguments.add(PositionReadPolicy.LATEST_ROWS);
+        bind(arguments, streams);
+        arguments.add(streams.size());
+        jdbc.query(
+            """
+            select p.*
+            from (
+              select stream.device_id, stream.source_id, (
+                select candidate.recorded_at from telemetry.positions candidate
+                where candidate.device_id=stream.device_id and candidate.source_id=stream.source_id
+                  and candidate.recorded_at<=?
+                order by candidate.recorded_at desc limit ?
+              ) recorded_at
+              from (values %s) stream(device_id,source_id)
+              limit ?
+            ) newest
+            join telemetry.positions p on p.device_id=newest.device_id
+              and p.source_id=newest.source_id and p.recorded_at=newest.recorded_at
+            """.formatted(placeholders(streams, "(cast(? as uuid),cast(? as varchar))")),
+            row -> {
+                points.put(target(row), point(row));
+            },
+            arguments.toArray()
+        );
+        return points;
     }
 
-    public List<Point> history(UUID device, String source, Instant from, Instant to) {
-        return jdbc.query(
-            "select * from telemetry.positions where device_id=? and source_id=? and recorded_at>? and recorded_at<=? order by recorded_at desc limit ?",
-            this::point,
-            device,
-            source,
-            Timestamp.from(from),
-            Timestamp.from(to),
-            PositionReadPolicy.HISTORY_PROBE_POINTS
+    /** Newest positions first, at most the probe limit for every stream, in one statement. */
+    public Map<PositionTarget, List<PositionPoint>> history(
+        Collection<PositionTarget> targets,
+        Instant from,
+        Instant to
+    ) {
+        Map<PositionTarget, List<PositionPoint>> points = new HashMap<>();
+        List<PositionTarget> streams = targets.stream().distinct().toList();
+        if (streams.isEmpty()) return points;
+        List<Object> arguments = new ArrayList<>();
+        bind(arguments, streams);
+        arguments.add(Timestamp.from(from));
+        arguments.add(Timestamp.from(to));
+        arguments.add(PositionReadPolicy.HISTORY_PROBE_POINTS);
+        jdbc.query(
+            """
+            select * from (
+              select p.*, row_number() over(
+                partition by device_id,source_id order by recorded_at desc
+              ) newest_rank
+              from telemetry.positions p
+              where (device_id,source_id) in (%s) and recorded_at>? and recorded_at<=?
+            ) ranked
+            where newest_rank<=?
+            order by device_id,source_id,recorded_at desc
+            """.formatted(placeholders(streams, "(?,?)")),
+            row -> {
+                points.computeIfAbsent(target(row), ignored -> new ArrayList<>()).add(point(row));
+            },
+            arguments.toArray()
+        );
+        return points;
+    }
+
+    private static String placeholders(List<PositionTarget> streams, String row) {
+        return String.join(",", Collections.nCopies(streams.size(), row));
+    }
+
+    private static void bind(List<Object> arguments, List<PositionTarget> streams) {
+        for (PositionTarget stream : streams) {
+            arguments.add(stream.deviceId());
+            arguments.add(stream.sourceId());
+        }
+    }
+
+    private static PositionTarget target(ResultSet row) throws SQLException {
+        return new PositionTarget(
+            row.getObject("device_id", UUID.class),
+            row.getString("source_id")
         );
     }
 
-    public List<Point> recordings(
+    public int deleteBefore(UUID device, Instant before) {
+        return jdbc.update(
+            "delete from telemetry.positions where device_id=? and recorded_at<?",
+            device,
+            Timestamp.from(before)
+        );
+    }
+
+    public List<PositionPoint> recordings(
         UUID device,
         String source,
         Instant after,
@@ -114,7 +201,7 @@ public class PositionRepository {
     ) {
         return jdbc.query(
             "select * from telemetry.positions where device_id=? and source_id=? and recorded_at>? and recorded_at<=? order by recorded_at asc limit ?",
-            this::point,
+            (row, index) -> point(row),
             device,
             source,
             Timestamp.from(after),
@@ -123,8 +210,8 @@ public class PositionRepository {
         );
     }
 
-    private Point point(ResultSet row, int index) throws SQLException {
-        return new Point(
+    private PositionPoint point(ResultSet row) throws SQLException {
+        return new PositionPoint(
             row.getTimestamp("recorded_at").toInstant(),
             row.getTimestamp("received_at").toInstant(),
             row.getDouble("latitude"),

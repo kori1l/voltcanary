@@ -16,6 +16,9 @@ BODY_LIMIT_METHODS = {"POST", "PUT", "PATCH"}
 
 logger = logging.getLogger("voltcanary.ml.internal_boundary")
 
+# HTTP status, machine-readable code and message.
+Rejection = tuple[int, str, str]
+
 
 class InternalBoundaryMiddleware:
     def __init__(
@@ -39,8 +42,7 @@ class InternalBoundaryMiddleware:
         if path not in OPEN_PROBE_PATHS and current_settings.ml_internal_auth_required:
             rejection = self._auth_rejection(path, headers, current_settings)
             if rejection is not None:
-                status_code, code, message = rejection
-                await self._reject(scope, receive, send, status_code, code, message)
+                await self._reject(scope, receive, send, rejection)
                 return
 
         if method in BODY_LIMIT_METHODS and path in BODY_LIMIT_PATHS:
@@ -50,15 +52,7 @@ class InternalBoundaryMiddleware:
                     path, headers, receive, max_bytes
                 )
                 if rejection is not None:
-                    status_code, code, message = rejection
-                    await self._reject(
-                        scope,
-                        receive,
-                        send,
-                        status_code,
-                        code,
-                        message,
-                    )
+                    await self._reject(scope, receive, send, rejection)
                     return
                 receive = limited_receive
 
@@ -69,7 +63,7 @@ class InternalBoundaryMiddleware:
         path: str,
         headers: Headers,
         current_settings: Settings,
-    ) -> tuple[int, str, str] | None:
+    ) -> Rejection | None:
         configured_token = current_settings.internal_service_token
         if not configured_token:
             self._log_rejection(path, 403, "internal_auth_not_configured", headers)
@@ -102,7 +96,7 @@ class InternalBoundaryMiddleware:
         headers: Headers,
         receive: Receive,
         max_bytes: int,
-    ) -> tuple[Receive, tuple[int, str, str] | None]:
+    ) -> tuple[Receive, Rejection | None]:
         content_length = headers.get("content-length")
         if content_length:
             try:
@@ -164,10 +158,9 @@ class InternalBoundaryMiddleware:
         scope: Scope,
         receive: Receive,
         send: Send,
-        status_code: int,
-        code: str,
-        message: str,
+        rejection: Rejection,
     ) -> None:
+        status_code, code, message = rejection
         response = JSONResponse(
             status_code=status_code,
             content={"detail": {"code": code, "message": message}},

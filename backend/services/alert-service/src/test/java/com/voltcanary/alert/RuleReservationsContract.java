@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.alert.configurable.port.RuleReservationStore;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -65,7 +66,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
                 int status = 200;
                 byte[] bytes;
                 if (
-                    !"dev-internal-token".equals(
+                    !IsolatedTestEnvironment.INTERNAL_TOKEN.equals(
                         exchange.getRequestHeaders().getFirst("X-Internal-Service-Token")
                     )
                 ) {
@@ -290,7 +291,7 @@ abstract class RuleReservationsContract extends SignedUserTest {
         UUID actor = actor();
         var unsigned = new HttpHeaders();
         unsigned.set("X-User-Id", actor.toString());
-        unsigned.set("X-Internal-Service-Token", "dev-internal-token");
+        unsigned.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         var denied = http.exchange(
             "/alert-rules/configurable/review-reservations",
             HttpMethod.POST,

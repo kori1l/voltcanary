@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.adapter.HttpDashboardCapabilityEvidence;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -95,7 +96,7 @@ class CapabilitySourceEvidenceHttpTest {
                 assertThatThrownBy(() ->
                     adapter.read("Bearer test", device)
                 ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-                    assertThat(failure.code()).isEqualTo("INVALID_READ_RESPONSE")
+                    assertThat(failure.code()).isEqualTo(DashboardFailureCode.INVALID_READ_RESPONSE)
                 );
             }
             latest.set("[]");
@@ -114,7 +115,7 @@ class CapabilitySourceEvidenceHttpTest {
             fields.set(records.toString());
             assertThatThrownBy(() -> adapter.read("Bearer test", device)).isInstanceOfSatisfying(
                 DashboardFailure.class,
-                failure -> assertThat(failure.code()).isEqualTo("LIMIT_EXCEEDED")
+                failure -> assertThat(failure.code()).isEqualTo(DashboardFailureCode.LIMIT_EXCEEDED)
             );
             fields.set("[{\"key\":false,\"type\":\"number\"}]");
             assertThatThrownBy(() -> adapter.read("Bearer test", device)).isInstanceOf(
@@ -130,7 +131,7 @@ class CapabilitySourceEvidenceHttpTest {
                 assertThatThrownBy(() ->
                     adapter.read("Bearer test", device)
                 ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-                    assertThat(failure.code()).isEqualTo("INVALID_READ_RESPONSE")
+                    assertThat(failure.code()).isEqualTo(DashboardFailureCode.INVALID_READ_RESPONSE)
                 );
             }
         } finally {

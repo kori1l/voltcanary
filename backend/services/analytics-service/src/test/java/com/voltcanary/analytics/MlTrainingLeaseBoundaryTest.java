@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.voltcanary.analytics.domain.MlModelFamily;
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
 import com.voltcanary.analytics.service.MlTrainingLeases;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -43,7 +45,9 @@ class MlTrainingLeaseBoundaryTest {
             var repository = new JpaRepositoryFactory(entityManager).getRepository(
                 MlTrainingRunRepository.class
             );
-            var proxy = new ProxyFactory(new MlTrainingLeases(repository, entityManager));
+            var proxy = new ProxyFactory(
+                new MlTrainingLeases(repository, new ManagedRows(entityManager), Clock.systemUTC())
+            );
             proxy.setProxyTargetClass(true);
             proxy.addAdvice(
                 new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource())

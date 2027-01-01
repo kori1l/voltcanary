@@ -2,7 +2,9 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.source.SourceStatus;
+import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.domain.SourceBindingDefinition;
 import com.voltcanary.device.configurable.port.SourceBindingCatalog;
 import com.voltcanary.device.domain.DataSource;
@@ -13,11 +15,13 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclSourceBindingDescription;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +33,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     private record Account(UUID id, String scope) {}
 
-    private record Current(DataSource source, String deviceStatus, String configurationDigest) {}
+    private record Current(DataSource source, DeviceStatus deviceStatus, String configurationDigest) {}
 
-    private record SourceRow(DataSource source, String deviceStatus) {}
+    private record SourceRow(DataSource source, DeviceStatus deviceStatus) {}
 
     private record Stored(
         UUID sourceId,
@@ -44,7 +48,9 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
     ) {}
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
     private final jakarta.persistence.EntityManager entities;
+    private final Clock clock;
     private final VclParser parser = new VclParser();
 
     @Override
@@ -80,18 +86,18 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                 .map(com.voltcanary.common.events.telemetry.TelemetryFieldPolicy.Field::key)
                 .toList()
         );
+        var created = new java.util.ArrayList<Object[]>();
         for (var field : fields) {
-            if (!identities.containsKey(field.key())) {
+            identities.computeIfAbsent(field.key(), key -> {
                 UUID id = UUID.randomUUID();
-                jdbc.update(
-                    "INSERT INTO cfg_source_field_identity(source_id,field_key,field_id) VALUES(?,?,?)",
-                    source.getId(),
-                    field.key(),
-                    id
-                );
-                identities.put(field.key(), id);
-            }
+                created.add(new Object[] { source.getId(), key, id });
+                return id;
+            });
         }
+        if (!created.isEmpty()) jdbc.batchUpdate(
+            "INSERT INTO cfg_source_field_identity(source_id,field_key,field_id) VALUES(?,?,?)",
+            created
+        );
         var projected = SourceBindingDefinition.project(
             current.source(),
             revision,
@@ -126,7 +132,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         var payload = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         if (source.getMappingJson() != null) {
             try {
-                var mapping = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                var mapping = PlainJson.MAPPER.readTree(
                     source.getMappingJson()
                 );
                 for (String key : java.util.List.of(
@@ -186,7 +192,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
         );
         Account account = account(actorId);
         Current current = current(account.id(), sourceId);
-        if (!"ACTIVE".equals(current.deviceStatus())) throw new VclException(
+        if (current.deviceStatus() != DeviceStatus.ACTIVE) throw new VclException(
             "SOURCE_BINDING_UNAVAILABLE",
             ""
         );
@@ -256,7 +262,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
             head.digest()
         );
         boolean active =
-            "ACTIVE".equals(current.deviceStatus()) &&
+            current.deviceStatus() == DeviceStatus.ACTIVE &&
             current.source().isEnabled() &&
             current.source().getStatus() == SourceStatus.ACTIVE;
         return java.util.Optional.of(
@@ -266,7 +272,7 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                 pin,
                 head.canonical(),
                 active,
-                java.time.Instant.now(),
+                clock.instant(),
                 "device-service"
             )
         );
@@ -316,7 +322,10 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
                     value.setEnabled(row.getBoolean("enabled"));
                     value.setMappingJson(row.getString("mapping_json"));
                     value.setAdapterConfigJson(row.getString("adapter_config_json"));
-                    return new SourceRow(value, row.getString("device_status"));
+                    return new SourceRow(
+                        value,
+                        DeviceStatus.valueOf(row.getString("device_status"))
+                    );
                 },
                 sourceId,
                 account
@@ -342,15 +351,14 @@ public class JdbcSourceBindingCatalog implements SourceBindingCatalog {
 
     private Map<String, UUID> identities(UUID sourceId, java.util.List<String> keys) {
         var ids = new LinkedHashMap<String, UUID>();
-        for (String key : keys)
-            jdbc.query(
-                "SELECT field_id FROM cfg_source_field_identity WHERE source_id=? AND field_key=?",
-                row -> {
-                    ids.put(key, row.getObject(1, UUID.class));
-                },
-                sourceId,
-                key
-            );
+        if (keys.isEmpty()) return ids;
+        named.query(
+            "SELECT field_key,field_id FROM cfg_source_field_identity WHERE source_id=:source AND field_key IN (:keys)",
+            Map.of("source", sourceId, "keys", keys),
+            row -> {
+                ids.put(row.getString(1), row.getObject(2, UUID.class));
+            }
+        );
         return ids;
     }
 

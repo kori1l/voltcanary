@@ -12,9 +12,10 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
+import com.voltcanary.aiagent.adapter.JdbcPlanStore;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.ConversationProperties;
-import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.controller.IntentPlanRecoveryController;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
@@ -23,7 +24,7 @@ import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
@@ -38,7 +39,9 @@ import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -265,7 +268,8 @@ class PlanRecoveryScenarioTest {
                 f.jdbc,
                 f.transactions,
                 new ConversationProperties(),
-                f.mapper
+                f.mapper,
+                Clock.systemUTC()
             );
             var config = new AiModelConfig();
             config.setId(UUID.randomUUID());
@@ -292,23 +296,27 @@ class PlanRecoveryScenarioTest {
             var properties = new PrimaryAssistantProperties();
             properties.setEnabled(true);
             assistant = new PrimaryAssistant(
-                new PrimaryAssistant.Ports(
-                    runtime,
-                    new PrimaryOrchestrationJournal(f.jdbc, f.store, f.mapper),
-                    f.store,
-                    conversations,
-                    reviews,
-                    resolver,
-                    configs,
-                    f.contexts,
-                    f.mapper,
-                    properties,
-                    null
-                )
+                runtime,
+                new PrimaryOrchestrationJournal(f.jdbc, f.store, f.mapper),
+                f.store,
+                conversations,
+                reviews,
+                resolver,
+                configs,
+                f.contexts,
+                f.mapper,
+                properties,
+                null,
+                Clock.systemUTC()
             );
             var identity = mock(JwtIdentityService.class);
             when(identity.parseBearerToken(f.session.authorization())).thenReturn(f.session.user());
-            recovery = new IntentPlanRecoveryController(f.store, identity, f.contexts);
+            recovery = new IntentPlanRecoveryController(
+                f.store,
+                identity,
+                f.contexts,
+                Clock.systemUTC()
+            );
         }
 
         private PlanResponse review(UUID id) {
@@ -449,7 +457,12 @@ class PlanRecoveryScenarioTest {
                 "update ai_reviewed_plans set claimed_at=? where claimed_at is not null",
                 past
             );
-            f.reviews.maintain();
+            new JdbcPlanStore(
+                f.jdbc,
+                f.mapper,
+                new AiTaskProperties(),
+                Clock.systemUTC()
+            ).maintain();
         }
 
         void expire(UUID plan) throws Exception {

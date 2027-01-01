@@ -2,11 +2,11 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclDocument;
@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -43,7 +42,6 @@ public final class WorkerDatasetAsOfReads {
         }
     }
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
@@ -51,15 +49,14 @@ public final class WorkerDatasetAsOfReads {
     private final NativeAsOfOwner asOf;
 
     public WorkerDatasetAsOfReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         VclWorkerIdentityProperties identity,
         WorkerSourceCaptureReads metadata,
         NativeAsOfOwner asOf
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         var target = properties.getDeviceService();
         reads = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("device-service");
@@ -140,13 +137,7 @@ public final class WorkerDatasetAsOfReads {
         ) {
             throw new VclException("DEPLOYMENT_INACTIVE", "");
         }
-        var bundle = bundles
-            .find(account, active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var request = new VclParser().readJson(body);
         var query = new VclParser().parse(request.path("document").toString());
         if (
@@ -181,37 +172,8 @@ public final class WorkerDatasetAsOfReads {
             ),
             VclWorkerAssertion.DEFAULT_LIFETIME_SECONDS
         );
-        byte[] result;
-        try {
-            result = switch (requestKind) {
-                case MANIFEST -> reads.workerDatasetAsOfManifest(
-                    assertion,
-                    dataset,
-                    body,
-                    deadline
-                );
-                case POINT, SPLIT -> reads.workerDatasetAsOf(
-                    assertion,
-                    dataset,
-                    body,
-                    deadline,
-                    requestKind == Request.SPLIT
-                );
-            };
-        } catch (ConfigurableOwnerReads.Failure failure) {
-            throw new VclException(failure.code().name(), "");
-        }
-        var response = new VclParser().readJson(result);
-        var manifest = requestKind == Request.MANIFEST ? response : response.path("readManifest");
-        if (
-            !dataset.toString().equals(manifest.path("datasetId").textValue()) ||
-            revision != manifest.path("schemaRevision").longValue() ||
-            !before.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
-            !before.accessScopeDigest().equals(manifest.path("accessScopeDigest").textValue()) ||
-            !before.generation().toString().equals(manifest.path("generation").textValue())
-        ) {
-            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-        }
+        byte[] result = fetch(assertion, dataset, body, deadline, requestKind);
+        requireManifest(result, requestKind, dataset, before, revision);
         var after = metadata.datasetDescription(account, epoch, dataset, revision);
         if (
             !before.schemaDigest().equals(after.schemaDigest()) ||
@@ -230,6 +192,55 @@ public final class WorkerDatasetAsOfReads {
             throw new VclException("DEPLOYMENT_CHANGED", "");
         }
         return result;
+    }
+
+    private byte[] fetch(
+        String assertion,
+        UUID dataset,
+        byte[] body,
+        long deadline,
+        Request requestKind
+    ) {
+        try {
+            return switch (requestKind) {
+                case MANIFEST -> reads.workerDatasetAsOfManifest(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline
+                );
+                case POINT, SPLIT -> reads.workerDatasetAsOf(
+                    assertion,
+                    dataset,
+                    body,
+                    deadline,
+                    requestKind == Request.SPLIT
+                );
+            };
+        } catch (ConfigurableOwnerReads.Failure failure) {
+            throw new VclException(failure.code().name(), "");
+        }
+    }
+
+    /** The answer must describe the same schema, scope and generation as the owner metadata. */
+    private static void requireManifest(
+        byte[] result,
+        Request requestKind,
+        UUID dataset,
+        VclDatasetDescription before,
+        long revision
+    ) {
+        var response = new VclParser().readJson(result);
+        var manifest = requestKind == Request.MANIFEST ? response : response.path("readManifest");
+        if (
+            !dataset.toString().equals(manifest.path("datasetId").textValue()) ||
+            revision != manifest.path("schemaRevision").longValue() ||
+            !before.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
+            !before.accessScopeDigest().equals(manifest.path("accessScopeDigest").textValue()) ||
+            !before.generation().toString().equals(manifest.path("generation").textValue())
+        ) {
+            throw new VclException("OWNER_SNAPSHOT_INVALID", "");
+        }
     }
 
     private static boolean declared(

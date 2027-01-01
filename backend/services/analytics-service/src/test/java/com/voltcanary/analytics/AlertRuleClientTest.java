@@ -7,15 +7,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.service.AlertRuleClient;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.web.JacksonRestClients;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 
 class AlertRuleClientTest {
 
@@ -24,7 +24,11 @@ class AlertRuleClientTest {
         var builder = JacksonRestClients.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AnalyticsDownstreamProperties();
-        var client = new AlertRuleClient(builder, properties, new AnalyticsInternalProperties());
+        var client = new AlertRuleClient(
+            builder,
+            properties,
+            InternalPropertiesFixture.internalProperties()
+        );
         var device = UUID.randomUUID();
         String uri =
             properties.getAlertService().getBaseUrl() +
@@ -36,8 +40,8 @@ class AlertRuleClientTest {
         server.reset();
         server.expect(requestTo(uri)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         assertThatThrownBy(() -> client.effectiveRules(device, "test")).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+            ApplicationFailure.class,
+            error -> assertThat(error.kind()).isEqualTo(FailureKind.UNAVAILABLE)
         );
         server.verify();
     }

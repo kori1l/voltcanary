@@ -4,10 +4,13 @@ import com.voltcanary.identity.config.IdentityJwtProperties;
 import com.voltcanary.identity.domain.RefreshToken;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.RefreshTokenRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -25,11 +28,13 @@ public class RefreshTokenService {
     private final TransactionTemplate requiresNewTransaction;
     private final SecureRandom secureRandom = new SecureRandom();
     private final long refreshTokenTtlSeconds;
+    private final Clock clock;
 
     public RefreshTokenService(
         RefreshTokenRepository refreshTokenRepository,
         PlatformTransactionManager transactionManager,
-        IdentityJwtProperties properties
+        IdentityJwtProperties properties,
+        Clock clock
     ) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
@@ -37,11 +42,12 @@ public class RefreshTokenService {
             TransactionDefinition.PROPAGATION_REQUIRES_NEW
         );
         this.refreshTokenTtlSeconds = properties.getRefreshTokenTtlSeconds();
+        this.clock = clock;
     }
 
     public IssuedRefreshToken issue(User user) {
         String token = randomToken();
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.setId(UUID.randomUUID());
@@ -58,33 +64,35 @@ public class RefreshTokenService {
     public RefreshToken validate(String token) {
         RefreshToken refreshToken = refreshTokenRepository
             .findByTokenHash(hash(token))
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid refresh token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_REFRESH_TOKEN)
+            );
 
         if (refreshToken.getRevokedAt() != null) {
             UUID userId = refreshToken.getUser().getId();
             requiresNewTransaction.executeWithoutResult(status -> revokeAllForUser(userId));
-            throw new AuthenticationFailedException("Refresh token revoked");
+            throw new AuthenticationFailedException(IdentityMessages.REFRESH_TOKEN_REVOKED);
         }
-        if (!refreshToken.getExpiresAt().isAfter(Instant.now())) {
-            throw new AuthenticationFailedException("Refresh token expired");
+        if (!refreshToken.getExpiresAt().isAfter(clock.instant())) {
+            throw new AuthenticationFailedException(IdentityMessages.REFRESH_TOKEN_EXPIRED);
         }
 
         return refreshToken;
     }
 
     public void revoke(RefreshToken refreshToken) {
-        refreshToken.setRevokedAt(Instant.now());
+        refreshToken.setRevokedAt(clock.instant());
         refreshTokenRepository.save(refreshToken);
     }
 
     @Transactional
     public int revokeAllForUser(UUID userId) {
-        return refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now());
+        return refreshTokenRepository.revokeAllActiveByUserId(userId, clock.instant());
     }
 
     @Transactional
     public long deleteExpired() {
-        return refreshTokenRepository.deleteByExpiresAtBefore(Instant.now());
+        return refreshTokenRepository.deleteByExpiresAtBefore(clock.instant());
     }
 
     public String hash(String token) {
@@ -93,7 +101,7 @@ public class RefreshTokenService {
                 token.getBytes(StandardCharsets.UTF_8)
             );
             return HexFormat.of().formatHex(digest);
-        } catch (Exception exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Failed to hash refresh token", exception);
         }
     }

@@ -5,6 +5,7 @@ import com.voltcanary.dashboard.application.DashboardDrafts;
 import com.voltcanary.dashboard.application.DashboardPublication;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.port.DashboardOwnership;
@@ -66,33 +67,21 @@ public class DashboardDraftController {
             : null;
         if (source != null && body.hasNonNull("definition")) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Choose definition or sourceRevision, not both",
                 "sourceRevision"
             );
         }
+        var change = new DashboardDrafts.Change(
+            ifMatch,
+            base,
+            source == null ? decoder.definition(body) : null,
+            source
+        );
         Draft saved =
             key == null
-                ? drafts.save(
-                      actor,
-                      authorization,
-                      id,
-                      ifMatch,
-                      base,
-                      source == null ? decoder.definition(body) : null,
-                      source
-                  )
-                : drafts.saveReviewed(
-                      actor,
-                      authorization,
-                      id,
-                      ifMatch,
-                      base,
-                      source == null ? decoder.definition(body) : null,
-                      source,
-                      key,
-                      body
-                  );
+                ? drafts.save(actor, authorization, id, change)
+                : drafts.saveReviewed(actor, authorization, id, change, key, body);
         return ResponseEntity.ok().eTag(saved.etag().toString()).body(saved);
     }
 

@@ -1,8 +1,11 @@
 package com.voltcanary.aiagent.llm.adapter;
 
 import com.voltcanary.aiagent.domain.AiAgentModelRun;
+import com.voltcanary.aiagent.domain.ModelRunStatus;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.repository.AiAgentModelRunRepository;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -12,12 +15,13 @@ import org.springframework.stereotype.Component;
 public class AiAgentModelRunRecorder {
 
     private final AiAgentModelRunRepository repository;
+    private final Clock clock;
 
     public void record(
         UUID accountId,
         UUID userId,
         AiResolvedModel model,
-        String status,
+        ModelRunStatus status,
         long latencyMs,
         String errorCode,
         String errorMessage,
@@ -40,16 +44,16 @@ public class AiAgentModelRunRecorder {
                 ? null
                 : errorMessage.substring(0, Math.min(1024, errorMessage.length()))
         );
-        run.setCreatedAt(Instant.now());
+        run.setCreatedAt(clock.instant());
         repository.save(run);
         var trace = new java.util.LinkedHashMap<String, Object>();
         trace.put("modelRunId", run.getId());
         trace.put("reviewId", planId);
-        trace.put("providerOutcome", status);
+        trace.put("providerOutcome", status.name());
         trace.put("latencyMs", latencyMs);
         com.voltcanary.aiagent.trace.AssistantTrace.event(
             "MODEL_RUN",
-            "OBSERVED",
+            TraceStatus.OBSERVED,
             errorCode,
             trace
         );

@@ -1,38 +1,50 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.TraceProperties;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
 import com.voltcanary.aiagent.conversation.ConversationStore;
-import com.voltcanary.aiagent.port.AssistantTraces;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.model.ActionExecutionStatus;
+import com.voltcanary.aiagent.model.ReviewedPlanStatus;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.TraceProperties;
 import com.voltcanary.aiagent.trace.TracePayload;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
+import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Repository
 public class JdbcAssistantTraces implements AssistantTraces {
+
+    /** An older trace that is still open belongs to a process that stopped. */
+    private static final Duration INTERRUPTED_AFTER = Duration.ofMinutes(10);
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final ConversationStore conversations;
     private final TraceProperties properties;
     private final TracePayload payloads;
+    private final Clock clock;
 
     public JdbcAssistantTraces(
         JdbcTemplate jdbc,
         TransactionTemplate transactions,
         ConversationStore conversations,
         TraceProperties properties,
-        ObjectMapper mapper
+        ObjectMapper mapper,
+        Clock clock
     ) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions.getTransactionManager());
         this.transactions.setPropagationBehavior(
@@ -58,8 +70,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
             conversation,
             request
         );
-        if (rows.isEmpty()) throw new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
+        if (rows.isEmpty()) throw AiAgentFailure.MESSAGE_NOT_FOUND.because(
             "Submitted message unavailable"
         );
         return rows.getFirst();
@@ -75,7 +86,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 input(owner, row.getObject(1, UUID.class), row.getObject(2, UUID.class)),
             owner.userId(),
             owner.accountId(),
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             plan
         );
         return rows.stream().findFirst();
@@ -86,7 +97,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
         Correlation correlation,
         UUID attempt,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long duration,
         Map<String, Object> details
@@ -100,10 +111,9 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 correlation.conversationId(),
                 owner.userId(),
                 owner.accountId(),
-                Timestamp.from(Instant.now())
+                Timestamp.from(clock.instant())
             );
-            if (locked.isEmpty()) throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            if (locked.isEmpty()) throw AiAgentFailure.CONVERSATION_NOT_FOUND.because(
                 "Conversation unavailable"
             );
             var payload = payloads.encode(details, properties.getMaxPayloadBytes());
@@ -156,20 +166,17 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 count >= properties.getMaxEvents() ||
                 (capturedLimit != null && capturedLimit > 0)
             ) {
-                throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "TRACE_CAPTURE_LIMIT"
-                );
+                throw AiAgentFailure.TRACE_CAPTURE_LIMIT.because("TRACE_CAPTURE_LIMIT");
             }
             String storedStage = stage;
-            String storedStatus = status;
+            TraceStatus storedStatus = status;
             String storedCode = code;
             if (
                 count >= properties.getMaxEvents() - 1 ||
                 used + payload.bytes() > properties.getMaxTurnBytes() - 256
             ) {
                 storedStage = "CAPTURE";
-                storedStatus = "UNKNOWN";
+                storedStatus = TraceStatus.UNKNOWN;
                 storedCode =
                     count >= properties.getMaxEvents() - 1
                         ? "CAPTURE_EVENT_LIMIT"
@@ -217,25 +224,21 @@ public class JdbcAssistantTraces implements AssistantTraces {
                 reference(details, "actionId"),
                 reference(details, "modelRunId"),
                 storedStage,
-                storedStatus,
+                storedStatus.name(),
                 storedCode,
                 duration,
                 payload.json(),
                 payload.bytes(),
                 payload.truncated() || limited[0],
-                Timestamp.from(Instant.now())
+                Timestamp.from(clock.instant())
             );
         });
-        if (limited[0]) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE,
-            "TRACE_CAPTURE_LIMIT"
-        );
+        if (limited[0]) throw AiAgentFailure.TRACE_CAPTURE_LIMIT.because("TRACE_CAPTURE_LIMIT");
     }
 
     public Page<Event> read(Scope owner, UUID conversation, UUID turn, long after, int limit) {
         conversations.get(owner, conversation);
-        if (after < 0 || limit < 1 || limit > 100) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
+        if (after < 0 || limit < 1 || limit > 100) throw AiAgentFailure.PAGE_INVALID.because(
             "Invalid trace cursor/page size"
         );
         reconcile(owner, conversation, turn);
@@ -255,7 +258,7 @@ public class JdbcAssistantTraces implements AssistantTraces {
                     row.getObject("action_id", UUID.class),
                     row.getObject("model_run_id", UUID.class),
                     row.getString("stage"),
-                    row.getString("status"),
+                    TraceStatus.valueOf(row.getString("status")),
                     row.getString("code"),
                     row.getObject("duration_ms", Long.class),
                     payloads.decode(row.getString("payload_json")),
@@ -276,7 +279,11 @@ public class JdbcAssistantTraces implements AssistantTraces {
     private void reconcile(Scope owner, UUID conversation, UUID turn) {
         var starts = jdbc.query(
             """
-            select * from ai_assistant_trace_events e where e.conversation_id=? and e.turn_id=? and e.status='STARTED'
+            select e.*,p.status as review_status,a.status as action_status
+            from ai_assistant_trace_events e
+            left join ai_reviewed_plans p on p.id=e.review_id and p.user_id=? and p.account_id=?
+            left join ai_plan_actions a on a.plan_id=p.id and a.action_id=e.action_id
+            where e.conversation_id=? and e.turn_id=? and e.status='STARTED'
             and e.created_at<? and not exists(select 1 from ai_assistant_trace_events f where f.conversation_id=e.conversation_id
             and f.attempt_id=e.attempt_id and f.stage=e.stage and f.status in ('SUCCEEDED','FAILED','UNKNOWN'))
             """,
@@ -287,47 +294,28 @@ public class JdbcAssistantTraces implements AssistantTraces {
                     row.getObject("message_id", UUID.class),
                     row.getObject("request_id", UUID.class),
                     row.getObject("review_id", UUID.class),
-                    row.getObject("action_id", UUID.class)
+                    row.getObject("action_id", UUID.class),
+                    receipt(row.getString("review_status"), ReviewedPlanStatus::fromWire),
+                    receipt(row.getString("action_status"), ActionExecutionStatus::valueOf)
                 ),
+            owner.userId(),
+            owner.accountId(),
             conversation,
             turn,
-            Timestamp.from(Instant.now().minusSeconds(600))
+            Timestamp.from(clock.instant().minus(INTERRUPTED_AFTER))
         );
         for (var start : starts) {
             var details = new java.util.LinkedHashMap<String, Object>();
             details.put("replayed", false);
-            String status = "UNKNOWN";
+            TraceStatus status = TraceStatus.UNKNOWN;
             String code = "PROCESS_INTERRUPTED";
             if (start.review() != null) {
                 details.put("reviewId", start.review());
-                var receipt = jdbc.query(
-                    "select status from ai_reviewed_plans where id=? and user_id=? and account_id=?",
-                    (row, index) -> row.getString(1),
-                    start.review(),
-                    owner.userId(),
-                    owner.accountId()
-                );
-                if (start.action() != null) {
-                    details.put("actionId", start.action());
-                    if (!receipt.isEmpty()) receipt = jdbc.query(
-                        "select status from ai_plan_actions where plan_id=? and action_id=?",
-                        (row, index) -> row.getString(1),
-                        start.review(),
-                        start.action()
-                    );
-                }
-                if (
-                    !receipt.isEmpty() &&
-                    java.util.Set.of("SUCCESS", "FAILED", "PARTIAL_SUCCESS", "UNKNOWN").contains(
-                        receipt.getFirst()
-                    )
-                ) {
-                    details.put("executionStatus", receipt.getFirst());
-                    status = "SUCCESS".equals(receipt.getFirst())
-                        ? "SUCCEEDED"
-                        : "UNKNOWN".equals(receipt.getFirst())
-                          ? "UNKNOWN"
-                          : "FAILED";
+                if (start.action() != null) details.put("actionId", start.action());
+                var recovered = start.outcome();
+                if (recovered.isPresent()) {
+                    details.put("executionStatus", start.receiptName());
+                    status = recovered.get();
                     code = "RECEIPT_RECOVERY";
                 }
             }
@@ -341,8 +329,8 @@ public class JdbcAssistantTraces implements AssistantTraces {
                     null,
                     details
                 );
-            } catch (ResponseStatusException unavailable) {
-                if (!"TRACE_CAPTURE_LIMIT".equals(unavailable.getReason())) throw unavailable;
+            } catch (ApplicationFailure unavailable) {
+                if (unavailable.code() != AiAgentFailure.TRACE_CAPTURE_LIMIT) throw unavailable;
                 // Existing bounded events and the explicit limit marker remain readable.
             }
         }
@@ -354,14 +342,44 @@ public class JdbcAssistantTraces implements AssistantTraces {
         UUID message,
         UUID request,
         UUID review,
-        UUID action
-    ) {}
+        UUID action,
+        ReviewedPlanStatus reviewStatus,
+        ActionExecutionStatus actionStatus
+    ) {
+        /** The recorded receipt decides the outcome; without a final receipt it stays unknown. */
+        Optional<TraceStatus> outcome() {
+            if (action != null) return actionStatus == null
+                ? Optional.empty()
+                : switch (actionStatus) {
+                      case SUCCESS -> Optional.of(TraceStatus.SUCCEEDED);
+                      case UNKNOWN -> Optional.of(TraceStatus.UNKNOWN);
+                      case FAILED -> Optional.of(TraceStatus.FAILED);
+                      case READY, RUNNING -> Optional.empty();
+                  };
+            return reviewStatus == null
+                ? Optional.empty()
+                : switch (reviewStatus) {
+                      case SUCCESS -> Optional.of(TraceStatus.SUCCEEDED);
+                      case UNKNOWN -> Optional.of(TraceStatus.UNKNOWN);
+                      case FAILED, PARTIAL_SUCCESS -> Optional.of(TraceStatus.FAILED);
+                      case READY, NEEDS_INPUT, RUNNING, EXPIRED, SUPERSEDED -> Optional.empty();
+                  };
+        }
+
+        String receiptName() {
+            return action == null ? reviewStatus.name() : actionStatus.name();
+        }
+    }
+
+    private static <T> T receipt(String stored, Function<String, T> type) {
+        return stored == null ? null : type.apply(stored);
+    }
 
     private UUID eventId(
         Correlation correlation,
         UUID attempt,
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Long duration,
         String payload

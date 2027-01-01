@@ -16,7 +16,7 @@ export function inspectImportCsv(text: string, columns: string[]) {
     if (values.length !== columns.length)
       rowErrors.push(t("devices.expectedValueColumns", { value0: columns.length }));
     if (line.includes('"'))
-      rowErrors.push("quoted fields are unsupported by the current import API");
+      rowErrors.push(t("devices.quotedFieldsAreUnsupportedByTheCurrentImportApi"));
     if (!values[0]?.trim()) rowErrors.push(t("devices.valueIsRequired", { value0: columns[0] }));
     if (!values[1]?.trim()) rowErrors.push(t("devices.valueIsRequired", { value0: columns[1] }));
     return [{ line: index + 2, values, errors: rowErrors }];

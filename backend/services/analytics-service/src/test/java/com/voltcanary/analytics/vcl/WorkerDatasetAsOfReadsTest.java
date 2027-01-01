@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.analytics.vcl.adapter.JdbcCompilationBundleStore;
 import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
 import com.voltcanary.analytics.vcl.adapter.NativeAsOfOwner;
@@ -17,6 +16,7 @@ import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -181,7 +181,7 @@ class WorkerDatasetAsOfReadsTest {
             ).thenReturn(description);
             var asOf = new NativeAsOfOwner(JacksonRestClients.builder(), properties);
             var worker = new WorkerDatasetAsOfReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(

@@ -1,3 +1,5 @@
+import { isOneOf } from "../shared/valueMembership";
+import { observedTimePresets, timePresetNames } from "../dashboards/dashboardTimeContract";
 import { Trans, useTranslation } from "react-i18next";
 import type { AgentAction } from "./aiAgentApi";
 import type { DashboardDefinition } from "../dashboards/dashboardsApi";
@@ -34,13 +36,9 @@ export function DashboardCreationPreview({
     Array.isArray(definition.sections) &&
     definition.layouts &&
     panels.every((panel) => typeof panel.type === "string" && typeof panel.id === "string");
-  const periods: Record<string, string> = {
-    LAST_1_HOUR: t("aiAgent.lastHour"),
-    LAST_6_HOURS: t("aiAgent.last6Hours"),
-    LAST_24_HOURS: t("aiAgent.last24Hours"),
-    LAST_7_DAYS: t("aiAgent.last7Days"),
-    LAST_30_DAYS: t("aiAgent.last30Days"),
-  };
+  const period = isOneOf(time.preset, observedTimePresets)
+    ? t(timePresetNames[time.preset])
+    : t("aiAgent.selectedInterval");
   return (
     <section aria-label={t("aiAgent.dashboardDraftPreview")}>
       {compact ? (
@@ -49,7 +47,7 @@ export function DashboardCreationPreview({
             i18nKey="aiAgent.privateDraft3"
             values={{
               value0: names.join(", "),
-              value1: periods[String(time.preset)] ?? t("aiAgent.selectedInterval"),
+              value1: period,
             }}
           />
         </p>
@@ -74,7 +72,7 @@ export function DashboardCreationPreview({
           <dt>{t("aiAgent.devices")}</dt>
           <dd>{names.join(", ")}</dd>
           <dt>{t("aiAgent.interval2")}</dt>
-          <dd>{periods[String(time.preset)] ?? t("aiAgent.selectedInterval")}</dd>
+          <dd>{period}</dd>
           <dt>{t("aiAgent.access")}</dt>
           <dd>{t("aiAgent.privateDraft2")}</dd>
         </dl>

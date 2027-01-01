@@ -4,8 +4,9 @@ import com.voltcanary.alert.domain.MaintenanceWindowReadModel;
 import com.voltcanary.alert.dto.MaintenanceWindowSnapshot;
 import com.voltcanary.alert.repository.MaintenanceWindowReadModelRepository;
 import com.voltcanary.common.events.device.MaintenanceWindowChangedEvent;
+import com.voltcanary.common.web.ProcessedEventService;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.time.Instant;
+import java.time.Clock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,14 +21,17 @@ public class MaintenanceWindowProjectionService {
     private final MaintenanceWindowReadModelRepository repository;
     private final AlertMaintenanceSuppressionService suppressionService;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     public MaintenanceWindowProjectionService(
         ProcessedEventService processedEventService,
         MaintenanceWindowReadModelRepository repository,
         AlertMaintenanceSuppressionService suppressionService,
         MeterRegistry meterRegistry,
-        DeviceHistoryDeletion deletions
+        DeviceHistoryDeletion deletions,
+        Clock clock
     ) {
+        this.clock = clock;
         this.deletions = deletions;
         this.processedEventService = processedEventService;
         this.repository = repository;
@@ -92,7 +96,7 @@ public class MaintenanceWindowProjectionService {
         entity.setExcludeFromMl(event.excludeFromMl());
         entity.setCancelledAt(event.cancelledAt());
         entity.setVersion(event.version());
-        entity.setUpdatedAt(event.occurredAt() == null ? Instant.now() : event.occurredAt());
+        entity.setUpdatedAt(event.occurredAt() == null ? clock.instant() : event.occurredAt());
     }
 
     private void apply(MaintenanceWindowReadModel entity, MaintenanceWindowSnapshot snapshot) {
@@ -107,6 +111,6 @@ public class MaintenanceWindowProjectionService {
         entity.setExcludeFromMl(snapshot.excludeFromMl());
         entity.setCancelledAt(snapshot.cancelledAt());
         entity.setVersion(snapshot.version());
-        entity.setUpdatedAt(snapshot.updatedAt() == null ? Instant.now() : snapshot.updatedAt());
+        entity.setUpdatedAt(snapshot.updatedAt() == null ? clock.instant() : snapshot.updatedAt());
     }
 }

@@ -3,22 +3,23 @@ package com.voltcanary.analytics.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlImportedMetricRow;
 import com.voltcanary.analytics.dto.MlCsvSchemaMapping;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -139,8 +140,8 @@ public class MlExternalImportParser {
                 }
             }
         } catch (IOException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.IMPORT_FILE_INVALID,
                 "Could not read JSONL import file",
                 exception
             );
@@ -177,14 +178,14 @@ public class MlExternalImportParser {
         Instant timestamp;
         try {
             timestamp = Instant.parse(MlImportSchema.cell(row, indexes, mapping.timestampColumn()));
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("INVALID_TIMESTAMP");
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("INVALID_TIMESTAMP", exception);
         }
         double value;
         try {
             value = Double.parseDouble(rawValue);
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("INVALID_METRIC_VALUE");
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("INVALID_METRIC_VALUE", exception);
         }
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("NON_FINITE_METRIC_VALUE");
@@ -252,14 +253,14 @@ public class MlExternalImportParser {
         Instant timestamp;
         try {
             timestamp = Instant.parse(MlImportSchema.field(row, mapping.timestampColumn()));
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("INVALID_TIMESTAMP");
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("INVALID_TIMESTAMP", exception);
         }
         double value;
         try {
             value = Double.parseDouble(rawValue);
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("INVALID_METRIC_VALUE");
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("INVALID_METRIC_VALUE", exception);
         }
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("NON_FINITE_METRIC_VALUE");
@@ -347,7 +348,7 @@ public class MlExternalImportParser {
         try {
             matchedDeviceId = UUID.fromString(existingDeviceId.trim());
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("INVALID_EXISTING_DEVICE_ID");
+            throw new IllegalArgumentException("INVALID_EXISTING_DEVICE_ID", exception);
         }
         UUID ownerAccountId = owners.computeIfAbsent(matchedDeviceId, id ->
             accessService.accountIdForDevice(id, null)
@@ -371,8 +372,8 @@ public class MlExternalImportParser {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException failure) {
-            throw new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
+            throw new ApplicationFailure(
+                AnalyticsFailure.METADATA_NOT_SERIALIZABLE,
                 "Could not serialize ML import metadata",
                 failure
             );

@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore.DueTimer;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -13,20 +14,16 @@ final class JdbcOpeningCheckpoints {
         this.ownerContext = ownerContext;
     }
 
-    long openingCheckpoint(
-        JdbcRuleDeployments.Deployment deployment,
-        UUID generation,
-        long initial
-    ) {
+    long openingCheckpoint(RuleDeployment deployment, UUID generation, long initial) {
         try (var connection = ownerContext.connection()) {
             return openingCheckpoint(connection, deployment, generation, initial);
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
     boolean sessionTimeoutReady(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         DueTimer due,
         UUID generation,
         long initial,
@@ -43,7 +40,7 @@ final class JdbcOpeningCheckpoints {
             "WORKER_TARGET_INVALID"
         );
         return ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockExecutable(connection, deployment, true);
+            RuleDeploymentRows.lockExecutable(connection, deployment, true);
             var row = ownerContext.load(connection, key, true);
             JdbcKeyedStateStore.require(
                 row.pins().equals(due.pinsDigest()) &&
@@ -63,7 +60,7 @@ final class JdbcOpeningCheckpoints {
 
     static long openingCheckpoint(
         Connection connection,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID generation,
         long initial
     ) throws SQLException {
@@ -89,7 +86,7 @@ final class JdbcOpeningCheckpoints {
     }
 
     boolean advanceOpeningCheckpoint(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID generation,
         long initial,
         long expected,
@@ -101,7 +98,7 @@ final class JdbcOpeningCheckpoints {
             "WINDOW_INPUT_CHECKPOINT_CHANGED"
         );
         return ownerContext.transaction(connection -> {
-            JdbcRuleDeployments.lockExecutable(connection, deployment, true);
+            RuleDeploymentRows.lockExecutable(connection, deployment, true);
             if (
                 referenceRevision != null &&
                 referenceRevision != referenceCorrectionRevision(connection, deployment)
@@ -141,17 +138,17 @@ final class JdbcOpeningCheckpoints {
         });
     }
 
-    long referenceCorrectionRevision(JdbcRuleDeployments.Deployment deployment) {
+    long referenceCorrectionRevision(RuleDeployment deployment) {
         try (var connection = ownerContext.connection()) {
             return referenceCorrectionRevision(connection, deployment);
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
     static long referenceCorrectionRevision(
         Connection connection,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) throws SQLException {
         try (
             var query = JdbcKeyedStateStore.prepare(

@@ -54,7 +54,7 @@ final class JdbcKeyedLeases {
                 return new Snapshot(0, initial);
             }
         } catch (SQLException error) {
-            if (!"23505".equals(error.getSQLState())) throw JdbcKeyedStateStore.unavailable();
+            if (!"23505".equals(error.getSQLState())) throw JdbcKeyedStateStore.unavailable(error);
         }
         try (var connection = store.connection()) {
             var row = store.load(connection, key, false);
@@ -64,7 +64,7 @@ final class JdbcKeyedLeases {
             );
             return row.snapshot();
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -74,7 +74,7 @@ final class JdbcKeyedLeases {
             JdbcKeyedStateStore.require(row.pins().equals(pinsDigest), "KEY_PINS_CHANGED");
             return row.snapshot();
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 

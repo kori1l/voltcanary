@@ -1,7 +1,7 @@
 package com.voltcanary.device.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.voltcanary.device.configurable.adapter.JdbcNativeRowQueries;
+import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DataLanguageController {
 
     private final AuthenticatedUserResolver users;
+    private final NativeRowQueries queries;
     private final VclRegistry registry = new VclRegistry(new VclParser());
 
     @GetMapping("/data/language")
@@ -24,7 +25,7 @@ public class DataLanguageController {
         users.resolve(headers);
         var result = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         result.set("registry", registry.capabilities());
-        result.set("nativeQuery", JdbcNativeRowQueries.capabilities());
+        result.set("nativeQuery", queries.profile());
         result.put("ruleExecutionReady", false);
         return result;
     }

@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
-import com.voltcanary.device.config.VclWorkerIdentityProperties;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.device.configurable.application.DatasetDescriptions;
 import com.voltcanary.device.configurable.application.NativeRowWorkflows;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;

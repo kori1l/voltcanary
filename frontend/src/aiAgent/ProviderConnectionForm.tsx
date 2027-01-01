@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
-import { ModelProviderCapability } from "./aiAgentApi";
+import { ModelProviderCapability } from "./modelProvidersApi";
 export type ProviderForm = {
   name: string;
   providerType: string;
@@ -160,7 +160,8 @@ export function ProviderConnectionForm({
             checked={draft.supportsJson && Boolean(capability?.supportsJson)}
             onChange={(event) => onChange({ supportsJson: event.target.checked })}
           />{" "}
-          {t("aiAgent.jsonMode")} {capability?.supportsJson ? "supported" : "unsupported"}
+          {t("aiAgent.jsonMode")}{" "}
+          {capability?.supportsJson ? t("aiAgent.supported") : t("aiAgent.unsupported")}
         </label>
         <label className="checkbox-row">
           <input
@@ -169,7 +170,8 @@ export function ProviderConnectionForm({
             checked={draft.supportsTools && Boolean(capability?.supportsTools)}
             onChange={(event) => onChange({ supportsTools: event.target.checked })}
           />{" "}
-          {t("aiAgent.toolSupport")} {capability?.supportsTools ? "supported" : "unsupported"}
+          {t("aiAgent.toolSupport")}{" "}
+          {capability?.supportsTools ? t("aiAgent.supported") : t("aiAgent.unsupported")}
         </label>
       </details>
       <label className="checkbox-row">

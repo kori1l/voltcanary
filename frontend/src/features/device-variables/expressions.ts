@@ -1,8 +1,9 @@
+import { VariableOperation } from "./variableContract";
 import { t } from "../../i18n";
 import type { Expression } from "./variablesApi";
 
-export const input = (alias: string): Expression => ({ op: "INPUT", alias });
-export const constant = (value: number): Expression => ({ op: "CONSTANT", value });
+export const input = (alias: string): Expression => ({ op: VariableOperation.INPUT, alias });
+export const constant = (value: number): Expression => ({ op: VariableOperation.CONSTANT, value });
 export const binary = (op: string, left: Expression, right: Expression): Expression => ({
   op,
   left,
@@ -14,9 +15,10 @@ export function affine(
   inputUnit: string,
   outputUnit: string,
 ): Expression {
-  let expression = binary("MULTIPLY", input("x"), constant(scale));
-  if (inputUnit !== outputUnit) expression = { op: "CONVERT", alias: outputUnit, left: expression };
-  return binary("ADD", expression, constant(offset));
+  let expression = binary(VariableOperation.MULTIPLY, input("x"), constant(scale));
+  if (inputUnit !== outputUnit)
+    expression = { op: VariableOperation.CONVERT, alias: outputUnit, left: expression };
+  return binary(VariableOperation.ADD, expression, constant(offset));
 }
 /** Local syntax assistance only. Server validation/evaluation is authoritative. */
 export function parseExpression(text: string): Expression {
@@ -39,7 +41,8 @@ export function parseExpression(text: string): Expression {
       if (tokens[position++] !== ")") throw new Error(t("features.closeTheParentheses"));
       return result;
     }
-    if (token === "-") return node(binary("SUBTRACT", node(constant(0)), primary(depth + 1)));
+    if (token === "-")
+      return node(binary(VariableOperation.SUBTRACT, node(constant(0)), primary(depth + 1)));
     if (token && /^[A-Za-z][A-Za-z0-9_]*$/.test(token)) return node(input(token));
     if (token && Number.isFinite(Number(token)) && token !== ")")
       return node(constant(Number(token)));
@@ -48,7 +51,7 @@ export function parseExpression(text: string): Expression {
   function product(depth: number): Expression {
     let result = primary(depth);
     while (tokens[position] === "*" || tokens[position] === "/") {
-      const op = tokens[position++] === "*" ? "MULTIPLY" : "DIVIDE";
+      const op = tokens[position++] === "*" ? VariableOperation.MULTIPLY : VariableOperation.DIVIDE;
       result = node(binary(op, result, primary(depth)));
     }
     return result;
@@ -56,7 +59,7 @@ export function parseExpression(text: string): Expression {
   function sum(depth: number): Expression {
     let result = product(depth);
     while (tokens[position] === "+" || tokens[position] === "-") {
-      const op = tokens[position++] === "+" ? "ADD" : "SUBTRACT";
+      const op = tokens[position++] === "+" ? VariableOperation.ADD : VariableOperation.SUBTRACT;
       result = node(binary(op, result, product(depth)));
     }
     return result;
@@ -65,11 +68,12 @@ export function parseExpression(text: string): Expression {
   if (position !== tokens.length) throw new Error(t("features.unexpectedTokenInExpression"));
   return result;
 }
-export function formatExpression(expression: Expression): string {
-  if (expression.op === "INPUT") return expression.alias ?? "";
-  if (expression.op === "CONSTANT") return String(expression.value);
-  if (expression.op === "CONVERT")
-    return `convert(${formatExpression(expression.left!)}, ${expression.alias})`;
+export function formatExpression(expression: Expression | null | undefined): string {
+  if (!expression) return "?";
+  if (expression.op === VariableOperation.INPUT) return expression.alias ?? "";
+  if (expression.op === VariableOperation.CONSTANT) return String(expression.value);
+  if (expression.op === VariableOperation.CONVERT)
+    return `convert(${formatExpression(expression.left)}, ${expression.alias})`;
   const op: Record<string, string> = { ADD: "+", SUBTRACT: "-", MULTIPLY: "*", DIVIDE: "/" };
-  return `(${formatExpression(expression.left!)} ${op[expression.op] ?? "?"} ${formatExpression(expression.right!)})`;
+  return `(${formatExpression(expression.left)} ${op[expression.op] ?? "?"} ${formatExpression(expression.right)})`;
 }

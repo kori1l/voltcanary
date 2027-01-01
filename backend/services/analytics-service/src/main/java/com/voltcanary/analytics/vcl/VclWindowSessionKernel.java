@@ -2,7 +2,6 @@ package com.voltcanary.analytics.vcl;
 
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
-import com.voltcanary.vcl.VclDocument;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclMetadata;
@@ -120,21 +119,7 @@ public final class VclWindowSessionKernel {
     ) {}
 
     public static Plan compile(VclCompilation compilation, String nodeId, VclMetadata metadata) {
-        require(
-            compilation != null && compilation.kind() == VclDocument.Kind.RULE,
-            "RULE_REQUIRED"
-        );
-        require(
-            REGISTRY.digest().equals(compilation.registryDigest()) &&
-                UNITS.digest().equals(compilation.unitRegistryDigest()),
-            "REGISTRY_VERSION_UNAVAILABLE"
-        );
-        var document = PARSER.parse(compilation.canonicalDocument());
-        require(
-            compilation.documentDigest().equals(VclCanonical.documentDigest(document)) &&
-                compilation.semanticDigest().equals(VclCanonical.semanticDigest(document)),
-            "SESSION_PLAN_CHANGED"
-        );
+        var document = SessionPlanSource.document(compilation, PARSER, REGISTRY, UNITS);
         String scope = compilation.accessScopeDigest();
         require(
             scope != null &&
@@ -142,33 +127,13 @@ public final class VclWindowSessionKernel {
                 scope.equals(metadata.accessScopeDigest()),
             "ACCESS_SCOPE_CHANGED"
         );
-        var node = compilation
-            .graph()
-            .stream()
-            .filter(
-                candidate ->
-                    nodeId.equals(candidate.id()) &&
-                    candidate.method() == VclGraphMethod.WINDOW_SESSION
-            )
-            .findFirst()
-            .orElseThrow(() -> new VclException("SESSION_OPERATOR_REQUIRED", ""));
-        var authored = java.util.stream.StreamSupport.stream(
-            document.spec().path("nodes").spliterator(),
-            false
-        )
-            .filter(value -> nodeId.equals(value.path("id").textValue()))
-            .findFirst()
-            .orElseThrow(() -> new VclException("SESSION_PLAN_CHANGED", ""));
-        var config = node.config();
-        require(
-            node.method().matches(authored.path("method")) &&
-                config.equals(authored.path("config")) &&
-                java.util.Objects.equals(
-                    node.inputs().get("events"),
-                    authored.at("/inputs/events").textValue()
-                ),
-            "SESSION_PLAN_CHANGED"
+        var node = SessionPlanSource.operator(
+            compilation,
+            document,
+            nodeId,
+            VclGraphMethod.WINDOW_SESSION
         );
+        var config = node.config();
         var source = compilation
             .graph()
             .stream()
@@ -261,42 +226,18 @@ public final class VclWindowSessionKernel {
                 authorizedScope
             )
         );
-        if (state.phase() == Phase.UNSEEN) {
-            var deadline = at.plus(plan.maxDurationUs(), ChronoUnit.MICROS);
-            VclWindowPlan.micros(deadline);
-            if (
-                starts == Truth.UNKNOWN ||
-                closes == Truth.UNKNOWN ||
-                (starts == Truth.TRUE && closes == Truth.TRUE)
-            ) {
-                String reason =
-                    starts == Truth.TRUE && closes == Truth.TRUE
-                        ? "SESSION_AMBIGUOUS_BOUNDARY"
-                        : "SESSION_BOUNDARY_UNKNOWN";
-                return new State(
-                    state.planDigest(),
-                    state.key(),
-                    Phase.UNKNOWN,
-                    at,
-                    at,
-                    deadline,
-                    null,
-                    null,
-                    reason
-                );
-            }
-            return new State(
-                state.planDigest(),
-                state.key(),
-                starts == Truth.TRUE ? Phase.OPEN : Phase.LEFT_CENSORED,
-                at,
-                at,
-                deadline,
-                starts == Truth.TRUE ? observation.id() : null,
-                null,
-                null
-            );
-        }
+        if (state.phase() == Phase.UNSEEN) return first(plan, state, observation, starts, closes);
+        return next(plan, state, observation, starts, closes);
+    }
+
+    private static State next(
+        Plan plan,
+        State state,
+        Observation observation,
+        Truth starts,
+        Truth closes
+    ) {
+        var at = observation.eventTime();
         if (
             closes == Truth.UNKNOWN ||
             (state.phase() == Phase.LEFT_CENSORED && starts == Truth.UNKNOWN)
@@ -359,6 +300,51 @@ public final class VclWindowSessionKernel {
         );
     }
 
+    /** The first observation of an occurrence opens it, or shows that its start was not seen. */
+    private static State first(
+        Plan plan,
+        State state,
+        Observation observation,
+        Truth starts,
+        Truth closes
+    ) {
+        var at = observation.eventTime();
+        var deadline = at.plus(plan.maxDurationUs(), ChronoUnit.MICROS);
+        VclWindowPlan.micros(deadline);
+        if (
+            starts == Truth.UNKNOWN ||
+            closes == Truth.UNKNOWN ||
+            (starts == Truth.TRUE && closes == Truth.TRUE)
+        ) {
+            String reason =
+                starts == Truth.TRUE && closes == Truth.TRUE
+                    ? "SESSION_AMBIGUOUS_BOUNDARY"
+                    : "SESSION_BOUNDARY_UNKNOWN";
+            return new State(
+                state.planDigest(),
+                state.key(),
+                Phase.UNKNOWN,
+                at,
+                at,
+                deadline,
+                null,
+                null,
+                reason
+            );
+        }
+        return new State(
+            state.planDigest(),
+            state.key(),
+            starts == Truth.TRUE ? Phase.OPEN : Phase.LEFT_CENSORED,
+            at,
+            at,
+            deadline,
+            starts == Truth.TRUE ? observation.id() : null,
+            null,
+            null
+        );
+    }
+
     public static State timeout(Plan plan, State state, Instant dueAt, String authorizedScope) {
         fence(plan, state, authorizedScope);
         if (terminal(state)) return state;
@@ -371,7 +357,9 @@ public final class VclWindowSessionKernel {
 
     public static State pause(Plan plan, State state, String authorizedScope) {
         fence(plan, state, authorizedScope);
-        return state.phase() == Phase.UNSEEN || terminal(state) ? state : unknown(state, "PAUSED");
+        return state.phase() == Phase.UNSEEN || terminal(state)
+            ? state
+            : unknown(state, RuleDeploymentState.PAUSED.name());
     }
 
     public static String identity(ScalarValue value) {
@@ -386,7 +374,7 @@ public final class VclWindowSessionKernel {
         if (value.status() == ScalarValue.Status.UNKNOWN || value.isNull()) return Truth.UNKNOWN;
         require(
             value.status() == ScalarValue.Status.OK &&
-                "BOOLEAN".equals(value.literal().path("type").textValue()),
+                ScalarValue.hasType(value.literal(), VclType.Kind.BOOLEAN),
             "SESSION_PREDICATE_INVALID"
         );
         return value.literal().path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;

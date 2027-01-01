@@ -12,7 +12,7 @@ import com.voltcanary.analytics.dto.MlDatasetWorkbenchPreviewResponse;
 import com.voltcanary.analytics.dto.MlInternalDatasetRequest;
 import com.voltcanary.analytics.dto.MlMetricSelectionMode;
 import com.voltcanary.analytics.service.MlPreviewDecisions.PreviewDecision;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +33,7 @@ public class MlDatasetPreviewService {
     private final MlDatasetValidationService validationService;
     private final MlDatasetLabelReadinessService labelReadinessService;
     private final MlDatasetSupportService support;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MlDatasetWorkbenchPreviewResponse previewInternalTelemetryDataset(
@@ -85,17 +86,17 @@ public class MlDatasetPreviewService {
 
         String previewHash = previewHash(accountId, validationRequest, validation, labelReadiness);
         List<MlDatasetCandidateWindowDto> candidates = candidateWindows.candidateWindows(
-            accountId,
-            request,
-            selectedMetrics,
-            modelFamily,
-            metricSelectionMode,
-            availableMetrics,
-            minSamples,
-            maxGapSeconds,
-            validation,
-            labelReadiness,
-            decision,
+            new MlDatasetCandidateWindows.Search(
+                accountId,
+                request,
+                selectedMetrics,
+                modelFamily,
+                metricSelectionMode,
+                availableMetrics,
+                minSamples,
+                maxGapSeconds
+            ),
+            new MlDatasetCandidateWindows.Evidence(validation, labelReadiness, decision),
             support.candidateLimit(request.candidateLimit())
         );
         String recommendedCandidateId = candidates
@@ -108,7 +109,7 @@ public class MlDatasetPreviewService {
         return new MlDatasetWorkbenchPreviewResponse(
             support.previewId(previewHash),
             previewHash,
-            Instant.now().plus(MlDatasetSupportService.PREVIEW_TTL),
+            clock.instant().plus(MlDatasetSupportService.PREVIEW_TTL),
             decision.status(),
             recommendedCandidateId,
             new MlDatasetWindowDto(
@@ -123,18 +124,25 @@ public class MlDatasetPreviewService {
             decision.qualityGates(),
             decision.blockingReasons(),
             decision.warningReasons(),
-            new MlDatasetPreviewCreateDefaultsDto(
-                selectedMetrics,
-                request.from(),
-                request.to(),
-                support.normalizedSplitStrategy(request.splitStrategy()),
-                support.featureConfigVersion(request.featureConfigVersion()),
-                minSamples,
-                maxGapSeconds,
-                modelFamily,
-                request.horizonDays(),
-                metricSelectionMode
-            )
+            createDefaults(validationRequest)
+        );
+    }
+
+    /** The values that a dataset created from this preview starts with. */
+    private static MlDatasetPreviewCreateDefaultsDto createDefaults(
+        MlInternalDatasetRequest request
+    ) {
+        return new MlDatasetPreviewCreateDefaultsDto(
+            request.metrics(),
+            request.from(),
+            request.to(),
+            request.splitStrategy(),
+            request.featureConfigVersion(),
+            request.minSamplesPerMetric(),
+            request.maxSamplingGapSeconds(),
+            request.modelFamily(),
+            request.horizonDays(),
+            request.metricSelectionMode()
         );
     }
 
@@ -217,6 +225,19 @@ public class MlDatasetPreviewService {
             "maxSamplingGapSeconds",
             support.maxSamplingGapSeconds(request.maxSamplingGapSeconds())
         );
+        payload.put("validation", validationPayload(validation));
+        payload.put(
+            "maintenanceWindowIdsByDevice",
+            support.sortedUuidListMap(validation.maintenanceWindowIdsByDevice())
+        );
+        payload.put(
+            "labelReadiness",
+            labelReadiness == null ? Map.of() : support.labelReadinessMap(labelReadiness)
+        );
+        return support.sha256(support.writeJson(payload));
+    }
+
+    private Map<String, Object> validationPayload(MlDatasetValidationResult validation) {
         Map<String, Object> validationPayload = new LinkedHashMap<>();
         validationPayload.put("acceptedRows", validation.acceptedRows());
         validationPayload.put("rejectedRows", validation.rejectedRows());
@@ -251,15 +272,6 @@ public class MlDatasetPreviewService {
             "maintenanceOverlapCount",
             validation.qualityProfile().getOrDefault("maintenanceOverlapCount", 0L)
         );
-        payload.put("validation", validationPayload);
-        payload.put(
-            "maintenanceWindowIdsByDevice",
-            support.sortedUuidListMap(validation.maintenanceWindowIdsByDevice())
-        );
-        payload.put(
-            "labelReadiness",
-            labelReadiness == null ? Map.of() : support.labelReadinessMap(labelReadiness)
-        );
-        return support.sha256(support.writeJson(payload));
+        return validationPayload;
     }
 }

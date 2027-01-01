@@ -40,6 +40,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:auth-registration-test;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "spring.jpa.open-in-view=false",
         "app.auth.login.max-attempts-per-email=100",

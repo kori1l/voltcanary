@@ -64,6 +64,8 @@ public interface NativeRowQueries {
         }
     }
 
+    /** Published profile of the supported queries. */
+    JsonNode profile();
     NativeQueryPage query(UUID account, UUID actor, VclDocument document);
     Snapshot seal(UUID account, UUID actor, VclDocument document);
     Snapshot seal(UUID account, UUID actor, VclDocument document, AsOfProjection projection);

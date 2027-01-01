@@ -3,6 +3,7 @@ package com.voltcanary.device;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.telemetry.VariableContract;
 import com.voltcanary.common.events.telemetry.VariableExpression;
 import com.voltcanary.common.events.telemetry.VariableOperation;
@@ -37,12 +38,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
 
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:device-variables;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.kafka.publish-enabled=false",
         "app.variables.activation-enabled=true",
@@ -99,7 +100,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                 id,
                 new VariableDefinitions.Publication(1, 1, false)
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         var revisionTwo = definitions.revise(owner, "FRIDGE", id, draft("chamber", 2));
         assertThat(revisionTwo.revisions()).hasSize(2);
         assertThat(revisionTwo.revisions().getFirst()).isEqualTo(published.revisions().getFirst());
@@ -112,7 +113,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         ).isInstanceOf(IllegalArgumentException.class);
         var changed = draft("otherKey", 3);
         assertThatThrownBy(() -> definitions.revise(owner, "FRIDGE", id, changed)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
     }
 
@@ -125,7 +126,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         UUID id = variable.definition().id();
         var edit = new VariableBindings.Edit(id, 1, 0, Map.of("x", "sensorTemperatureRaw"), true);
         assertThatThrownBy(() -> bindings.save(owner, device, source, edit)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         definitions.publish(owner, "FRIDGE", id, new VariableDefinitions.Publication(1, 1, false));
         var saved = bindings.save(owner, device, source, edit).getFirst();
@@ -138,10 +139,10 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                 new DeviceRequest(null, "Changed", "WASHING_MACHINE", null, null, Map.of())
             )
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("Disable device variable bindings");
         assertThatThrownBy(() -> bindings.save(owner, device, source, edit)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() -> bindings.list(user(), device, source)).isInstanceOf(
             com.voltcanary.device.exception.NotFoundException.class
@@ -150,7 +151,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
         assertThatThrownBy(() ->
             sources.update(owner, device, source, sourceRequest(sourceRecord.externalId(), false))
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("required");
         assertThat(sources.get(owner, device, source).mapping().toString()).contains("store=true");
         assertThat(
@@ -349,7 +350,7 @@ abstract class DeviceVariablesContract extends SignedUserTest {
                 source,
                 new VariableBindings.Edit(variable, 1, 2, Map.of("x", "sensorTemperatureRaw"), true)
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test

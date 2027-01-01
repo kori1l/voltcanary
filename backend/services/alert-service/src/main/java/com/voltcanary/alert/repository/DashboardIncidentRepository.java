@@ -4,12 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.alert.domain.IncidentMode;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,7 @@ public class DashboardIncidentRepository {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode read(DashboardOwnerReadRequest request, List<UUID> allowed) {
@@ -35,8 +37,8 @@ public class DashboardIncidentRepository {
             .put("requestedCount", request.deviceIds().size())
             .put("evaluatedCount", allowed.size())
             .put("deniedBindingCount", request.deviceIds().size() - allowed.size())
-            .put("queryAt", Instant.now().toString())
-            .put("snapshotCapturedAt", Instant.now().toString());
+            .put("queryAt", clock.instant().toString())
+            .put("snapshotCapturedAt", clock.instant().toString());
         result.set("authorizedDeviceIds", mapper.valueToTree(allowed));
         ArrayNode rows = result.putArray("rows");
         ArrayNode byDevice = result.putArray("byDevice");
@@ -83,7 +85,8 @@ public class DashboardIncidentRepository {
             .put("activeNow", active)
             .put("criticalOpenNow", critical)
             .put("createdInInterval", created);
-        boolean interval = "CREATED".equals(request.incidentMode());
+        IncidentMode mode = IncidentMode.parse(request.incidentMode());
+        boolean interval = mode == IncidentMode.CREATED;
         String predicate = interval
             ? " AND created_at>=? AND created_at<?"
             : " AND status IN (?,?) AND created_at<=?";
@@ -120,10 +123,7 @@ public class DashboardIncidentRepository {
         result
             .put("total", total)
             .put("hasNext", request.offset() + rows.size() < total)
-            .put(
-                "listTimeBasis",
-                interval ? "CREATED_IN_HALF_OPEN_INTERVAL" : "CURRENT_STATUS_AT_OWNER_READ"
-            );
+            .put("listTimeBasis", mode.listTimeBasis());
         return result;
     }
 

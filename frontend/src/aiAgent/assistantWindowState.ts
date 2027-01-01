@@ -1,5 +1,18 @@
-export type AssistantWindowMode = "floating" | "sidebar" | "expanded";
-export type AssistantWindowPosition = "left" | "center" | "right";
+import { isOneOf } from "../shared/valueMembership";
+
+export const AssistantWindowMode = {
+  FLOATING: "floating",
+  SIDEBAR: "sidebar",
+  EXPANDED: "expanded",
+} as const;
+export type AssistantWindowMode = (typeof AssistantWindowMode)[keyof typeof AssistantWindowMode];
+export const AssistantWindowPosition = {
+  LEFT: "left",
+  CENTER: "center",
+  RIGHT: "right",
+} as const;
+export type AssistantWindowPosition =
+  (typeof AssistantWindowPosition)[keyof typeof AssistantWindowPosition];
 export interface AssistantWindowPreferences {
   mode: AssistantWindowMode;
   position: AssistantWindowPosition;
@@ -9,11 +22,15 @@ export function readAssistantWindow(): AssistantWindowPreferences {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey) ?? "null");
     return {
-      mode: ["floating", "sidebar", "expanded"].includes(value?.mode) ? value.mode : "floating",
-      position: ["left", "center", "right"].includes(value?.position) ? value.position : "right",
+      mode: isOneOf(value?.mode, Object.values(AssistantWindowMode))
+        ? value.mode
+        : AssistantWindowMode.FLOATING,
+      position: isOneOf(value?.position, Object.values(AssistantWindowPosition))
+        ? value.position
+        : AssistantWindowPosition.RIGHT,
     };
   } catch {
-    return { mode: "floating", position: "right" };
+    return { mode: AssistantWindowMode.FLOATING, position: AssistantWindowPosition.RIGHT };
   }
 }
 export function saveAssistantWindow(value: AssistantWindowPreferences) {

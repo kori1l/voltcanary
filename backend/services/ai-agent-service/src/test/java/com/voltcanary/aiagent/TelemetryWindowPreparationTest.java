@@ -9,22 +9,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
-import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.port.PrimaryReviewBindings;
-import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
-import com.voltcanary.aiagent.port.WorkflowContextStore;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.DashboardCompositionCompiler;
-import com.voltcanary.aiagent.service.DashboardDraftTarget;
-import com.voltcanary.aiagent.service.DashboardPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.aiagent.service.PrimaryCommandPreparation;
 import com.voltcanary.aiagent.service.PrimaryDomainPreparation;
+import com.voltcanary.aiagent.service.PrimaryPlannerChoices;
+import com.voltcanary.aiagent.service.PrimaryProposalCheck;
+import com.voltcanary.aiagent.service.PrimaryTurnInputs;
+import com.voltcanary.aiagent.service.PrimaryWorkflowContexts;
 import com.voltcanary.aiagent.service.TelemetryWindowMetrics;
 import java.util.List;
 import java.util.Map;
@@ -54,20 +53,24 @@ class TelemetryWindowPreparationTest {
         when(step.status()).thenReturn(StepStatus.PREPARING);
         when(input.state().steps()).thenReturn(List.of(step));
         when(input.state().step("read")).thenReturn(step);
-        return new PrimaryDomainPreparation(
-            mapper,
-            new ProtocolValidator(mapper),
+        var validator = new ProtocolValidator(mapper);
+        var authority = mock(AuthorizedPlanningContext.class);
+        var turn = new PrimaryTurnInputs(
+            validator,
             mock(IntentPlanStore.class),
             reviews,
-            mock(AuthorizedPlanningContext.class),
-            mock(DashboardPlanningContext.class),
-            mock(DashboardCompositionCompiler.class),
-            mock(PrimaryReviewBindings.class),
             contexts,
-            mock(PrimaryDeviceReads.class),
-            mock(DashboardDraftTarget.class),
-            mock(PrimaryTelemetryReads.class),
-            mock(com.voltcanary.aiagent.port.AlertDestinationReads.class)
+            authority
+        );
+        return new PrimaryDomainPreparation(
+            mapper,
+            authority,
+            turn,
+            mock(PrimaryPlannerChoices.class),
+            mock(PrimaryWorkflowContexts.class),
+            new PrimaryProposalCheck(mapper, validator, turn),
+            mock(PrimaryCommandPreparation.class),
+            java.time.Clock.systemUTC()
         );
     }
 

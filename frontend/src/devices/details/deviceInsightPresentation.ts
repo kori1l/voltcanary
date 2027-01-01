@@ -1,3 +1,9 @@
+import {
+  MetricStatus,
+  TelemetryOverviewResponse,
+} from "../../features/telemetry/model/telemetry.types";
+import { isOneOf } from "../../shared/valueMembership";
+import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
 import { t } from "../../i18n";
 import {
   AnomalyResponse,
@@ -5,7 +11,6 @@ import {
   RecommendationResponse,
   RiskResponse,
 } from "../../analytics/analyticsApi";
-import { TelemetryOverviewResponse } from "../../features/telemetry/model/telemetry.types";
 import { formatMetricValue as formatTelemetryMetricValue } from "../../features/telemetry/model/telemetry.utils";
 import { DeviceDetailsTab } from "./DeviceTabs";
 import { ChartTimeRange } from "./deviceTelemetryModel";
@@ -34,12 +39,14 @@ export function buildIncidentSummary(
   range: ChartTimeRange,
 ) {
   const problemMetric =
-    overview.metrics.find((metric) => ["critical", "warning", "stale"].includes(metric.status)) ??
+    overview.metrics.find((metric) =>
+      isOneOf(metric.status, [MetricStatus.CRITICAL, MetricStatus.WARNING, MetricStatus.STALE]),
+    ) ??
     overview.metrics.find((metric) => metric.definition.key === "activePowerW") ??
     overview.metrics[0];
   const riskLabel = riskLevel
-    ? `${formatEnum(riskLevel)} risk`
-    : `${overview.health.status.replace("_", " ")} health`;
+    ? t("devices.valueRisk", { value0: formatEnum(riskLevel) })
+    : t("devices.valueHealth", { value0: overview.health.status.replace("_", " ") });
   const currentValue = problemMetric
     ? formatTelemetryMetricValue(problemMetric.statistics.latest, problemMetric.definition.unit)
     : t("vehicles.noData");
@@ -47,8 +54,8 @@ export function buildIncidentSummary(
     ? formatTelemetryMetricValue(problemMetric.statistics.max, problemMetric.definition.unit)
     : t("vehicles.noData");
   const title = problemMetric
-    ? problemMetric.status === "normal"
-      ? `${problemMetric.definition.name} stable`
+    ? problemMetric.status === MetricStatus.NORMAL
+      ? t("devices.valueStable", { value0: problemMetric.definition.name })
       : `${problemMetric.definition.name} ${problemMetric.status.replace("_", " ")}`
     : t("devices.noTelemetryData");
   return {
@@ -56,11 +63,14 @@ export function buildIncidentSummary(
     riskTone: normalizeRiskTone(riskLevel ?? overview.health.status),
     title,
     eventCount: overview.events.length,
-    timeRangeLabel: range === "custom" ? "custom range" : t("devices.lastValue", { value0: range }),
+    timeRangeLabel:
+      range === CUSTOM_TIME_RANGE
+        ? t("devices.customRange")
+        : t("devices.lastValue", { value0: range }),
     peakValue,
     currentValue,
     conclusion: buildIncidentConclusion(overview, problemMetric?.definition.key),
-    problemMetricName: problemMetric?.definition.name ?? "Metric",
+    problemMetricName: problemMetric?.definition.name ?? t("pages.metric"),
     sampleCount: problemMetric?.statistics.samplesCount ?? 0,
   };
 }
@@ -70,8 +80,8 @@ export function buildIncidentConclusion(overview: TelemetryOverviewResponse, met
   const current = overview.metrics.find((metric) => metric.definition.key === "currentA");
   if (
     metricKey === "activePowerW" &&
-    current?.status !== "no_data" &&
-    voltage?.status === "normal"
+    current?.status !== MetricStatus.NO_DATA &&
+    voltage?.status === MetricStatus.NORMAL
   ) {
     return t("devices.powerChangedWithCurrentWhileVoltageStayedStableSo");
   }
@@ -81,7 +91,9 @@ export function buildIncidentConclusion(overview: TelemetryOverviewResponse, met
 
 export function buildWhyBullets(overview: TelemetryOverviewResponse, fallback: string[]) {
   const problem =
-    overview.metrics.find((metric) => ["critical", "warning", "stale"].includes(metric.status)) ??
+    overview.metrics.find((metric) =>
+      isOneOf(metric.status, [MetricStatus.CRITICAL, MetricStatus.WARNING, MetricStatus.STALE]),
+    ) ??
     overview.metrics.find((metric) => metric.definition.key === "activePowerW") ??
     overview.metrics[0];
   if (!problem) {
@@ -107,7 +119,7 @@ export function buildWhyBullets(overview: TelemetryOverviewResponse, fallback: s
     }),
   ];
   const voltage = overview.metrics.find((metric) => metric.definition.key === "voltageV");
-  if (problem.definition.key === "activePowerW" && voltage?.status === "normal") {
+  if (problem.definition.key === "activePowerW" && voltage?.status === MetricStatus.NORMAL) {
     bullets.push(t("devices.voltageStayedStableSoTheIssueIsMoreLikely"));
   }
   return bullets;
@@ -124,13 +136,17 @@ export function buildAnalyticsSummary(overview: TelemetryOverviewResponse) {
     events: overview.events.filter((event) => event.metricKey === metric.definition.key).length,
   }));
   const warningCount = overview.metrics.filter(
-    (metric) => metric.status === "warning" || metric.status === "stale",
+    (metric) => metric.status === MetricStatus.WARNING || metric.status === MetricStatus.STALE,
   ).length;
-  const criticalCount = overview.metrics.filter((metric) => metric.status === "critical").length;
+  const criticalCount = overview.metrics.filter(
+    (metric) => metric.status === MetricStatus.CRITICAL,
+  ).length;
 
   const worst =
-    overview.metrics.find((metric) => metric.status === "critical") ??
-    overview.metrics.find((metric) => metric.status === "warning" || metric.status === "stale") ??
+    overview.metrics.find((metric) => metric.status === MetricStatus.CRITICAL) ??
+    overview.metrics.find(
+      (metric) => metric.status === MetricStatus.WARNING || metric.status === MetricStatus.STALE,
+    ) ??
     overview.metrics[0];
   return {
     metrics,
@@ -167,11 +183,11 @@ export function buildPredictionInsight(
       summary: prediction
         ? t("devices.predictionStatusValue", { value0: prediction.predictionStatus })
         : t("devices.noPredictionWasReturnedConfigureMlAndCollectSufficient"),
-      confidence: "Unavailable",
-      anomalyScore: "Unavailable",
-      degradationScore: "Unavailable",
-      primarySignal: "Unknown",
-      modelVersion: prediction?.modelVersion ?? "Unavailable",
+      confidence: t("aiAgent.unavailable"),
+      anomalyScore: t("aiAgent.unavailable"),
+      degradationScore: t("aiAgent.unavailable"),
+      primarySignal: t("aiAgent.unknown"),
+      modelVersion: prediction?.modelVersion ?? t("aiAgent.unavailable"),
       evidence: prediction?.explanations ?? [
         t("devices.telemetryObservationsAloneAreNotAModelPrediction"),
       ],
@@ -180,7 +196,7 @@ export function buildPredictionInsight(
   }
   const primary =
     analytics.metrics
-      .filter((metric) => metric.status !== "normal")
+      .filter((metric) => metric.status !== MetricStatus.NORMAL)
       .sort((left, right) => right.events - left.events)[0] ?? analytics.metrics[0];
   const anomalyScore = prediction.anomalyScore;
   const degradationScore = prediction.degradationScore;
@@ -284,7 +300,7 @@ export function getRiskInsight(
 
 export function formatInsightText(value: string) {
   return formatEnum(value)
-    .replace("P90", "typical range")
+    .replace("P90", t("devices.typicalRange2"))
     .replace("Ml", "ML")
     .replace(t("devices.powerSpike2"), t("devices.powerSpike"))
     .replace(t("devices.consumptionGrowth2"), t("devices.consumptionGrowth"));

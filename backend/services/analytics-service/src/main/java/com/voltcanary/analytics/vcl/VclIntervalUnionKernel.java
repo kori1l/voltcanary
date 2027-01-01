@@ -3,6 +3,7 @@ package com.voltcanary.analytics.vcl;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -106,6 +107,10 @@ public final class VclIntervalUnionKernel {
                 if (value.isFailure()) return value;
             }
         }
+        return reduce(context, snapshot);
+    }
+
+    private static ScalarValue reduce(Context context, List<Input> snapshot) {
         var included = new ArrayList<Span>();
         var excluded = new ArrayList<Span>();
         var evidence = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
@@ -141,6 +146,17 @@ public final class VclIntervalUnionKernel {
         if (unknown) return ScalarValue.unknown("INTERVAL_INPUT_UNKNOWN", List.copyOf(evidence));
         var work = union(included);
         var breaks = union(excluded);
+        long durationUs = durationWithout(work, breaks);
+        return ScalarValue.known(
+            JsonNodeFactory.instance
+                .objectNode()
+                .put("type", "DURATION")
+                .put("value", Long.toString(durationUs))
+        );
+    }
+
+    /** Both lists are ordered and free of overlaps, so one pass over the breaks is enough. */
+    private static long durationWithout(List<Span> work, List<Span> breaks) {
         long durationUs = 0;
         int firstBreak = 0;
         for (var span : work) {
@@ -161,19 +177,14 @@ public final class VclIntervalUnionKernel {
                 if (start.isBefore(end)) durationUs -= micros(start, end);
             }
         }
-        return ScalarValue.known(
-            JsonNodeFactory.instance
-                .objectNode()
-                .put("type", "DURATION")
-                .put("value", Long.toString(durationUs))
-        );
+        return durationUs;
     }
 
     private static Truth truth(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return Truth.UNKNOWN;
-        if (!literal.path("type").asText().equals("BOOLEAN")) throw new VclException(
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
+        if (!ScalarValue.hasType(literal, VclType.Kind.BOOLEAN)) throw new VclException(
             "TYPE_MISMATCH",
             ""
         );
@@ -184,8 +195,8 @@ public final class VclIntervalUnionKernel {
     private static Span interval(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return null;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return null;
-        if (!literal.path("type").asText().equals("INTERVAL")) throw new VclException(
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return null;
+        if (!ScalarValue.hasType(literal, VclType.Kind.INTERVAL)) throw new VclException(
             "TYPE_MISMATCH",
             ""
         );

@@ -1,17 +1,18 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Owner-scoped immutable review ancestry, independent of model-generated layouts. */
 final class DashboardReviewHistory {
@@ -34,6 +35,7 @@ final class DashboardReviewHistory {
         );
     }
 
+    /** Newest first. One statement for each ancestor, because each names only its own parent. */
     private List<PlanStore.Stored> ancestors(PlanStore.Stored current) {
         return ancestors(current, null);
     }
@@ -65,8 +67,8 @@ final class DashboardReviewHistory {
         );
         var seen = new java.util.HashSet<UUID>();
         seen.add(current.plan().id());
+        var context = store.context(current.plan().id(), scope);
         for (int count = 0; count < DashboardReviewPolicy.MAX_HISTORY_DEPTH; count++) {
-            var context = store.context(current.plan().id(), scope);
             Object linked = parentKey == null ? null : context.get(parentKey);
             if (linked == null && context.get("_clarification") instanceof Map<?, ?> state) linked =
                 state.get("parentPlanId");
@@ -78,13 +80,10 @@ final class DashboardReviewHistory {
                 break;
             }
             if (!seen.add(id)) break;
-            try {
-                current = store.find(id, scope);
-            } catch (ResponseStatusException absent) {
-                if (absent.getStatusCode() == HttpStatus.NOT_FOUND) break;
-                throw absent;
-            }
-            if (eligible.test(current)) result.add(current);
+            var entry = store.historyEntry(id, scope);
+            if (entry.isEmpty()) break;
+            context = entry.get().context();
+            if (eligible.test(entry.get().review())) result.add(entry.get().review());
         }
         return result;
     }
@@ -148,6 +147,7 @@ final class DashboardReviewHistory {
         var parameters = requested.actions().getFirst().parameters();
         boolean keep = parameters.equals(Map.of("keepReview", true));
         Object raw = parameters.get("restoreSteps");
+        var scope = new AuthorizedPlanningContext.Scope(parent.plan().userId(), parent.accountId());
         PlanStore.Stored target;
         if (keep) {
             if (!eligible.test(parent)) throw invalid();
@@ -162,7 +162,9 @@ final class DashboardReviewHistory {
             ) throw invalid();
             var older = ancestors(parent, parentKey, eligible);
             if (steps.intValue() > older.size()) throw invalid();
-            target = older.get(steps.intValue() - DashboardReviewPolicy.FIRST_RESTORE_STEP);
+            var chosen = older.get(steps.intValue() - DashboardReviewPolicy.FIRST_RESTORE_STEP);
+            // The walk skips references; revalidation below needs those of the chosen review.
+            target = store.find(chosen.plan().id(), scope);
         }
         contexts.revalidate(target.refs(), authorization);
         var original = target.plan().actions().getFirst();
@@ -202,7 +204,6 @@ final class DashboardReviewHistory {
             requested.modelConfigId(),
             requested.fallbackUsed()
         );
-        var scope = new AuthorizedPlanningContext.Scope(parent.plan().userId(), parent.accountId());
         var values = new java.util.LinkedHashMap<>(store.context(target.plan().id(), scope));
         if (keep) values.remove(RESTORED_FROM);
         else values.put(RESTORED_FROM, target.plan().id().toString());
@@ -212,9 +213,8 @@ final class DashboardReviewHistory {
         );
     }
 
-    private ResponseStatusException invalid() {
-        return new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+    private ApplicationFailure invalid() {
+        return AiAgentFailure.REVIEW_VERSION_UNAVAILABLE.because(
             AssistantMessages.SELECT_AN_AVAILABLE_PREVIOUS_DASHBOARD_VERSION_FROM_HISTORY.text()
         );
     }

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   listAdminUserSessions,
   revokeAdminUserSessions,
@@ -19,14 +19,18 @@ export function AdminSessions({ user, onClose }: { user: AdminUserResponse; onCl
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const confirmation = useActionConfirmation();
-  const load = () =>
-    sessions.load(
-      () => listAdminUserSessions(user.id),
-      (data) => !data.length,
-    );
+  const { load: loadSessions } = sessions;
+  const load = useCallback(
+    () =>
+      loadSessions(
+        () => listAdminUserSessions(user.id),
+        (data) => !data.length,
+      ),
+    [loadSessions, user.id],
+  );
   useEffect(() => {
     void load();
-  }, [user.id]);
+  }, [load]);
   async function revoke() {
     const accepted = await confirmation.confirm({
       title: t("features.revokeRefreshSessions"),
@@ -49,7 +53,7 @@ export function AdminSessions({ user, onClose }: { user: AdminUserResponse; onCl
   return (
     <>
       <Dialog
-        title={`Sessions · ${user.email}`}
+        title={t("features.sessionsValue", { value0: user.email })}
         onClose={onClose}
         busy={busy}
         wide

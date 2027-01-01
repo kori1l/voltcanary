@@ -1,6 +1,6 @@
 import { russianFixture } from "../test/russianFixtures";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -269,4 +269,37 @@ it("the handoff page preserves the device and asks for review without automatica
   );
   expect(screen.queryByRole("textbox", { name: "Context JSON" })).not.toBeInTheDocument();
   expect(fetch.mock.calls.every((call) => !call[1]?.method || call[1].method === "GET")).toBe(true);
+});
+
+it("starts the requested dashboard conversation although an earlier one is being restored", async () => {
+  setSession(`${btoa("{}")}.${btoa(JSON.stringify({ sub: "user" }))}.fixture`, "fixture");
+  mockAssistantFetch().mockImplementation(async () => new Response("[]", { status: 200 }));
+  const earlier = "0b7c5a9e-54a3-4c50-9d5a-51f0f1a1c001";
+  await fetch("http://localhost:8080/ai-agent/conversations", {
+    method: "POST",
+    body: JSON.stringify({ conversationId: earlier }),
+  });
+  vi.mocked(fetch).mockClear();
+  render(
+    <MemoryRouter initialEntries={[`/ai-agent?deviceId=${device}&workflow=dashboard`]}>
+      <AiAgentPage />
+      <AssistantDrawer />
+    </MemoryRouter>,
+  );
+  const draft =
+    "Create a personal dashboard for the selected device. Suggest a suitable template and confirm its name before creation.";
+  expect(await screen.findByDisplayValue(draft)).toBeInTheDocument();
+  const created = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(
+        ([input, options]) =>
+          String(input).endsWith("/ai-agent/conversations") && options?.method === "POST",
+      );
+  await waitFor(() => expect(created()).toHaveLength(1));
+  expect(String(created()[0][1]?.body)).not.toContain(earlier);
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Message to assistant" })).toBeEnabled(),
+  );
+  expect(screen.getByRole("textbox", { name: "Message to assistant" })).toHaveValue(draft);
 });

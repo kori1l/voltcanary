@@ -1,16 +1,20 @@
 package com.voltcanary.identity.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.identity.config.IdentityAuthProperties;
+import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
+import java.io.IOException;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Recovery credentials are recoverable for delivery only from encrypted, short-lived outbox rows. */
 @Service
@@ -44,9 +48,8 @@ public class RecoveryMailCipher {
             if (material.length != AES_KEY_BYTES) throw new IllegalArgumentException();
             return new SecretKeySpec(material, KEY_ALGORITHM);
         } catch (IllegalArgumentException invalid) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Account recovery encryption is unavailable"
+            throw IdentityFailure.RECOVERY_ENCRYPTION_UNAVAILABLE.because(
+                IdentityMessages.RECOVERY_ENCRYPTION_UNAVAILABLE
             );
         }
     }
@@ -65,7 +68,7 @@ public class RecoveryMailCipher {
                     .put(payload)
                     .array()
             );
-        } catch (Exception failure) {
+        } catch (GeneralSecurityException | JsonProcessingException failure) {
             throw new IllegalStateException("Could not encrypt recovery delivery", failure);
         }
     }
@@ -81,7 +84,12 @@ public class RecoveryMailCipher {
             var cipher = Cipher.getInstance(ENCRYPTION_TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             return mapper.readValue(cipher.doFinal(encrypted), RecoveryMail.Message.class);
-        } catch (Exception failure) {
+        } catch (
+            GeneralSecurityException
+            | IOException
+            | IllegalArgumentException
+            | BufferUnderflowException failure
+        ) {
             throw new IllegalStateException("Could not decrypt recovery delivery", failure);
         }
     }

@@ -16,7 +16,7 @@ import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.aiagent.port.PlanStore;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

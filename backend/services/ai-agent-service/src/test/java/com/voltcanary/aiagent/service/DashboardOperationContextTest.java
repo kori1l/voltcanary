@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,9 +62,7 @@ class DashboardOperationContextTest {
             )
         );
         var guard = new PlanningInputGuard();
-        assertThatThrownBy(() -> guard.inspect(context)).isInstanceOf(
-            org.springframework.web.server.ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> guard.inspect(context)).isInstanceOf(ApplicationFailure.class);
         DashboardOperationContext.compact(context);
         assertThatCode(() -> guard.inspect(context)).doesNotThrowAnyException();
         assertThat(context).doesNotContainKey("dashboardTemplates");
@@ -76,8 +75,6 @@ class DashboardOperationContextTest {
             )
         );
         context.put("dashboardDataChoices", List.of(Map.of("label", "Bearer sensitive-value")));
-        assertThatThrownBy(() -> guard.inspect(context)).isInstanceOf(
-            org.springframework.web.server.ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> guard.inspect(context)).isInstanceOf(ApplicationFailure.class);
     }
 }

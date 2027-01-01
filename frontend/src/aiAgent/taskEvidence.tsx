@@ -68,10 +68,12 @@ export function TaskEvidenceProvider({ children }: { children: ReactNode }) {
 }
 export function useTaskEvidence(evidence: TaskEvidence) {
   const context = useContext(EvidenceContext);
+  const publish = context?.publish;
+  const scope = context?.scope;
   const serialized = JSON.stringify(evidence);
   useEffect(() => {
-    if (context) context.publish(context.scope, JSON.parse(serialized) as TaskEvidence);
-  }, [context?.publish, context?.scope, serialized]);
+    if (publish && scope !== undefined) publish(scope, JSON.parse(serialized) as TaskEvidence);
+  }, [publish, scope, serialized]);
 }
 export function useCurrentTaskEvidence() {
   return useContext(EvidenceContext)?.evidence ?? {};

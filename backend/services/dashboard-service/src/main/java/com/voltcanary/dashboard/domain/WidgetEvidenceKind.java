@@ -5,28 +5,28 @@ import java.util.List;
 
 /** Evidence ownership is attached to manifest result kinds, independent of editor widget names. */
 public enum WidgetEvidenceKind {
-    POSITIONS("positions"),
-    COUNT("telemetry"),
-    VALUE("telemetry"),
-    SERIES("telemetry"),
-    SUMMARY("telemetry"),
-    ENERGY("energy"),
-    ENERGY_RANKING("energy"),
-    COST("cost"),
-    OPERATIONS("operations"),
-    QUALITY("telemetry", "analytics"),
-    RISK("analytics"),
-    PREDICTION("analytics"),
-    INCIDENTS("incidents"),
-    MAINTENANCE("maintenance"),
-    MATRIX("telemetry", "analytics", "incidents"),
+    POSITIONS(EvidenceOwner.POSITIONS),
+    COUNT(EvidenceOwner.TELEMETRY),
+    VALUE(EvidenceOwner.TELEMETRY),
+    SERIES(EvidenceOwner.TELEMETRY),
+    SUMMARY(EvidenceOwner.TELEMETRY),
+    ENERGY(EvidenceOwner.ENERGY),
+    ENERGY_RANKING(EvidenceOwner.ENERGY),
+    COST(EvidenceOwner.COST),
+    OPERATIONS(EvidenceOwner.OPERATIONS),
+    QUALITY(EvidenceOwner.TELEMETRY, EvidenceOwner.ANALYTICS),
+    RISK(EvidenceOwner.ANALYTICS),
+    PREDICTION(EvidenceOwner.ANALYTICS),
+    INCIDENTS(EvidenceOwner.INCIDENTS),
+    MAINTENANCE(EvidenceOwner.MAINTENANCE),
+    MATRIX(EvidenceOwner.TELEMETRY, EvidenceOwner.ANALYTICS, EvidenceOwner.INCIDENTS),
     NOTE,
     CONFIGURED_RECORDS,
     RULE_WINDOW_RESULT;
 
-    private final List<String> owners;
+    private final List<EvidenceOwner> owners;
 
-    WidgetEvidenceKind(String... owners) {
+    WidgetEvidenceKind(EvidenceOwner... owners) {
         this.owners = List.of(owners);
     }
 
@@ -35,7 +35,7 @@ public enum WidgetEvidenceKind {
         return valueOf(value);
     }
 
-    public List<String> owners() {
+    public List<EvidenceOwner> owners() {
         return owners;
     }
 

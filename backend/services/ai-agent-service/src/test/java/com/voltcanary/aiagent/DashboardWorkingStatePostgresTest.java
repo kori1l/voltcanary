@@ -5,17 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.JdbcDashboardTasks;
-import com.voltcanary.aiagent.config.AiTaskProperties;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.port.DashboardTasks;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,11 +28,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @SpringBootTest(
     properties = {
@@ -85,7 +89,13 @@ class DashboardWorkingStatePostgresTest {
         tasks.checkpoint(named);
         var failed = named.finish(null, false, "PROVIDER_FAILURE");
         tasks.finish(failed, completed(turn, failed));
-        var replica = new JdbcDashboardTasks(jdbc, mapper, new AiTaskProperties(), transactions);
+        var replica = new JdbcDashboardTasks(
+            jdbc,
+            mapper,
+            new AiTaskProperties(),
+            transactions,
+            Clock.systemUTC()
+        );
         var restored = replica.find(
             state.userId(),
             state.accountId(),
@@ -137,8 +147,8 @@ class DashboardWorkingStatePostgresTest {
                     false
                 );
                 return true;
-            } catch (ResponseStatusException conflict) {
-                assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+            } catch (ApplicationFailure conflict) {
+                assertThat(conflict.kind()).isEqualTo(FailureKind.CONFLICT);
                 return false;
             }
         });
@@ -186,7 +196,7 @@ class DashboardWorkingStatePostgresTest {
                 0L,
                 true
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(
             jdbc.queryForObject(
                 "select count(*) from ai_dashboard_tasks where branch_id=?",
@@ -198,8 +208,8 @@ class DashboardWorkingStatePostgresTest {
         assertThat(tasks.request(first.userId(), UUID.randomUUID(), request)).isEmpty();
         assertThatThrownBy(() ->
             tasks.find(UUID.randomUUID(), first.accountId(), first.taskId(), first.branchId())
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
     }
 
@@ -245,9 +255,7 @@ class DashboardWorkingStatePostgresTest {
                 "DashboardWorkingStatePostgresTest.sample5"
             )
         );
-        assertThatThrownBy(() -> tasks.checkpoint(accepted)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> tasks.checkpoint(accepted)).isInstanceOf(ApplicationFailure.class);
         assertThat(recovered.pending().getFirst().disposition()).isEqualTo(
             DashboardTaskState.Disposition.FAILED
         );
@@ -286,8 +294,8 @@ class DashboardWorkingStatePostgresTest {
         );
         assertThatThrownBy(() ->
             tasks.find(done.userId(), done.accountId(), done.taskId(), done.branchId())
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(410)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.EXPIRED)
         );
         jdbc.update(
             "update ai_dashboard_tasks set retain_until=? where branch_id=?",

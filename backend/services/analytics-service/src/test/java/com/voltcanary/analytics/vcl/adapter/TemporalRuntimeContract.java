@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl.adapter;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -24,7 +26,7 @@ abstract class TemporalRuntimeContract {
 
     private record Fixture(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         UUID generation,
         UUID holder,
@@ -65,7 +67,7 @@ abstract class TemporalRuntimeContract {
             start.atOffset(ZoneOffset.UTC),
             digest
         );
-        var deployment = new JdbcRuleDeployments.Deployment(
+        var deployment = new RuleDeployment(
             actor,
             account,
             rule,
@@ -73,10 +75,10 @@ abstract class TemporalRuntimeContract {
             bundle,
             digest,
             grant,
-            JdbcRuleDeployments.State.ACTIVE,
+            RuleDeploymentState.ACTIVE,
             0,
             null,
-            new JdbcRuleDeployments.CutoverStart(null, start, digest),
+            new RuleDeployment.CutoverStart(null, start, digest),
             null
         );
         var window = new VclWindowPlan.Window(start.plusSeconds(1), start.plusSeconds(11));
@@ -319,7 +321,7 @@ abstract class TemporalRuntimeContract {
             active.account(),
             active.epoch()
         );
-        var paused = new JdbcRuleDeployments.Deployment(
+        var paused = new RuleDeployment(
             active.actor(),
             active.account(),
             active.rule(),
@@ -327,7 +329,7 @@ abstract class TemporalRuntimeContract {
             active.bundle(),
             active.bundleDigest(),
             active.grant(),
-            JdbcRuleDeployments.State.PAUSED,
+            RuleDeploymentState.PAUSED,
             1,
             null,
             active.start(),

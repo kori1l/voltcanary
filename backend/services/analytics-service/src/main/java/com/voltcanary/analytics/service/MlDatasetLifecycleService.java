@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDataset;
 import com.voltcanary.analytics.domain.MlDatasetStatus;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
@@ -13,16 +14,16 @@ import com.voltcanary.analytics.repository.MlFeatureSnapshotRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +36,7 @@ public class MlDatasetLifecycleService {
     private final MlTrainingRunRepository trainingRunRepository;
     private final MlModelVersionRepository modelVersionRepository;
     private final MlDatasetResponseMapper mapper;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public MlLifecycleImpactResponse impact(
@@ -82,7 +84,10 @@ public class MlDatasetLifecycleService {
         MlDatasetVersion version = findOwnedVersion(accountId, datasetVersionId);
         String reason = requiredReason(request);
         if (version.getStatus() == MlDatasetStatus.DELETED) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "ML dataset version not found"
+            );
         }
         version.setStatus(MlDatasetStatus.ARCHIVED);
         stampLifecycle(version, actorId, reason);
@@ -100,7 +105,10 @@ public class MlDatasetLifecycleService {
         MlDatasetVersion version = findOwnedVersion(accountId, datasetVersionId);
         String reason = requiredReason(request);
         if (version.getStatus() == MlDatasetStatus.DELETED) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "ML dataset version not found"
+            );
         }
         Map<String, Long> dependencies = datasetDependencies(datasetVersionId);
         if (
@@ -119,8 +127,8 @@ public class MlDatasetLifecycleService {
             version.getStatus() != MlDatasetStatus.FAILED &&
             version.getStatus() != MlDatasetStatus.DRAFT
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DELETION_NOT_ALLOWED,
                 "Only failed or draft unreferenced dataset versions can be deleted"
             );
         }
@@ -134,10 +142,16 @@ public class MlDatasetLifecycleService {
         MlDatasetVersion version = datasetVersionRepository
             .findById(datasetVersionId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.DATASET_NOT_FOUND,
+                    "ML dataset version not found"
+                )
             );
         if (!accountId.equals(version.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset version not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.DATASET_NOT_FOUND,
+                "ML dataset version not found"
+            );
         }
         return version;
     }
@@ -146,7 +160,7 @@ public class MlDatasetLifecycleService {
         return datasetRepository
             .findById(version.getDatasetId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML dataset not found")
+                new ApplicationFailure(AnalyticsFailure.DATASET_NOT_FOUND, "ML dataset not found")
             );
     }
 
@@ -174,8 +188,8 @@ public class MlDatasetLifecycleService {
     private String requiredReason(MlLifecycleActionRequest request) {
         String value = request == null ? null : request.reason();
         if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LIFECYCLE_REASON_REQUIRED,
                 "Lifecycle reason is required"
             );
         }
@@ -184,7 +198,7 @@ public class MlDatasetLifecycleService {
 
     private void stampLifecycle(MlDatasetVersion version, UUID actorId, String reason) {
         version.setLifecycleActorId(actorId);
-        version.setLifecycleAt(Instant.now());
+        version.setLifecycleAt(clock.instant());
         version.setLifecycleReason(reason);
     }
 

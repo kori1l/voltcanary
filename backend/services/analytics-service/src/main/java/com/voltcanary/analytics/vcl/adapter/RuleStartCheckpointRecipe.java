@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
@@ -24,7 +25,7 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
         }
     }
 
-    static RuleStartCheckpointRecipe from(RuleCompilationSnapshots.StartCheckpoint checkpoint) {
+    static RuleStartCheckpointRecipe from(RuleStartCheckpoint checkpoint) {
         var value = JsonNodeFactory.instance
             .objectNode()
             .put("profile", "RULE_START_RECIPE/1")
@@ -67,20 +68,20 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
             ) throw new IllegalArgumentException();
             var cuts = new LinkedHashMap<
                 SourceBindingSnapshots.Target,
-                SourceCaptureSnapshot.Cut
+                RuleStartCheckpoint.JournalCut
             >();
-            var proofs = new ArrayList<RuleCompilationSnapshot.SourceStartProof>();
+            var proofs = new ArrayList<RuleStartCheckpoint.SourceProof>();
             for (var source : value.path("sources")) {
                 UUID binding = UUID.fromString(source.path("binding").textValue());
                 long revision = source.path("revision").longValue();
                 var target = new SourceBindingSnapshots.Target(binding, revision);
-                var cut = new SourceCaptureSnapshot.Cut(
+                var cut = new RuleStartCheckpoint.JournalCut(
                     source.path("head").textValue(),
                     source.path("cut").textValue()
                 );
                 if (cuts.putIfAbsent(target, cut) != null) throw new IllegalArgumentException();
                 proofs.add(
-                    new RuleCompilationSnapshot.SourceStartProof(
+                    new RuleStartCheckpoint.SourceProof(
                         binding,
                         revision,
                         UUID.fromString(source.path("proof").textValue())
@@ -119,19 +120,19 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
         String checkpointDigest,
         Instant from,
         Instant boundary,
-        java.util.Map<SourceBindingSnapshots.Target, SourceCaptureSnapshot.Cut> cuts,
-        java.util.List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        java.util.Map<SourceBindingSnapshots.Target, RuleStartCheckpoint.JournalCut> cuts,
+        java.util.List<RuleStartCheckpoint.SourceProof> proofs,
         java.util.Map<String, RuleCompilationSnapshot.LookupSelection> references
     ) {}
 
-    static java.util.Map<String, RuleCompilationSnapshot.ReferenceStartPin> referencePins(
+    static java.util.Map<String, RuleStartCheckpoint.ReferencePin> referencePins(
         com.fasterxml.jackson.databind.JsonNode node
     ) {
         if (!node.isObject() || node.isEmpty() || node.size() > 2) throw new VclException(
             "INTERVAL_REFERENCE_CHANGED",
             ""
         );
-        var pins = new LinkedHashMap<String, RuleCompilationSnapshot.ReferenceStartPin>();
+        var pins = new LinkedHashMap<String, RuleStartCheckpoint.ReferencePin>();
         node.fields().forEachRemaining(field -> {
             var value = field.getValue();
             String query = value.path("canonicalQuery").textValue();
@@ -141,7 +142,7 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
             }
             pins.put(
                 field.getKey(),
-                new RuleCompilationSnapshot.ReferenceStartPin(
+                new RuleStartCheckpoint.ReferencePin(
                     query,
                     UUID.fromString(value.path("intervalField").textValue()),
                     digest
@@ -152,7 +153,7 @@ record RuleStartCheckpointRecipe(String payload, String digest) {
     }
 
     static java.util.Map<String, RuleCompilationSnapshot.LookupSelection> selections(
-        java.util.Map<String, RuleCompilationSnapshot.ReferenceStartPin> pins
+        java.util.Map<String, RuleStartCheckpoint.ReferencePin> pins
     ) {
         var selections = new LinkedHashMap<String, RuleCompilationSnapshot.LookupSelection>();
         pins.forEach((id, pin) ->

@@ -45,7 +45,9 @@ export function ThresholdLegend({
                 values={{
                   value0: formatCompactNumber(threshold.spikeThreshold),
                   value1: unit,
-                  value2: threshold.spikeDurationSec ? ` for ${threshold.spikeDurationSec}s` : "",
+                  value2: threshold.spikeDurationSec
+                    ? t("features.forValueS", { value0: threshold.spikeDurationSec })
+                    : "",
                 }}
               />
             </dd>
@@ -73,5 +75,5 @@ function formatWarning(min: number | undefined, max: number | undefined, unit: s
   const parts = [];
   if (min !== undefined) parts.push(`< ${formatCompactNumber(min)} ${unit}`);
   if (max !== undefined) parts.push(`> ${formatCompactNumber(max)} ${unit}`);
-  return parts.length > 0 ? parts.join(" or ") : t("features.notConfigured");
+  return parts.length > 0 ? parts.join(` ${t("features.or")} `) : t("features.notConfigured");
 }

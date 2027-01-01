@@ -12,6 +12,6 @@ export function useIncomingToken() {
     const next = new URLSearchParams(params);
     next.delete("token");
     setParams(next, { replace: true });
-  }, [incoming]);
+  }, [incoming, params, setParams]);
   return { token, setToken, fromLink };
 }

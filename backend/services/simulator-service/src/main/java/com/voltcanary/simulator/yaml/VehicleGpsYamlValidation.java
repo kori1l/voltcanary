@@ -1,6 +1,8 @@
 package com.voltcanary.simulator.yaml;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.simulator.domain.SimulationProtocol;
+import com.voltcanary.simulator.dto.ValidationError;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +24,33 @@ public final class VehicleGpsYamlValidation {
         List<ValidationError> errors
     ) {
         JsonNode gps = root.path("gps");
+        validateFields(gps, errors);
+        if (gps.has("waypoints")) validateWaypoints(gps.path("waypoints"), errors);
+        validateRoute(gps, errors);
+        require(
+            errors,
+            "simulator.mode",
+            root.path("simulator").path("mode").asText("NORMAL").equals("NORMAL"),
+            "Only NORMAL is supported"
+        );
+        require(
+            errors,
+            "simulator.protocol",
+            SimulationProtocol.HTTP.name().equals(root.path("simulator").path("protocol").asText()),
+            "Vehicle GPS uses HTTP"
+        );
+        validateSchedule(root.path("schedule"), parser, errors);
+        JsonNode anomalies = root.path("anomalies");
+        require(
+            errors,
+            "anomalies",
+            anomalies.isMissingNode() || (anomalies.isArray() && anomalies.isEmpty()),
+            "Vehicle GPS does not support anomalies"
+        );
+        validateMetrics(root.path("metrics"), gps, errors);
+    }
+
+    private static void validateFields(JsonNode gps, List<ValidationError> errors) {
         Set<String> fields = Set.of(
             "routeId",
             "speedKmh",
@@ -51,72 +80,68 @@ public final class VehicleGpsYamlValidation {
         numeric(gps, errors, "consumptionLitresPer100Km", 0, 100);
         numeric(gps, errors, "fuelTankLitres", 1, 1000);
         numeric(gps, errors, "initialOdometerKm", 0, 10000000);
-        if (gps.has("waypoints")) {
-            JsonNode points = gps.path("waypoints");
+    }
+
+    private static void validateWaypoints(JsonNode points, List<ValidationError> errors) {
+        require(
+            errors,
+            "gps.waypoints",
+            points.isArray() && points.size() >= 2 && points.size() <= 100,
+            "Route requires 2–100 waypoints"
+        );
+        java.util.Set<String> distinct = new java.util.HashSet<>();
+        for (JsonNode point : points) {
             require(
                 errors,
                 "gps.waypoints",
-                points.isArray() && points.size() >= 2 && points.size() <= 100,
-                "Route requires 2–100 waypoints"
+                point.isObject() &&
+                    point.size() >= 2 &&
+                    point.size() <= 3 &&
+                    point.has("latitude") &&
+                    point.has("longitude") &&
+                    point
+                        .properties()
+                        .stream()
+                        .allMatch(entry ->
+                            Set.of("latitude", "longitude", "stopSeconds").contains(entry.getKey())
+                        ),
+                "Waypoint accepts latitude, longitude, stopSeconds"
             );
-            java.util.Set<String> distinct = new java.util.HashSet<>();
-            for (JsonNode point : points) {
-                require(
-                    errors,
-                    "gps.waypoints",
-                    point.isObject() &&
-                        point.size() >= 2 &&
-                        point.size() <= 3 &&
-                        point.has("latitude") &&
-                        point.has("longitude") &&
-                        point
-                            .properties()
-                            .stream()
-                            .allMatch(entry ->
-                                Set.of("latitude", "longitude", "stopSeconds").contains(
-                                    entry.getKey()
-                                )
-                            ),
-                    "Waypoint accepts latitude, longitude, stopSeconds"
-                );
-                require(
-                    errors,
-                    "gps.waypoints.latitude",
-                    bounded(point.path("latitude"), -90, 90),
-                    "Invalid latitude"
-                );
-                require(
-                    errors,
-                    "gps.waypoints.longitude",
-                    bounded(point.path("longitude"), -180, 180),
-                    "Invalid longitude"
-                );
-                require(
-                    errors,
-                    "gps.waypoints.stopSeconds",
-                    !point.has("stopSeconds") ||
-                        (point.path("stopSeconds").isIntegralNumber() &&
-                            bounded(point.path("stopSeconds"), 0, 3600)),
-                    "Stop requires integer 0–3600 seconds"
-                );
-                distinct.add(
-                    point.path("latitude").asDouble() + ":" + point.path("longitude").asDouble()
-                );
-            }
             require(
                 errors,
-                "gps.waypoints",
-                distinct.size() >= 2,
-                "Route must have nonzero length"
+                "gps.waypoints.latitude",
+                bounded(point.path("latitude"), -90, 90),
+                "Invalid latitude"
+            );
+            require(
+                errors,
+                "gps.waypoints.longitude",
+                bounded(point.path("longitude"), -180, 180),
+                "Invalid longitude"
+            );
+            require(
+                errors,
+                "gps.waypoints.stopSeconds",
+                !point.has("stopSeconds") ||
+                    (point.path("stopSeconds").isIntegralNumber() &&
+                        bounded(point.path("stopSeconds"), 0, 3600)),
+                "Stop requires integer 0–3600 seconds"
+            );
+            distinct.add(
+                point.path("latitude").asDouble() + ":" + point.path("longitude").asDouble()
             );
         }
+        require(errors, "gps.waypoints", distinct.size() >= 2, "Route must have nonzero length");
+    }
+
+    private static void validateRoute(JsonNode gps, List<ValidationError> errors) {
         require(
             errors,
             "gps.routeId",
-            root.path("gps").path("routeId").asText().equals("CITY_LOOP"),
+            gps.path("routeId").asText().equals("CITY_LOOP"),
             "Only CITY_LOOP is supported"
         );
-        JsonNode speed = root.path("gps").path("speedKmh");
+        JsonNode speed = gps.path("speedKmh");
         require(
             errors,
             "gps.speedKmh",
@@ -126,19 +151,13 @@ public final class VehicleGpsYamlValidation {
                 speed.asDouble() <= 120,
             "Speed must be 1–120 km/h"
         );
-        require(
-            errors,
-            "simulator.mode",
-            root.path("simulator").path("mode").asText("NORMAL").equals("NORMAL"),
-            "Only NORMAL is supported"
-        );
-        require(
-            errors,
-            "simulator.protocol",
-            root.path("simulator").path("protocol").asText().equals("HTTP"),
-            "Vehicle GPS uses HTTP"
-        );
-        JsonNode schedule = root.path("schedule");
+    }
+
+    private static void validateSchedule(
+        JsonNode schedule,
+        SimulationYamlParser parser,
+        List<ValidationError> errors
+    ) {
         require(
             errors,
             "schedule.speed",
@@ -169,17 +188,16 @@ public final class VehicleGpsYamlValidation {
                 parser.parseDuration(schedule.path("startDelay").asText("0s")).isZero(),
                 "Start delay must be zero"
             );
-        } catch (RuntimeException exception) {
+        } catch (IllegalArgumentException exception) {
             errors.add(new ValidationError("schedule", "Invalid vehicle duration"));
         }
-        JsonNode anomalies = root.path("anomalies");
-        require(
-            errors,
-            "anomalies",
-            anomalies.isMissingNode() || (anomalies.isArray() && anomalies.isEmpty()),
-            "Vehicle GPS does not support anomalies"
-        );
-        JsonNode metrics = root.path("metrics");
+    }
+
+    private static void validateMetrics(
+        JsonNode metrics,
+        JsonNode gps,
+        List<ValidationError> errors
+    ) {
         java.util.Set<String> names = new java.util.HashSet<>(METRICS);
         if (gps.path("vehicleMetrics").asBoolean(false)) names.addAll(
             Set.of("ignition", "fuelPercent", "odometerKm")

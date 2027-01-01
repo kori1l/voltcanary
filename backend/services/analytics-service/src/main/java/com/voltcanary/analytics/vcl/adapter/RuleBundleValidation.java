@@ -3,13 +3,14 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourcePin;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.analytics.vcl.VclDurationWitnessKernel;
 import com.voltcanary.analytics.vcl.VclIntervalUnionKernel;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
 import com.voltcanary.analytics.vcl.VclWindowAggregateKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
 import com.voltcanary.vcl.VclCanonical;
+import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -21,6 +22,10 @@ import java.util.Map;
 import java.util.UUID;
 
 final class RuleBundleValidation {
+
+    private static final long WORK_UNITS_PER_ROW = 64;
+    private static final long INTERVAL_WORK_UNITS_PER_ROW = 1024;
+    private static final long STATE_BUDGET_WINDOWS = 64;
 
     private final RuleCompilationSnapshot snapshot;
 
@@ -35,11 +40,12 @@ final class RuleBundleValidation {
     ) {
         var compilation = prepared.compilation();
         var checkpoint = prepared.checkpoint();
-        var sustained = snapshot.evaluatorNodes(VclGraphMethod.SUSTAINED);
-        var windows = snapshot.evaluatorNodes(VclGraphMethod.WINDOW_AGGREGATE);
-        var intervals = snapshot.evaluatorNodes(VclGraphMethod.INTERVAL_UNION_WINDOW);
-        var sessions = snapshot.evaluatorNodes(VclGraphMethod.WINDOW_SESSION);
-        var zones = snapshot.evaluatorNodes(VclGraphMethod.ZONE_SESSION);
+        var plans = new RuleEvaluatorPlans(snapshot);
+        var sustained = plans.nodes(VclGraphMethod.SUSTAINED);
+        var windows = plans.nodes(VclGraphMethod.WINDOW_AGGREGATE);
+        var intervals = plans.nodes(VclGraphMethod.INTERVAL_UNION_WINDOW);
+        var sessions = plans.nodes(VclGraphMethod.WINDOW_SESSION);
+        var zones = plans.nodes(VclGraphMethod.ZONE_SESSION);
         if (zones.isEmpty() != circles.isEmpty()) throw new VclException(
             "SPATIAL_REVISION_UNAVAILABLE",
             ""
@@ -58,122 +64,189 @@ final class RuleBundleValidation {
         ) {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         }
-        String profile;
-        String subjectField;
-        long maxRows;
-        long fanout;
+        Evaluator evaluator;
         if (!sessions.isEmpty() || !zones.isEmpty()) {
-            snapshot.sessionEvaluatorPlanDigest(
-                compiler,
-                () ->
-                    circles
-                        .stream()
-                        .map(circle -> {
-                            var shape = circle.geometry();
-                            var geometry = new SpatialFeatureSnapshot.Circle(
-                                circle.id(),
-                                circle.revision(),
-                                new SpatialFeatureSnapshot.Point(
-                                    shape.longitude(),
-                                    shape.latitude()
-                                ),
-                                new java.math.BigDecimal(shape.radiusMetres())
-                            );
-                            return new SpatialFeatureSnapshot(
-                                snapshot.sessionScope(),
-                                Map.of(circle.id(), geometry)
-                            );
-                        })
-                        .toList(),
-                checkpoint.digest()
-            );
-            var sessionId = zones.isEmpty() ? sessions.getFirst() : zones.getFirst();
-            var session = compilation
-                .graph()
-                .stream()
-                .filter(node -> node.id().equals(sessionId))
-                .findFirst()
-                .orElseThrow()
-                .config();
-            subjectField =
-                session.path("subjectFieldId").textValue() +
-                "\n" +
-                session.path("occurrenceFieldId").textValue();
-            profile = zones.isEmpty()
-                ? com.voltcanary.analytics.vcl.DurableWindowSession.PROFILE
-                : com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE;
-            maxRows = VclDurationWitnessKernel.MAX_INPUTS;
-            fanout = 1;
+            evaluator = sessionEvaluator(compiler, prepared, circles, sessions, zones);
         } else if (!intervals.isEmpty()) {
-            var node = intervals.getFirst();
-            if (prepared.lookups() == null) {
-                snapshot.intervalEvaluatorPlanDigest(
-                    compilation,
-                    snapshot.new Metadata(),
-                    null,
-                    node,
-                    checkpoint.digest()
-                );
-            } else {
-                prepared.lookups().intervalEvaluatorPlanDigest(node, checkpoint.digest());
-            }
-            subjectField = RuleCompilationSnapshot.intervalOperator(compilation, node)
-                .config()
-                .path("subjectFieldId")
-                .textValue();
-            profile = IntervalWindowSchedule.PROFILE;
-            maxRows = VclIntervalUnionKernel.MAX_INPUTS;
-            fanout = VclIntervalUnionPlan.MAX_WINDOW_FANOUT;
+            evaluator = intervalEvaluator(prepared, intervals.getFirst());
         } else if (windows.isEmpty()) {
-            // The checkpoint digest is carried only in the validated alert intent.
-            snapshot.sustainedEvaluatorPlanDigest(
-                compiler,
-                sustained.getFirst(),
-                checkpoint.digest()
-            );
-            subjectField = snapshot
-                .prepareSustained(compiler, sustained.getFirst())
-                .subjectField()
-                .toString();
-            profile = DurableSustained.PROFILE;
-            maxRows = VclDurationWitnessKernel.MAX_INPUTS;
-            fanout = 1;
+            evaluator = sustainedEvaluator(compiler, checkpoint, sustained.getFirst());
         } else {
-            var batch =
-                prepared.lookups() == null
-                    ? snapshot.prepareJournalWindowBatch(
-                          compilation,
-                          snapshot.new Metadata(),
-                          null,
-                          windows.getFirst(),
-                          64L * VclWindowAggregateKernel.MAX_INPUTS,
-                          true
-                      )
-                    : prepared.lookups().journalAggregate(windows.getFirst());
-            batch.evaluatorPlanDigest();
-            subjectField = batch.subjectField;
-            profile = DurableJournalWindow.PROFILE;
-            maxRows = VclWindowAggregateKernel.MAX_INPUTS;
-            fanout = batch.plan().windows().maximumFanout();
+            evaluator = windowEvaluator(prepared, windows.getFirst());
         }
         var input = checkpoint.source().sources().getFirst();
         var journal = snapshot.journals.get(
             new SourceBindingSnapshots.Target(input.binding(), input.schemaRevision())
         );
         long work = Math.multiplyExact(
-            Math.addExact(journal.retainedObservationCount(), maxRows),
+            Math.addExact(journal.retainedObservationCount(), evaluator.maxRows()),
             compilation.graph().size()
         );
-        work = Math.multiplyExact(work, fanout);
+        work = Math.multiplyExact(work, evaluator.fanout());
         var versions = new LinkedHashMap<VclGraphMethod, String>();
-        compilation.graph().forEach(node -> versions.put(node.method(), profile));
+        compilation.graph().forEach(node -> versions.put(node.method(), evaluator.profile()));
+        var execution = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.ExecutionPins(
+            snapshot.grantPin.id(),
+            Map.of(input.binding(), input.proof().inputGeneration()),
+            checkpoint.source().boundary().toString(),
+            VclCanonical.sha256(evaluator.subjectField()),
+            checkpoint.digest(),
+            resources(checkpoint, circles),
+            com.voltcanary.analytics.vcl.Wgs84ScalarKernel.VERSION,
+            versions
+        );
+        long workPerRow = intervals.isEmpty() ? WORK_UNITS_PER_ROW : INTERVAL_WORK_UNITS_PER_ROW;
+        var cost = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.Cost(
+            evaluator.fanout() * KeyedStateStore.MAX_STATE_BYTES,
+            STATE_BUDGET_WINDOWS * KeyedStateStore.MAX_STATE_BYTES,
+            work,
+            workPerRow * evaluator.maxRows()
+        );
+        snapshot.reauthorize(prepared.lookups() != null);
+        return new com.voltcanary.analytics.vcl.CompilationOwnerValidation(
+            compilation.documentDigest(),
+            compilation.accessScopeDigest(),
+            checks(compilation, journal, checkpoint),
+            execution,
+            cost
+        );
+    }
+
+    /** What the one stateful operator of the rule costs and which subject it follows. */
+    private record Evaluator(String profile, String subjectField, long maxRows, long fanout) {}
+
+    private Evaluator sessionEvaluator(
+        VclCompiler compiler,
+        RuleCompilationSnapshots.PreparedStart prepared,
+        List<com.voltcanary.vcl.VclCircleRevision> circles,
+        List<String> sessions,
+        List<String> zones
+    ) {
+        snapshot.sessions().sessionEvaluatorPlanDigest(
+            compiler,
+            () ->
+                circles
+                    .stream()
+                    .map(circle -> {
+                        var shape = circle.geometry();
+                        var geometry = new SpatialFeatureSnapshot.Circle(
+                            circle.id(),
+                            circle.revision(),
+                            new SpatialFeatureSnapshot.Point(shape.longitude(), shape.latitude()),
+                            new java.math.BigDecimal(shape.radiusMetres())
+                        );
+                        return new SpatialFeatureSnapshot(
+                            snapshot.sessionScope(),
+                            Map.of(circle.id(), geometry)
+                        );
+                    })
+                    .toList(),
+            prepared.checkpoint().digest()
+        );
+        var sessionId = zones.isEmpty() ? sessions.getFirst() : zones.getFirst();
+        var session = prepared
+            .compilation()
+            .graph()
+            .stream()
+            .filter(node -> node.id().equals(sessionId))
+            .findFirst()
+            .orElseThrow()
+            .config();
+        return new Evaluator(
+            zones.isEmpty()
+                ? com.voltcanary.analytics.vcl.DurableWindowSession.PROFILE
+                : com.voltcanary.analytics.vcl.DurableZoneSession.PROFILE,
+            session.path("subjectFieldId").textValue() +
+                "\n" +
+                session.path("occurrenceFieldId").textValue(),
+            VclDurationWitnessKernel.MAX_INPUTS,
+            1
+        );
+    }
+
+    private Evaluator intervalEvaluator(
+        RuleCompilationSnapshots.PreparedStart prepared,
+        String node
+    ) {
+        var compilation = prepared.compilation();
+        var checkpoint = prepared.checkpoint();
+        if (prepared.lookups() == null) {
+            snapshot
+                .intervals()
+                .intervalEvaluatorPlanDigest(
+                    compilation,
+                    snapshot.metadata(),
+                    null,
+                    node,
+                    checkpoint.digest()
+                );
+        } else {
+            prepared.lookups().intervalEvaluatorPlanDigest(node, checkpoint.digest());
+        }
+        return new Evaluator(
+            IntervalWindowSchedule.PROFILE,
+            RuleIntervalPreparation.intervalOperator(compilation, node)
+                .config()
+                .path("subjectFieldId")
+                .textValue(),
+            VclIntervalUnionKernel.MAX_INPUTS,
+            VclIntervalUnionPlan.MAX_WINDOW_FANOUT
+        );
+    }
+
+    private Evaluator sustainedEvaluator(
+        VclCompiler compiler,
+        RuleStartCheckpoint checkpoint,
+        String node
+    ) {
+        // The checkpoint digest is carried only in the validated alert intent.
+        snapshot.sustained().sustainedEvaluatorPlanDigest(compiler, node, checkpoint.digest());
+        return new Evaluator(
+            DurableSustained.PROFILE,
+            snapshot.sustained().prepareSustained(compiler, node).subjectField().toString(),
+            VclDurationWitnessKernel.MAX_INPUTS,
+            1
+        );
+    }
+
+    private Evaluator windowEvaluator(
+        RuleCompilationSnapshots.PreparedStart prepared,
+        String node
+    ) {
+        var batch =
+            prepared.lookups() == null
+                ? snapshot
+                      .windows()
+                      .prepareJournalWindowBatch(
+                          prepared.compilation(),
+                          null,
+                          node,
+                          RuleJournalWindowBatch.MEMBERSHIP_BUDGET,
+                          true
+                      )
+                : prepared.lookups().journalAggregate(node);
+        batch.evaluatorPlanDigest();
+        return new Evaluator(
+            DurableJournalWindow.PROFILE,
+            batch.subjectField,
+            VclWindowAggregateKernel.MAX_INPUTS,
+            batch.plan().windows().maximumFanout()
+        );
+    }
+
+    private List<ResourcePin> resources(
+        RuleStartCheckpoint checkpoint,
+        List<com.voltcanary.vcl.VclCircleRevision> circles
+    ) {
         var startPin = new ResourcePin(
             com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind.RULE_START_CHECKPOINT,
             UUID.fromString(snapshot.document.spec().path("ruleId").textValue()),
             1,
             checkpoint.digest()
         );
-        var resources = new ArrayList<>(List.of(snapshot.grantPin, snapshot.policyPin, startPin));
+        var resources = new ArrayList<ResourcePin>(
+            List.of(snapshot.grantPin, snapshot.policyPin, startPin)
+        );
         circles.forEach(circle ->
             resources.add(
                 new ResourcePin(
@@ -184,17 +257,15 @@ final class RuleBundleValidation {
                 )
             )
         );
-        var execution = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.ExecutionPins(
-            snapshot.grantPin.id(),
-            Map.of(input.binding(), input.proof().inputGeneration()),
-            checkpoint.source().boundary().toString(),
-            VclCanonical.sha256(subjectField),
-            checkpoint.digest(),
-            resources,
-            com.voltcanary.analytics.vcl.Wgs84ScalarKernel.VERSION,
-            versions
-        );
-        var checks = compilation
+        return resources;
+    }
+
+    private static List<com.voltcanary.analytics.vcl.CompilationOwnerValidation.DependencyCheck> checks(
+        VclCompilation compilation,
+        SourceCaptureSnapshot journal,
+        RuleStartCheckpoint checkpoint
+    ) {
+        return compilation
             .dependencies()
             .stream()
             .map(dependency -> {
@@ -210,20 +281,5 @@ final class RuleBundleValidation {
                 );
             })
             .toList();
-        long workBudget = intervals.isEmpty() ? 64 * maxRows : 1024 * maxRows;
-        var cost = new com.voltcanary.analytics.vcl.CompilationOwnerValidation.Cost(
-            fanout * KeyedStateStore.MAX_STATE_BYTES,
-            64L * KeyedStateStore.MAX_STATE_BYTES,
-            work,
-            workBudget
-        );
-        snapshot.reauthorize(prepared.lookups() != null);
-        return new com.voltcanary.analytics.vcl.CompilationOwnerValidation(
-            compilation.documentDigest(),
-            compilation.accessScopeDigest(),
-            checks,
-            execution,
-            cost
-        );
     }
 }

@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -32,7 +33,17 @@ public class ResourceGrantRepository {
 
     public record Association(UUID accountId, boolean active, long version) {}
 
+    private static final String DEVICES_GRANTED_DIRECTLY =
+        "SELECT id FROM devices WHERE account_id=:account AND id IN (:resources) LIMIT :limit";
+    private static final String DEVICES_GRANTED_BY_LOCATION = """
+    WITH RECURSIVE tree(id) AS (
+      SELECT id FROM locations WHERE account_id=:account AND id IN (:resources)
+      UNION SELECT l.id FROM locations l JOIN tree t ON l.parent_id=t.id WHERE l.account_id=:account
+    ) SELECT d.id FROM devices d JOIN tree t ON d.location_id=t.id WHERE d.account_id=:account LIMIT :limit
+    """;
+
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
 
     public boolean insertOrganization(UUID id, UUID workspace, String name) {
         return jdbc.update(
@@ -176,34 +187,34 @@ public class ResourceGrantRepository {
         );
     }
 
+    /** Stops one device after the limit, so the caller can recognise a scope that is too large. */
     public Set<UUID> devices(UUID account, List<Grant> allowed) {
         Set<UUID> ids = new java.util.HashSet<>();
-        for (Grant grant : allowed) {
-            switch (grant.scopeKind()) {
-                case DEVICE -> {
-                    jdbc.query(
-                        "SELECT id FROM devices WHERE account_id=? AND id=?",
-                        r -> {
-                            ids.add(r.getObject("id", UUID.class));
-                        },
+        for (ResourceScopeKind kind : ResourceScopeKind.values()) {
+            List<UUID> resources = allowed
+                .stream()
+                .filter(grant -> grant.scopeKind() == kind)
+                .map(Grant::resourceId)
+                .distinct()
+                .toList();
+            if (resources.isEmpty()) continue;
+            ids.addAll(
+                named.queryForList(
+                    switch (kind) {
+                        case DEVICE -> DEVICES_GRANTED_DIRECTLY;
+                        case LOCATION -> DEVICES_GRANTED_BY_LOCATION;
+                    },
+                    Map.of(
+                        "account",
                         account,
-                        grant.resourceId()
-                    );
-                }
-                case LOCATION -> {
-                    jdbc.query(
-                        "WITH RECURSIVE tree AS (SELECT id FROM locations WHERE account_id=? AND id=? UNION SELECT l.id FROM locations l JOIN tree t ON l.parent_id=t.id WHERE l.account_id=?) SELECT d.id FROM devices d JOIN tree t ON d.location_id=t.id WHERE d.account_id=? LIMIT ?",
-                        r -> {
-                            ids.add(r.getObject("id", UUID.class));
-                        },
-                        account,
-                        grant.resourceId(),
-                        account,
-                        account,
+                        "resources",
+                        resources,
+                        "limit",
                         ResourceGrantPolicy.DEVICE_OVERFLOW_PROBE_ROWS
-                    );
-                }
-            }
+                    ),
+                    UUID.class
+                )
+            );
         }
         return Set.copyOf(ids);
     }

@@ -9,20 +9,13 @@ import com.voltcanary.analytics.domain.PredictionFallbackReason;
 import com.voltcanary.analytics.domain.PredictionMode;
 import com.voltcanary.analytics.domain.PredictionResult;
 import com.voltcanary.analytics.domain.PredictionStatus;
-import com.voltcanary.analytics.domain.RiskScore;
-import com.voltcanary.analytics.dto.MlModelVersionDto;
-import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
-import com.voltcanary.analytics.dto.MlSettingsResponse;
-import com.voltcanary.analytics.ml.FeatureVectorContract;
 import com.voltcanary.analytics.ml.MlClient;
 import com.voltcanary.analytics.ml.MlExcludedInterval;
 import com.voltcanary.analytics.ml.MlInferenceBaseline;
-import com.voltcanary.analytics.ml.MlInferenceModelPreference;
 import com.voltcanary.analytics.ml.MlInferenceRecentWindow;
 import com.voltcanary.analytics.ml.MlInferenceRequest;
 import com.voltcanary.analytics.ml.MlInferenceResponse;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,31 +31,149 @@ public class AnalyticsPrediction {
     public record PreparedPrediction(PredictionResult primary, List<PredictionResult> all) {}
 
     private final MlClient mlClient;
-    private final MlModelRegistryService mlModelRegistryService;
+    private final PredictionModelSelection models;
     private final AnalyticsPredictionTraceService predictionTraceService;
-    private final AnalyticsMlRuntimeDecisionService mlRuntimeDecisionService;
     private final AnalyticsBaselineFeatureService baselineFeatureService;
+
+    /** Decides before the inference call whether the model may answer. */
+    private record Gate(
+        PredictionModelSelection.Selection selection,
+        boolean disabled,
+        boolean maintenanceOverlap,
+        MaintenanceMlBehavior maintenanceBehavior
+    ) {
+        private boolean suppressed() {
+            return (
+                disabled ||
+                (maintenanceOverlap && maintenanceBehavior == MaintenanceMlBehavior.SUPPRESS_ML) ||
+                !selection.canaryIncluded() ||
+                selection.incompatibility() != PredictionFallbackReason.NONE
+            );
+        }
+
+        private PredictionAvailability availability(MlInferenceResponse response) {
+            if (disabled) return PredictionAvailability.DISABLED;
+            if (!selection.canaryIncluded()) return PredictionAvailability.CANARY_NOT_INCLUDED;
+            if (
+                selection.incompatibility() != PredictionFallbackReason.NONE
+            ) return PredictionAvailability.INCOMPATIBLE_MODEL;
+            if (suppressed()) return PredictionAvailability.SUPPRESSED_MAINTENANCE;
+            return response == null
+                ? PredictionAvailability.UNAVAILABLE
+                : PredictionAvailability.AVAILABLE;
+        }
+
+        private String reason() {
+            if (disabled) return "disabled";
+            return suppressed() ? "maintenance" : "";
+        }
+    }
 
     public PreparedPrediction prepare(
         AnalyticsInputReader.Input input,
         AnalyticsComputation.Computed calculated
     ) {
         var context = input.context();
-        UUID deviceId = input.device();
+        var policy = context.policy();
+        var request = request(input, calculated);
+        var gate = gate(context, request.selection());
+        List<PredictionResult> computedPredictions = new ArrayList<>();
+        MlInferenceResponse response = gate.suppressed() ? null : infer(input, request);
+        if (policy.mode() == MlDeploymentMode.SHADOW && response != null) {
+            computedPredictions.add(
+                predictionTraceService.buildPredictionResult(
+                    input.device(),
+                    response,
+                    input.now(),
+                    input.inputHash(),
+                    PredictionStatus.SHADOW,
+                    policy,
+                    true,
+                    PredictionFallbackReason.NONE,
+                    context.deviceType(),
+                    request.selection().canaryIncluded()
+                )
+            );
+            response = policy.fallbackEnabled() ? null : response;
+        }
+        PredictionResult result = primary(input, request, gate, response);
+        computedPredictions.add(result);
+        return new PreparedPrediction(result, List.copyOf(computedPredictions));
+    }
+
+    private record Request(
+        Map<String, Object> metrics,
+        List<MlExcludedInterval> excludedIntervals,
+        MlInferenceBaseline baseline,
+        MlInferenceRecentWindow recentWindow,
+        PredictionModelSelection.Selection selection
+    ) {}
+
+    private Request request(
+        AnalyticsInputReader.Input input,
+        AnalyticsComputation.Computed calculated
+    ) {
+        var context = input.context();
         TelemetryChartResponse chart = calculated.primaryChart();
         BaselineStats baseline = calculated.primaryBaseline();
-        RiskScore risk = calculated.risk();
-        Instant now = input.now();
-        List<MaintenanceWindowReadModel> maintenanceWindows = context.windows();
-        Instant windowStart = input.from();
-        Instant windowEnd = input.to();
-        String inputHash = input.inputHash();
-        UUID accountId = context.accountId();
-        String deviceType = context.deviceType();
-        MlSettingsResponse settings = context.settings();
-        MlResolvedDeploymentPolicyResponse policy = context.policy();
-        List<PredictionResult> computedPredictions = new ArrayList<>();
         String metric = chart == null ? "" : chart.metric();
+        var excluded = context
+            .windows()
+            .stream()
+            .filter(MaintenanceWindowReadModel::isExcludeFromMl)
+            .toList();
+        return new Request(
+            metrics(calculated, metric, context.deviceType(), excluded),
+            excluded
+                .stream()
+                .map(window ->
+                    new MlExcludedInterval(
+                        window.getMaintenanceWindowId(),
+                        window.getStartAt(),
+                        window.getEndAt(),
+                        "MAINTENANCE"
+                    )
+                )
+                .toList(),
+            new MlInferenceBaseline(
+                metric,
+                baseline.sampleCount(),
+                baseline.mean(),
+                baseline.median(),
+                baseline.p90(),
+                baseline.min(),
+                baseline.max()
+            ),
+            new MlInferenceRecentWindow(
+                baseline.sampleCount(),
+                (long) excluded.size(),
+                input.from().toString(),
+                input.to().toString()
+            ),
+            models.select(input.device(), context, metric)
+        );
+    }
+
+    private MlInferenceResponse infer(AnalyticsInputReader.Input input, Request request) {
+        return mlClient.requestPrediction(
+            input.device(),
+            input.now(),
+            request.metrics(),
+            request.excludedIntervals(),
+            request.baseline(),
+            request.recentWindow(),
+            request.selection().preference()
+        );
+    }
+
+    private Map<String, Object> metrics(
+        AnalyticsComputation.Computed calculated,
+        String metric,
+        String deviceType,
+        List<MaintenanceWindowReadModel> excluded
+    ) {
+        BaselineStats baseline = calculated.primaryBaseline();
+        double latest = baselineFeatureService.latestValue(calculated.primaryChart());
         Map<String, Object> metrics = new HashMap<>();
         metrics.put("metric", metric);
         metrics.put("sampleCount", baseline.sampleCount());
@@ -71,191 +182,47 @@ public class AnalyticsPrediction {
         metrics.put("p90", baseline.p90());
         metrics.put("min", baseline.min());
         metrics.put("max", baseline.max());
-        metrics.put("riskScore", risk.getScore());
-        metrics.put("latestValue", baselineFeatureService.latestValue(chart));
-        metrics.put("deviceType", blankToEmpty(deviceType));
-        if (!metric.isBlank()) {
-            metrics.put(metric, baselineFeatureService.latestValue(chart));
-        }
+        metrics.put("riskScore", calculated.risk().getScore());
+        metrics.put("latestValue", latest);
+        metrics.put("deviceType", deviceType == null ? "" : deviceType.trim());
+        if (!metric.isBlank()) metrics.put(metric, latest);
         metrics.put(
             "maintenanceExcludedWindowIds",
-            maintenanceWindows
+            excluded
                 .stream()
-                .filter(MaintenanceWindowReadModel::isExcludeFromMl)
                 .map(MaintenanceWindowReadModel::getMaintenanceWindowId)
                 .map(UUID::toString)
                 .toList()
         );
-        var baselineContext = new MlInferenceBaseline(
-            metric,
-            baseline.sampleCount(),
-            baseline.mean(),
-            baseline.median(),
-            baseline.p90(),
-            baseline.min(),
-            baseline.max()
+        return metrics;
+    }
+
+    private static Gate gate(
+        AnalyticsResourceContext.Context context,
+        PredictionModelSelection.Selection selection
+    ) {
+        var settings = context.settings();
+        return new Gate(
+            selection,
+            !settings.mlEnabled() || settings.predictionMode() == PredictionMode.RULE_BASED_ONLY,
+            context.windows().stream().anyMatch(MaintenanceWindowReadModel::isExcludeFromMl),
+            settings.maintenanceBehavior()
         );
-        var recentWindow = new MlInferenceRecentWindow(
-            baseline.sampleCount(),
-            maintenanceWindows.stream().filter(MaintenanceWindowReadModel::isExcludeFromMl).count(),
-            windowStart.toString(),
-            windowEnd.toString()
-        );
-        boolean allowBaseline =
-            settings.predictionMode() == PredictionMode.MODEL_OR_BASELINE_HEURISTIC &&
-            policy.fallbackEnabled();
-        var preferenceBuilder = MlInferenceModelPreference.builder();
-        preferenceBuilder.allowBaselineHeuristic(allowBaseline);
-        preferenceBuilder.predictionMode(settings.predictionMode().name());
-        preferenceBuilder.deploymentMode(policy.mode().name());
-        preferenceBuilder.policySource(
-            policy.policySource() == null ? "" : policy.policySource().name()
-        );
-        preferenceBuilder.policyId(policy.policyId() == null ? "" : policy.policyId().toString());
-        preferenceBuilder.modelVersionId(
-            policy.modelVersionId() == null ? "" : policy.modelVersionId().toString()
-        );
-        preferenceBuilder.resolvedDeviceType(blankToEmpty(deviceType));
-        preferenceBuilder.canaryPercent(policy.canaryPercent());
-        boolean canaryIncluded =
-            policy.mode() != MlDeploymentMode.CANARY ||
-            mlRuntimeDecisionService.canaryIncluded(
-                accountId,
-                deviceId,
-                policy.modelVersionId(),
-                policy.canaryPercent()
-            );
-        preferenceBuilder.canaryIncluded(canaryIncluded);
-        PredictionFallbackReason compatibilityFallbackReason = PredictionFallbackReason.NONE;
-        if (accountId != null && policy.modelVersionId() != null) {
-            MlModelVersionDto model = mlModelRegistryService.getModel(
-                accountId,
-                policy.modelVersionId()
-            );
-            Map<String, Object> modelMetrics = model.evaluationMetrics();
-            preferenceBuilder.requiredFeatureSchemaHash(
-                model.featureSchemaHash() == null ? "" : model.featureSchemaHash()
-            );
-            preferenceBuilder.requiredFeatureContractVersion(
-                string(modelMetrics.get("requiredFeatureContractVersion")).isBlank()
-                    ? FeatureVectorContract.CONTRACT_VERSION
-                    : string(modelMetrics.get("requiredFeatureContractVersion"))
-            );
-            preferenceBuilder.requiredFeatureContractMetadataHash(
-                string(modelMetrics.get("requiredFeatureContractMetadataHash"))
-            );
-            preferenceBuilder.requiredFeatureSetVersion(
-                string(modelMetrics.get("featureSetVersion"))
-            );
-            preferenceBuilder.requiredFeatureGeneratorVersion(
-                string(modelMetrics.get("featureGeneratorVersion"))
-            );
-            preferenceBuilder.requiredFeatureTemplateId(
-                string(modelMetrics.get("featureTemplateId"))
-            );
-            preferenceBuilder.requiredFeatureTemplateVersion(
-                string(modelMetrics.get("featureTemplateVersion"))
-            );
-            preferenceBuilder.requiredHorizonDays(
-                optionalInteger(modelMetrics.get("featureSnapshotHorizonDays"))
-            );
-            preferenceBuilder.requiredFeatureConfigHash(
-                string(modelMetrics.get("requiredFeatureConfigHash"))
-            );
-            preferenceBuilder.modelFamily(model.family() == null ? "" : model.family().name());
-            preferenceBuilder.modelVersion(Integer.toString(model.version()));
-            preferenceBuilder.modelStatus(model.status() == null ? "" : model.status().name());
-            preferenceBuilder.modelType(mlRuntimeDecisionService.runtimeModelType(model));
-            preferenceBuilder.artifactUri(model.artifactUri() == null ? "" : model.artifactUri());
-            preferenceBuilder.manifestUri(
-                model.artifactManifestUri() == null ? "" : model.artifactManifestUri()
-            );
-            preferenceBuilder.artifactHash(
-                model.artifactHash() == null ? "" : model.artifactHash()
-            );
-            preferenceBuilder.artifactSizeBytes(
-                model.artifactSizeBytes() == null ? 0L : model.artifactSizeBytes()
-            );
-            compatibilityFallbackReason = mlRuntimeDecisionService.compatibilityFallbackReason(
-                model,
-                deviceType,
-                metric
-            );
-        }
-        var modelPreference = preferenceBuilder.build();
-        boolean maintenanceOverlap = maintenanceWindows
-            .stream()
-            .anyMatch(MaintenanceWindowReadModel::isExcludeFromMl);
-        boolean disabled =
-            !settings.mlEnabled() || settings.predictionMode() == PredictionMode.RULE_BASED_ONLY;
-        boolean suppressMl =
-            disabled ||
-            (maintenanceOverlap &&
-                settings.maintenanceBehavior() == MaintenanceMlBehavior.SUPPRESS_ML) ||
-            !canaryIncluded ||
-            compatibilityFallbackReason != PredictionFallbackReason.NONE;
-        List<MlExcludedInterval> excludedIntervals = maintenanceWindows
-            .stream()
-            .filter(MaintenanceWindowReadModel::isExcludeFromMl)
-            .map(window ->
-                new MlExcludedInterval(
-                    window.getMaintenanceWindowId(),
-                    window.getStartAt(),
-                    window.getEndAt(),
-                    "MAINTENANCE"
-                )
-            )
-            .toList();
-        MlInferenceRequest inferenceRequest = new MlInferenceRequest(
-            deviceId,
-            now,
-            metrics,
-            excludedIntervals,
-            baselineContext,
-            recentWindow,
-            modelPreference
-        );
-        MlInferenceResponse response = suppressMl
-            ? null
-            : mlClient.requestPrediction(
-                  deviceId,
-                  now,
-                  metrics,
-                  excludedIntervals,
-                  baselineContext,
-                  recentWindow,
-                  modelPreference
-              );
-        if (!suppressMl && policy.mode() == MlDeploymentMode.SHADOW && response != null) {
-            computedPredictions.add(
-                predictionTraceService.buildPredictionResult(
-                    deviceId,
-                    response,
-                    now,
-                    inputHash,
-                    PredictionStatus.SHADOW,
-                    policy,
-                    true,
-                    PredictionFallbackReason.NONE,
-                    deviceType,
-                    canaryIncluded
-                )
-            );
-            response = policy.fallbackEnabled() ? null : response;
-        }
-        PredictionAvailability availability = disabled
-            ? PredictionAvailability.DISABLED
-            : !canaryIncluded
-              ? PredictionAvailability.CANARY_NOT_INCLUDED
-              : compatibilityFallbackReason != PredictionFallbackReason.NONE
-                ? PredictionAvailability.INCOMPATIBLE_MODEL
-                : suppressMl
-                  ? PredictionAvailability.SUPPRESSED_MAINTENANCE
-                  : response == null
-                    ? PredictionAvailability.UNAVAILABLE
-                    : PredictionAvailability.AVAILABLE;
+    }
+
+    /** The answer that the device shows; the payload keeps how it came about. */
+    private PredictionResult primary(
+        AnalyticsInputReader.Input input,
+        Request request,
+        Gate gate,
+        MlInferenceResponse response
+    ) {
+        var context = input.context();
+        var policy = context.policy();
+        boolean canaryIncluded = gate.selection().canaryIncluded();
+        PredictionAvailability availability = gate.availability(response);
         PredictionFallbackReason fallbackReason = availability.fallbackReason(
-            compatibilityFallbackReason,
+            gate.selection().incompatibility(),
             policy.fallbackReason()
         );
         PredictionStatus predictionStatus =
@@ -264,18 +231,18 @@ public class AnalyticsPrediction {
                 : PredictionStatus.fromInference(response.predictionStatus());
         String responseInputHash =
             response == null || response.inputHash() == null || response.inputHash().isBlank()
-                ? inputHash
+                ? input.inputHash()
                 : response.inputHash();
         PredictionResult result = predictionTraceService.buildPredictionResult(
-            deviceId,
+            input.device(),
             response,
-            now,
+            input.now(),
             responseInputHash,
             predictionStatus,
             policy,
             false,
             fallbackReason,
-            deviceType,
+            context.deviceType(),
             canaryIncluded
         );
         result.setStatus(predictionStatus);
@@ -286,52 +253,55 @@ public class AnalyticsPrediction {
             fallbackReason,
             false,
             responseInputHash,
-            deviceType,
+            context.deviceType(),
             canaryIncluded
         );
         payload.put("availabilityStatus", availability);
-        payload.put("generatedFeatureContract", inferenceRequest.featureContract());
-        payload.put("featureGenerationStatus", inferenceRequest.featureGenerationStatus());
-        payload.put("featureGenerationErrors", inferenceRequest.featureGenerationErrors());
+        var generated = new MlInferenceRequest(
+            input.device(),
+            input.now(),
+            request.metrics(),
+            request.excludedIntervals(),
+            request.baseline(),
+            request.recentWindow(),
+            request.selection().preference()
+        );
+        payload.put("generatedFeatureContract", generated.featureContract());
+        payload.put("featureGenerationStatus", generated.featureGenerationStatus());
+        payload.put("featureGenerationErrors", generated.featureGenerationErrors());
         payload.put(
             "requiredFeatureSchemaHash",
-            string(modelPreference.requiredFeatureSchemaHash())
+            string(gate.selection().preference().requiredFeatureSchemaHash())
         );
         payload.put(
             "requiredFeatureContractMetadataHash",
-            string(modelPreference.requiredFeatureContractMetadataHash())
+            string(gate.selection().preference().requiredFeatureContractMetadataHash())
         );
         payload.put(
             "generatedFeatureContractMetadataHash",
-            string(inferenceRequest.featureContract().get("contractMetadataHash"))
+            string(generated.featureContract().get("contractMetadataHash"))
         );
-        payload.put(
-            "confidence",
-            response == null
-                ? 0
-                : maintenanceOverlap &&
-                    settings.maintenanceBehavior() == MaintenanceMlBehavior.REDUCE_CONFIDENCE
-                  ? response.confidence() * settings.confidenceWarningThreshold()
-                  : response.confidence()
-        );
-        payload.put("reason", disabled ? "disabled" : suppressMl ? "maintenance" : "");
+        payload.put("confidence", response == null ? 0 : confidence(response, gate, context));
+        payload.put("reason", gate.reason());
         payload.put("status", availability);
         result.setPredictionJson(predictionTraceService.writeJson(payload));
-        computedPredictions.add(result);
-        return new PreparedPrediction(result, List.copyOf(computedPredictions));
+        return result;
     }
 
-    private String string(Object value) {
+    private static double confidence(
+        MlInferenceResponse response,
+        Gate gate,
+        AnalyticsResourceContext.Context context
+    ) {
+        boolean reduced =
+            gate.maintenanceOverlap() &&
+            gate.maintenanceBehavior() == MaintenanceMlBehavior.REDUCE_CONFIDENCE;
+        return reduced
+            ? response.confidence() * context.settings().confidenceWarningThreshold()
+            : response.confidence();
+    }
+
+    private static String string(Object value) {
         return value == null ? "" : value.toString();
-    }
-
-    private Integer optionalInteger(Object value) {
-        if (value instanceof Number number) return number.intValue();
-        if (value == null || value.toString().isBlank()) return null;
-        return Integer.valueOf(value.toString());
-    }
-
-    private String blankToEmpty(String value) {
-        return value == null ? "" : value.trim();
     }
 }

@@ -13,8 +13,10 @@ import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceMappingReview;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class SourceMappingConfirmations {
     private final ObjectMapper mapper;
     private final VariableRetentionGuard retention;
     private final SourceMappingHistory history;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public SourceMappingReceipt receipt(
@@ -77,14 +80,55 @@ public class SourceMappingConfirmations {
         );
         String key = fieldKey(base.definition(), fieldId);
         var source = receipts.source(id);
-        ObjectNode mapping;
+        var mapping = mapping(source);
+        applyConversion(mapping, key, history.conversion(base, fieldId), conversion);
+        retention.check(
+            id,
+            mapper.convertValue(
+                mapping,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                    java.util.Map<String, Object>
+                >() {}
+            )
+        );
+        Instant now = clock.instant();
+        Instant after = source.updatedAt().plus(ChronoUnit.MICROS.getDuration());
+        receipts.updateAndPublish(
+            base.accountId(),
+            id,
+            mapping.toString(),
+            now.isAfter(after) ? now : after
+        );
+        var applied = bindings.describe(actor.id(), id, null);
+        var result = new SourceMappingReceipt(
+            id,
+            applied.deviceId(),
+            fieldId,
+            digest,
+            applied.schemaRevision(),
+            applied.snapshotId(),
+            applied.definitionDigest()
+        );
+        receipts.append(base, result, VclCanonical.encode(conversion));
+        return result;
+    }
+
+    private ObjectNode mapping(SourceMappingReceipts.Source source) {
         try {
-            mapping = (ObjectNode) mapper.readTree(source.mappingJson());
+            return (ObjectNode) mapper.readTree(source.mappingJson());
         } catch (java.io.IOException | ClassCastException failure) {
             throw new VclException("BINDING_CONFIGURATION_INVALID", "");
         }
+    }
+
+    /** Turns the stored field into a boolean one; a field reviewed before must match its receipt. */
+    private static void applyConversion(
+        ObjectNode mapping,
+        String key,
+        Optional<JsonNode> previous,
+        JsonNode conversion
+    ) {
         boolean changed = false;
-        var previous = history.conversion(base, fieldId);
         for (var field : mapping.at("/telemetryPolicy/fields")) {
             if (!key.equals(field.path("key").textValue())) continue;
             String type = field.path("type").textValue();
@@ -113,43 +157,6 @@ public class SourceMappingConfirmations {
         mapping
             .withObjectProperty(VclSourceMappingReview.REVIEWED_BOOLEAN_MAPPINGS)
             .set(key, conversion.deepCopy());
-        retention.check(
-            id,
-            mapper.convertValue(
-                mapping,
-                new com.fasterxml.jackson.core.type.TypeReference<
-                    java.util.Map<String, Object>
-                >() {}
-            )
-        );
-        Instant now = Instant.now();
-        Instant after = source.updatedAt().plus(ChronoUnit.MICROS.getDuration());
-        receipts.updateAndPublish(
-            base.accountId(),
-            id,
-            mapping.toString(),
-            now.isAfter(after) ? now : after
-        );
-        var applied = bindings.describe(actor.id(), id, null);
-        var result = new SourceMappingReceipt(
-            id,
-            applied.deviceId(),
-            fieldId,
-            digest,
-            applied.schemaRevision(),
-            applied.snapshotId(),
-            applied.definitionDigest()
-        );
-        receipts.append(base, result, VclCanonical.encode(conversion));
-        return new SourceMappingReceipt(
-            id,
-            applied.deviceId(),
-            fieldId,
-            digest,
-            applied.schemaRevision(),
-            applied.snapshotId(),
-            applied.definitionDigest()
-        );
     }
 
     private static String fieldKey(JsonNode definition, UUID id) {

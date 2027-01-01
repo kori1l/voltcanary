@@ -1,5 +1,6 @@
 package com.voltcanary.simulator.generator;
 
+import com.voltcanary.simulator.domain.SimulationAnomalyType;
 import com.voltcanary.simulator.yaml.AnomalyConfig;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Component;
 public class AnomalyInjector {
 
     public boolean offline(SimulationContext context) {
-        return active(context, "OFFLINE");
+        return active(context, SimulationAnomalyType.OFFLINE);
     }
 
     public double activePower(SimulationContext context, double basePowerW) {
@@ -16,10 +17,13 @@ public class AnomalyInjector {
             if (!anomaly.enabled() || !isActive(context, anomaly)) {
                 continue;
             }
-            if ("POWER_SPIKE".equals(anomaly.type()) && anomaly.powerW() != null) {
+            if (anomaly.type() == SimulationAnomalyType.POWER_SPIKE && anomaly.powerW() != null) {
                 return anomaly.powerW();
             }
-            if ("CONSUMPTION_GROWTH".equals(anomaly.type()) && anomaly.growthPercent() != null) {
+            if (
+                anomaly.type() == SimulationAnomalyType.CONSUMPTION_GROWTH &&
+                anomaly.growthPercent() != null
+            ) {
                 double multiplier = 1.0 + anomaly.growthPercent() / 100.0;
                 if (anomaly.rampDuration() != null && !anomaly.rampDuration().isZero()) {
                     Duration elapsed = Duration.between(
@@ -41,14 +45,13 @@ public class AnomalyInjector {
         return basePowerW;
     }
 
-    private boolean active(SimulationContext context, String type) {
+    private boolean active(SimulationContext context, SimulationAnomalyType type) {
         return context
             .config()
             .anomalies()
             .stream()
             .anyMatch(
-                anomaly ->
-                    anomaly.enabled() && type.equals(anomaly.type()) && isActive(context, anomaly)
+                anomaly -> anomaly.enabled() && type == anomaly.type() && isActive(context, anomaly)
             );
     }
 

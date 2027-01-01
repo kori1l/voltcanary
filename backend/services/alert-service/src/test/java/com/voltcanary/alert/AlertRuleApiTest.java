@@ -6,8 +6,8 @@ import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
-import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
+import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,7 +39,7 @@ import org.springframework.http.ResponseEntity;
 class AlertRuleApiTest extends SignedUserTest {
 
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.voltcanary.alert.service.AlertAccessService accountAccess;
+    private com.voltcanary.alert.access.AlertAccessService accountAccess;
 
     @org.junit.jupiter.api.BeforeEach
     void accountOwnership() {

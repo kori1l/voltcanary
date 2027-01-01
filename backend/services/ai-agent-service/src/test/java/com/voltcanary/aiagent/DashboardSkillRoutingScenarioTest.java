@@ -12,7 +12,6 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.PrimarySkillPackages;
 import com.voltcanary.common.test.LanguageFixtures;
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -162,20 +161,10 @@ class DashboardSkillRoutingScenarioTest {
                 );
             }
         };
-        var runtime = new IntentOrchestration(
-            f.store,
+        var runtime = f.orchestration(
             new IntentPlanGraph(registry, f.validator, f.mapper),
             models,
-            f::compile,
-            f.receipts,
-            new IntentOrchestration.Runtime(
-                f.mapper,
-                f.validator,
-                f.clock,
-                Duration.ofMinutes(30),
-                f.traces,
-                new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-            )
+            f::compile
         );
         var first = runtime.submit(
             f.session,

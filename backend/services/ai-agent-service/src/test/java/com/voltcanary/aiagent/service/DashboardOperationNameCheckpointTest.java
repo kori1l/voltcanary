@@ -104,7 +104,8 @@ class DashboardOperationNameCheckpointTest {
             catalogue,
             mock(DeviceCreationCompiler.class),
             compiler,
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         var names = new ArrayList<String>();
         var result = planning.prepare(

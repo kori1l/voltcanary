@@ -1,30 +1,37 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PlanningContextRead;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Prepared;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.ResourceRef;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class DashboardPlanningContext {
 
-    private static final int INITIAL_WIDGET_TYPE_VERSION = 1;
     private static final int MAX_SELECTED_DEVICES = 20;
     /** Input key: references by device ID that this step has already shown to the model. */
     static final String OFFERED_DEVICE_REFS = "offeredDeviceRefs";
@@ -36,17 +43,36 @@ public class DashboardPlanningContext {
         "&limit=" +
         MAX_CATALOGUE_ENTRIES +
         "&offset=";
+    /** Names in the description of a device, with the field of the data choice that supplies each. */
+    private static final Map<String, String> METRIC_FIELDS = Map.of("name", "key", "unit", "unit");
+    private static final Map<String, String> VEHICLE_FIELDS = Map.of(
+        "key",
+        "key",
+        "label",
+        "label",
+        "type",
+        "valueType",
+        "unit",
+        "unit",
+        "sourceId",
+        "sourceLabel"
+    );
 
     private final RestClient devices;
     private final RestClient dashboards;
     private final PlanningInputGuard guard;
+    private final ObjectMapper mapper;
+    private final WidgetTypeDescriptions descriptions;
     private final AiAgentProperties properties;
 
     public DashboardPlanningContext(
         AiAgentProperties properties,
         RestClient.Builder builder,
-        PlanningInputGuard guard
+        PlanningInputGuard guard,
+        ObjectMapper mapper
     ) {
+        this.mapper = mapper;
+        this.descriptions = new WidgetTypeDescriptions(mapper);
         this.properties = properties;
         devices = builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build();
         dashboards = builder
@@ -67,113 +93,74 @@ public class DashboardPlanningContext {
         );
     }
 
-    private static Map<String, Object> capabilityHint(JsonNode descriptor) {
-        var result = new LinkedHashMap<String, Object>();
-        result.put("version", descriptor.path("version").asInt());
-        result.put("dataKind", descriptor.path("dataKind").asText());
-        result.put(
-            "valueTypes",
-            java.util.stream.StreamSupport.stream(
-                descriptor.path("valueTypes").spliterator(),
-                false
-            )
-                .map(JsonNode::asText)
-                .toList()
-        );
-        var viewTypes = new LinkedHashMap<String, List<String>>();
-        descriptor
-            .path("visualizationValueTypes")
-            .fields()
-            .forEachRemaining(entry ->
-                viewTypes.put(
-                    entry.getKey(),
-                    java.util.stream.StreamSupport.stream(entry.getValue().spliterator(), false)
-                        .map(JsonNode::asText)
-                        .toList()
-                )
-            );
-        result.put("visualizationValueTypes", viewTypes);
-        result.put(
-            "binding",
-            Map.of(
-                "modes",
-                java.util.stream.StreamSupport.stream(
-                    descriptor.path("binding").path("modes").spliterator(),
-                    false
-                )
-                    .map(JsonNode::asText)
-                    .toList(),
-                "maxDevices",
-                descriptor.path("binding").path("maxDevices").asInt(),
-                "sourceRequired",
-                descriptor.path("binding").path("sourceRequired").asBoolean(),
-                "metricRequired",
-                descriptor.path("binding").path("metricRequired").asBoolean()
-            )
-        );
-        var settings = new LinkedHashMap<String, String>();
-        for (JsonNode setting : descriptor.path("settings")) {
-            String choices = java.util.stream.StreamSupport.stream(
-                setting.path("choices").spliterator(),
-                false
-            )
-                .map(choice -> choice.path("value").asText())
-                .collect(java.util.stream.Collectors.joining("|"));
-            settings.put(
-                setting.path("key").asText(),
-                setting.path("type").asText() +
-                    "; default=" +
-                    setting.path("defaultValue").asText("automatic") +
-                    (choices.isEmpty() ? "" : "; choices=" + choices)
-            );
-        }
-        result.put("settings", settings);
-        // Keep descriptive and typed owner contracts alongside the compact legacy hint.
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        result.put(
-            "settingContracts",
-            mapper.convertValue(modelSettingContracts(descriptor.path("settings")), List.class)
-        );
-        if (descriptor.path("settingsSchema").isObject()) {
-            result.put(
-                "settingsSchema",
-                mapper.convertValue(descriptor.path("settingsSchema"), Map.class)
-            );
-        }
-        return result;
-    }
-
-    private static JsonNode modelSettingContracts(JsonNode settings) {
-        JsonNode contracts = settings.deepCopy();
-        for (JsonNode setting : contracts) {
-            if (setting instanceof com.fasterxml.jackson.databind.node.ObjectNode value) {
-                value.remove(List.of("labelKey", "groupKey"));
-                for (JsonNode choice : value.path("choices")) {
-                    if (choice instanceof com.fasterxml.jackson.databind.node.ObjectNode option) {
-                        option.remove("labelKey");
-                    }
-                }
-            }
-        }
-        return contracts;
-    }
-
     public Prepared enrich(Prepared base, Map<String, Object> input, String authorization) {
+        Map<String, Object> supplied = input == null ? Map.of() : input;
         Map<String, Object> context = new LinkedHashMap<>();
+        addRequest(context, base, supplied);
+        List<ResourceRef> refs = new ArrayList<>(base.refs());
+        context.put("dashboardTemplates", templates(refs, authorization));
+        context.put("dashboardWidgetTypes", widgetTypes(refs, authorization));
+        addRetainedWork(context, supplied);
+        Set<UUID> selected = selectedDevices(base, supplied);
+        List<JsonNode> candidates = selected.isEmpty()
+            ? deviceCatalogue(authorization)
+            : selected
+                  .stream()
+                  .map(id -> read(devices, "/devices/" + id, authorization))
+                  .toList();
+        List<Map<String, Object>> choices = new ArrayList<>();
+        Map<String, String> currentDeviceRefs = new LinkedHashMap<>();
+        for (JsonNode device : candidates) {
+            var choice = deviceChoice(refs, device, supplied);
+            String id = device.path("id").asText();
+            currentDeviceRefs.put(id, String.valueOf(choice.get("ref")));
+            if (!selected.isEmpty()) choice.put("sources", sources(refs, id, authorization));
+            choices.add(choice);
+        }
+        context.put("dashboardDevices", choices);
+        if (!selected.isEmpty()) new DashboardCapabilityContext(dashboards).enrich(
+            context,
+            refs,
+            List.copyOf(selected),
+            currentDeviceRefs,
+            supplied,
+            authorization
+        );
+        if (
+            context.get("dashboardDataChoices") instanceof List<?> resolved
+        ) for (var device : choices) addMetricsAndFields(device, resolved, refs);
+        var offeredRefs = choices
+            .stream()
+            .map(choice -> choice.get("ref"))
+            .toList();
+        context.put("selectedDashboardDeviceRefs", selected.isEmpty() ? List.of() : offeredRefs);
+        if (supplied.get("previousDashboardIntent") instanceof Map<?, ?> previous) context.put(
+            "previousDashboardIntent",
+            PreviousDashboardHint.of(previous, refs, currentDeviceRefs, offeredRefs)
+        );
+        if (properties.isDashboardOperationsEnabled()) DashboardOperationContext.compact(context);
+        inspect(context);
+        recordSelection(context, refs, choices.size());
+        return new Prepared(base.scope(), Map.copyOf(context), List.copyOf(refs));
+    }
+
+    private void addRequest(Map<String, Object> context, Prepared base, Map<String, Object> input) {
         if (properties.isDashboardOperationsEnabled()) context.put(
             "dashboardPlanningProtocol",
             DashboardOperationProtocol.VERSION
         );
-        if (input != null && input.get("dashboardTurnId") instanceof String turn) context.put(
+        if (input.get("dashboardTurnId") instanceof String turn) context.put(
             "dashboardTurnId",
             turn
         );
-        if (
-            input != null && input.get("conversationSelection") instanceof Map<?, ?> selection
-        ) context.put("conversationSelection", selection);
-        if (
-            input != null && input.get("pendingDashboardChangeIds") instanceof List<?> ids
-        ) context.put("pendingDashboardChangeIds", ids);
+        if (input.get("conversationSelection") instanceof Map<?, ?> selection) context.put(
+            "conversationSelection",
+            selection
+        );
+        if (input.get("pendingDashboardChangeIds") instanceof List<?> ids) context.put(
+            "pendingDashboardChangeIds",
+            ids
+        );
         if (base.context().get("name") instanceof String name) context.put("name", name);
         if (base.context().get("priorAssistantQuestion") instanceof String question) context.put(
             "priorAssistantQuestion",
@@ -183,7 +170,9 @@ public class DashboardPlanningContext {
             "clarificationAnswers",
             answers
         );
-        List<ResourceRef> refs = new ArrayList<>(base.refs());
+    }
+
+    private List<Map<String, Object>> templates(List<ResourceRef> refs, String authorization) {
         List<Map<String, Object>> templates = new ArrayList<>();
         for (JsonNode template : array(read(dashboards, "/dashboard-templates", authorization))) {
             if (!template.path("available").asBoolean()) continue;
@@ -203,86 +192,53 @@ public class DashboardPlanningContext {
                 entry(refs, PlanningResourceKind.TEMPLATE, template.path("id").asText(), summary)
             );
         }
-        context.put("dashboardTemplates", templates);
+        return templates;
+    }
+
+    private List<Map<String, Object>> widgetTypes(List<ResourceRef> refs, String authorization) {
         List<Map<String, Object>> widgetTypes = new ArrayList<>();
         for (JsonNode widget : array(
             read(dashboards, "/dashboards/composition/widget-types", authorization)
         )) {
-            Map<String, Object> description = new LinkedHashMap<>();
-            description.put("type", widget.path("type").asText());
-            description.put("title", widget.path("title").asText());
-            description.put("description", widget.path("description").asText());
-            description.put(
-                "typeVersion",
-                widget.path("typeVersion").asInt(INITIAL_WIDGET_TYPE_VERSION)
-            );
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            for (String field : List.of(
-                "units",
-                "timeBasis",
-                "maxSeries",
-                "maxRows",
-                "maxDetailDevices",
-                "sizeConstraints"
-            )) {
-                if (widget.has(field)) description.put(
-                    field,
-                    mapper.convertValue(widget.path(field), Object.class)
-                );
-            }
-            description.put(
-                "visualizations",
-                java.util.stream.StreamSupport.stream(
-                    widget.path("visualizations").spliterator(),
-                    false
-                )
-                    .map(JsonNode::asText)
-                    .toList()
-            );
-            description.put(
-                "reducers",
-                java.util.stream.StreamSupport.stream(widget.path("reducers").spliterator(), false)
-                    .map(JsonNode::asText)
-                    .toList()
-            );
-            if (widget.path("capabilities").isObject()) description.put(
-                "capabilities",
-                capabilityHint(widget.path("capabilities"))
-            );
-            if (properties.isDashboardOperationsEnabled()) {
-                refs.add(
-                    new ResourceRef(
-                        "widget-" + widget.path("type").asText(),
-                        PlanningResourceKind.WIDGET_DESCRIPTOR,
-                        widget.path("type").asText(),
-                        Map.of(
-                            "settings",
-                            new com.fasterxml.jackson.databind.ObjectMapper().convertValue(
-                                widget.path("capabilities").path("settings"),
-                                List.class
-                            )
-                        )
-                    )
-                );
-            }
-            widgetTypes.add(description);
+            widgetTypes.add(descriptions.describe(widget));
+            if (properties.isDashboardOperationsEnabled()) refs.add(widgetDescriptor(widget));
         }
-        context.put("dashboardWidgetTypes", widgetTypes);
+        return widgetTypes;
+    }
+
+    private ResourceRef widgetDescriptor(JsonNode widget) {
+        JsonNode settings = widget.path("capabilities").path("settings");
+        return new ResourceRef(
+            "widget-" + widget.path("type").asText(),
+            PlanningResourceKind.WIDGET_DESCRIPTOR,
+            widget.path("type").asText(),
+            settings.isArray()
+                ? Map.of("settings", mapper.convertValue(settings, List.class))
+                : Map.of()
+        );
+    }
+
+    private static void addRetainedWork(Map<String, Object> context, Map<String, Object> input) {
         for (String key : List.of(
             "originalDashboardRequest",
             "pendingDashboardChange",
             "compositionRepair"
         )) {
-            if (input != null && input.get(key) != null) context.put(key, input.get(key));
+            if (input.get(key) != null) context.put(key, input.get(key));
         }
-        if (
-            input != null && input.get("priorSuggestedValues") instanceof Map<?, ?> suggestions
-        ) context.put("priorSuggestedValues", suggestions);
-        if (
-            input != null && input.get("dashboardReviewVersions") instanceof List<?> versions
-        ) context.put("dashboardReviewVersions", versions);
-        Set<UUID> selected = new java.util.LinkedHashSet<>();
-        Object supplied = input == null ? null : input.get("deviceIds");
+        if (input.get("priorSuggestedValues") instanceof Map<?, ?> suggestions) context.put(
+            "priorSuggestedValues",
+            suggestions
+        );
+        if (input.get("dashboardReviewVersions") instanceof List<?> versions) context.put(
+            "dashboardReviewVersions",
+            versions
+        );
+    }
+
+    private static Set<UUID> selectedDevices(Prepared base, Map<String, Object> input) {
+        Set<UUID> selected = new LinkedHashSet<>();
+        Object supplied = input.get("deviceIds");
         if (supplied != null) {
             if (
                 !(supplied instanceof Collection<?> ids) ||
@@ -302,223 +258,134 @@ public class DashboardPlanningContext {
         if (selected.size() > MAX_SELECTED_DEVICES) throw invalid(
             "At most " + MAX_SELECTED_DEVICES + " selected devices"
         );
-        List<JsonNode> candidates = new ArrayList<>();
-        if (!selected.isEmpty()) for (UUID id : selected)
-            candidates.add(read(devices, "/devices/" + id, authorization));
-        else {
-            JsonNode values = array(
-                read(devices, ACTIVE_DEVICE_CATALOGUE_PATH + FIRST_CATALOGUE_OFFSET, authorization)
-            );
-            if (
-                values.size() == MAX_CATALOGUE_ENTRIES &&
-                !array(
-                    read(
-                        devices,
-                        ACTIVE_DEVICE_CATALOGUE_PATH + MAX_CATALOGUE_ENTRIES,
-                        authorization
-                    )
-                ).isEmpty()
-            ) {
-                throw invalid(
-                    "Narrow the dashboard device selection; catalogue exceeds " +
-                        MAX_CATALOGUE_ENTRIES +
-                        " candidates"
-                );
-            }
-            values.forEach(candidates::add);
-        }
-        List<Map<String, Object>> choices = new ArrayList<>();
-        Map<String, String> currentDeviceRefs = new LinkedHashMap<>();
-        for (JsonNode device : candidates) {
-            String id = device.path("id").asText();
-            Map<String, Object> label = Map.of(
-                "name",
-                device.path("name").asText(),
-                "type",
-                device.path("type").asText()
-            );
-            var choice = new LinkedHashMap<>(deviceEntry(refs, id, label, input));
-            currentDeviceRefs.put(id, String.valueOf(choice.get("ref")));
-            if (!selected.isEmpty()) {
-                List<Map<String, Object>> sources = new ArrayList<>();
-                for (JsonNode source : array(
-                    read(devices, "/devices/" + id + "/data-sources", authorization)
-                )) {
-                    if (
-                        !source.path("enabled").asBoolean(true) ||
-                        !"ACTIVE".equals(source.path("status").asText("ACTIVE"))
-                    ) continue;
-                    sources.add(
-                        entry(
-                            refs,
-                            PlanningResourceKind.SOURCE,
-                            source.path("id").asText(),
-                            Map.of("deviceId", id, "name", source.path("sourceType").asText())
-                        )
-                    );
-                }
-                choice.put("sources", sources);
-            }
-            choices.add(choice);
-        }
-        context.put("dashboardDevices", choices);
-        if (!selected.isEmpty()) new DashboardCapabilityContext(dashboards).enrich(
-            context,
-            refs,
-            List.copyOf(selected),
-            currentDeviceRefs,
-            input == null ? Map.of() : input,
-            authorization
+        return selected;
+    }
+
+    private List<JsonNode> deviceCatalogue(String authorization) {
+        JsonNode values = array(
+            read(devices, ACTIVE_DEVICE_CATALOGUE_PATH + FIRST_CATALOGUE_OFFSET, authorization)
         );
         if (
-            context.get("dashboardDataChoices") instanceof List<?> resolved
-        ) for (var device : choices) {
-            var metrics = new ArrayList<Map<String, Object>>();
-            var fields = new ArrayList<Map<String, Object>>();
-            for (Object item : resolved)
-                if (
-                    item instanceof Map<?, ?> data &&
-                    java.util.Objects.equals(device.get("ref"), data.get("deviceRef"))
-                ) {
-                    DashboardDataFamily family = DashboardCapabilityContext.readFamily(data);
-                    if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
-                        metrics.add(
-                            entry(
-                                refs,
-                                PlanningResourceKind.METRIC,
-                                String.valueOf(data.get("key")),
-                                Map.of("name", data.get("key"), "unit", data.get("unit"))
-                            )
-                        );
-                    } else if (
-                        family == DashboardDataFamily.RECORDED_VEHICLE_FIELD &&
-                        data.get("key") != null
-                    ) {
-                        fields.add(
-                            Map.of(
-                                "key",
-                                data.get("key"),
-                                "label",
-                                data.get("label"),
-                                "type",
-                                data.get("valueType"),
-                                "unit",
-                                data.get("unit"),
-                                "sourceId",
-                                data.get("sourceLabel")
-                            )
-                        );
-                    }
-                }
-            device.put("metrics", List.copyOf(metrics));
-            device.put("fields", List.copyOf(fields));
-        }
-        context.put(
-            "selectedDashboardDeviceRefs",
-            selected.isEmpty()
-                ? List.of()
-                : choices
-                      .stream()
-                      .map(choice -> choice.get("ref"))
-                      .toList()
-        );
-        if (input != null && input.get("previousDashboardIntent") instanceof Map<?, ?> previous) {
-            Map<String, Object> hint = new LinkedHashMap<>();
-            for (String key : List.of(
-                "name",
-                "period",
-                "panelLayout",
-                "metricKeys",
-                "templateVersion"
-            )) {
-                if (previous.get(key) != null) hint.put(key, previous.get(key));
-            }
-            refs.stream()
-                .filter(
-                    ref ->
-                        ref.kind() == PlanningResourceKind.TEMPLATE &&
-                        ref.resourceId().equals(previous.get("templateId"))
-                )
-                .findFirst()
-                .ifPresent(ref -> hint.put("templateRef", ref.ref()));
-            hint.put(
-                "deviceRefs",
-                previous.get("deviceIds") instanceof List<?> ids
-                    ? ids
-                          .stream()
-                          .map(String::valueOf)
-                          .map(currentDeviceRefs::get)
-                          .filter(java.util.Objects::nonNull)
-                          .toList()
-                    : choices
-                          .stream()
-                          .map(choice -> choice.get("ref"))
-                          .toList()
+            values.size() == MAX_CATALOGUE_ENTRIES &&
+            !array(
+                read(devices, ACTIVE_DEVICE_CATALOGUE_PATH + MAX_CATALOGUE_ENTRIES, authorization)
+            ).isEmpty()
+        ) {
+            throw invalid(
+                "Narrow the dashboard device selection; catalogue exceeds " +
+                    MAX_CATALOGUE_ENTRIES +
+                    " candidates"
             );
-            if (previous.get("widgets") instanceof List<?> widgets) {
-                List<Map<String, Object>> renewed = new ArrayList<>();
-                for (Object item : widgets)
-                    if (item instanceof Map<?, ?> widget) {
-                        var copy = new LinkedHashMap<String, Object>();
-                        for (String key : List.of(
-                            "key",
-                            "type",
-                            "title",
-                            "metric",
-                            "unit",
-                            "visualization",
-                            "reducer",
-                            "text",
-                            "width",
-                            "height",
-                            "period",
-                            "showTitle",
-                            "showMapDetails",
-                            "showMapNotices",
-                            "compact",
-                            "vehicleField",
-                            "settings"
-                        )) {
-                            if (widget.get(key) != null) copy.put(key, widget.get(key));
-                        }
-                        if (widget.get("deviceIds") instanceof List<?> ids) copy.put(
-                            "deviceRefs",
-                            ids
-                                .stream()
-                                .map(String::valueOf)
-                                .map(currentDeviceRefs::get)
-                                .filter(java.util.Objects::nonNull)
-                                .toList()
-                        );
-                        if (widget.get("sourceId") instanceof String id) refs.stream()
-                            .filter(
-                                ref ->
-                                    ref.kind() == PlanningResourceKind.SOURCE &&
-                                    ref.resourceId().equals(id)
-                            )
-                            .findFirst()
-                            .ifPresent(ref -> copy.put("sourceRef", ref.ref()));
-                        renewed.add(copy);
-                    }
-                hint.put("widgets", renewed);
-            }
-            context.put("previousDashboardIntent", Map.copyOf(hint));
         }
-        if (properties.isDashboardOperationsEnabled()) DashboardOperationContext.compact(context);
+        List<JsonNode> candidates = new ArrayList<>();
+        values.forEach(candidates::add);
+        return candidates;
+    }
+
+    private static Map<String, Object> deviceChoice(
+        List<ResourceRef> refs,
+        JsonNode device,
+        Map<String, Object> input
+    ) {
+        return StableOrder.copy(
+            deviceEntry(
+                refs,
+                device.path("id").asText(),
+                Map.of("name", device.path("name").asText(), "type", device.path("type").asText()),
+                input
+            )
+        );
+    }
+
+    private List<Map<String, Object>> sources(
+        List<ResourceRef> refs,
+        String device,
+        String authorization
+    ) {
+        List<Map<String, Object>> sources = new ArrayList<>();
+        for (JsonNode source : array(
+            read(devices, "/devices/" + device + "/data-sources", authorization)
+        )) {
+            if (
+                !source.path("enabled").asBoolean(true) ||
+                !SourceStatus.ACTIVE.name().equals(
+                    source.path("status").asText(SourceStatus.ACTIVE.name())
+                )
+            ) continue;
+            sources.add(
+                entry(
+                    refs,
+                    PlanningResourceKind.SOURCE,
+                    source.path("id").asText(),
+                    Map.of("deviceId", device, "name", source.path("sourceType").asText())
+                )
+            );
+        }
+        return sources;
+    }
+
+    private static void addMetricsAndFields(
+        Map<String, Object> device,
+        List<?> choices,
+        List<ResourceRef> refs
+    ) {
+        var metrics = new ArrayList<Map<String, Object>>();
+        var fields = new ArrayList<Map<String, Object>>();
+        for (Object item : choices)
+            if (
+                item instanceof Map<?, ?> data &&
+                Objects.equals(device.get("ref"), data.get("deviceRef"))
+            ) {
+                DashboardDataFamily family = DashboardCapabilityContext.readFamily(data);
+                if (data.get("key") == null) continue;
+                if (family == DashboardDataFamily.REGISTERED_NUMERIC_METRIC) {
+                    metrics.add(
+                        entry(
+                            refs,
+                            PlanningResourceKind.METRIC,
+                            String.valueOf(data.get("key")),
+                            present(data, METRIC_FIELDS)
+                        )
+                    );
+                } else if (family == DashboardDataFamily.RECORDED_VEHICLE_FIELD) {
+                    fields.add(present(data, VEHICLE_FIELDS));
+                }
+            }
+        device.put("metrics", List.copyOf(metrics));
+        device.put("fields", List.copyOf(fields));
+    }
+
+    /** The described fields under their names for the model. Metadata that the owner omits is left out. */
+    private static Map<String, Object> present(Map<?, ?> data, Map<String, String> fields) {
+        var result = new HashMap<String, Object>();
+        fields.forEach((name, field) -> {
+            if (data.get(field) != null) result.put(name, data.get(field));
+        });
+        return Map.copyOf(result);
+    }
+
+    private void inspect(Map<String, Object> context) {
         // The owner contract is larger than untrusted user input. Keep both separately bounded and secret-scanned.
         guard.inspectWidgetCatalogue(context.get("dashboardWidgetTypes"));
         var guardedContext = new LinkedHashMap<>(context);
         guardedContext.remove("dashboardWidgetTypes");
         guard.inspect(guardedContext);
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+    }
+
+    private static void recordSelection(
+        Map<String, Object> context,
+        List<ResourceRef> refs,
+        int deviceCount
+    ) {
+        AssistantTrace.event(
             "SELECTION",
-            "OBSERVED",
+            TraceStatus.OBSERVED,
             null,
             Map.of(
                 "selectedDeviceRefs",
                 context.getOrDefault("selectedDashboardDeviceRefs", List.of()),
                 "availableDeviceCount",
-                choices.size(),
+                deviceCount,
                 "resourceIds",
                 refs
                     .stream()
@@ -540,9 +407,9 @@ public class DashboardPlanningContext {
                     .toList()
             )
         );
-        com.voltcanary.aiagent.trace.AssistantTrace.event(
+        AssistantTrace.event(
             "CAPABILITIES",
-            "SUCCEEDED",
+            TraceStatus.SUCCEEDED,
             null,
             Map.of(
                 "dashboardDevices",
@@ -553,28 +420,26 @@ public class DashboardPlanningContext {
                 context.getOrDefault("dashboardWidgetTypes", List.of())
             )
         );
-        return new Prepared(base.scope(), Map.copyOf(context), List.copyOf(refs));
     }
 
     /** A device already offered in this step keeps the reference the model has seen. */
-    private Map<String, Object> deviceEntry(
+    private static Map<String, Object> deviceEntry(
         List<ResourceRef> refs,
         String id,
         Map<String, Object> summary,
         Map<String, Object> input
     ) {
         if (
-            input == null ||
             !(input.get(OFFERED_DEVICE_REFS) instanceof Map<?, ?> offered) ||
             !(offered.get(id) instanceof String ref)
         ) return entry(refs, PlanningResourceKind.DEVICE, id, summary);
         refs.add(new ResourceRef(ref, PlanningResourceKind.DEVICE, id, Map.copyOf(summary)));
-        var entry = new LinkedHashMap<>(summary);
+        var entry = StableOrder.copy(summary);
         entry.put("ref", ref);
         return entry;
     }
 
-    private Map<String, Object> entry(
+    private static Map<String, Object> entry(
         List<ResourceRef> refs,
         PlanningResourceKind kind,
         String id,
@@ -587,7 +452,7 @@ public class DashboardPlanningContext {
         return Map.copyOf(entry);
     }
 
-    private UUID uuid(Object id) {
+    private static UUID uuid(Object id) {
         try {
             return UUID.fromString(String.valueOf(id));
         } catch (IllegalArgumentException invalid) {
@@ -595,18 +460,18 @@ public class DashboardPlanningContext {
         }
     }
 
-    private JsonNode array(JsonNode values) {
+    private static JsonNode array(JsonNode values) {
         if (
             values == null || !values.isArray() || values.size() > MAX_CATALOGUE_ENTRIES
         ) throw invalid("Catalogue unavailable or exceeds " + MAX_CATALOGUE_ENTRIES + " entries");
         return values;
     }
 
-    private JsonNode read(RestClient client, String path, String authorization) {
+    private static JsonNode read(RestClient client, String path, String authorization) {
         return PlanningContextRead.read(client, path, authorization, false);
     }
 
-    private ResponseStatusException invalid(String reason) {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
+    private static ApplicationFailure invalid(String reason) {
+        return AiAgentFailure.DASHBOARD_SELECTION_INVALID.because(reason);
     }
 }

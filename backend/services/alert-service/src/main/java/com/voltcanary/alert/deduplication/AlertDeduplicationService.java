@@ -5,14 +5,13 @@ import com.voltcanary.alert.domain.AlertRuleReference;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +24,7 @@ public class AlertDeduplicationService {
     ).withZone(ZoneOffset.UTC);
 
     private final AlertRepository alertRepository;
-    private final ConcurrentMap<String, Object> locks = new ConcurrentHashMap<>();
+    private final Clock clock;
 
     public String key(UUID deviceId, String alertType, AlertSeverity severity, Instant occurredAt) {
         return (
@@ -35,7 +34,7 @@ public class AlertDeduplicationService {
             ":" +
             severity +
             ":" +
-            HOUR_FORMATTER.format(occurredAt == null ? Instant.now() : occurredAt)
+            HOUR_FORMATTER.format(occurredAt == null ? clock.instant() : occurredAt)
         );
     }
 
@@ -56,7 +55,7 @@ public class AlertDeduplicationService {
         AlertSeverity severity,
         Instant occurredAt
     ) {
-        Instant windowStart = (occurredAt == null ? Instant.now() : occurredAt).truncatedTo(
+        Instant windowStart = (occurredAt == null ? clock.instant() : occurredAt).truncatedTo(
             ChronoUnit.HOURS
         );
         return alertRepository.findFirstByDeviceIdAndAlertTypeAndSeverityAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
@@ -97,7 +96,7 @@ public class AlertDeduplicationService {
         String deduplicationKey
     ) {
         if (event.variableEvidence() == null) {
-            Instant start = (event.detectedAt() == null ? Instant.now() : event.detectedAt())
+            Instant start = (event.detectedAt() == null ? clock.instant() : event.detectedAt())
                 .truncatedTo(ChronoUnit.HOURS);
             return alertRepository.findFirstByDeduplicationKeyStartingWithAndStatusNotAndCreatedAtBetweenOrderByCreatedAtDesc(
                 deduplicationKey, AlertStatus.RESOLVED, start, start.plus(1, ChronoUnit.HOURS).minusNanos(1)
@@ -132,9 +131,5 @@ public class AlertDeduplicationService {
         return findBySourceEventId(sourceEventId).or(() ->
             findByDeduplicationKey(deduplicationKey)
         );
-    }
-
-    public Object lockFor(String deduplicationKey) {
-        return locks.computeIfAbsent(deduplicationKey, ignored -> new Object());
     }
 }

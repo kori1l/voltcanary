@@ -3,6 +3,7 @@ package com.voltcanary.analytics.service;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlFeatureRow;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 public class MlFeatureSnapshotAssembler {
 
     private final MlFeatureHashService hashService;
+    private final Clock clock;
 
     public record Prepared(MlFeatureSnapshot snapshot, List<MlFeatureRow> rows) {
         public Prepared {
@@ -34,7 +36,7 @@ public class MlFeatureSnapshotAssembler {
         String schemaHash = hashService.sha256(schemaJson + "|" + configHash);
         String dataHash = hashService.featureDataHash(generation.rows());
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MlFeatureSnapshot snapshot = new MlFeatureSnapshot();
         snapshot.setId(UUID.randomUUID());
         snapshot.setAccountId(accountId);

@@ -1,55 +1,40 @@
 package com.voltcanary.dashboard.query;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
+import com.voltcanary.dashboard.contract.QueryTypes.RuntimeContext;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
-import com.voltcanary.dashboard.port.DashboardEvidenceReads;
-import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** Validates widgets and renews source/account authority before any cache lookup. */
-final class WidgetQueryPreparation {
+@Component
+@RequiredArgsConstructor
+public class WidgetQueryPreparation {
+
+    private static final int NO_DEVICES = 0;
 
     private final WidgetManifests manifests;
     private final WidgetQueryDecoder decoder;
     private final WidgetScopeResolver scopes;
     private final QueryTimeResolver time;
-    private final QueryReadScheduler scheduler;
-    private final WidgetEvidenceProjection projection;
-    private final ObjectMapper mapper;
-
-    WidgetQueryPreparation(
-        WidgetManifests manifests,
-        WidgetQueryDecoder decoder,
-        WidgetScopeResolver scopes,
-        QueryTimeResolver time,
-        QueryReadScheduler scheduler,
-        WidgetEvidenceProjection projection,
-        ObjectMapper mapper
-    ) {
-        this.manifests = manifests;
-        this.decoder = decoder;
-        this.scopes = scopes;
-        this.time = time;
-        this.scheduler = scheduler;
-        this.projection = projection;
-        this.mapper = mapper;
-    }
+    private final WidgetOwnerChecks owners;
 
     record Prepared(
         Widget widget,
@@ -57,9 +42,25 @@ final class WidgetQueryPreparation {
         ScopeSnapshot scope,
         Frame frame,
         DashboardFailure failure
+    ) {
+        private static Prepared failed(Widget widget, DashboardFailure failure) {
+            return new Prepared(widget, null, null, null, failure);
+        }
+    }
+
+    /** What the widgets of one request share. The checks are null when the evidence is read. */
+    private record Context(
+        String authorization,
+        DashboardActor actor,
+        RuntimeContext runtime,
+        RuntimeContext defaults,
+        boolean runtimeTime,
+        Instant asOf,
+        Map<QueryTypes.Scope, ScopeSnapshot> scopeMemo,
+        WidgetOwnerChecks.Session checks
     ) {}
 
-    QueryTypes.RuntimeContext runtime(DashboardWidgetQueries.Request request) {
+    RuntimeContext runtime(DashboardWidgetQueries.Request request) {
         return decoder.runtime(request.runtimeContext());
     }
 
@@ -72,348 +73,121 @@ final class WidgetQueryPreparation {
         Instant asOf,
         boolean validateOnly
     ) {
-        var runtime = decoder.runtime(request.runtimeContext());
-        var defaults = decoder.runtime(definition.defaultContext());
+        var context = new Context(
+            authorization,
+            actor,
+            decoder.runtime(request.runtimeContext()),
+            decoder.runtime(definition.defaultContext()),
+            request.runtimeContext() != null && request.runtimeContext().hasNonNull("time"),
+            asOf,
+            new HashMap<>(),
+            validateOnly ? owners.open(authorization, actor) : null
+        );
         List<Prepared> prepared = new ArrayList<>();
-        Map<QueryTypes.Scope, ScopeSnapshot> scopeMemo = new HashMap<>();
-        JsonNode capabilities = null;
         for (Widget widget : definition.widgets()) {
             if (request.widgetIds() != null && !request.widgetIds().contains(widget.id())) continue;
-            var manifest = manifests.find(widget.type(), widget.typeVersion());
-            if (manifest.isEmpty() || !manifest.get().supported()) {
-                prepared.add(
-                    new Prepared(
-                        widget,
-                        null,
-                        null,
-                        null,
-                        new DashboardFailure(
-                            "UNSUPPORTED_WIDGET",
-                            "Widget version or dependency is unavailable"
-                        )
-                    )
-                );
-                continue;
-            }
-            try {
-                if (WidgetManifests.configuredEvidence(widget.type())) {
-                    if (
-                        NativeDashboardRows.TYPE.equals(widget.type())
-                    ) NativeDashboardRows.validate(widget.query());
-                    else DashboardRuleMeasure.parse(widget.query());
-                    if (
-                        defaults.scope().workspaceId() != null ||
-                        runtime.scope().workspaceId() != null ||
-                        decoder.scope(widget.binding()).workspaceId() != null
-                    ) {
-                        throw new DashboardFailure(
-                            "NO_ACCESS",
-                            "Configured evidence requires a private dashboard"
-                        );
-                    }
-                    if (validateOnly) {
-                        var ownerRead = scheduler.configuredEvidence(authorization, actor, widget);
-                        try {
-                            ConfiguredWidgetProjection.project(
-                                mapper,
-                                widget,
-                                ownerRead.get(5, TimeUnit.SECONDS)
-                            );
-                        } catch (java.util.concurrent.ExecutionException failure) {
-                            if (failure.getCause() instanceof DashboardFailure typed) throw typed;
-                            throw failure;
-                        } finally {
-                            if (!ownerRead.isDone()) ownerRead.cancel(true);
-                        }
-                    }
-                    var scope = new ScopeSnapshot(
-                        actor.userId(),
-                        actor.accountId(),
-                        0,
-                        0,
-                        0,
-                        List.of(),
-                        List.of(),
-                        false,
-                        asOf
-                    );
-                    prepared.add(new Prepared(widget, null, scope, null, null));
-                    continue;
-                }
-                Config config = decoder.config(widget, manifest.get());
-                ScopeSnapshot scope = scopes.resolve(
-                    authorization,
-                    actor,
-                    defaults.scope(),
-                    runtime.scope(),
-                    decoder.scope(widget.binding()),
-                    scopeMemo,
-                    PositionWidgets.contains(widget.type())
-                );
-                scope = scopes.capabilities(authorization, actor, scope, widget.type());
-                if (scope.deniedBindingCount() > 0) throw new DashboardFailure(
-                    "NO_ACCESS",
-                    "Resource binding is no longer accessible"
-                );
-                if (
-                    decoder.scope(widget.binding()).mode() == DashboardScopeMode.UNBOUND
-                ) throw new DashboardFailure(
-                    "UNBOUND_RESOURCE",
-                    "No equipment is bound; unavailable measurements are not inferred"
-                );
-                if (
-                    manifest.get().maxDetailDevices() > 0 &&
-                    scope.evaluatedCount() > manifest.get().maxDetailDevices()
-                ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
-                    "Detail scope exceeds the widget device limit"
-                );
-                if (
-                    PositionWidgets.contains(widget.type()) &&
-                    scope
-                        .devices()
-                        .stream()
-                        .anyMatch(device -> !"VEHICLE".equals(device.type()))
-                ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
-                    "Vehicle map requires a VEHICLE device"
-                );
-                if (
-                    "latest-value".equals(widget.type()) &&
-                    (scope.evaluatedCount() != 1 || config.metric() == null)
-                ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
-                    "Latest value requires one device and a metric"
-                );
-                if (
-                    "metric-summary".equals(widget.type()) && config.metric() == null
-                ) throw new DashboardFailure("VALIDATION_ERROR", "Summary requires a metric");
-                if (
-                    "time-series".equals(widget.type()) && config.series().isEmpty()
-                ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
-                    "Select at least one typed series"
-                );
-                if (
-                    "context-note".equals(widget.type()) &&
-                    widget.payload() != null &&
-                    widget.payload().path("text").asText().length() > 1000
-                ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
-                    "Notes are limited to 1000 characters"
-                );
-                Frame frame = time.resolve(
-                    request.runtimeContext() == null || !request.runtimeContext().hasNonNull("time")
-                        ? defaults.time()
-                        : runtime.time(),
-                    config.time(),
-                    config.compare(),
-                    asOf
-                );
-                if (
-                    !"maintenance-agenda".equals(widget.type()) && frame.to().isAfter(asOf)
-                ) throw new DashboardFailure(
-                    "VALIDATION_ERROR",
-                    "Future intervals are available only for maintenance"
-                );
-                if (
-                    PositionWidgets.contains(widget.type()) &&
-                    java.time.Duration.between(frame.from(), frame.to()).compareTo(
-                        java.time.Duration.ofHours(24)
-                    ) > 0
-                ) throw new DashboardFailure(
-                    "LIMIT_EXCEEDED",
-                    "Vehicle history supports at most 24 hours; narrow the period"
-                );
-                var allowed = scope
-                    .devices()
-                    .stream()
-                    .map(DashboardEvidenceReads.Device::id)
-                    .collect(java.util.stream.Collectors.toSet());
-                if (scope.workspaceId() != null) {
-                    config = new Config(
-                        config.metric(),
-                        config.unit(),
-                        config.reducer(),
-                        config.time(),
-                        config.compare(),
-                        config.rows(),
-                        config.offset(),
-                        config.freshnessPolicy(),
-                        config.cadenceSeconds(),
-                        config.incidentMode(),
-                        config
-                            .series()
-                            .stream()
-                            .filter(series -> allowed.contains(series.deviceId()))
-                            .toList(),
-                        config.columns(),
-                        config.independentMetersConfirmed(),
-                        config.sourceId(),
-                        config.vehicleSources()
-                    );
-                    if (
-                        "time-series".equals(widget.type()) && config.series().isEmpty()
-                    ) throw new DashboardFailure(
-                        "NO_ACCESS",
-                        "Current series capabilities are unavailable"
-                    );
-                }
-                if (
-                    config
-                        .series()
-                        .stream()
-                        .anyMatch(series -> !allowed.contains(series.deviceId()))
-                ) throw new DashboardFailure(
-                    "NO_ACCESS",
-                    "Series binding is outside the resolved scope"
-                );
-                if (
-                    validateOnly &&
-                    List.of("latest-value", "metric-summary", "time-series").contains(widget.type())
-                ) {
-                    if (capabilities == null) capabilities = scheduler
-                        .read(
-                            "telemetry",
-                            new ReadRequest(
-                                List.of(),
-                                actor.accountId(),
-                                frame,
-                                Set.of(),
-                                List.of(),
-                                1,
-                                0,
-                                "ACTIVE",
-                                List.of()
-                            ),
-                            authorization,
-                            actor,
-                            new HashMap<>()
-                        )
-                        .get(5, TimeUnit.SECONDS);
-                    Set<String> requestedMetrics = new java.util.HashSet<>();
-                    if (config.metric() != null) requestedMetrics.add(config.metric());
-                    config.series().forEach(series -> requestedMetrics.add(series.metric()));
-                    Set<String> registeredKeys = new java.util.HashSet<>();
-                    capabilities
-                        .path("registeredMetrics")
-                        .forEach(metric -> registeredKeys.add(metric.path("key").asText()));
-                    JsonNode selectedCapabilities = capabilities;
-                    if (!registeredKeys.containsAll(requestedMetrics)) {
-                        selectedCapabilities = scheduler
-                            .read(
-                                "telemetry",
-                                new ReadRequest(
-                                    scope
-                                        .devices()
-                                        .stream()
-                                        .map(DashboardEvidenceReads.Device::id)
-                                        .sorted()
-                                        .toList(),
-                                    scope.accountId(),
-                                    frame,
-                                    requestedMetrics,
-                                    List.of(),
-                                    1,
-                                    0,
-                                    "ACTIVE",
-                                    List.of(),
-                                    false,
-                                    scope.workspaceId(),
-                                    Set.of()
-                                ),
-                                authorization,
-                                actor,
-                                new HashMap<>()
-                            )
-                            .get(5, TimeUnit.SECONDS);
-                    }
-                    projection.registered(config, selectedCapabilities);
-                }
-                if (
-                    validateOnly &&
-                    List.of("energy-period", "peak-and-ranking").contains(widget.type())
-                ) {
-                    var read = new ReadRequest(
-                        scope
-                            .devices()
-                            .stream()
-                            .map(DashboardEvidenceReads.Device::id)
-                            .sorted()
-                            .toList(),
-                        scope.accountId(),
-                        frame,
-                        Set.of(),
-                        List.of(),
-                        config.rows(),
-                        config.offset(),
-                        "ACTIVE",
-                        List.of(),
-                        config.independentMetersConfirmed(),
-                        scope.workspaceId()
-                    );
-                    JsonNode validated = scheduler
-                        .read("energy-validation", read, authorization, actor, new HashMap<>())
-                        .get(5, TimeUnit.SECONDS);
-                    if (
-                        validated.path("deniedBindingCount").asLong() > 0
-                    ) throw new DashboardFailure("NO_ACCESS", "Meter resource access changed");
-                    if (
-                        !validated.path("validationOnly").asBoolean() ||
-                        validated.path("evaluatedCount").asLong(-1) != scope.devices().size()
-                    ) throw new DashboardFailure(
-                        "INVALID_READ_RESPONSE",
-                        "Invalid meter validation response"
-                    );
-                }
-                if (
-                    validateOnly &&
-                    PositionWidgets.contains(widget.type()) &&
-                    !scope.devices().isEmpty()
-                ) {
-                    var read = new ReadRequest(
-                        scope.devices().stream().map(DashboardEvidenceReads.Device::id).toList(),
-                        scope.accountId(),
-                        frame,
-                        Set.of(),
-                        List.of(),
-                        1,
-                        0,
-                        "ACTIVE",
-                        List.of(),
-                        false,
-                        scope.workspaceId(),
-                        Set.of(),
-                        config.sourceId(),
-                        config.vehicleSources()
-                    );
-                    scheduler
-                        .read("positions", read, authorization, actor, new HashMap<>())
-                        .get(5, TimeUnit.SECONDS);
-                }
-                prepared.add(new Prepared(widget, config, scope, frame, null));
-            } catch (DashboardFailure failure) {
-                if (
-                    "LIMIT_EXCEEDED".equals(failure.code()) &&
-                    !PositionWidgets.contains(widget.type())
-                ) throw failure;
-                prepared.add(new Prepared(widget, null, null, null, failure));
-            } catch (Exception failure) {
-                QueryFailureDiagnostics.unexpected(id, widget.id(), "prepare", failure);
-                prepared.add(
-                    new Prepared(
-                        widget,
-                        null,
-                        null,
-                        null,
-                        new DashboardFailure(
-                            "DEPENDENCY_UNAVAILABLE",
-                            "Capability owner is unavailable"
-                        )
-                    )
-                );
-            }
+            prepared.add(prepareOrFail(context, id, widget));
         }
         return List.copyOf(prepared);
+    }
+
+    /** One broken widget does not hide the others, but an oversized request is refused as a whole. */
+    private Prepared prepareOrFail(Context context, UUID dashboardId, Widget widget) {
+        var manifest = manifests
+            .find(widget.type(), widget.typeVersion())
+            .filter(Manifest::supported);
+        if (manifest.isEmpty()) return Prepared.failed(
+            widget,
+            new DashboardFailure(
+                DashboardFailureCode.UNSUPPORTED_WIDGET,
+                "Widget version or dependency is unavailable"
+            )
+        );
+        try {
+            return widget.kind().showsConfiguredEvidence()
+                ? configured(context, widget)
+                : bound(context, widget, manifest.get());
+        } catch (DashboardFailure failure) {
+            if (
+                failure.code() == DashboardFailureCode.LIMIT_EXCEEDED &&
+                !widget.kind().showsPositions()
+            ) throw failure;
+            return Prepared.failed(widget, failure);
+        } catch (InterruptedException interrupted) {
+            throw QueryFailureDiagnostics.interrupted();
+        } catch (RuntimeException | ExecutionException | TimeoutException failure) {
+            QueryFailureDiagnostics.unexpected(dashboardId, widget.id(), "prepare", failure);
+            return Prepared.failed(
+                widget,
+                new DashboardFailure(
+                    DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+                    "Capability owner is unavailable"
+                )
+            );
+        }
+    }
+
+    /** A table or a saved rule result brings its own selection, so there is no device scope. */
+    private Prepared configured(Context context, Widget widget)
+        throws InterruptedException, ExecutionException, TimeoutException
+    {
+        if (widget.kind() == WidgetType.CONFIGURED_RECORDS) NativeDashboardRows.validate(
+            widget.query()
+        );
+        else DashboardRuleMeasure.parse(widget.query());
+        if (
+            context.defaults().scope().workspaceId() != null ||
+            context.runtime().scope().workspaceId() != null ||
+            decoder.scope(widget.binding()).workspaceId() != null
+        ) throw new DashboardFailure(
+            DashboardFailureCode.NO_ACCESS,
+            "Configured evidence requires a private dashboard"
+        );
+        if (context.checks() != null) context.checks().configured(widget);
+        var scope = new ScopeSnapshot(
+            context.actor().userId(),
+            context.actor().accountId(),
+            NO_DEVICES,
+            NO_DEVICES,
+            NO_DEVICES,
+            List.of(),
+            List.of(),
+            false,
+            context.asOf()
+        );
+        return new Prepared(widget, null, scope, null, null);
+    }
+
+    private Prepared bound(Context context, Widget widget, Manifest manifest)
+        throws InterruptedException, ExecutionException, TimeoutException
+    {
+        Config config = decoder.config(widget, manifest);
+        var binding = decoder.scope(widget.binding());
+        ScopeSnapshot scope = scopes.capabilities(
+            context.authorization(),
+            context.actor(),
+            scopes.resolve(
+                context.authorization(),
+                context.actor(),
+                context.defaults().scope(),
+                context.runtime().scope(),
+                binding,
+                context.scopeMemo(),
+                widget.kind().showsPositions()
+            ),
+            widget.kind()
+        );
+        WidgetQueryRules.requireScope(widget, manifest, binding, scope);
+        WidgetQueryRules.requireContent(widget, config, scope);
+        Frame frame = time.resolve(
+            context.runtimeTime() ? context.runtime().time() : context.defaults().time(),
+            config.time(),
+            config.compare(),
+            context.asOf()
+        );
+        WidgetQueryRules.requirePeriod(widget.kind(), frame, context.asOf());
+        Config authorized = WidgetQueryRules.authorizedSeries(widget.kind(), config, scope);
+        if (context.checks() != null) context.checks().evidence(widget, authorized, scope, frame);
+        return new Prepared(widget, authorized, scope, frame, null);
     }
 }

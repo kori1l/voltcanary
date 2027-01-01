@@ -1,9 +1,7 @@
 package com.voltcanary.ingestion.canonical;
 
 import com.voltcanary.common.events.telemetry.ObservationClock;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -33,7 +31,7 @@ public record TelemetryOrigin(
         Objects.requireNonNull(transport, "transport must not be null");
         adapterId =
             adapterId == null || adapterId.isBlank()
-                ? adapterType.name().toLowerCase()
+                ? adapterType.name().toLowerCase(Locale.ROOT)
                 : adapterId.trim();
         metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
     }

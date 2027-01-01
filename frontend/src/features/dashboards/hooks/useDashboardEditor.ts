@@ -1,8 +1,9 @@
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import { isOneOf } from "../../../shared/valueMembership";
 import { HttpStatus } from "../../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { EditorStatus, editorStatusLabels } from "../model/dashboardUiStates";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback, useEffectEvent } from "react";
 import { ApiError, sessionIdentityRevision } from "../../../api/client";
 import {
   commandKey,
@@ -32,6 +33,8 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
   const [conflict, setConflict] = useState(false);
   const [denied, setDenied] = useState(false);
   const [latestConflict, setLatestConflict] = useState<DashboardDraft | null>(null);
+  const [latestConflictFailed, setLatestConflictFailed] = useState(false);
+  const [conflictAttempt, setConflictAttempt] = useState(0);
   const [recovery, setRecovery] = useState(() => readRecovery(metadata, initial.baseRevision));
   const [history, setHistory] = useState<{
     past: DashboardDefinition[];
@@ -47,7 +50,10 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
   const publishKey = useRef<{ etag: string; key: string } | null>(null);
   const saved = useRef(JSON.stringify(initial.definition));
   const dirty = JSON.stringify(definition) !== saved.current;
-  const valid = () => alive.current && identity.current === sessionIdentityRevision();
+  const valid = useCallback(
+    () => alive.current && identity.current === sessionIdentityRevision(),
+    [],
+  );
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -143,21 +149,25 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     lock.current = operation;
     return operation;
   }
-  useEffect(() => {
+  const autosave = useEffectEvent(save);
+  useTriggeredEffect([definition, draft.etag], [conflict, denied, recovery, dirty], () => {
     if (!dirty || conflict || denied || recovery || publishing.current) return;
-    const timer = window.setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
+    const timer = window.setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [definition, draft.etag, conflict, denied, recovery, dirty]);
-  useEffect(() => {
+  });
+  useTriggeredEffect([conflictAttempt], [conflict, metadata.id, valid], () => {
     if (!conflict) return;
     const controller = new AbortController();
+    setLatestConflictFailed(false);
     void getDashboardDraft(metadata.id, controller.signal)
       .then((latest) => {
         if (valid() && !controller.signal.aborted) setLatestConflict(latest);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (valid() && !controller.signal.aborted) setLatestConflictFailed(true);
+      });
     return () => controller.abort();
-  }, [conflict, metadata.id]);
+  });
   async function publish() {
     if (publishing.current || conflict || denied || recovery) return false;
     publishing.current = true;
@@ -236,6 +246,8 @@ export function useDashboardEditor(metadata: DashboardMetadata, initial: Dashboa
     conflict,
     denied,
     latestConflict,
+    latestConflictFailed,
+    retryLatestConflict: () => setConflictAttempt((value) => value + 1),
     recovery,
     edit,
     save,

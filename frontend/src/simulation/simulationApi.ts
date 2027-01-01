@@ -1,3 +1,4 @@
+import { DefaultSimulationPreset, SimulationProfile } from "./simulationContract";
 import { apiRequest } from "../api/client";
 import type { PageResponse } from "../api/page";
 
@@ -90,9 +91,9 @@ export function listSimulationPresets() {
 }
 
 export function getSimulationTemplate(
-  profile = "FRIDGE",
+  profile: string = SimulationProfile.FRIDGE,
   sourceId = "sim-fridge-001",
-  preset = "NORMAL_OPERATION",
+  preset: string = DefaultSimulationPreset.NORMAL_OPERATION,
 ) {
   const params = new URLSearchParams({ sourceId, preset });
   return apiRequest<{ yamlConfig: string }>(
@@ -102,7 +103,7 @@ export function getSimulationTemplate(
 
 export function resetSimulationTemplate(
   deviceId: string,
-  profile = "FRIDGE",
+  profile: string = SimulationProfile.FRIDGE,
   sourceId = "sim-fridge-001",
 ) {
   return apiRequest<{ yamlConfig: string }>(

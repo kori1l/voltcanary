@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore.Acknowledgement;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -10,7 +11,7 @@ sealed interface KeyedCommit {
     record Isolated() implements KeyedCommit {}
 
     record JournalWindow(
-        Optional<JdbcRuleDeployments.Deployment> target,
+        Optional<RuleDeployment> target,
         Instant start,
         Optional<JdbcJournalWatermarks.Candidate> progress
     ) implements KeyedCommit {
@@ -21,17 +22,14 @@ sealed interface KeyedCommit {
         }
     }
 
-    record Session(JdbcRuleDeployments.Deployment target, Instant start) implements KeyedCommit {
+    record Session(RuleDeployment target, Instant start) implements KeyedCommit {
         public Session {
             Objects.requireNonNull(target);
             Objects.requireNonNull(start);
         }
     }
 
-    record ReviewedInput(
-        JdbcRuleDeployments.Deployment target,
-        Instant start
-    ) implements KeyedCommit {
+    record ReviewedInput(RuleDeployment target, Instant start) implements KeyedCommit {
         public ReviewedInput {
             Objects.requireNonNull(target);
             Objects.requireNonNull(start);
@@ -39,7 +37,7 @@ sealed interface KeyedCommit {
     }
 
     record SustainedFinalization(
-        JdbcRuleDeployments.Deployment target,
+        RuleDeployment target,
         Instant start,
         Acknowledgement measure
     ) implements KeyedCommit {
@@ -51,7 +49,7 @@ sealed interface KeyedCommit {
     }
 
     record CoveredAggregate(
-        JdbcRuleDeployments.Deployment target,
+        RuleDeployment target,
         Optional<Instant> start,
         JdbcJournalWatermarks.Candidate progress
     ) implements KeyedCommit {
@@ -62,7 +60,7 @@ sealed interface KeyedCommit {
         }
     }
 
-    default Optional<JdbcRuleDeployments.Deployment> deployment() {
+    default Optional<RuleDeployment> deployment() {
         return switch (this) {
             case Isolated ignored -> Optional.empty();
             case JournalWindow value -> value.target();

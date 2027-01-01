@@ -2,7 +2,7 @@ package com.voltcanary.aiagent;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
@@ -12,12 +12,12 @@ import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.DashboardSkillContract;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
 /** Create, confirm, save and edit through the composed runtime; only the provider and owner HTTP are local. */
 class DashboardCreationEditScenarioTest {
@@ -218,7 +218,7 @@ class DashboardCreationEditScenarioTest {
             f.send(null, "Rename it to Workshop")
         );
         assertEquals("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT", conflict.getMessage());
-        assertEquals(HttpStatus.CONFLICT.value(), conflict.status());
+        assertEquals(FailureKind.CONFLICT, conflict.kind());
         assertNull(f.support.mutations.get(AgentTool.UPDATE_DASHBOARD_DRAFT));
 
         // The rejected edit does not trap the conversation: a later turn can replace it.

@@ -1,17 +1,22 @@
 package com.voltcanary.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.gateway.config.GatewayCorsProperties;
 import com.voltcanary.gateway.config.GatewayJwtProperties;
 import com.voltcanary.gateway.config.GatewayRateLimitProperties;
+import com.voltcanary.gateway.config.GatewayRuntimeConfiguration;
 import com.voltcanary.gateway.filter.CorsPreflightGlobalFilter;
 import com.voltcanary.gateway.filter.DownstreamFailureGlobalFilter;
 import com.voltcanary.gateway.filter.GatewayAuthorizationGlobalFilter;
 import com.voltcanary.gateway.filter.GatewayRateLimitGlobalFilter;
 import com.voltcanary.gateway.filter.JwtAuthenticationGlobalFilter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -84,6 +89,12 @@ import reactor.core.publisher.Mono;
 )
 @AutoConfigureWebTestClient
 class ApiGatewaySmokeTest {
+
+    /** A fixed time, so two requests cannot fall into two windows. */
+    private static final Clock CLOCK = Clock.fixed(
+        Instant.parse("2026-01-01T00:00:00Z"),
+        ZoneOffset.UTC
+    );
 
     @Autowired
     private WebTestClient webTestClient;
@@ -286,6 +297,24 @@ class ApiGatewaySmokeTest {
     }
 
     @Test
+    void aFailureBehindTheFilterIsNotReportedAsARejectedToken() {
+        var filter = new JwtAuthenticationGlobalFilter(
+            new GatewayRuntimeConfiguration().accessTokenService(new GatewayJwtProperties())
+        );
+        var exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/devices").header("Authorization", "Bearer " + jwt())
+        );
+        var defect = new IllegalStateException("defect behind the filter");
+
+        assertThatThrownBy(() ->
+            filter.filter(exchange, ignored -> {
+                throw defect;
+            })
+        ).isSameAs(defect);
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+    }
+
+    @Test
     void authenticatedRequestOverwritesSpoofedUserHeaders() {
         GatewayJwtProperties jwtProperties = new GatewayJwtProperties();
         jwtProperties.setKeyId(JwtAccessTokenService.DEV_KEY_ID);
@@ -294,7 +323,9 @@ class ApiGatewaySmokeTest {
         );
         jwtProperties.setIssuer("voltcanary-identity");
         jwtProperties.setAudience("voltcanary-api");
-        JwtAuthenticationGlobalFilter filter = new JwtAuthenticationGlobalFilter(jwtProperties);
+        JwtAuthenticationGlobalFilter filter = new JwtAuthenticationGlobalFilter(
+            new GatewayRuntimeConfiguration().accessTokenService(jwtProperties)
+        );
         AtomicReference<ServerWebExchange> forwardedExchange = new AtomicReference<>();
         GatewayFilterChain chain = exchange -> {
             forwardedExchange.set(exchange);
@@ -398,7 +429,7 @@ class ApiGatewaySmokeTest {
     void forgedForwardedHeaderDoesNotResetRateLimit() {
         var properties = new GatewayRateLimitProperties();
         properties.setAuthRequestsPerWindow(1);
-        var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty());
+        var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty(), CLOCK);
         var first = MockServerWebExchange.from(
             MockServerHttpRequest.post("/auth/login")
                 .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 12345))
@@ -419,7 +450,7 @@ class ApiGatewaySmokeTest {
         var properties = new GatewayRateLimitProperties();
         properties.setAuthRequestsPerWindow(1);
         properties.setTrustedProxyAddresses(java.util.List.of("127.0.0.1"));
-        var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty());
+        var filter = new GatewayRateLimitGlobalFilter(properties, Optional.empty(), CLOCK);
         for (int i = 0; i < 2; i++) {
             var request = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/auth/login")
@@ -439,7 +470,8 @@ class ApiGatewaySmokeTest {
         properties.setAuthRequestsPerWindow(1);
         GatewayRateLimitGlobalFilter filter = new GatewayRateLimitGlobalFilter(
             properties,
-            Optional.empty()
+            Optional.empty(),
+            CLOCK
         );
         GatewayFilterChain chain = exchange -> Mono.empty();
 

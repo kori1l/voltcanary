@@ -2,10 +2,12 @@ package com.voltcanary.device.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeDataset;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeReviewLimits;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.domain.NativeSchemaDataMode;
@@ -25,7 +27,6 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -33,6 +34,7 @@ import javax.sql.DataSource;
 final class NativeSchemaMigrationReviews {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+    private static final String REVIEW_REJECTED = "MIGRATION_REVIEW_REJECTED";
     private final DataSource source;
     private final Clock clock;
     private final NativeMigrationDependencies dependencies;
@@ -48,51 +50,10 @@ final class NativeSchemaMigrationReviews {
     }
 
     JsonNode reserve(UUID account, UUID actor, UUID dataset, String key, List<String> fieldKeys) {
-        require(
-            key != null &&
-                !key.isBlank() &&
-                key.length() <= NativeSchemaMigrationLimits.MAX_IDEMPOTENCY_KEY_CHARACTERS &&
-                key.indexOf('\0') < 0,
-            "IDEMPOTENCY_KEY_INVALID"
-        );
-        require(
-            fieldKeys != null &&
-                fieldKeys.size() <= NativeFieldReservationLimits.MAX_FIELDS &&
-                new HashSet<>(fieldKeys).size() == fieldKeys.size() &&
-                fieldKeys
-                    .stream()
-                    .allMatch(
-                        value -> value != null && value.matches("[A-Za-z][A-Za-z0-9_]{0,63}")
-                    ),
-            "FIELD_KEYS_INVALID"
-        );
+        requireReservation(key, fieldKeys);
         return NativeRowUnitOfWork.run(source, account, actor, (connection, scope) -> {
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT id,actor_id,dataset_id,reserved_fields_json FROM cfg_native_schema_migration WHERE account_id=? AND reservation_key=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, key);
-                try (var row = query.executeQuery()) {
-                    if (row.next()) {
-                        require(
-                            row.getObject(2, UUID.class).equals(actor) &&
-                                row.getObject(3, UUID.class).equals(dataset),
-                            "IDEMPOTENCY_KEY_REUSED"
-                        );
-                        var previous = NativeMutationValidation.PARSER.readJson(
-                            row.getString(4).getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                        );
-                        var keys = new java.util.ArrayList<String>();
-                        previous.forEach(field -> keys.add(field.path("key").asText()));
-                        require(keys.equals(fieldKeys), "IDEMPOTENCY_KEY_REUSED");
-                        return view(
-                            load(connection, account, actor, dataset, row.getObject(1, UUID.class))
-                        );
-                    }
-                }
-            }
+            UUID existing = reserved(connection, account, actor, dataset, key, fieldKeys);
+            if (existing != null) return view(load(connection, account, actor, dataset, existing));
             var current = NativeRowTransactions.head(
                 connection,
                 account,
@@ -104,25 +65,7 @@ final class NativeSchemaMigrationReviews {
                     current.dataVersion() < JsonIntegerRange.MAX_SAFE_INTEGER,
                 "DATA_VERSION_LIMIT"
             );
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_native_schema_migration WHERE account_id=? AND expires_at>? AND status IN (?,?,?,?)"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setObject(2, clock.instant().atOffset(ZoneOffset.UTC));
-                query.setString(3, NativeReviewStatus.RESERVED.name());
-                query.setString(4, NativeReviewStatus.PREPARED.name());
-                query.setString(5, NativeReviewStatus.APPLYING.name());
-                query.setString(6, NativeReviewStatus.UNKNOWN.name());
-                try (var row = query.executeQuery()) {
-                    row.next();
-                    require(
-                        row.getLong(1) < NativeReviewLimits.MAX_ACTIVE_SCHEMA_MIGRATION_REVIEWS,
-                        "REVIEW_QUOTA"
-                    );
-                }
-            }
+            requireCapacity(connection, account);
             var fields = JSON.arrayNode();
             fieldKeys.forEach(field ->
                 fields.addObject().put("key", field).put("id", UUID.randomUUID().toString())
@@ -157,23 +100,92 @@ final class NativeSchemaMigrationReviews {
         });
     }
 
-    JsonNode prepare(UUID account, UUID actor, UUID dataset, UUID review, JsonNode request) {
+    private static void requireReservation(String key, List<String> fieldKeys) {
         require(
-            request != null &&
-                request.isObject() &&
-                request.size() == NativeSchemaMigrationLimits.PREPARATION_FIELD_COUNT &&
-                request.has("schema") &&
-                request.has("mappings") &&
-                request.has("dataMode") &&
-                request.path("dataMode").isTextual(),
-            "REQUEST_FIELDS_INVALID"
+            key != null &&
+                !key.isBlank() &&
+                key.length() <= NativeSchemaMigrationLimits.MAX_IDEMPOTENCY_KEY_CHARACTERS &&
+                key.indexOf('\0') < 0,
+            "IDEMPOTENCY_KEY_INVALID"
         );
+        require(
+            fieldKeys != null &&
+                fieldKeys.size() <= NativeFieldReservationLimits.MAX_FIELDS &&
+                new HashSet<>(fieldKeys).size() == fieldKeys.size() &&
+                fieldKeys
+                    .stream()
+                    .allMatch(
+                        value -> value != null && value.matches("[A-Za-z][A-Za-z0-9_]{0,63}")
+                    ),
+            "FIELD_KEYS_INVALID"
+        );
+    }
+
+    private static UUID reserved(
+        Connection connection,
+        UUID account,
+        UUID actor,
+        UUID dataset,
+        String key,
+        List<String> fieldKeys
+    ) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT id,actor_id,dataset_id,reserved_fields_json FROM cfg_native_schema_migration WHERE account_id=? AND reservation_key=?"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setString(2, key);
+            try (var row = query.executeQuery()) {
+                if (row.next()) {
+                    require(
+                        row.getObject(2, UUID.class).equals(actor) &&
+                            row.getObject(3, UUID.class).equals(dataset),
+                        "IDEMPOTENCY_KEY_REUSED"
+                    );
+                    var previous = NativeMutationValidation.PARSER.readJson(
+                        row.getString(4).getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    );
+                    var keys = new java.util.ArrayList<String>();
+                    previous.forEach(field -> keys.add(field.path("key").asText()));
+                    require(keys.equals(fieldKeys), "IDEMPOTENCY_KEY_REUSED");
+                    return row.getObject(1, UUID.class);
+                }
+            }
+        }
+        return null;
+    }
+
+    private void requireCapacity(Connection connection, UUID account) throws SQLException {
+        try (
+            var query = connection.prepareStatement(
+                "SELECT COUNT(*) FROM cfg_native_schema_migration WHERE account_id=? AND expires_at>? AND status IN (?,?,?,?)"
+            )
+        ) {
+            query.setObject(1, account);
+            query.setObject(2, clock.instant().atOffset(ZoneOffset.UTC));
+            query.setString(3, NativeReviewStatus.RESERVED.name());
+            query.setString(4, NativeReviewStatus.PREPARED.name());
+            query.setString(5, NativeReviewStatus.APPLYING.name());
+            query.setString(6, NativeReviewStatus.UNKNOWN.name());
+            try (var row = query.executeQuery()) {
+                row.next();
+                require(
+                    row.getLong(1) < NativeReviewLimits.MAX_ACTIVE_SCHEMA_MIGRATION_REVIEWS,
+                    "REVIEW_QUOTA"
+                );
+            }
+        }
+    }
+
+    JsonNode prepare(UUID account, UUID actor, UUID dataset, UUID review, JsonNode request) {
+        requirePreparation(request);
         NativeSchemaDataMode dataMode = mode(request);
         String canonicalRequest = VclCanonical.encode(request);
         require(
             canonicalRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
                 NativeSchemaMigrationLimits.MAX_REQUEST_BYTES,
-            "MIGRATION_PLAN_LIMIT"
+            NativeFailureCodes.MIGRATION_PLAN_LIMIT
         );
         var savedHead = NativeRowUnitOfWork.run(source, account, actor, (connection, scope) ->
             load(connection, account, actor, dataset, review)
@@ -205,129 +217,19 @@ final class NativeSchemaMigrationReviews {
             NativeSchema next = null;
             NativeSchemaMigrationPlans.Validation validation;
             if (dataMode == NativeSchemaDataMode.ARCHIVE) {
-                require(
-                    request.path("schema").isNull() &&
-                        request.path("mappings").isArray() &&
-                        request.path("mappings").isEmpty(),
-                    "REQUEST_FIELDS_INVALID"
-                );
-                var archive = JSON.arrayNode();
-                archive.addObject().put("profile", NativeSchemaMigrationLimits.ARCHIVE_PROFILE);
-                validation = new NativeSchemaMigrationPlans.Validation(
-                    archive,
-                    JSON.arrayNode(),
-                    0,
-                    0
-                );
+                validation = archive(request);
             } else {
-                next = NativeSchema.compileRevision(
-                    request.path("schema").toString(),
-                    JdbcNativeDatasetCatalog.emptyMetadata(account)
-                );
-                require(
-                    next
-                        .fields()
-                        .stream()
-                        .noneMatch(field ->
-                            field.path("id").asText().equals(previous.recordIdFieldId().toString())
-                        ),
-                    "FIELD_SCOPE_COLLISION"
-                );
-                for (var field : next.fields()) {
-                    if (
-                        next
-                                .type(UUID.fromString(field.path("id").asText()))
-                                .referenceTarget() instanceof
-                            VclReferenceTarget.Dataset reference
-                    ) {
-                        UUID targetId = reference.datasetId();
-                        require(
-                            targetId.equals(dataset) ||
-                                JdbcNativeDatasetCatalog.definition(
-                                    connection,
-                                    account,
-                                    targetId,
-                                    NativeRowTransactions.CURRENT_SCHEMA_REVISION,
-                                    true
-                                ).isPresent(),
-                            "REFERENCE_TARGET_UNAVAILABLE"
-                        );
-                    }
-                }
-                var ids = new HashSet<UUID>();
-                NativeMutationValidation.PARSER.readJson(
-                    saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
-                ).forEach(field -> ids.add(UUID.fromString(field.path("id").asText())));
-                var mapping = NativeSchemaMapping.compile(
-                    previous.schema(),
-                    next,
-                    request.path("mappings"),
-                    ids,
-                    metadata(connection, previous, scope)
-                );
-                var target = new NativeDataset(
-                    account,
-                    saved.newGeneration(),
-                    previous.dataVersion() + 1,
-                    previous.recordIdFieldId(),
-                    next,
-                    saved.physicalId()
-                );
-                // Compile physical index restrictions before scanning any data or sealing a review.
-                new NativeSqlLayout(target);
-                validation = NativeSchemaMigrationPlans.prepare(
-                    connection,
-                    previous,
-                    target,
-                    scope,
-                    review,
-                    mapping,
-                    dataMode == NativeSchemaDataMode.RESET
-                );
+                next = nextSchema(connection, request, previous);
+                validation = migrate(connection, scope, saved, previous, next, request);
             }
-            var impact =
-                (com.fasterxml.jackson.databind.node.ObjectNode) NativeMigrationImpact.inspect(
-                    connection,
-                    previous,
-                    next,
-                    owners,
-                    clock.instant()
-                );
-            impact
-                .put("sourceRows", validation.totalRows())
-                .put("validRows", validation.validRows())
-                .put("dataMode", dataMode.name());
-            impact.set("errors", validation.errors());
-            String plan = VclCanonical.encode(validation.plan());
-            require(
-                plan.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
-                    NativeImportPlans.MAX_PLAN_BYTES,
-                "MIGRATION_PLAN_LIMIT"
-            );
-            String impactJson = VclCanonical.encode(impact);
-            NativeReviewStatus status =
-                validation.totalRows() == validation.validRows() &&
-                !impact.path("blocked").asBoolean()
-                    ? NativeReviewStatus.PREPARED
-                    : NativeReviewStatus.FAILED;
-            JdbcNativeDatasetCatalog.execute(
+            var impact = (ObjectNode) NativeMigrationImpact.inspect(
                 connection,
-                """
-                UPDATE cfg_native_schema_migration SET status=?,revision=?,canonical_request=?,request_digest=?,canonical_plan=?,plan_digest=?,
-                    impact_json=?,impact_digest=?,outcome_code=? WHERE id=? AND status=?
-                """,
-                status.name(),
-                NativeSchemaMigrationLimits.PREPARED_REVIEW_REVISION,
-                canonicalRequest,
-                VclCanonical.sha256(canonicalRequest),
-                plan,
-                VclCanonical.sha256(plan),
-                impactJson,
-                VclCanonical.sha256(impactJson),
-                status == NativeReviewStatus.PREPARED ? null : "MIGRATION_REVIEW_REJECTED",
-                review,
-                NativeReviewStatus.RESERVED.name()
+                previous,
+                next,
+                owners,
+                clock.instant()
             );
+            seal(connection, review, canonicalRequest, dataMode, validation, impact);
             var prepared = load(connection, account, actor, dataset, review);
             JdbcNativeDatasetCatalog.execute(
                 connection,
@@ -337,6 +239,155 @@ final class NativeSchemaMigrationReviews {
             );
             return view(load(connection, account, actor, dataset, review));
         });
+    }
+
+    private static void requirePreparation(JsonNode request) {
+        require(
+            request != null &&
+                request.isObject() &&
+                request.size() == NativeSchemaMigrationLimits.PREPARATION_FIELD_COUNT &&
+                request.has("schema") &&
+                request.has("mappings") &&
+                request.has("dataMode") &&
+                request.path("dataMode").isTextual(),
+            "REQUEST_FIELDS_INVALID"
+        );
+    }
+
+    private static NativeSchemaMigrationPlans.Validation archive(JsonNode request) {
+        require(
+            request.path("schema").isNull() &&
+                request.path("mappings").isArray() &&
+                request.path("mappings").isEmpty(),
+            "REQUEST_FIELDS_INVALID"
+        );
+        var archive = JSON.arrayNode();
+        archive.addObject().put("profile", NativeSchemaMigrationLimits.ARCHIVE_PROFILE);
+        return new NativeSchemaMigrationPlans.Validation(archive, JSON.arrayNode(), 0, 0);
+    }
+
+    private static NativeSchema nextSchema(
+        Connection connection,
+        JsonNode request,
+        NativeDataset previous
+    ) throws SQLException {
+        var next = NativeSchema.compileRevision(
+            request.path("schema").toString(),
+            JdbcNativeDatasetCatalog.emptyMetadata(previous.accountId())
+        );
+        require(
+            next
+                .fields()
+                .stream()
+                .noneMatch(field ->
+                    field.path("id").asText().equals(previous.recordIdFieldId().toString())
+                ),
+            "FIELD_SCOPE_COLLISION"
+        );
+        for (var field : next.fields()) {
+            if (
+                next.type(UUID.fromString(field.path("id").asText())).referenceTarget() instanceof
+                    VclReferenceTarget.Dataset reference
+            ) {
+                UUID targetId = reference.datasetId();
+                require(
+                    targetId.equals(previous.schema().id()) ||
+                        JdbcNativeDatasetCatalog.definition(
+                            connection,
+                            previous.accountId(),
+                            targetId,
+                            NativeRowTransactions.CURRENT_SCHEMA_REVISION,
+                            true
+                        ).isPresent(),
+                    "REFERENCE_TARGET_UNAVAILABLE"
+                );
+            }
+        }
+        return next;
+    }
+
+    private static NativeSchemaMigrationPlans.Validation migrate(
+        Connection connection,
+        String scope,
+        NativeSchemaMigrationReview saved,
+        NativeDataset previous,
+        NativeSchema next,
+        JsonNode request
+    ) throws SQLException {
+        var ids = new HashSet<UUID>();
+        NativeMutationValidation.PARSER.readJson(
+            saved.reservedFieldsJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        ).forEach(field -> ids.add(UUID.fromString(field.path("id").asText())));
+        var mapping = NativeSchemaMapping.compile(
+            previous.schema(),
+            next,
+            request.path("mappings"),
+            ids,
+            metadata(connection, previous, scope)
+        );
+        var target = new NativeDataset(
+            previous.accountId(),
+            saved.newGeneration(),
+            previous.dataVersion() + 1,
+            previous.recordIdFieldId(),
+            next,
+            saved.physicalId()
+        );
+        // Compile physical index restrictions before scanning any data or sealing a review.
+        new NativeSqlLayout(target);
+        return NativeSchemaMigrationPlans.prepare(
+            connection,
+            previous,
+            target,
+            scope,
+            saved.id(),
+            mapping,
+            mode(request) == NativeSchemaDataMode.RESET
+        );
+    }
+
+    private static void seal(
+        Connection connection,
+        UUID review,
+        String canonicalRequest,
+        NativeSchemaDataMode dataMode,
+        NativeSchemaMigrationPlans.Validation validation,
+        ObjectNode impact
+    ) throws SQLException {
+        impact
+            .put("sourceRows", validation.totalRows())
+            .put("validRows", validation.validRows())
+            .put("dataMode", dataMode.name());
+        impact.set("errors", validation.errors());
+        String plan = VclCanonical.encode(validation.plan());
+        require(
+            plan.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <=
+                NativeImportPlans.MAX_PLAN_BYTES,
+            NativeFailureCodes.MIGRATION_PLAN_LIMIT
+        );
+        String impactJson = VclCanonical.encode(impact);
+        NativeReviewStatus status =
+            validation.totalRows() == validation.validRows() && !impact.path("blocked").asBoolean()
+                ? NativeReviewStatus.PREPARED
+                : NativeReviewStatus.FAILED;
+        JdbcNativeDatasetCatalog.execute(
+            connection,
+            """
+            UPDATE cfg_native_schema_migration SET status=?,revision=?,canonical_request=?,request_digest=?,canonical_plan=?,plan_digest=?,
+                impact_json=?,impact_digest=?,outcome_code=? WHERE id=? AND status=?
+            """,
+            status.name(),
+            NativeSchemaMigrationLimits.PREPARED_REVIEW_REVISION,
+            canonicalRequest,
+            VclCanonical.sha256(canonicalRequest),
+            plan,
+            VclCanonical.sha256(plan),
+            impactJson,
+            VclCanonical.sha256(impactJson),
+            status == NativeReviewStatus.PREPARED ? null : REVIEW_REJECTED,
+            review,
+            NativeReviewStatus.RESERVED.name()
+        );
     }
 
     JsonNode inspect(UUID account, UUID actor, UUID dataset, UUID review) {

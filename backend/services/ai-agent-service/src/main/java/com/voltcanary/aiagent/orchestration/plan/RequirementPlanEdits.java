@@ -56,32 +56,11 @@ public final class RequirementPlanEdits {
         var outputs = new HashMap<>(current.outputs());
         var focus = current.focus();
         for (String id : stepIds) {
-            var step = current.step(id);
-            if (
-                !Set.of(
-                    StepStatus.BLOCKED,
-                    StepStatus.READY,
-                    StepStatus.WAITING_DATA,
-                    StepStatus.WAITING_INPUT,
-                    StepStatus.WAITING_CONFIRMATION
-                ).contains(step.status())
-            ) {
-                throw conflict("REQUIREMENT_STEP_NOT_EDITABLE");
-            }
+            requireEditable(current.step(id));
             var review = reviews.remove(id);
             if (review != null) {
                 invalidated.add(review.reviewId());
-                if (
-                    focus != null && Objects.equals(focus.reviewId(), review.reviewId().toString())
-                ) {
-                    focus = new Focus(
-                        focus.deviceRef(),
-                        focus.dashboardRef(),
-                        null,
-                        focus.stepId(),
-                        focus.origin()
-                    );
-                }
+                focus = withoutReview(focus, review.reviewId());
             }
             outputs.remove(id);
         }
@@ -114,6 +93,31 @@ public final class RequirementPlanEdits {
             outputs
         );
         return new Edit(state, invalidated);
+    }
+
+    private static void requireEditable(StepState step) {
+        if (
+            !Set.of(
+                StepStatus.BLOCKED,
+                StepStatus.READY,
+                StepStatus.WAITING_DATA,
+                StepStatus.WAITING_INPUT,
+                StepStatus.WAITING_CONFIRMATION
+            ).contains(step.status())
+        ) {
+            throw conflict("REQUIREMENT_STEP_NOT_EDITABLE");
+        }
+    }
+
+    private static Focus withoutReview(Focus focus, UUID review) {
+        if (focus == null || !Objects.equals(focus.reviewId(), review.toString())) return focus;
+        return new Focus(
+            focus.deviceRef(),
+            focus.dashboardRef(),
+            null,
+            focus.stepId(),
+            focus.origin()
+        );
     }
 
     private static StepState bindAnsweredName(

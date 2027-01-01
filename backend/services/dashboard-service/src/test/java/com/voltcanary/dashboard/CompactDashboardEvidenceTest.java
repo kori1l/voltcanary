@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.query.CompactDashboardEvidence;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +25,7 @@ class CompactDashboardEvidenceTest {
         var id = UUID.randomUUID();
         var panel = new QueryTypes.Panel(
             "note",
-            "ready",
+            PanelStatus.READY,
             mapper
                 .createObjectNode()
                 .put("widgetType", "context-note")
@@ -38,7 +40,7 @@ class CompactDashboardEvidenceTest {
             null,
             null
         );
-        var compact = new CompactDashboardEvidence(mapper);
+        var compact = new CompactDashboardEvidence(mapper, Clock.systemUTC());
         var request = new DashboardWidgetQueries.Request(1, null, null, false);
         var queries = org.mockito.Mockito.mock(DashboardWidgetQueries.class);
         compact.compact(
@@ -101,7 +103,7 @@ class CompactDashboardEvidenceTest {
             .mapToObj(i ->
                 new QueryTypes.Panel(
                     "w" + i,
-                    "ready",
+                    PanelStatus.READY,
                     data,
                     "context",
                     null,
@@ -125,7 +127,7 @@ class CompactDashboardEvidenceTest {
             false,
             panels
         );
-        var compact = new CompactDashboardEvidence(mapper).compact(
+        var compact = new CompactDashboardEvidence(mapper, Clock.systemUTC()).compact(
             new DashboardActor(UUID.randomUUID(), UUID.randomUUID()),
             new DashboardWidgetQueries.Request(1, null, null, false),
             batch

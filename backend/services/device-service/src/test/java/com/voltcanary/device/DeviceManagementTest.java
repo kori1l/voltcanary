@@ -13,9 +13,11 @@ import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
 import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.common.events.device.DataSourceType;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.dto.DataSourceResponse;
 import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
@@ -28,6 +30,8 @@ import com.voltcanary.device.dto.SensorResponse;
 import com.voltcanary.device.dto.SourceConnectionMatch;
 import com.voltcanary.device.dto.SourceTokenResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.repository.DataSourceRepository;
 import com.voltcanary.device.repository.DeviceRepository;
 import java.time.Instant;
@@ -50,6 +54,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:device-management-test;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "spring.jpa.open-in-view=false",
         "app.kafka.publish-enabled=false",
@@ -446,7 +451,7 @@ class DeviceManagementTest extends SignedUserTest {
         spoofed.set("X-User-Id", owner.toString());
         spoofed.set("X-User-Email", "owner@example.invalid");
         spoofed.set("X-User-Role", "ADMIN");
-        spoofed.set("X-Internal-Service-Token", "dev-internal-token");
+        spoofed.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.POST)) {
             var rejected = restTemplate.exchange(
                 "/devices",
@@ -546,7 +551,7 @@ class DeviceManagementTest extends SignedUserTest {
             "/devices/telemetry-templates",
             HttpMethod.POST,
             new HttpEntity<>(edit, headersFor(owner, "template@example.com")),
-            com.voltcanary.device.telemetry.TelemetryTemplates.Template.class
+            com.voltcanary.device.template.TelemetryTemplates.Template.class
         );
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
         var template = created.getBody();
@@ -1488,7 +1493,7 @@ class DeviceManagementTest extends SignedUserTest {
             }
         }
         var internalHeaders = new HttpHeaders();
-        internalHeaders.set("X-Internal-Service-Token", "dev-internal-token");
+        internalHeaders.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         for (String invalid : List.of("0", "true", "ADMIN", "TELEMETRY_READ", "unknown.read")) {
             var rejected = restTemplate.exchange(
                 "/internal/workspaces/" +
@@ -1866,40 +1871,40 @@ class DeviceManagementTest extends SignedUserTest {
 
         assertThat(sensor.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(eventPublisher).publish(
-            eq("LOCATION"),
-            eq("UPDATED"),
+            eq(RegistryResource.LOCATION),
+            eq(RegistryAction.UPDATED),
             any(),
             eq(null),
             eq(location.id()),
             eq(null)
         );
         verify(eventPublisher).publish(
-            eq("DEVICE"),
-            eq("STATUS_CHANGED"),
+            eq(RegistryResource.DEVICE),
+            eq(RegistryAction.STATUS_CHANGED),
             any(),
             eq(device.id()),
             eq(device.id()),
             eq("DISABLED")
         );
         verify(eventPublisher).publish(
-            eq("DATA_SOURCE"),
-            eq("DISABLED"),
+            eq(RegistryResource.DATA_SOURCE),
+            eq(RegistryAction.DISABLED),
             any(),
             eq(device.id()),
             eq(dataSource.id()),
             eq("DISABLED")
         );
         verify(eventPublisher).publish(
-            eq("SENSOR"),
-            eq("CREATED"),
+            eq(RegistryResource.SENSOR),
+            eq(RegistryAction.CREATED),
             any(),
             eq(device.id()),
             eq(sensor.getBody().id()),
             eq(null)
         );
         verify(eventPublisher).publish(
-            eq("ANALYTICS_CONFIG"),
-            eq("UPDATED"),
+            eq(RegistryResource.ANALYTICS_CONFIG),
+            eq(RegistryAction.UPDATED),
             any(),
             eq(device.id()),
             any(),
@@ -1908,36 +1913,31 @@ class DeviceManagementTest extends SignedUserTest {
         verify(auditService).record(
             any(),
             any(),
-            eq("LOCATION_UPDATED"),
-            eq("LOCATION"),
+            eq(AuditedAction.LOCATION_UPDATED),
             eq(location.id())
         );
         verify(auditService).record(
             any(),
             any(),
-            eq("DEVICE_STATUS_CHANGED"),
-            eq("DEVICE"),
+            eq(AuditedAction.DEVICE_STATUS_CHANGED),
             eq(device.id())
         );
         verify(auditService).record(
             any(),
             any(),
-            eq("DATA_SOURCE_DISABLED"),
-            eq("DATA_SOURCE"),
+            eq(AuditedAction.DATA_SOURCE_DISABLED),
             eq(dataSource.id())
         );
         verify(auditService).record(
             any(),
             any(),
-            eq("SENSOR_CREATED"),
-            eq("SENSOR"),
+            eq(AuditedAction.SENSOR_CREATED),
             eq(sensor.getBody().id())
         );
         verify(auditService).record(
             any(),
             any(),
-            eq("ANALYTICS_CONFIG_UPDATED"),
-            eq("ANALYTICS_CONFIG"),
+            eq(AuditedAction.ANALYTICS_CONFIG_UPDATED),
             any()
         );
     }
@@ -2340,7 +2340,7 @@ class DeviceManagementTest extends SignedUserTest {
 
     private HttpHeaders internalHeaders() {
         HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Internal-Service-Token", "dev-internal-token");
+        headers.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         return headers;
     }
 }

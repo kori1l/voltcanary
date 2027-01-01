@@ -1,21 +1,25 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
+import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.OwnerReadFailureCode;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
+import com.voltcanary.vcl.VclType;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.client.RestClient;
@@ -52,13 +56,14 @@ final class WorkerWindowAlertDelivery {
     private int offset;
 
     WorkerWindowAlertDelivery(
-        DataSource source,
+        JdbcKeyedStateStore store,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties downstream,
         VclWorkerIdentityProperties identity
     ) {
-        store = new JdbcKeyedStateStore(source);
-        deployments = new JdbcRuleDeployments(source, new JdbcCompilationBundleStore(source));
+        this.store = store;
+        this.deployments = deployments;
         var target = downstream.getAlertService();
         alerts = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("alert-service");
@@ -91,7 +96,7 @@ final class WorkerWindowAlertDelivery {
 
     private KeyedStateStore.Acknowledgement send(
         KeyedStateStore.Key key,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Output proposal,
         KeyedStateStore.Output measure
     ) {
@@ -137,8 +142,8 @@ final class WorkerWindowAlertDelivery {
         boolean occurrenceBased = session || sustained;
         var decision = occurrenceBased ? result : result.path("decision");
         boolean revoked =
-            deployment.state() == JdbcRuleDeployments.State.REVOKED ||
-            deployment.state() == JdbcRuleDeployments.State.PAUSED;
+            deployment.state() == RuleDeploymentState.REVOKED ||
+            deployment.state() == RuleDeploymentState.PAUSED;
         Instant openedAt = Instant.parse(payload.path("windowStart").textValue());
         boolean proofPin = "VCL_WINDOW_ALERT_PROPOSAL/2".equals(profile);
         if (
@@ -153,7 +158,7 @@ final class WorkerWindowAlertDelivery {
             !deployment.bundleDigest().equals(payload.path("bundleDigest").textValue()) ||
             !deployment.grant().toString().equals(payload.path("grant").textValue()) ||
             (interval &&
-                (!"vcl-interval-final-measure-1".equals(result.path("profile").textValue()) ||
+                (!IntervalWindowSchedule.MEASURE.equals(result.path("profile").textValue()) ||
                     !key.occurrenceDigest().equals(payload.path("occurrenceDigest").textValue()) ||
                     !payload.path("windowStart").equals(result.path("windowStart")) ||
                     !payload.path("windowEnd").equals(result.path("windowEnd")) ||
@@ -167,7 +172,9 @@ final class WorkerWindowAlertDelivery {
                 : !deployment.includesWindow(openedAt)) ||
             (occurrenceBased
                 ? !(
-                      sustained ? "vcl-sustained-final-measure-1" : SessionAbsenceSchedule.MEASURE
+                      sustained
+                          ? DurableSustained.FINAL_MEASURE_PROFILE
+                          : SessionAbsenceSchedule.MEASURE
                   ).equals(result.path("profile").textValue()) ||
                   (sustained
                       ? !result.path("occurrence").isTextual() ||
@@ -179,8 +186,8 @@ final class WorkerWindowAlertDelivery {
                   !payload.path("windowEnd").equals(result.path("sessionEnd"))
                 : !result.path("finalized").isBoolean() ||
                   result.path("finalized").booleanValue() == intervalPrefix) ||
-            !"OK".equals(decision.path("status").textValue()) ||
-            !"BOOLEAN".equals(decision.at("/literal/type").textValue()) ||
+            !ScalarValue.Status.OK.matches(decision.path("status")) ||
+            !ScalarValue.hasType(decision.path("literal"), VclType.Kind.BOOLEAN) ||
             !decision.at("/literal/value").isBoolean() ||
             decision.at("/literal/value").booleanValue() == retraction ||
             ((retraction || correction) &&
@@ -262,7 +269,7 @@ final class WorkerWindowAlertDelivery {
 
     private byte[] reconcile(
         KeyedStateStore.Key key,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID id,
         byte[] body
     ) {
@@ -278,7 +285,7 @@ final class WorkerWindowAlertDelivery {
 
     private byte[] request(
         KeyedStateStore.Key key,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID id,
         byte[] body,
         Request request

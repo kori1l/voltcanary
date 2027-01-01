@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { getAccessToken } from "../api/client";
+import { useTriggeredEffect } from "./useTriggeredEffect";
 export function useReadRefresh({
   scope,
   refresh,
@@ -11,7 +12,7 @@ export function useReadRefresh({
 }) {
   const callback = useRef(refresh);
   callback.current = refresh;
-  useEffect(() => {
+  useTriggeredEffect([scope], [interval], () => {
     if (!interval) return;
     let cancelled = false;
     let failures = 0;
@@ -53,5 +54,5 @@ export function useReadRefresh({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [interval, scope]);
+  });
 }

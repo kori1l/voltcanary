@@ -1,10 +1,11 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.MlTrainingRunStatus;
 import java.util.Map;
 
 public record MlTrainingResponse(
     String runId,
-    String status,
+    MlTrainingRunStatus status,
     String datasetVersionId,
     String modelVersionId,
     String modelVersion,

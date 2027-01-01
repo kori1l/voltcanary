@@ -4,6 +4,7 @@ import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.dto.MaintenanceOutcomeSnapshot;
 import com.voltcanary.analytics.dto.MaintenanceWindowSnapshot;
+import com.voltcanary.common.web.InternalServiceToken;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
@@ -57,9 +58,7 @@ public class MaintenanceWindowDeviceClient {
                 )
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(MaintenanceWindowSnapshot[].class);
@@ -113,9 +112,7 @@ public class MaintenanceWindowDeviceClient {
                 )
                 .headers(headers -> {
                     headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(MaintenanceOutcomeSnapshot[].class);

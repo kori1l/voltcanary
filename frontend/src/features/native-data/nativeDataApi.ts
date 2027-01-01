@@ -1,3 +1,4 @@
+import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
 import { NativeFieldKind } from "./nativeFieldKind";
 import { parseNativeReview, NativeReviewStatus, type Review } from "./nativeReviewContract";
 export type { Review } from "./nativeReviewContract";
@@ -41,16 +42,22 @@ export type { Page, TemporalMatch, TemporalSegment } from "./nativeQueryContract
 import { HttpStatus } from "../../api/httpStatus";
 import { apiRequest, ApiError } from "../../api/client";
 
-import type { ReferenceTarget } from "./nativeReferenceContract";
 export type { ReferenceTarget } from "./nativeReferenceContract";
 import type { Field } from "./nativeFieldContract";
 export type { Field } from "./nativeFieldContract";
 import { parseDatasetDescription, parseHistoricalSchema } from "./nativeDatasetContract";
 import type { Literal } from "./nativeLiteralContract";
 export type { Literal } from "./nativeLiteralContract";
-export type Document = { language: "VCL/1"; kind: string; spec: Record<string, unknown> };
-import { parseDatasetCapabilities, type NativeFilterMethod } from "./nativeCapabilityContract";
-import type { QueryCapabilities } from "./nativeCapabilityContract";
+export type Document = {
+  language: typeof NATIVE_LANGUAGE_VERSION;
+  kind: NativeDocumentKind;
+  spec: Record<string, unknown>;
+};
+import {
+  parseDatasetCapabilities,
+  type NativeFilterMethod,
+  type QueryCapabilities,
+} from "./nativeCapabilityContract";
 export type { QueryCapabilities, DatasetCapabilities } from "./nativeCapabilityContract";
 export type RowFilter = { fieldId: string; method: NativeFilterMethod; literal?: Literal };
 export type Dataset = {
@@ -220,8 +227,8 @@ export const nativeDataApi = {
     filter?: RowFilter | null,
   ) => {
     const document: Document = {
-      language: "VCL/1",
-      kind: "QUERY",
+      language: NATIVE_LANGUAGE_VERSION,
+      kind: NativeDocumentKind.QUERY,
       spec: {
         target: { datasetId: table.datasetId, schemaRevision: description.schemaRevision },
         select: description.fields.map((field) => field.id),
@@ -249,13 +256,13 @@ export const nativeDataApi = {
     }).then((value) => parseDatasetCapabilities(value, id)),
   reserveCollection: (fieldKeys: string[], key: string) =>
     postReview("/data/review-reservations", {
-      kind: "COLLECTION",
+      kind: NativeDocumentKind.COLLECTION,
       fieldKeys,
       idempotencyKey: key,
     }),
   reserveRow: (dataset: Dataset, key: string) =>
     postReview("/data/review-reservations", {
-      kind: "MUTATION",
+      kind: NativeDocumentKind.MUTATION,
       target: target(dataset),
       idempotencyKey: key,
     }),
@@ -405,8 +412,8 @@ export const nativeDataApi = {
     shared?: SharedTableContext,
   ) => {
     const document: Document = {
-      language: "VCL/1",
-      kind: "QUERY",
+      language: NATIVE_LANGUAGE_VERSION,
+      kind: NativeDocumentKind.QUERY,
       spec: {
         target: { datasetId: id, schemaRevision: schema.definition.revision },
         select: schema.definition.fields.map((field) => field.id),
@@ -459,8 +466,8 @@ function queryDocument(
   filter?: RowFilter | null,
 ): Document {
   return {
-    language: "VCL/1",
-    kind: "QUERY",
+    language: NATIVE_LANGUAGE_VERSION,
+    kind: NativeDocumentKind.QUERY,
     spec: {
       target: target(dataset),
       select: dataset.definition.fields.map((field) => field.id),

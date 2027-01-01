@@ -1,6 +1,7 @@
+import { ResourceStatus, type SectionResource } from "../components/useSectionResource";
+import { isOneOf } from "../shared/valueMembership";
 import { useTranslation } from "react-i18next";
 import { CircleAlert, CircleCheck, HelpCircle, LoaderCircle } from "lucide-react";
-import type { SectionResource } from "../components/useSectionResource";
 
 export function SimulatorStatusIcon({
   resource,
@@ -8,11 +9,16 @@ export function SimulatorStatusIcon({
   resource: Pick<SectionResource<unknown>, "status" | "error" | "refreshing">;
 }) {
   const { t } = useTranslation();
-  const unavailable = ["error", "stale", "no-access"].includes(resource.status);
-  const loading = resource.status === "loading" || resource.refreshing;
-  const available = ["ready", "empty"].includes(resource.status) && !unavailable;
+  const unavailable = isOneOf(resource.status, [
+    ResourceStatus.ERROR,
+    ResourceStatus.STALE,
+    ResourceStatus.NO_ACCESS,
+  ]);
+  const loading = resource.status === ResourceStatus.LOADING || resource.refreshing;
+  const available =
+    isOneOf(resource.status, [ResourceStatus.READY, ResourceStatus.EMPTY]) && !unavailable;
   const label = unavailable
-    ? resource.status === "no-access"
+    ? resource.status === ResourceStatus.NO_ACCESS
       ? t("simulation.simulatorAccessUnavailable")
       : t("simulation.simulatorUnavailable")
     : loading

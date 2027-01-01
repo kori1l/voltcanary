@@ -1,3 +1,4 @@
+import { DeviceSetupState } from "./agentToolContract";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { readDeviceSetup } from "./deviceSetupApi";
@@ -34,7 +35,7 @@ export function DeviceSetupResult({
   return (
     <div>
       <p>
-        {status === "TELEMETRY_READY"
+        {status === DeviceSetupState.TELEMETRY_READY
           ? t("aiAgent.deviceAndSourceConnectedFreshRealTelemetryReceived")
           : t("aiAgent.deviceAndSourceConnectedWaitingForFreshDataTelemetryDelivery")}
       </p>

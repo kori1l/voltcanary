@@ -7,16 +7,21 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.*;
 import com.voltcanary.dashboard.domain.*;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.*;
 import com.voltcanary.dashboard.query.*;
 import com.voltcanary.dashboard.templates.*;
+import com.voltcanary.dashboard.templates.PreparationStatus;
 import java.util.*;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class DashboardTemplatePreparationTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final DashboardOwnership ownership = mock(DashboardOwnership.class);
+    private final Set<UUID> readable = new HashSet<>();
     private final TemplateDeviceCatalogue catalogue = mock(TemplateDeviceCatalogue.class);
     private final DashboardActor actor = new DashboardActor(UUID.randomUUID(), UUID.randomUUID());
     private final WidgetManifests manifests = new WidgetManifests();
@@ -50,8 +55,9 @@ class DashboardTemplatePreparationTest {
             ),
             List.of(new TemplateDeviceCatalogue.Source(UUID.randomUUID(), "ordinary-source"))
         );
-        when(ownership.canReadDevice(eq("Bearer current"), eq(device.id()), eq(actor))).thenReturn(
-            true
+        readable.add(device.id());
+        when(ownership.readableDevices(eq("Bearer current"), any(), eq(actor))).thenReturn(
+            readable
         );
         when(catalogue.read("Bearer current", device.id())).thenReturn(device);
         return device;
@@ -86,7 +92,7 @@ class DashboardTemplatePreparationTest {
             panels
         );
         var prepared = service().prepare(actor, "Bearer current", "refrigeration", request);
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(prepared.definition().widgets())
             .extracting(DashboardDefinition.Widget::type)
             .containsExactly("time-series", "latest-value", "incident-list");
@@ -148,7 +154,7 @@ class DashboardTemplatePreparationTest {
             "refrigeration",
             request(List.of(device.id()))
         );
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(prepared.definition().widgets()).hasSize(6);
         assertThat(prepared.devices().getFirst()).containsEntry("name", "Kitchen fridge");
         assertThat(mapper.writeValueAsString(prepared.definition())).doesNotContain(
@@ -185,7 +191,7 @@ class DashboardTemplatePreparationTest {
                 request(List.of(allowed.id(), denied))
             )
         ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-            assertThat(failure.code()).isEqualTo("NO_ACCESS")
+            assertThat(failure.code()).isEqualTo(DashboardFailureCode.NO_ACCESS)
         );
         verifyNoInteractions(catalogue);
     }
@@ -208,7 +214,7 @@ class DashboardTemplatePreparationTest {
             "refrigeration",
             request(List.of(device.id()))
         );
-        assertThat(missing.status()).isEqualTo("NEEDS_INPUT");
+        assertThat(missing.status()).isEqualTo(PreparationStatus.NEEDS_INPUT);
         assertThat(missing.definition()).isNull();
         assertThat(missing.diagnostics().toString()).contains("temperatureC", "activePowerW");
         when(catalogue.read("Bearer current", device.id())).thenReturn(
@@ -227,7 +233,7 @@ class DashboardTemplatePreparationTest {
             service()
                 .prepare(actor, "Bearer current", "my-devices", request(List.of(device.id())))
                 .status()
-        ).isEqualTo("NEEDS_INPUT");
+        ).isEqualTo(PreparationStatus.NEEDS_INPUT);
     }
 
     @Test
@@ -242,7 +248,7 @@ class DashboardTemplatePreparationTest {
             List.of()
         );
         var prepared = service().prepare(actor, "Bearer current", "refrigeration", subset);
-        assertThat(prepared.status()).isEqualTo("READY");
+        assertThat(prepared.status()).isEqualTo(PreparationStatus.READY);
         assertThat(prepared.definition().widgets()).noneMatch(widget ->
             "activePowerW".equals(widget.query().path("metric").asText())
         );
@@ -256,7 +262,7 @@ class DashboardTemplatePreparationTest {
         );
         assertThat(
             service().prepare(actor, "Bearer current", "refrigeration", unknown).status()
-        ).isEqualTo("NEEDS_INPUT");
+        ).isEqualTo(PreparationStatus.NEEDS_INPUT);
         var foreign = new DashboardTemplatePreparation.Request(
             1,
             "Foreign",
@@ -283,13 +289,13 @@ class DashboardTemplatePreparationTest {
         );
         assertThat(
             service().prepare(actor, "Bearer current", "refrigeration", changed).status()
-        ).isEqualTo("NEEDS_INPUT");
+        ).isEqualTo(PreparationStatus.NEEDS_INPUT);
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < 12; i++) ids.add(device("Fixture " + i).id());
         assertThatThrownBy(() ->
             service().prepare(actor, "Bearer current", "my-devices", request(ids))
         ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-            assertThat(failure.code()).isEqualTo("LIMIT_EXCEEDED")
+            assertThat(failure.code()).isEqualTo(DashboardFailureCode.LIMIT_EXCEEDED)
         );
     }
 

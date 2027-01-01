@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useEffectEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useDeviceDetailsData } from "./useDeviceDetailsData";
 
@@ -24,8 +24,9 @@ it("does not turn a superseded StrictMode load into a device error", async () =>
   const { result } = renderHook(
     () => {
       const data = useDeviceDetailsData("device");
+      const load = useEffectEvent(() => data.loadDeviceContext());
       useEffect(() => {
-        void data.loadDeviceContext();
+        void load();
       }, []);
       return data;
     },

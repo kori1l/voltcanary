@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +11,12 @@ import java.util.Set;
 /** Applies explicit changes; absence never means removal or a reset to defaults. */
 final class DashboardIntentEdits {
 
+    private static final List<String> PRESENTATION_FLAGS = List.of(
+        "showTitle",
+        "showMapDetails",
+        "showMapNotices",
+        "compact"
+    );
     private static final Set<String> FIELDS = Set.of(
         "name",
         "period",
@@ -73,72 +80,88 @@ final class DashboardIntentEdits {
                 if (!Set.of("key", "remove").containsAll(edit.keySet())) throw invalid();
                 widgets.remove(key);
             } else {
+                change(widgets.get(key), edit);
+            }
+        }
+        addWidgets(widgets, touched, values, previous);
+        List<Map<String, Object>> ordered = new ArrayList<>(widgets.values());
+        if (values.containsKey("moveWidgets")) {
+            ordered = moved(values, widgets, ordered);
+        }
+        if (values.containsKey("widgetOrder")) {
+            List<?> order = list(values, "widgetOrder");
+            if (
+                order.size() != widgets.size() ||
+                new java.util.HashSet<>(order).size() != order.size() ||
+                !widgets.keySet().containsAll(order)
+            ) throw invalid();
+            ordered = order.stream().map(widgets::get).toList();
+        }
+        if (ordered.isEmpty() || ordered.size() > 12) throw invalid();
+        result.put("widgets", ordered);
+        return result;
+    }
+
+    /** Merges one edit; a presentation flag is kept either as a field or in the settings. */
+    private static void change(Map<String, Object> widget, Map<?, ?> edit) {
+        if (!DashboardCompositionCompiler.PANEL_FIELDS.containsAll(edit.keySet())) throw invalid();
+        if (edit.get("dataRef") != null) {
+            for (String field : List.of(
+                "metric",
+                "unit",
+                "vehicleField",
+                "sourceRef",
+                "reducer",
+                "deviceRefs"
+            ))
+                widget.remove(field);
+        }
+        if (
+            edit.get("settings") instanceof Map<?, ?> settings &&
+            PRESENTATION_FLAGS.stream().anyMatch(
+                name -> edit.containsKey(name) && settings.containsKey(name)
+            )
+        ) throw invalid();
+        for (var entry : edit.entrySet()) {
+            if ("settings".equals(entry.getKey())) {
                 if (
-                    !DashboardCompositionCompiler.PANEL_FIELDS.containsAll(edit.keySet())
+                    !(entry.getValue() instanceof Map<?, ?> changes) ||
+                    changes.isEmpty() ||
+                    changes.size() > 32
                 ) throw invalid();
-                if (edit.get("dataRef") != null) {
-                    for (String field : List.of(
-                        "metric",
-                        "unit",
-                        "vehicleField",
-                        "sourceRef",
-                        "reducer",
-                        "deviceRefs"
-                    ))
-                        widgets.get(key).remove(field);
+                var merged = new LinkedHashMap<String, Object>();
+                if (widget.get("settings") instanceof Map<?, ?> saved) merged.putAll(
+                    copySettings(saved)
+                );
+                for (var setting : changes.entrySet()) {
+                    if (!(setting.getKey() instanceof String name)) throw invalid();
+                    merged.put(name, setting.getValue());
+                    if (PRESENTATION_FLAGS.contains(name)) widget.remove(name);
                 }
+                widget.put("settings", merged);
+            } else if (entry.getValue() == null) {
+                if (!CLEARABLE.contains(entry.getKey())) throw invalid();
+                widget.remove(entry.getKey());
+            } else {
+                widget.put((String) entry.getKey(), entry.getValue());
                 if (
-                    edit.get("settings") instanceof Map<?, ?> settings &&
-                    List.of("showTitle", "showMapDetails", "showMapNotices", "compact")
-                        .stream()
-                        .anyMatch(name -> edit.containsKey(name) && settings.containsKey(name))
-                ) throw invalid();
-                for (var entry : edit.entrySet()) {
-                    if ("settings".equals(entry.getKey())) {
-                        if (
-                            !(entry.getValue() instanceof Map<?, ?> changes) ||
-                            changes.isEmpty() ||
-                            changes.size() > 32
-                        ) throw invalid();
-                        var merged = new LinkedHashMap<String, Object>();
-                        if (
-                            widgets.get(key).get("settings") instanceof Map<?, ?> saved
-                        ) merged.putAll(copySettings(saved));
-                        for (var setting : changes.entrySet()) {
-                            if (!(setting.getKey() instanceof String name)) throw invalid();
-                            merged.put(name, setting.getValue());
-                            if (
-                                List.of(
-                                    "showTitle",
-                                    "showMapDetails",
-                                    "showMapNotices",
-                                    "compact"
-                                ).contains(name)
-                            ) widgets.get(key).remove(name);
-                        }
-                        widgets.get(key).put("settings", merged);
-                    } else if (entry.getValue() == null) {
-                        if (!CLEARABLE.contains(entry.getKey())) throw invalid();
-                        widgets.get(key).remove(entry.getKey());
-                    } else {
-                        widgets.get(key).put((String) entry.getKey(), entry.getValue());
-                        if (
-                            List.of(
-                                "showTitle",
-                                "showMapDetails",
-                                "showMapNotices",
-                                "compact"
-                            ).contains(entry.getKey()) &&
-                            widgets.get(key).get("settings") instanceof Map<?, ?> saved
-                        ) {
-                            var merged = copySettings(saved);
-                            merged.remove(entry.getKey());
-                            widgets.get(key).put("settings", merged);
-                        }
-                    }
+                    PRESENTATION_FLAGS.contains(entry.getKey()) &&
+                    widget.get("settings") instanceof Map<?, ?> saved
+                ) {
+                    var merged = copySettings(saved);
+                    merged.remove(entry.getKey());
+                    widget.put("settings", merged);
                 }
             }
         }
+    }
+
+    private static void addWidgets(
+        Map<String, Map<String, Object>> widgets,
+        Set<String> touched,
+        Map<String, Object> values,
+        Map<?, ?> previous
+    ) {
         for (Object item : list(values, "addWidgets")) {
             if (
                 !(item instanceof Map<?, ?> panel) ||
@@ -157,50 +180,106 @@ final class DashboardIntentEdits {
                 }
             widgets.put(key, copy(panel));
         }
-        List<Map<String, Object>> ordered = new ArrayList<>(widgets.values());
-        if (values.containsKey("moveWidgets")) {
+    }
+
+    private static List<Map<String, Object>> moved(
+        Map<String, Object> values,
+        Map<String, Map<String, Object>> widgets,
+        List<Map<String, Object>> ordered
+    ) {
+        if (
+            values.containsKey("widgetOrder") ||
+            !(values.get("moveWidgets") instanceof Map<?, ?> move) ||
+            !Set.of("keys", "position", "anchor").containsAll(move.keySet()) ||
+            !(move.get("keys") instanceof List<?> keys) ||
+            keys.isEmpty() ||
+            keys.size() > 12 ||
+            new java.util.HashSet<>(keys).size() != keys.size() ||
+            !widgets.keySet().containsAll(keys)
+        ) throw invalid();
+        String position = String.valueOf(move.get("position"));
+        if (!Set.of("START", "END", "BEFORE", "AFTER").contains(position)) throw invalid();
+        var remaining = new ArrayList<>(
+            ordered
+                .stream()
+                .filter(panel -> !keys.contains(panel.get("key")))
+                .toList()
+        );
+        int index = position.equals("START") ? 0 : remaining.size();
+        if (position.equals("BEFORE") || position.equals("AFTER")) {
+            index = -1;
+            for (int i = 0; i < remaining.size(); i++) if (
+                java.util.Objects.equals(remaining.get(i).get("key"), move.get("anchor"))
+            ) index = i;
+            if (index < 0) throw invalid();
+            if (position.equals("AFTER")) index++;
+        }
+        remaining.addAll(index, keys.stream().map(widgets::get).toList());
+        return remaining;
+    }
+
+    private static void describeChange(
+        List<String> notes,
+        String title,
+        Map<?, ?> prior,
+        Map<?, ?> edit
+    ) {
+        if (edit.containsKey("title")) notes.add(
+            "«" + title + AssistantMessages.RENAMED_TO.text() + edit.get("title") + "»."
+        );
+        if (edit.containsKey("height")) {
             if (
-                values.containsKey("widgetOrder") ||
-                !(values.get("moveWidgets") instanceof Map<?, ?> move) ||
-                !Set.of("keys", "position", "anchor").containsAll(move.keySet()) ||
-                !(move.get("keys") instanceof List<?> keys) ||
-                keys.isEmpty() ||
-                keys.size() > 12 ||
-                new java.util.HashSet<>(keys).size() != keys.size() ||
-                !widgets.keySet().containsAll(keys)
-            ) throw invalid();
-            String position = String.valueOf(move.get("position"));
-            if (!Set.of("START", "END", "BEFORE", "AFTER").contains(position)) throw invalid();
-            var remaining = new ArrayList<>(
-                ordered
-                    .stream()
-                    .filter(panel -> !keys.contains(panel.get("key")))
-                    .toList()
+                java.util.Objects.equals(prior.get("height"), edit.get("height")) &&
+                Integer.valueOf(1).equals(edit.get("height"))
+            ) notes.add(
+                "«" + title + AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text()
             );
-            int index = position.equals("START") ? 0 : remaining.size();
-            if (position.equals("BEFORE") || position.equals("AFTER")) {
-                index = -1;
-                for (int i = 0; i < remaining.size(); i++) if (
-                    java.util.Objects.equals(remaining.get(i).get("key"), move.get("anchor"))
-                ) index = i;
-                if (index < 0) throw invalid();
-                if (position.equals("AFTER")) index++;
-            }
-            remaining.addAll(index, keys.stream().map(widgets::get).toList());
-            ordered = remaining;
+            else notes.add(
+                AssistantMessages.HEIGHT_OF.text() +
+                    title +
+                    "»: " +
+                    prior.get("height") +
+                    " → " +
+                    edit.get("height") +
+                    AssistantMessages.ROWS.text()
+            );
         }
-        if (values.containsKey("widgetOrder")) {
-            List<?> order = list(values, "widgetOrder");
-            if (
-                order.size() != widgets.size() ||
-                new java.util.HashSet<>(order).size() != order.size() ||
-                !widgets.keySet().containsAll(order)
-            ) throw invalid();
-            ordered = order.stream().map(widgets::get).toList();
+        if (edit.containsKey("showMapNotices")) notes.add(
+            "«" +
+                title +
+                "»: " +
+                (Boolean.TRUE.equals(edit.get("showMapNotices"))
+                    ? AssistantMessages.MAP_CAPTIONS_SHOWN.text()
+                    : AssistantMessages.MAP_CAPTIONS_HIDDEN.text())
+        );
+        if (edit.containsKey("settings")) notes.add(
+            AssistantMessages.PRESENTATION_SETTINGS_CHANGED_FOR.text() + title + "»."
+        );
+        if (edit.containsKey("compact")) notes.add(
+            "«" +
+                title +
+                "»: " +
+                (Boolean.TRUE.equals(edit.get("compact"))
+                    ? AssistantMessages.COMPACT_VIEW.text()
+                    : AssistantMessages.FULL_VIEW.text())
+        );
+        if (edit.containsKey("width")) {
+            String width = String.valueOf(edit.get("width"));
+            notes.add(
+                AssistantMessages.WIDTH_OF.text() +
+                    title +
+                    "»: " +
+                    Map.of(
+                        "FULL",
+                        AssistantMessages.FULL_ROW.text(),
+                        "HALF",
+                        AssistantMessages.HALF_ROW.text(),
+                        "THIRD",
+                        AssistantMessages.ONE_THIRD_OF_A_ROW.text()
+                    ).getOrDefault(width, width) +
+                    "."
+            );
         }
-        if (ordered.isEmpty() || ordered.size() > 12) throw invalid();
-        result.put("widgets", ordered);
-        return result;
     }
 
     static String describe(Map<String, Object> edits, Map<?, ?> previous) {
@@ -228,64 +307,7 @@ final class DashboardIntentEdits {
                 AssistantMessages.REMOVED_WIDGET.text() + title + "»."
             );
             else {
-                if (edit.containsKey("title")) notes.add(
-                    "«" + title + AssistantMessages.RENAMED_TO.text() + edit.get("title") + "»."
-                );
-                if (edit.containsKey("height")) {
-                    if (
-                        java.util.Objects.equals(prior.get("height"), edit.get("height")) &&
-                        Integer.valueOf(1).equals(edit.get("height"))
-                    ) notes.add(
-                        "«" +
-                            title +
-                            AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text()
-                    );
-                    else notes.add(
-                        AssistantMessages.HEIGHT_OF.text() +
-                            title +
-                            "»: " +
-                            prior.get("height") +
-                            " → " +
-                            edit.get("height") +
-                            AssistantMessages.ROWS.text()
-                    );
-                }
-                if (edit.containsKey("showMapNotices")) notes.add(
-                    "«" +
-                        title +
-                        "»: " +
-                        (Boolean.TRUE.equals(edit.get("showMapNotices"))
-                            ? AssistantMessages.MAP_CAPTIONS_SHOWN.text()
-                            : AssistantMessages.MAP_CAPTIONS_HIDDEN.text())
-                );
-                if (edit.containsKey("settings")) notes.add(
-                    AssistantMessages.PRESENTATION_SETTINGS_CHANGED_FOR.text() + title + "»."
-                );
-                if (edit.containsKey("compact")) notes.add(
-                    "«" +
-                        title +
-                        "»: " +
-                        (Boolean.TRUE.equals(edit.get("compact"))
-                            ? AssistantMessages.COMPACT_VIEW.text()
-                            : AssistantMessages.FULL_VIEW.text())
-                );
-                if (edit.containsKey("width")) {
-                    String width = String.valueOf(edit.get("width"));
-                    notes.add(
-                        AssistantMessages.WIDTH_OF.text() +
-                            title +
-                            "»: " +
-                            Map.of(
-                                "FULL",
-                                AssistantMessages.FULL_ROW.text(),
-                                "HALF",
-                                AssistantMessages.HALF_ROW.text(),
-                                "THIRD",
-                                AssistantMessages.ONE_THIRD_OF_A_ROW.text()
-                            ).getOrDefault(width, width) +
-                            "."
-                    );
-                }
+                describeChange(notes, title, prior, edit);
             }
         }
         if (edits.containsKey("addWidgets")) notes.add(
@@ -322,11 +344,7 @@ final class DashboardIntentEdits {
             Object fallback = switch (field) {
                 case "period", "deviceRefs" -> root.get(field);
                 case "reducer" -> "RAW";
-                case "visualization" -> "vehicle-timeline".equals(first.get("type"))
-                    ? "list"
-                    : "time-series".equals(first.get("type"))
-                      ? "line"
-                      : "number";
+                case "visualization" -> defaultVisualization(first.get("type"));
                 default -> null;
             };
             if (
@@ -344,7 +362,7 @@ final class DashboardIntentEdits {
 
     private static Map<String, Object> copySettings(Map<?, ?> settings) {
         var result = new LinkedHashMap<String, Object>();
-        for (var entry : settings.entrySet()) {
+        for (var entry : StableOrder.of(settings).entrySet()) {
             if (!(entry.getKey() instanceof String key)) throw invalid();
             result.put(key, entry.getValue());
         }
@@ -353,7 +371,7 @@ final class DashboardIntentEdits {
 
     private static Map<String, Object> copy(Map<?, ?> panel) {
         var result = new LinkedHashMap<String, Object>();
-        panel.forEach((key, value) -> {
+        StableOrder.of(panel).forEach((key, value) -> {
             if (key instanceof String name && value != null) result.put(name, value);
         });
         return result;
@@ -361,5 +379,10 @@ final class DashboardIntentEdits {
 
     private static IllegalArgumentException invalid() {
         return new IllegalArgumentException("Invalid incremental dashboard edit");
+    }
+
+    private static String defaultVisualization(Object type) {
+        if ("vehicle-timeline".equals(type)) return "list";
+        return "time-series".equals(type) ? "line" : "number";
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:telemetry-service-smoke-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.authorization.enabled=false",

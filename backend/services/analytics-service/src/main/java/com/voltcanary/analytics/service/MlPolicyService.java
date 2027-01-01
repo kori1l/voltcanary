@@ -1,16 +1,17 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlSettings;
 import com.voltcanary.analytics.dto.MlSettingsRequest;
 import com.voltcanary.analytics.dto.MlSettingsResponse;
 import com.voltcanary.analytics.repository.MlSettingsRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -19,6 +20,7 @@ public class MlPolicyService {
     private final MlSettingsRepository repository;
     private final MlPolicyMapper mapper;
     private final MlPolicyValidator validator;
+    private final Clock clock;
 
     public MlSettingsResponse account(UUID accountId) {
         return repository
@@ -103,13 +105,16 @@ public class MlPolicyService {
         value.setConfidenceWarningThreshold(request.confidenceWarningThreshold());
         value.setMaintenanceBehavior(request.maintenanceBehavior());
         value.setExplanationsVisible(request.explanationsVisible());
-        value.setUpdatedAt(Instant.now());
+        value.setUpdatedAt(clock.instant());
         value.setUpdatedBy(userId);
     }
 
     private void requireAccount(MlSettings value, UUID accountId) {
         if (!accountId.equals(value.getAccountId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ML settings not found");
+            throw new ApplicationFailure(
+                AnalyticsFailure.ML_SETTINGS_NOT_FOUND,
+                "ML settings not found"
+            );
         }
     }
 }

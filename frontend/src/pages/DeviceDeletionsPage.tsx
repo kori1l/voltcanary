@@ -1,3 +1,4 @@
+import { DeviceDeletionStatus } from "../devices/deviceContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -114,13 +115,15 @@ export function DeviceDeletionsPage() {
                 </td>
                 <td>
                   {row.deleteHistory
-                    ? row.status === "COMPLETED"
+                    ? row.status === DeviceDeletionStatus.COMPLETED
                       ? t("pages.deleted")
                       : t("pages.deleting")
                     : t("pages.preserved")}
                 </td>
                 <td>
-                  {row.status === "COMPLETED" ? t("pages.deleted") : t("pages.cleanupInProgress")}
+                  {row.status === DeviceDeletionStatus.COMPLETED
+                    ? t("pages.deleted")
+                    : t("pages.cleanupInProgress")}
                   {row.lastError ? (
                     <p>
                       {row.lastError.includes("dependent ML")

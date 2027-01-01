@@ -1,6 +1,5 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.device.configurable.domain.NativeImportReviewState;
 import com.voltcanary.device.configurable.domain.NativeImportSaved;
 import com.voltcanary.vcl.VclCanonical;
@@ -13,20 +12,20 @@ final class NativeImportIntegrity {
 
     private static final String REVIEW_DIGEST_PREFIX = "NATIVE_IMPORT/2:";
 
-    private NativeImportIntegrity() {}
-
-    static String digest(
-        UUID id,
-        UUID account,
-        UUID actor,
+    /** Everything of an import that the user confirms with the review digest. */
+    record Reviewed(
         String documentDigest,
-        String scope,
+        String scopeDigest,
         String planDigest,
-        Instant expires,
+        Instant expiresAt,
         int totalRows,
         int validRows,
-        String errors
-    ) {
+        String errorsJson
+    ) {}
+
+    private NativeImportIntegrity() {}
+
+    static String digest(UUID id, UUID account, UUID actor, Reviewed reviewed) {
         return VclCanonical.sha256(
             REVIEW_DIGEST_PREFIX +
                 id +
@@ -35,19 +34,19 @@ final class NativeImportIntegrity {
                 ":" +
                 actor +
                 ":" +
-                documentDigest +
+                reviewed.documentDigest() +
                 ":" +
-                scope +
+                reviewed.scopeDigest() +
                 ":" +
-                planDigest +
+                reviewed.planDigest() +
                 ":" +
-                expires +
+                reviewed.expiresAt() +
                 ":" +
-                totalRows +
+                reviewed.totalRows() +
                 ":" +
-                validRows +
+                reviewed.validRows() +
                 ":" +
-                VclCanonical.sha256(errors)
+                VclCanonical.sha256(reviewed.errorsJson())
         );
     }
 
@@ -56,13 +55,15 @@ final class NativeImportIntegrity {
             id,
             account,
             actor,
-            saved.documentDigest(),
-            saved.scopeDigest(),
-            saved.planDigest(),
-            saved.expiresAt(),
-            saved.totalRows(),
-            saved.validRows(),
-            saved.errorsJson()
+            new Reviewed(
+                saved.documentDigest(),
+                saved.scopeDigest(),
+                saved.planDigest(),
+                saved.expiresAt(),
+                saved.totalRows(),
+                saved.validRows(),
+                saved.errorsJson()
+            )
         );
         if (
             !expected.equals(saved.reviewDigest()) ||

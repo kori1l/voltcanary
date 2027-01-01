@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -9,13 +10,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
-import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /**
- * Isolated owner transactions. No Spring bean, activation, external effects or authority is
- * provided.
+ * Isolated owner transactions. It provides no activation, external effects or authority.
  */
-@RequiredArgsConstructor
+@Component
 public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     static final int MAX_CORRECTED_WINDOWS = 128;
@@ -63,7 +63,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcJournalWatermarks.Candidate watermark
     ) {
         return transitions.commitJournalWindow(
@@ -81,7 +81,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) {
         return transitions.commitSession(key, lease, transition, openedAt, deployment);
     }
@@ -91,7 +91,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) {
         return transitions.commitReviewedInput(key, lease, transition, openedAt, deployment);
     }
@@ -101,7 +101,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Acknowledgement measure
     ) {
         return transitions.commitSustainedFinalization(
@@ -119,7 +119,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Lease lease,
         Transition transition,
         Instant openedAt,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcJournalWatermarks.Candidate watermark
     ) {
         return transitions.commitCoveredAggregate(
@@ -210,7 +210,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     record HistoricalMeasureCandidate(UUID id, State state) {}
 
     List<HistoricalMeasureCandidate> finalizedIntervalMeasures(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID after
     ) {
         return new JdbcKeyedCorrections(this).finalizedIntervalMeasures(deployment, after);
@@ -219,7 +219,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     record CorrectedWindow(Key key, String pins) {}
 
     UUID appendWindowCorrection(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         HistoricalWindow historical,
         UUID correction,
         String confirmationDigest,
@@ -229,10 +229,12 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     ) {
         return new JdbcKeyedCorrections(this).appendWindowCorrection(
             deployment,
-            historical,
-            correction,
-            confirmationDigest,
-            payload,
+            new JdbcKeyedCorrections.ReviewedCorrection(
+                historical,
+                correction,
+                confirmationDigest,
+                payload
+            ),
             outputs,
             catchup
         );
@@ -243,7 +245,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     java.util.List<CorrectedWindow> correctedWindows(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant from,
         Instant until
     ) {
@@ -251,7 +253,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     java.util.List<CorrectedWindow> registeredWindows(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         java.util.List<String> occurrences
     ) {
         return new JdbcKeyedCorrections(this).registeredWindows(deployment, occurrences);
@@ -260,13 +262,13 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     record SessionCandidate(Key key, String pins, Instant openedAt) {}
 
     java.util.List<SessionCandidate> sessionCandidates(
-        JdbcRuleDeployments.Deployment deployment,
-        RuleCompilationSnapshot.UnresolvedSessionInput input
+        RuleDeployment deployment,
+        RuleSessionPreparation.UnresolvedSessionInput input
     ) {
         return discovery.sessionCandidates(deployment, input);
     }
 
-    HistoricalWindow historicalWindow(JdbcRuleDeployments.Deployment deployment, UUID measure) {
+    HistoricalWindow historicalWindow(RuleDeployment deployment, UUID measure) {
         return new JdbcKeyedCorrections(this).historicalWindow(deployment, measure);
     }
 
@@ -277,7 +279,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     java.util.List<PendingSustained> pendingSustained(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         int limit,
         int offset
     ) {
@@ -288,7 +290,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return new JdbcPausedRuleState(this).pausedSustained(limit, offset);
     }
 
-    void closePausedSustained(PendingSustained pending, JdbcRuleDeployments.Deployment deployment) {
+    void closePausedSustained(PendingSustained pending, RuleDeployment deployment) {
         new JdbcPausedRuleState(this).closePausedSustained(pending, deployment);
     }
 
@@ -298,7 +300,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return new JdbcPausedRuleState(this).pausedWindows(limit, offset);
     }
 
-    void closePausedWindow(PausedWindow pending, JdbcRuleDeployments.Deployment deployment) {
+    void closePausedWindow(PausedWindow pending, RuleDeployment deployment) {
         new JdbcPausedRuleState(this).closePausedWindow(pending, deployment);
     }
 
@@ -327,17 +329,17 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         return discovery.hasCommittedState(key);
     }
 
-    boolean drainingOccurrence(JdbcRuleDeployments.Deployment deployment, Key key) {
+    boolean drainingOccurrence(RuleDeployment deployment, Key key) {
         try (var connection = connection()) {
             return drainingOccurrence(connection, deployment, key);
         } catch (SQLException error) {
-            throw unavailable();
+            throw unavailable(error);
         }
     }
 
     static boolean drainingOccurrence(
         Connection connection,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Key key
     ) throws SQLException {
         if (deployment.start() == null || deployment.start().predecessor() == null) return false;
@@ -366,16 +368,12 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         }
     }
 
-    long openingCheckpoint(
-        JdbcRuleDeployments.Deployment deployment,
-        UUID generation,
-        long initial
-    ) {
+    long openingCheckpoint(RuleDeployment deployment, UUID generation, long initial) {
         return new JdbcOpeningCheckpoints(this).openingCheckpoint(deployment, generation, initial);
     }
 
     boolean sessionTimeoutReady(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         DueTimer due,
         UUID generation,
         long initial,
@@ -392,7 +390,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     static long openingCheckpoint(
         Connection connection,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID generation,
         long initial
     ) throws SQLException {
@@ -405,7 +403,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
     }
 
     boolean advanceOpeningCheckpoint(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID generation,
         long initial,
         long expected,
@@ -422,13 +420,13 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         );
     }
 
-    long referenceCorrectionRevision(JdbcRuleDeployments.Deployment deployment) {
+    long referenceCorrectionRevision(RuleDeployment deployment) {
         return new JdbcOpeningCheckpoints(this).referenceCorrectionRevision(deployment);
     }
 
     static long referenceCorrectionRevision(
         Connection connection,
-        JdbcRuleDeployments.Deployment deployment
+        RuleDeployment deployment
     ) throws SQLException {
         return JdbcOpeningCheckpoints.referenceCorrectionRevision(connection, deployment);
     }
@@ -439,7 +437,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
 
     void deliverAlert(
         PendingAlert pending,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         java.util.function.BiFunction<Output, Output, Acknowledgement> send
     ) {
         delivery.deliverAlert(pending, deployment, send);
@@ -468,7 +466,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         Key targetKey,
         Lease targetLease,
         Transition transition,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Instant openedAt
     ) {
         return rekeyTransactions.consumeWindowRoute(
@@ -594,7 +592,7 @@ public final class JdbcKeyedStateStore implements KeyedStateStore {
         JdbcKeyedTransactions.require(condition, code);
     }
 
-    static VclException unavailable() {
-        return JdbcKeyedTransactions.unavailable();
+    static VclException unavailable(SQLException cause) {
+        return JdbcKeyedTransactions.unavailable(cause);
     }
 }

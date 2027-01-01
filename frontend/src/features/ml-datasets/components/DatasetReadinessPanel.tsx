@@ -1,12 +1,14 @@
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
-import { MlWorkbenchStatus } from "../../../analytics/mlModuleApi";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
+import {
+  MlWorkbenchStatus,
+  type MlDatasetWorkbenchPreviewResponse,
+} from "../../../analytics/mlDatasetPreviewContract";
 import i18n from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
-import type {
-  DatasetWorkbenchDraft,
+import {
+  type DatasetWorkbenchDraft,
   DatasetWorkbenchPreviewStatus,
-  DatasetWorkbenchValidation,
+  type DatasetWorkbenchValidation,
 } from "../model/datasetWorkbench.types";
 import {
   formatNumber,
@@ -14,7 +16,7 @@ import {
   humanizeModelFamily,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
 
 export function DatasetReadinessPanel({
   draft,
@@ -30,7 +32,9 @@ export function DatasetReadinessPanel({
   const { t } = useTranslation();
   const selectedMetrics = draft.selectedMetrics.length;
   const finalStatus =
-    previewStatus === "ready" && preview ? preview.status : previewStatus.toUpperCase();
+    previewStatus === DatasetWorkbenchPreviewStatus.READY && preview
+      ? preview.status
+      : previewStatus.toUpperCase();
 
   return (
     <section
@@ -67,7 +71,7 @@ export function DatasetReadinessPanel({
           <dt>{t("features.horizon")}</dt>
           <dd>
             {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION
-              ? `${draft.horizonDays} days`
+              ? t("common.dayCount", { count: draft.horizonDays })
               : t("features.notRequired")}
           </dd>
         </div>
@@ -183,7 +187,7 @@ export function DatasetReadinessPanel({
             <span>
               {humanizeModelFamily(draft.modelFamily)}
               {draft.modelFamily === MlModelFamily.FAILURE_PREDICTION
-                ? ` / ${draft.horizonDays} days`
+                ? ` / ${t("common.dayCount", { count: draft.horizonDays })}`
                 : ""}
             </span>
           </div>

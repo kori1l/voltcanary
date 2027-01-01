@@ -1,22 +1,37 @@
 package com.voltcanary.telemetry.vehicle;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.boot.jdbc.DatabaseDriver;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Shared manual/AI owner: settings, CAS and the original receipt commit atomically. */
 @Service
 public class ReviewedVehicleMonitoring {
+
+    private static final Duration REVIEW_TTL = Duration.ofMinutes(30);
+
+    public enum ReviewStatus {
+        PREPARED,
+        SUCCEEDED,
+        EXPIRED;
+
+        private static ReviewStatus of(Long appliedRevision, Instant expiresAt, Instant now) {
+            if (appliedRevision != null) return SUCCEEDED;
+            return now.isBefore(expiresAt) ? PREPARED : EXPIRED;
+        }
+    }
 
     public record Snapshot(long revision, String digest, VehicleMonitoringSettings settings) {}
 
@@ -37,7 +52,7 @@ public class ReviewedVehicleMonitoring {
         String digest,
         String idempotencyKey,
         Instant expiresAt,
-        String status,
+        ReviewStatus status,
         Long appliedRevision
     ) {}
 
@@ -79,7 +94,10 @@ public class ReviewedVehicleMonitoring {
             proposal.idempotencyKey() == null ||
             !proposal.idempotencyKey().matches("[A-Za-z0-9_-]{1,100}")
         ) {
-            throw failure(HttpStatus.BAD_REQUEST, "Invalid monitoring proposal");
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_PROPOSAL_INVALID,
+                "Invalid monitoring proposal"
+            );
         }
         proposal.settings().validate();
         fence(user, device);
@@ -96,20 +114,20 @@ public class ReviewedVehicleMonitoring {
                 review.baseRevision() != proposal.expectedRevision() ||
                 !review.after().equals(proposal.settings())
             ) {
-                throw failure(
-                    HttpStatus.CONFLICT,
+                throw new ApplicationFailure(
+                    TelemetryFailure.MONITORING_PROPOSAL_REUSED,
                     "Proposal identity already belongs to another change"
                 );
             }
             return review;
         }
         var base = current(user, device);
-        if (base.revision() != proposal.expectedRevision()) throw failure(
-            HttpStatus.CONFLICT,
+        if (base.revision() != proposal.expectedRevision()) throw new ApplicationFailure(
+            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
             "Monitoring settings changed; reload and review again"
         );
         UUID id = UUID.randomUUID();
-        Instant expiry = now().plusSeconds(1800);
+        Instant expiry = now().plus(REVIEW_TTL);
         String before = encode(base.settings()),
             after = encode(proposal.settings());
         String digest = hash(
@@ -147,11 +165,7 @@ public class ReviewedVehicleMonitoring {
                         row.getString("digest"),
                         row.getString("idempotency_key"),
                         expires,
-                        applied != null
-                            ? "SUCCEEDED"
-                            : time.isBefore(expires)
-                              ? "PREPARED"
-                              : "EXPIRED",
+                        ReviewStatus.of(applied, expires, time),
                         applied
                     );
                 },
@@ -161,7 +175,12 @@ public class ReviewedVehicleMonitoring {
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "Monitoring review unavailable"));
+            .orElseThrow(() ->
+                new ApplicationFailure(
+                    TelemetryFailure.MONITORING_REVIEW_MISSING,
+                    "Monitoring review unavailable"
+                )
+            );
     }
 
     @Transactional
@@ -173,15 +192,18 @@ public class ReviewedVehicleMonitoring {
             !review.digest().equals(confirmation.digest()) ||
             !review.idempotencyKey().equals(confirmation.idempotencyKey())
         ) {
-            throw failure(HttpStatus.CONFLICT, "Monitoring confirmation differs from the review");
+            throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_CONFIRMATION_MISMATCH,
+                "Monitoring confirmation differs from the review"
+            );
         }
-        if (review.status().equals("SUCCEEDED")) return review;
-        if (!now().isBefore(review.expiresAt())) throw failure(
-            HttpStatus.GONE,
+        if (review.status() == ReviewStatus.SUCCEEDED) return review;
+        if (!now().isBefore(review.expiresAt())) throw new ApplicationFailure(
+            TelemetryFailure.MONITORING_REVIEW_EXPIRED,
             "Monitoring review expired"
         );
-        if (current(user, device).revision() != review.baseRevision()) throw failure(
-            HttpStatus.CONFLICT,
+        if (current(user, device).revision() != review.baseRevision()) throw new ApplicationFailure(
+            TelemetryFailure.MONITORING_SETTINGS_CHANGED,
             "Monitoring settings changed; reload and review again"
         );
         long next = Math.addExact(review.baseRevision(), 1);
@@ -204,7 +226,10 @@ public class ReviewedVehicleMonitoring {
                 device,
                 review.baseRevision()
             );
-            if (changed != 1) throw failure(HttpStatus.CONFLICT, "Monitoring settings changed");
+            if (changed != 1) throw new ApplicationFailure(
+                TelemetryFailure.MONITORING_SETTINGS_CHANGED,
+                "Monitoring settings changed"
+            );
         }
         jdbc.update(
             "update telemetry.vehicle_monitoring_reviews set applied_revision=? where id=?",
@@ -246,7 +271,7 @@ public class ReviewedVehicleMonitoring {
     private String encode(VehicleMonitoringSettings settings) {
         try {
             return mapper.writeValueAsString(settings);
-        } catch (Exception invalid) {
+        } catch (JsonProcessingException invalid) {
             throw new IllegalStateException("Invalid monitoring settings", invalid);
         }
     }
@@ -254,7 +279,7 @@ public class ReviewedVehicleMonitoring {
     private VehicleMonitoringSettings decode(String settings) {
         try {
             return mapper.readValue(settings, VehicleMonitoringSettings.class);
-        } catch (Exception invalid) {
+        } catch (JsonProcessingException invalid) {
             throw new IllegalStateException("Invalid stored monitoring settings", invalid);
         }
     }
@@ -267,9 +292,5 @@ public class ReviewedVehicleMonitoring {
         } catch (java.security.NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
-    }
-
-    private static ResponseStatusException failure(HttpStatus status, String message) {
-        return new ResponseStatusException(status, message);
     }
 }

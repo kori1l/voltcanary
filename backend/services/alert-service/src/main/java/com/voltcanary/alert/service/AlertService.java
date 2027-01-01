@@ -1,23 +1,26 @@
 package com.voltcanary.alert.service;
 
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertReadLimits;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.RiskScoreChangedEvent;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.UserRole;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Network authorization precedes short local read/write transactions. */
 @Service
@@ -33,18 +36,32 @@ public class AlertService {
 
     public Alert handleAnomaly(AnomalyDetectedEvent event) {
         if (!deletions.writable(event.deviceId())) return null;
-        return creation.handleAnomaly(
-            event,
-            access.resolveDeviceAccountId(event.deviceId(), "anomaly:" + event.eventId())
+        UUID account = access.resolveDeviceAccountId(
+            event.deviceId(),
+            "anomaly:" + event.eventId()
         );
+        return createOrReadExisting(() -> creation.handleAnomaly(event, account));
     }
 
     public Alert handleRiskScoreChanged(RiskScoreChangedEvent event) {
         if (!deletions.writable(event.deviceId())) return null;
-        return creation.handleRiskScoreChanged(
-            event,
-            access.resolveDeviceAccountId(event.deviceId(), "risk-score:" + event.eventId())
+        UUID account = access.resolveDeviceAccountId(
+            event.deviceId(),
+            "risk-score:" + event.eventId()
         );
+        return createOrReadExisting(() -> creation.handleRiskScoreChanged(event, account));
+    }
+
+    /**
+     * The unique deduplication key decides between parallel events on every replica. The second
+     * attempt runs in a new transaction and finds the alert of the winner.
+     */
+    private static Alert createOrReadExisting(Supplier<Alert> attempt) {
+        try {
+            return attempt.get();
+        } catch (DataIntegrityViolationException lostRace) {
+            return attempt.get();
+        }
     }
 
     public List<AlertResponse> listAlerts(
@@ -91,8 +108,8 @@ public class AlertService {
     ) {
         access.requirePrivileged(userId, role);
         UUID own = access.ownAccount(userId);
-        if (accountId != null && !own.equals(accountId)) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
+        if (accountId != null && !own.equals(accountId)) throw new ApplicationFailure(
+            AlertFailure.FOREIGN_ACCOUNT_REQUESTED,
             "Explicit resource scope required"
         );
         return reads.page(own, normalized(filters), normalizedPage(page), normalizedSize(size));

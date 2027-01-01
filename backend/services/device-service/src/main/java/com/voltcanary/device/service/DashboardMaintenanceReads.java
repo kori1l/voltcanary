@@ -5,6 +5,7 @@ import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.config.InternalServiceAuth;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DashboardScopeRequest;
 import com.voltcanary.device.repository.DashboardMaintenanceRepository;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
@@ -12,8 +13,6 @@ import com.voltcanary.device.service.DashboardScopeReadService;
 import java.time.Duration;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @org.springframework.stereotype.Service
 public class DashboardMaintenanceReads {
@@ -31,8 +30,7 @@ public class DashboardMaintenanceReads {
     ) {
         if (
             request == null || !workspace.equals(request.workspaceId())
-        ) throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN,
+        ) throw DeviceFailure.WORKSPACE_CONTEXT_REQUIRED.because(
             "Explicit workspace context required"
         );
         return read(serviceToken, authorization, request);
@@ -43,7 +41,7 @@ public class DashboardMaintenanceReads {
         AuthenticatedUserResolver users,
         DashboardScopeReadService scopes,
         DashboardMaintenanceRepository repository,
-        com.voltcanary.device.config.InternalServiceProperties properties
+        com.voltcanary.device.settings.InternalServiceProperties properties
     ) {
         this.internal = internal;
         this.users = users;
@@ -76,10 +74,7 @@ public class DashboardMaintenanceReads {
                 Duration.ofDays(31)
             ) > 0
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
-                "Invalid typed maintenance read"
-            );
+            throw DeviceFailure.MAINTENANCE_READ_INVALID.because("Invalid typed maintenance read");
         }
         var scope = scopes.read(
             user,
@@ -98,8 +93,7 @@ public class DashboardMaintenanceReads {
             )
         );
         if (!scope.accountId().equals(request.accountId())) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw DeviceFailure.ACCOUNT_SCOPE_CHANGED.because(
                 "Read account does not match current ownership"
             );
         }

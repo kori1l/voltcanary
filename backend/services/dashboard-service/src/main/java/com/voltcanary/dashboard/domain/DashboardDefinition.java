@@ -55,5 +55,9 @@ public record DashboardDefinition(
         JsonNode presentation,
         JsonNode navigation,
         JsonNode payload
-    ) {}
+    ) {
+        public WidgetType kind() {
+            return WidgetType.of(type);
+        }
+    }
 }

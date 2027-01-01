@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -8,45 +9,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import javax.sql.DataSource;
 
 /** Fresh read-only admission for an ACTIVE deployment; it never consumes a timer or writes an effect. */
 public final class WorkerDeploymentAdmission {
 
     public record Inspection(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         Map<UUID, VclSourceCaptureDescription> sources,
         Map<UUID, VclDatasetDescription> datasets,
         boolean ruleExecutionReady
     ) {}
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final WorkerGrantReads grants;
     private final WorkerPolicyReads policies;
     private final WorkerSourceCaptureReads owners;
 
     public WorkerDeploymentAdmission(
-        DataSource source,
-        WorkerGrantReads grants,
-        WorkerPolicyReads policies,
-        WorkerSourceCaptureReads owners
-    ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
-        this.grants = grants;
-        this.policies = policies;
-        this.owners = owners;
-    }
-
-    WorkerDeploymentAdmission(
-        JdbcCompilationBundleStore bundles,
         JdbcRuleDeployments deployments,
         WorkerGrantReads grants,
         WorkerPolicyReads policies,
         WorkerSourceCaptureReads owners
     ) {
-        this.bundles = bundles;
         this.deployments = deployments;
         this.grants = grants;
         this.policies = policies;
@@ -54,24 +38,18 @@ public final class WorkerDeploymentAdmission {
     }
 
     /** Candidate discovery is bounded and grants no authority by itself. */
-    public List<JdbcRuleDeployments.Deployment> candidates(int limit) {
+    public List<RuleDeployment> candidates(int limit) {
         return candidates(limit, 0);
     }
 
-    public List<JdbcRuleDeployments.Deployment> candidates(int limit, int offset) {
+    public List<RuleDeployment> candidates(int limit, int offset) {
         return deployments.executablePage(limit, offset);
     }
 
-    public Inspection inspect(JdbcRuleDeployments.Deployment candidate) {
+    public Inspection inspect(RuleDeployment candidate) {
         if (candidate == null) throw new VclException("DEPLOYMENT_UNAVAILABLE", "");
         var active = current(candidate);
-        var bundle = bundles
-            .find(active.account(), active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var graph = bundle.json().at("/compilation/graph");
         if (!graph.isArray() || graph.isEmpty()) throw new VclException(
             "DEPLOYMENT_BUNDLE_CHANGED",
@@ -134,7 +112,7 @@ public final class WorkerDeploymentAdmission {
         return new Inspection(active, Map.copyOf(sources), Map.copyOf(datasets), ready);
     }
 
-    private JdbcRuleDeployments.Deployment current(JdbcRuleDeployments.Deployment expected) {
+    private RuleDeployment current(RuleDeployment expected) {
         var current = deployments
             .find(expected.account(), expected.epoch())
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));

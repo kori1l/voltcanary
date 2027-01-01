@@ -1,19 +1,21 @@
 package com.voltcanary.device.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.domain.DashboardCadencePolicy;
 import com.voltcanary.common.events.device.DataSourceType;
-import com.voltcanary.device.dto.DashboardScopeRequest;
-import com.voltcanary.device.dto.DashboardScopeResponse;
-import com.voltcanary.device.dto.DashboardScopeResponse.DeviceEntry;
-import com.voltcanary.device.dto.DashboardScopeResponse.LocationEntry;
-import java.time.Instant;
+import com.voltcanary.device.domain.DashboardScope.Cadence;
+import com.voltcanary.device.domain.DashboardScope.ScopedDevice;
+import com.voltcanary.device.domain.DashboardScope.ScopedLocation;
+import com.voltcanary.device.domain.DashboardScope;
+import com.voltcanary.device.domain.DashboardScopeSelection;
+import com.voltcanary.device.domain.DeviceFailure;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,51 +24,35 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Repository
 @RequiredArgsConstructor
 public class DashboardScopeRepository {
 
-    private record SourceCadence(Long seconds, DashboardFreshnessPolicy policy) {}
+    private static final String SCOPED_DEVICES =
+            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+
+    /** The WHERE clause of one scope and its parameters, in the order of the placeholders. */
+    private record Filter(String where, Object[] parameters) {}
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final EnergyMeterRepository meters;
+    private final Clock clock;
 
+    /** @param permitted devices that a workspace decision allows; null when the user owns the account */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public DashboardScopeResponse resolve(
-        UUID userId,
+    public DashboardScope resolve(
         UUID accountId,
-        DashboardScopeRequest request
-    ) {
-        return resolve(userId, accountId, request, null);
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public DashboardScopeResponse resolve(
-        UUID userId,
-        UUID accountId,
-        DashboardScopeRequest request,
+        DashboardScopeSelection request,
         Set<UUID> permitted
     ) {
         if (request.mode() == DashboardScopeMode.UNBOUND) {
-            return new DashboardScopeResponse(
-                userId,
-                accountId,
-                0,
-                0,
-                0,
-                List.of(),
-                List.of(),
-                false,
-                Instant.now()
-            );
+            return new DashboardScope(0, 0, List.of(), List.of(), clock.instant());
         }
         long denied =
             permitted != null
@@ -76,6 +62,31 @@ public class DashboardScopeRepository {
         Set<UUID> locations = request.includeSubtree()
             ? subtree(accountId, request.locationIds())
             : request.locationIds();
+        var filter = filter(accountId, request, locations, permitted);
+        long count = requireBounded(filter);
+        List<ScopedDevice> devices = devices(filter);
+        Set<UUID> relevantLocations =
+            permitted == null ? new HashSet<>(request.locationIds()) : new HashSet<>();
+        devices
+            .stream()
+            .map(ScopedDevice::locationId)
+            .filter(java.util.Objects::nonNull)
+            .forEach(relevantLocations::add);
+        return new DashboardScope(
+            count,
+            denied,
+            withOperatingData(accountId, devices),
+            locationMetadata(accountId, relevantLocations),
+            clock.instant()
+        );
+    }
+
+    private Filter filter(
+        UUID accountId,
+        DashboardScopeSelection request,
+        Set<UUID> locations,
+        Set<UUID> permitted
+    ) {
         List<Object> parameters = new ArrayList<>(List.of(accountId));
         String where = " WHERE d.account_id=?";
         if (permitted != null) {
@@ -108,89 +119,68 @@ public class DashboardScopeRepository {
                 "]::text[])";
             parameters.addAll(request.locationTags());
         }
-        String joined =
-            " FROM devices d JOIN device_types t ON t.id=d.device_type_id LEFT JOIN locations l ON l.id=d.location_id AND l.account_id=d.account_id";
+        return new Filter(where, parameters.toArray());
+    }
+
+    private long requireBounded(Filter filter) {
         long count = jdbc.queryForObject(
-            "SELECT count(*)" + joined + where,
+            "SELECT count(*)" + SCOPED_DEVICES + filter.where(),
             Long.class,
-            parameters.toArray()
+            filter.parameters()
         );
         if (
             count >
             com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+            throw DeviceFailure.DASHBOARD_SCOPE_TOO_LARGE.because(
                 "Scope exceeds " +
                     com.voltcanary.common.security.ResourceAuthorizationPolicy.MAX_DEVICES_PER_DECISION +
                     " devices; choose a narrower binding"
             );
         }
-        List<DeviceEntry> devices = jdbc.query(
+        return count;
+    }
+
+    private List<ScopedDevice> devices(Filter filter) {
+        return jdbc.query(
             "SELECT d.id,d.name,t.code,d.location_id,d.status,d.updated_at" +
-                joined +
-                where +
+                SCOPED_DEVICES +
+                filter.where() +
                 " ORDER BY d.created_at,d.id",
             (row, index) ->
-                new DeviceEntry(
+                new ScopedDevice(
                     row.getObject("id", UUID.class),
                     row.getString("name"),
                     row.getString("code"),
                     row.getObject("location_id", UUID.class),
                     DeviceStatus.valueOf(row.getString("status")),
-                    null,
-                    DashboardCadenceSource.DASHBOARD_DEFAULT,
-                    DashboardFreshnessPolicy.PERIODIC,
-                    row.getTimestamp("updated_at").toInstant()
+                    Cadence.UNKNOWN,
+                    row.getTimestamp("updated_at").toInstant(),
+                    List.of()
                 ),
-            parameters.toArray()
+            filter.parameters()
         );
-        Map<UUID, SourceCadence> cadences = cadences(
-            devices.stream().map(DeviceEntry::id).toList()
-        );
-        var energyMeters = meters.definitions(
-            accountId,
-            devices.stream().map(DeviceEntry::id).toList()
-        );
-        List<DeviceEntry> enriched = devices
+    }
+
+    private List<ScopedDevice> withOperatingData(UUID accountId, List<ScopedDevice> devices) {
+        List<UUID> deviceIds = devices.stream().map(ScopedDevice::id).toList();
+        Map<UUID, Cadence> cadences = cadences(deviceIds);
+        var energyMeters = meters.definitions(accountId, deviceIds);
+        return devices
             .stream()
-            .map(device -> {
-                SourceCadence cadence = cadences.get(device.id());
-                return new DeviceEntry(
+            .map(device ->
+                new ScopedDevice(
                     device.id(),
                     device.name(),
                     device.type(),
                     device.locationId(),
                     device.registrationStatus(),
-                    cadence == null ? null : cadence.seconds(),
-                    cadence != null && cadence.seconds() != null
-                        ? DashboardCadenceSource.SOURCE_CONFIGURATION
-                        : DashboardCadenceSource.DASHBOARD_DEFAULT,
-                    cadence == null ? DashboardFreshnessPolicy.PERIODIC : cadence.policy(),
+                    cadences.getOrDefault(device.id(), Cadence.UNKNOWN),
                     device.updatedAt(),
                     energyMeters.getOrDefault(device.id(), List.of())
-                );
-            })
+                )
+            )
             .toList();
-        Set<UUID> relevantLocations =
-            permitted == null ? new HashSet<>(request.locationIds()) : new HashSet<>();
-        devices
-            .stream()
-            .map(DeviceEntry::locationId)
-            .filter(java.util.Objects::nonNull)
-            .forEach(relevantLocations::add);
-        List<LocationEntry> metadata = locationMetadata(accountId, relevantLocations);
-        return new DashboardScopeResponse(
-            userId,
-            accountId,
-            count + denied,
-            count,
-            denied,
-            enriched,
-            metadata,
-            false,
-            Instant.now()
-        );
     }
 
     private long deniedBindings(UUID accountId, Set<UUID> ids, String table) {
@@ -235,7 +225,7 @@ public class DashboardScopeRepository {
         );
     }
 
-    private List<LocationEntry> locationMetadata(UUID accountId, Set<UUID> ids) {
+    private List<ScopedLocation> locationMetadata(UUID accountId, Set<UUID> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -246,7 +236,7 @@ public class DashboardScopeRepository {
                 placeholders(ids.size()) +
                 ") ORDER BY id",
             (row, index) ->
-                new LocationEntry(
+                new ScopedLocation(
                     row.getObject("id", UUID.class),
                     row.getString("name"),
                     row.getObject("parent_id", UUID.class),
@@ -256,11 +246,11 @@ public class DashboardScopeRepository {
         );
     }
 
-    private Map<UUID, SourceCadence> cadences(List<UUID> ids) {
+    private Map<UUID, Cadence> cadences(List<UUID> ids) {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, List<SourceCadence>> sources = new HashMap<>();
+        Map<UUID, List<Cadence>> sources = new HashMap<>();
         var arguments = new ArrayList<Object>();
         arguments.add(SourceStatus.ACTIVE.name());
         arguments.addAll(ids);
@@ -276,11 +266,11 @@ public class DashboardScopeRepository {
                         : DashboardFreshnessPolicy.PERIODIC;
                 sources
                     .computeIfAbsent(id, unused -> new ArrayList<>())
-                    .add(new SourceCadence(interval(row.getString("adapter_config_json")), policy));
+                    .add(new Cadence(interval(row.getString("adapter_config_json")), policy));
             },
             arguments.toArray()
         );
-        Map<UUID, SourceCadence> result = new HashMap<>();
+        Map<UUID, Cadence> result = new HashMap<>();
         sources.forEach((id, entries) -> {
             DashboardFreshnessPolicy policy = entries
                 .stream()
@@ -290,11 +280,11 @@ public class DashboardScopeRepository {
             Long seconds = entries
                 .stream()
                 .filter(entry -> entry.policy() == DashboardFreshnessPolicy.PERIODIC)
-                .map(SourceCadence::seconds)
+                .map(Cadence::seconds)
                 .filter(java.util.Objects::nonNull)
                 .min(Long::compareTo)
                 .orElse(null);
-            result.put(id, new SourceCadence(seconds, policy));
+            result.put(id, new Cadence(seconds, policy));
         });
         return result;
     }
@@ -323,7 +313,7 @@ public class DashboardScopeRepository {
                     ) return Math.ceilDiv(value, DashboardCadencePolicy.MILLIS_PER_SECOND);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (JsonProcessingException ignored) {
             // Malformed configuration is unknown cadence; never expose its content.
         }
         return null;
@@ -335,7 +325,8 @@ public class DashboardScopeRepository {
         }
         try {
             return mapper.readerForListOf(String.class).readValue(json);
-        } catch (Exception ignored) {
+        } catch (JsonProcessingException ignored) {
+            // Unreadable tags are no reason to hide the whole fleet.
             return List.of();
         }
     }

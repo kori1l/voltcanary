@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotRequest;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotResponse;
@@ -31,12 +32,12 @@ public class MlFeaturePipelineService {
             datasetVersionId == null
                 ? featureSnapshotRepository.findByAccountIdAndLifecycleStatusOrderByCreatedAtDesc(
                       accountId,
-                      "ACTIVE"
+                      MlFeatureSnapshotStatus.ACTIVE
                   )
                 : featureSnapshotRepository.findByAccountIdAndDatasetVersionIdAndLifecycleStatusOrderByCreatedAtDesc(
                       accountId,
                       datasetVersionId,
-                      "ACTIVE"
+                      MlFeatureSnapshotStatus.ACTIVE
                   )
         )
             .stream()

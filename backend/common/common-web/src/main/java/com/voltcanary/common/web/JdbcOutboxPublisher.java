@@ -3,6 +3,7 @@ package com.voltcanary.common.web;
 import com.voltcanary.common.business.outbox.EventOutboxStatus;
 import java.lang.management.ManagementFactory;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -28,6 +29,7 @@ public final class JdbcOutboxPublisher {
 
     private final Sender sender;
     private final String table;
+    private final Clock clock;
     private final java.util.function.BiConsumer<String, OutboxPublishOutcome> metric;
     private final java.util.function.BiConsumer<OutboxMessage, Exception> failureLog;
 
@@ -42,6 +44,27 @@ public final class JdbcOutboxPublisher {
         java.util.function.BiConsumer<String, OutboxPublishOutcome> metric,
         java.util.function.BiConsumer<OutboxMessage, Exception> failureLog
     ) {
+        this(
+            jdbcTemplate,
+            transactionTemplate,
+            table,
+            sender,
+            metric,
+            failureLog,
+            Clock.systemUTC()
+        );
+    }
+
+    public JdbcOutboxPublisher(
+        JdbcTemplate jdbcTemplate,
+        TransactionTemplate transactionTemplate,
+        String table,
+        Sender sender,
+        java.util.function.BiConsumer<String, OutboxPublishOutcome> metric,
+        java.util.function.BiConsumer<OutboxMessage, Exception> failureLog,
+        Clock clock
+    ) {
+        this.clock = clock;
         if (!TABLE_NAME.matcher(table).matches()) throw new IllegalArgumentException(
             "Invalid outbox table"
         );
@@ -72,7 +95,7 @@ public final class JdbcOutboxPublisher {
 
     private List<OutboxMessage> claimPending() {
         return transactionTemplate.execute(status -> {
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             Instant staleBefore = now.minus(EventOutboxPolicy.LEASE_TTL);
             List<UUID> ids = claimIds(now, staleBefore);
             if (ids.isEmpty()) {
@@ -157,7 +180,7 @@ public final class JdbcOutboxPublisher {
                         update device_event_outbox set locked_at = ?
                         where id = ? and status = ? and locked_by = ? and attempts = ?
                         """.replace(SQL_TEMPLATE_TABLE, table),
-                        Timestamp.from(Instant.now()),
+                        Timestamp.from(clock.instant()),
                         event.id(),
                         EventOutboxStatus.PROCESSING.name(),
                         publisherId,
@@ -176,7 +199,7 @@ public final class JdbcOutboxPublisher {
                 where id = ? and status = ? and locked_by = ? and attempts = ?
                 """.replace(SQL_TEMPLATE_TABLE, table),
                 EventOutboxStatus.PUBLISHED.name(),
-                Timestamp.from(Instant.now()),
+                Timestamp.from(clock.instant()),
                 event.id(),
                 EventOutboxStatus.PROCESSING.name(),
                 publisherId,
@@ -196,7 +219,9 @@ public final class JdbcOutboxPublisher {
         Instant nextAttemptAt =
             event.attempts() >= EventOutboxPolicy.MAX_ATTEMPTS
                 ? null
-                : Instant.now().plus(EventOutboxPolicy.RETRY_DELAY.multipliedBy(event.attempts()));
+                : clock
+                      .instant()
+                      .plus(EventOutboxPolicy.RETRY_DELAY.multipliedBy(event.attempts()));
         Integer updated = transactionTemplate.execute(status ->
             jdbcTemplate.update(
                 """

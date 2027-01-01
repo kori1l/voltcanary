@@ -8,7 +8,7 @@ final class MaintenanceWindowViews {
 
     private MaintenanceWindowViews() {}
 
-    static MaintenanceWindowResponse toResponse(MaintenanceWindow window) {
+    static MaintenanceWindowResponse toResponse(MaintenanceWindow window, Instant now) {
         return new MaintenanceWindowResponse(
             window.getId(),
             window.getAccountId(),
@@ -18,7 +18,7 @@ final class MaintenanceWindowViews {
             window.getDescription(),
             window.getStartAt(),
             window.getEndAt(),
-            MaintenanceValues.status(window, Instant.now()),
+            MaintenanceValues.status(window, now),
             window.isSuppressAlerts(),
             window.isExcludeFromAnalytics(),
             window.isExcludeFromMl(),

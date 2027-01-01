@@ -1,6 +1,7 @@
+import { LoadFailure } from "../../../components/LoadFailure";
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
 import { DashboardDeletion } from "./DashboardDeletion";
@@ -13,6 +14,7 @@ import {
 } from "../../../dashboards/dashboardsApi";
 import { exportDashboardTemplate } from "../model/dashboardSharingApi";
 import { sessionIdentityRevision } from "../../../api/client";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 export function DashboardManagement({
   id,
   name,
@@ -32,19 +34,24 @@ export function DashboardManagement({
   const navigate = useNavigate(),
     [preferences, setPreferences] = useState<DashboardPreferences | null>(null),
     [copyOpen, setCopyOpen] = useState(false),
-    [copyName, setCopyName] = useState(`${name.slice(0, 75)} copy`),
+    [copyName, setCopyName] = useState(t("features.valueCopy", { value0: name.slice(0, 75) })),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [preferencesFailed, setPreferencesFailed] = useState(false),
+    [attempt, setAttempt] = useState(0);
   const lock = useRef(false),
     key = useRef<{ name: string; key: string } | null>(null);
-  useEffect(() => {
+  useTriggeredEffect([id, attempt], [], () => {
     const controller = new AbortController();
+    setPreferencesFailed(false);
     void getDashboardPreferences(controller.signal)
       .then(setPreferences)
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setPreferencesFailed(true);
+      });
     return () => controller.abort();
-  }, [id]);
+  });
   async function preference(favorite: boolean) {
     if (lock.current) return;
     lock.current = true;
@@ -151,6 +158,12 @@ export function DashboardManagement({
                 : t("features.addToFavorites")}
             </button>
           </div>
+          {preferencesFailed && !preferences ? (
+            <LoadFailure
+              message={t("features.preferencesDidNotLoad")}
+              onRetry={() => setAttempt((value) => value + 1)}
+            />
+          ) : null}
         </section>
       ) : null}
       {!permissions || permissions.includes(DashboardPermission.COPY) ? (

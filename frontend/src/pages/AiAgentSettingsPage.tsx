@@ -1,23 +1,18 @@
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ModelForm, ProviderModelForm } from "../aiAgent/ProviderModelForm";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 import { ProviderConnectionForm, ProviderForm } from "../aiAgent/ProviderConnectionForm";
-import { ProviderSecretRotation } from "../aiAgent/ProviderSecretRotation";
-import { FormEvent, useEffect, useState } from "react";
+import { ModelProviderDetail } from "../aiAgent/ModelProviderDetail";
+import { FormEvent, useEffect, useState, useEffectEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   createModelConfig,
   createModelProvider,
-  deleteModelConfig,
-  deleteModelProvider,
   listModelProviderCapabilities,
   listModelProviders,
   ModelProvider,
   ModelProviderCapability,
-  setDefaultModelConfig,
-  setDefaultModelProvider,
-  testModelProvider,
-} from "../aiAgent/aiAgentApi";
+} from "../aiAgent/modelProvidersApi";
 
 const EMPTY_PROVIDER_FORM: ProviderForm = {
   name: "",
@@ -63,8 +58,9 @@ export function AiAgentSettingsPage() {
   const selectedProvider =
     providers.find((provider) => provider.id === selectedProviderId) ?? providers[0] ?? null;
 
+  const loadInitial = useEffectEvent(load);
   useEffect(() => {
-    void load();
+    void loadInitial();
   }, []);
 
   useEffect(() => {
@@ -229,7 +225,9 @@ export function AiAgentSettingsPage() {
             <div>
               <h2>{t("pages.providers")}</h2>
               <p>
-                {loaded ? `${providers.length} configured` : t("pages.providerCountUnavailable")}
+                {loaded
+                  ? t("features.valueConfigured", { value0: providers.length })
+                  : t("pages.providerCountUnavailable")}
               </p>
             </div>
           </div>
@@ -268,149 +266,12 @@ export function AiAgentSettingsPage() {
           />
 
           {selectedProvider ? (
-            <section className="panel agent-provider-detail">
-              <div className="section-header">
-                <div>
-                  <h2>{selectedProvider.name}</h2>
-                  <p>
-                    {selectedProvider.providerType} - {selectedProvider.baseUrl}
-                  </p>
-                </div>
-                <div className="action-row">
-                  <button
-                    className="ghost-button"
-                    type="button"
-                    onClick={() =>
-                      void providerAction(
-                        () => testModelProvider(selectedProvider.id),
-                        t("pages.providerTestCompleted"),
-                      )
-                    }
-                    disabled={isBusy}
-                  >
-                    {t("pages.test")}
-                  </button>
-                  <button
-                    className="ghost-button"
-                    type="button"
-                    onClick={() =>
-                      void providerAction(
-                        () => setDefaultModelProvider(selectedProvider.id),
-                        t("pages.defaultProviderUpdated"),
-                      )
-                    }
-                    disabled={isBusy || selectedProvider.isDefault}
-                  >
-                    {t("pages.setDefault")}
-                  </button>
-                  <button
-                    className="danger-button"
-                    type="button"
-                    onClick={() =>
-                      void providerAction(
-                        () => deleteModelProvider(selectedProvider.id),
-                        t("pages.providerDeleted"),
-                        {
-                          object: selectedProvider.name,
-                          impact: t("pages.removeThisProviderAndItsModelConfigurationsFromFuture"),
-                        },
-                      )
-                    }
-                    disabled={isBusy}
-                  >
-                    {t("devices.delete")}
-                  </button>
-                </div>
-              </div>
-              <div className="agent-test-result">
-                <span>
-                  <Trans
-                    i18nKey="pages.key2"
-                    values={{
-                      value0:
-                        selectedProvider.authType === "NONE"
-                          ? t("features.notRequired")
-                          : selectedProvider.maskedSecretHint
-                            ? t("pages.configured")
-                            : t("pages.missing"),
-                    }}
-                  />
-                </span>
-                <span>
-                  <Trans
-                    i18nKey="pages.lastTest"
-                    values={{ value0: selectedProvider.lastTestStatus ?? "not tested" }}
-                  />
-                </span>
-                <span>{selectedProvider.lastTestMessage ?? t("pages.noTestResultYet")}</span>
-              </div>
-              <ProviderSecretRotation
-                key={selectedProvider.id}
-                provider={selectedProvider}
-                onChanged={load}
-              />
-
-              <div className="agent-model-table">
-                <div className="agent-model-row agent-model-row-head">
-                  <span>{t("features.default2")}</span>
-                  <span>{t("devices.model")}</span>
-                  <span>{t("app.settings2")}</span>
-                  <span>{t("features.actions")}</span>
-                </div>
-                {selectedProvider.models.map((model) => (
-                  <article className="agent-model-row" key={model.id}>
-                    <span>{model.isDefault ? t("features.yes") : t("design.no")}</span>
-                    <div>
-                      <strong>{model.displayName}</strong>
-                      <small>{model.modelId}</small>
-                    </div>
-                    <span>
-                      <Trans
-                        i18nKey="pages.tokensConnectionMsResponseWithoutTimeLimit"
-                        values={{
-                          value0: model.maxOutputTokens ?? 1800,
-                          value1: model.timeoutMs ?? 30000,
-                        }}
-                      />
-                    </span>
-                    <div className="action-row">
-                      <button
-                        className="ghost-button"
-                        type="button"
-                        onClick={() =>
-                          void providerAction(
-                            () => setDefaultModelConfig(selectedProvider.id, model.id),
-                            t("pages.defaultModelUpdated"),
-                          )
-                        }
-                        disabled={model.isDefault || isBusy}
-                      >
-                        {t("features.default2")}
-                      </button>
-                      <button
-                        className="danger-button"
-                        type="button"
-                        onClick={() =>
-                          void providerAction(
-                            () => deleteModelConfig(selectedProvider.id, model.id),
-                            t("pages.modelDeleted"),
-                            {
-                              object: `${selectedProvider.name}: ${model.displayName}`,
-                              impact: t(
-                                "pages.removeThisModelConfigurationFromFutureAssistantRequests",
-                              ),
-                            },
-                          )
-                        }
-                        disabled={isBusy}
-                      >
-                        {t("devices.delete")}
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
+            <ModelProviderDetail
+              provider={selectedProvider}
+              busy={isBusy}
+              onAction={providerAction}
+              onChanged={load}
+            >
               <ProviderModelForm
                 draft={modelForm}
                 capability={capabilities.find(
@@ -420,7 +281,7 @@ export function AiAgentSettingsPage() {
                 onChange={setModelForm}
                 onSubmit={submitModel}
               />
-            </section>
+            </ModelProviderDetail>
           ) : null}
         </div>
       </section>

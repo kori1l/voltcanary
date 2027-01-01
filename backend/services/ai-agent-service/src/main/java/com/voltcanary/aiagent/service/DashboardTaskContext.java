@@ -1,13 +1,12 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskLimits;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Bounded compatibility adapter; stored selections are preferences, never authorization. */
 final class DashboardTaskContext {
@@ -16,18 +15,12 @@ final class DashboardTaskContext {
 
     static DashboardTaskState.Selection selection(Map<String, Object> input) {
         Object supplied = input.get("deviceIds");
-        List<?> values =
-            supplied instanceof List<?> list
-                ? list
-                : input.get("deviceId") != null
-                  ? List.of(input.get("deviceId"))
-                  : List.of();
+        List<?> values = List.of();
+        if (supplied instanceof List<?> list) values = list;
+        else if (input.get("deviceId") != null) values = List.of(input.get("deviceId"));
         if (
             values.size() > DashboardTaskLimits.MAX_SELECTED_DEVICES
-        ) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "Narrow the device selection"
-        );
+        ) throw AiAgentFailure.DEVICE_SELECTION_TOO_LARGE.because("Narrow the device selection");
         try {
             var sources = new LinkedHashMap<UUID, String>();
             if (input.get("sourceSelections") instanceof Map<?, ?> selected) selected.forEach(
@@ -60,13 +53,13 @@ final class DashboardTaskContext {
                 origin
             );
         } catch (IllegalArgumentException invalid) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid device selection");
+            throw AiAgentFailure.DEVICE_SELECTION_INVALID.because("Invalid device selection");
         }
     }
 
     static Map<String, Object> input(DashboardTaskState state) {
         var result = new LinkedHashMap<String, Object>();
-        result.put("taskKind", "DASHBOARD");
+        result.put(PlanningTaskKind.FIELD, PlanningTaskKind.DASHBOARD.name());
         if (state.selection().origin() != null) {
             var origin = state.selection().origin();
             result.put(
@@ -113,8 +106,7 @@ final class DashboardTaskContext {
             .collect(java.util.stream.Collectors.joining("\n"));
         if (
             pending.length() > DashboardTaskLimits.MAX_PENDING_REQUEST_CHARACTERS
-        ) throw new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+        ) throw AiAgentFailure.PENDING_CHANGES_TOO_LARGE.because(
             "Split pending changes into a new task"
         );
         if (!pending.isBlank()) result.put("pendingDashboardChange", pending);

@@ -1,7 +1,9 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
-import com.voltcanary.aiagent.devicegroup.SourceSetupStatus;
+import com.voltcanary.aiagent.adapter.DeviceSetupClient;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.domain.SourceSetupStatus;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.aiagent.port.DeviceIntegration;
@@ -9,13 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 /** Owns device setup only; dashboard preparation/execution never enters this workflow. */
 @Component
@@ -23,13 +21,8 @@ public class DeviceSetupExecutor {
 
     private static final String SOURCE_FIELD = "source";
     private static final String SOURCE_KEY_SUFFIX = "-source";
-    private static final Set<Integer> SOURCE_REFUSALS = Set.of(
-        HttpStatus.BAD_REQUEST.value(),
-        HttpStatus.FORBIDDEN.value(),
-        HttpStatus.CONFLICT.value()
-    );
 
-    private final RestClient devices;
+    private final DeviceSetupClient devices;
     private final List<DeviceIntegration> integrations;
     private final AiAgentProperties properties;
 
@@ -39,7 +32,9 @@ public class DeviceSetupExecutor {
         List<DeviceIntegration> integrations
     ) {
         this.properties = properties;
-        devices = builder.baseUrl(properties.getServices().getDeviceBaseUrl()).build();
+        devices = new DeviceSetupClient(
+            builder.clone().baseUrl(properties.getServices().getDeviceBaseUrl()).build()
+        );
         this.integrations = List.copyOf(integrations);
     }
 
@@ -53,8 +48,8 @@ public class DeviceSetupExecutor {
         if (!connection.isEmpty()) {
             requireEnabled();
             if (
-                !"HSL_HFP".equals(connection.get("provider")) ||
-                !"VEHICLE".equals(body.get("type")) ||
+                !HslReviewTarget.PROVIDER.equals(connection.get("provider")) ||
+                !DeviceIntegration.VEHICLE_TYPE.equals(body.get("type")) ||
                 !List.of("bus", "tram").contains(connection.get("mode")) ||
                 !String.valueOf(connection.get("vehicleKey")).matches("[0-9]{4}-[0-9]{5}")
             ) {
@@ -84,17 +79,7 @@ public class DeviceSetupExecutor {
                 )
             );
         }
-        Map<String, Object> device = devices
-            .post()
-            .uri("/devices")
-            .header("Authorization", authorization)
-            .header("Idempotency-Key", key)
-            .body(body)
-            .retrieve()
-            .body(Map.class);
-        if (device == null || device.get("id") == null) throw new IllegalStateException(
-            "Missing created device identity"
-        );
+        var device = devices.create(body, authorization, key);
         var result = createdDevice(device);
         if (!connection.isEmpty()) {
             Map<String, Object> setup = integration(connection.get("provider").toString()).connect(
@@ -106,7 +91,7 @@ public class DeviceSetupExecutor {
             if (
                 setup == null || !device.get("id").equals(setup.get("deviceId"))
             ) throw new IllegalStateException("Invalid setup receipt");
-            result.putAll(setup);
+            result.putAll(StableOrder.of(setup));
             result.put("route", "/devices/" + device.get("id") + "?tab=movement");
         }
         connectSource(result, action, authorization, key);
@@ -114,39 +99,19 @@ public class DeviceSetupExecutor {
     }
 
     /** Owner receipt for an ordinary device. An empty result means no committed creation. */
-    @SuppressWarnings("unchecked")
     public Optional<Map<String, Object>> receipt(
         AgentAction action,
         String authorization,
         String key
     ) {
-        Map<String, Object> device;
-        try {
-            device = devices
-                .post()
-                .uri("/devices/creation-receipts/lookup")
-                .header("Authorization", authorization)
-                .header("Idempotency-Key", key)
-                .body(deviceBody(action))
-                .retrieve()
-                .body(Map.class);
-        } catch (HttpClientErrorException.Conflict definite) {
-            throw definite;
-        } catch (RestClientResponseException unreadable) {
-            // A denied or failed read proves nothing about the original write.
-            throw new IllegalStateException("Creation receipt is unavailable", unreadable);
-        }
-        if (device == null) return Optional.empty();
-        if (device.get("id") == null) throw new IllegalStateException(
-            "Missing created device identity"
-        );
-        var result = createdDevice(device);
-        connectSource(result, action, authorization, key);
-        return Optional.of(result);
+        return devices.creationReceipt(deviceBody(action), authorization, key).map(device -> {
+            var result = createdDevice(device);
+            connectSource(result, action, authorization, key);
+            return result;
+        });
     }
 
     /** Saves the reviewed source under its own stable key. The device stays valid if it is refused. */
-    @SuppressWarnings("unchecked")
     private void connectSource(
         Map<String, Object> result,
         AgentAction action,
@@ -154,24 +119,17 @@ public class DeviceSetupExecutor {
         String key
     ) {
         if (!(action.parameters().get(SOURCE_FIELD) instanceof Map<?, ?> source)) return;
-        Map<String, Object> saved;
-        try {
-            saved = devices
-                .post()
-                .uri("/devices/{id}/data-sources", result.get("deviceId"))
-                .header("Authorization", authorization)
-                .header("Idempotency-Key", key + SOURCE_KEY_SUFFIX)
-                .body(source)
-                .retrieve()
-                .body(Map.class);
-        } catch (RestClientResponseException refused) {
-            if (!SOURCE_REFUSALS.contains(refused.getStatusCode().value())) throw refused;
+        var added = devices.addSource(
+            result.get("deviceId"),
+            source,
+            authorization,
+            key + SOURCE_KEY_SUFFIX
+        );
+        if (added.isEmpty()) {
             result.put("setupStatus", SourceSetupStatus.SOURCE_REJECTED.name());
             return;
         }
-        if (saved == null || saved.get("id") == null) throw new IllegalStateException(
-            "Missing created source identity"
-        );
+        var saved = added.get();
         result.put("dataSourceId", saved.get("id"));
         result.put("sourceExternalId", saved.get("externalId"));
         result.put(
@@ -204,7 +162,7 @@ public class DeviceSetupExecutor {
 
     public Map<?, ?> status(UUID deviceId, String authorization) {
         requireEnabled();
-        return integration("HSL_HFP").status(deviceId.toString(), authorization);
+        return integration(HslReviewTarget.PROVIDER).status(deviceId.toString(), authorization);
     }
 
     /** Separate source step for new v2 plans; legacy composite device commands retain execute(). */
@@ -215,19 +173,19 @@ public class DeviceSetupExecutor {
     ) {
         requireEnabled();
         var values = action.parameters();
-        if (!"HSL_HFP".equals(values.get("provider"))) throw new IllegalArgumentException(
-            "Integration is not installed"
-        );
+        if (
+            !HslReviewTarget.PROVIDER.equals(values.get("provider"))
+        ) throw new IllegalArgumentException("Integration is not installed");
         String deviceId = UUID.fromString(String.valueOf(values.get("deviceId"))).toString();
         var intent = Map.<String, Object>of(
             "provider",
-            "HSL_HFP",
+            HslReviewTarget.PROVIDER,
             "mode",
             values.get("mode"),
             "vehicleKey",
             values.get("vehicleKey")
         );
-        var adapter = integration("HSL_HFP");
+        var adapter = integration(HslReviewTarget.PROVIDER);
         adapter.prepare(intent, authorization, key);
         var receipt = adapter.connect(deviceId, intent, authorization, key);
         if (
@@ -235,7 +193,7 @@ public class DeviceSetupExecutor {
             !deviceId.equals(String.valueOf(receipt.get("deviceId"))) ||
             receipt.get("dataSourceId") == null
         ) throw new IllegalStateException("Invalid source receipt");
-        var result = new LinkedHashMap<>(receipt);
+        var result = StableOrder.copy(receipt);
         result.put("route", "/devices/" + deviceId + "?tab=movement");
         return result;
     }

@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
 import { Trans, useTranslation } from "react-i18next";
 import { formatMetricValue as formatTelemetryMetricValue } from "../../features/telemetry/model/telemetry.utils";
 import { DeviceMetricChart as MetricChart } from "./DeviceMetricChart";
@@ -122,7 +123,7 @@ export function DeviceAnalyticsChart({
               </button>
             ))}
           </div>
-          {chartTimeRange === "custom" ? (
+          {chartTimeRange === CUSTOM_TIME_RANGE ? (
             <div className="chart-custom-range">
               <label>
                 <span>{t("devices.from")}</span>

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.dto.CreateModelConfigRequest;
@@ -9,14 +10,13 @@ import com.voltcanary.aiagent.mapper.AiProviderMapper;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.repository.AiModelProviderRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +24,7 @@ public class AiModelSelectionService {
 
     private final AiModelProviderRepository providerRepository;
     private final AiModelConfigRepository modelRepository;
+    private final Clock clock;
 
     public List<ModelConfigResponse> list(AuthenticatedUser user, UUID providerId) {
         requireProvider(user, providerId);
@@ -41,7 +42,7 @@ public class AiModelSelectionService {
         CreateModelConfigRequest request
     ) {
         lockProvider(user, providerId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         AiModelConfig model = new AiModelConfig();
         model.setId(UUID.randomUUID());
         model.setProviderId(providerId);
@@ -78,7 +79,7 @@ public class AiModelSelectionService {
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model config not found")
+                AiAgentFailure.MODEL_CONFIG_NOT_FOUND.because("Model config not found")
             );
         if (request.displayName() != null) model.setDisplayName(request.displayName());
         if (request.modelId() != null) model.setModelId(request.modelId());
@@ -90,7 +91,7 @@ public class AiModelSelectionService {
         if (request.supportsTools() != null) model.setSupportsTools(request.supportsTools());
         if (request.supportsJson() != null) model.setSupportsJson(request.supportsJson());
         if (request.responseFormat() != null) model.setResponseFormat(request.responseFormat());
-        model.setUpdatedAt(Instant.now());
+        model.setUpdatedAt(clock.instant());
         return AiProviderMapper.model(modelRepository.save(model));
     }
 
@@ -100,7 +101,7 @@ public class AiModelSelectionService {
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model config not found")
+                AiAgentFailure.MODEL_CONFIG_NOT_FOUND.because("Model config not found")
             );
         modelRepository.delete(model);
     }
@@ -115,18 +116,17 @@ public class AiModelSelectionService {
         AiModelConfig model = modelRepository
             .findByIdAndProviderId(modelConfigId, providerId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model config not found")
+                AiAgentFailure.MODEL_CONFIG_NOT_FOUND.because("Model config not found")
             );
         if (!model.isEnabled()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw AiAgentFailure.DISABLED_MODEL_AS_DEFAULT.because(
                 "Disabled model cannot be default"
             );
         }
         if (model.isDefaultModel()) {
             return AiProviderMapper.model(model);
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         clearDefaultModel(providerId, now);
         model.setDefaultModel(true);
         model.setUpdatedAt(now);
@@ -137,14 +137,14 @@ public class AiModelSelectionService {
         return providerRepository
             .findByIdAndAccountId(providerId, user.accountId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model provider not found")
+                AiAgentFailure.MODEL_PROVIDER_NOT_FOUND.because("Model provider not found")
             );
     }
 
     private void lockProvider(AuthenticatedUser user, UUID providerId) {
         providerRepository.findForUpdateByIdAndAccountId(providerId, user.accountId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model provider not found")
+                AiAgentFailure.MODEL_PROVIDER_NOT_FOUND.because("Model provider not found")
             );
     }
 

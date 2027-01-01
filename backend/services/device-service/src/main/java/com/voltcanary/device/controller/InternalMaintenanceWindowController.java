@@ -2,7 +2,7 @@ package com.voltcanary.device.controller;
 
 import com.voltcanary.device.config.InternalServiceAuth;
 import com.voltcanary.device.dto.MaintenanceWindowResponse;
-import com.voltcanary.device.service.MaintenanceWindowService;
+import com.voltcanary.device.service.MaintenanceWindowReads;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class InternalMaintenanceWindowController {
 
-    private final MaintenanceWindowService service;
+    private final MaintenanceWindowReads reads;
     private final InternalServiceAuth internalServiceAuth;
 
     @GetMapping("/devices/{deviceId}/maintenance-windows")
@@ -31,7 +31,7 @@ public class InternalMaintenanceWindowController {
         @RequestParam(value = "includeCancelled", defaultValue = "false") boolean includeCancelled
     ) {
         internalServiceAuth.require(internalToken);
-        return service.listInternal(deviceId, from, to, includeCancelled);
+        return reads.listInternal(deviceId, from, to, includeCancelled);
     }
 
     @GetMapping("/maintenance-windows/changes")
@@ -42,6 +42,6 @@ public class InternalMaintenanceWindowController {
         @RequestParam(value = "limit", required = false) Integer limit
     ) {
         internalServiceAuth.require(internalToken);
-        return service.changes(updatedAfter, afterId, limit);
+        return reads.changes(updatedAfter, afterId, limit);
     }
 }

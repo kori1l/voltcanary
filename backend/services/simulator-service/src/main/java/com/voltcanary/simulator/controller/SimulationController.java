@@ -11,6 +11,7 @@ import com.voltcanary.simulator.dto.SimulationRunResponse;
 import com.voltcanary.simulator.dto.ValidateConfigRequest;
 import com.voltcanary.simulator.dto.ValidateConfigResponse;
 import com.voltcanary.simulator.runner.SimulationRunManager;
+import com.voltcanary.simulator.runner.SimulationRunQueries;
 import com.voltcanary.simulator.service.SimulationProfileService;
 import jakarta.validation.Valid;
 import java.util.Arrays;
@@ -43,6 +44,7 @@ public class SimulationController {
 
     private final SimulationProfileService profileService;
     private final SimulationRunManager runManager;
+    private final SimulationRunQueries runQueries;
 
     @GetMapping("/devices/{deviceId}/config")
     public SimulationConfigResponse getConfig(@PathVariable("deviceId") UUID deviceId) {
@@ -117,7 +119,7 @@ public class SimulationController {
 
     @GetMapping("/devices/{deviceId}/status")
     public SimulationRunResponse status(@PathVariable("deviceId") UUID deviceId) {
-        return runManager.status(deviceId);
+        return runQueries.status(deviceId);
     }
 
     @GetMapping("/devices/{deviceId}/runs")
@@ -126,11 +128,11 @@ public class SimulationController {
         @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
         @RequestParam(value = "size", defaultValue = "" + DEFAULT_RUN_PAGE_SIZE) int size
     ) {
-        return runManager.runs(deviceId, page, size);
+        return runQueries.runs(deviceId, page, size);
     }
 
     @GetMapping("/runs/{runId}")
     public SimulationRunDetailResponse run(@PathVariable("runId") UUID runId) {
-        return runManager.run(runId);
+        return runQueries.run(runId);
     }
 }

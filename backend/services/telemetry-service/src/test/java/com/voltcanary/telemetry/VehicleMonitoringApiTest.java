@@ -27,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest(
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:vehicle-monitoring-api-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.reconciliation.enabled=false",

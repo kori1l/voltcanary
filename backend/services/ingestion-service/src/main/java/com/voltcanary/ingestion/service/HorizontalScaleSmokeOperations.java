@@ -1,22 +1,25 @@
 package com.voltcanary.ingestion.service;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.device.SourceRuntimeConfigEvent;
 import com.voltcanary.ingestion.connector.ConnectorLeaseManager;
 import com.voltcanary.ingestion.connector.ConnectorRuntimeProperties;
 import com.voltcanary.ingestion.connector.ConnectorRuntimeState;
 import com.voltcanary.ingestion.connector.ConnectorSupervisor;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.producer.SmokeRuntimeConfigPublisher;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
 import com.voltcanary.ingestion.source.SourceRuntimeConfigConsumer;
 import com.voltcanary.ingestion.source.SourceRuntimeConfigStore;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DataAccessException;
 
 @org.springframework.stereotype.Service
 @ConditionalOnProperty(
@@ -25,7 +28,11 @@ import org.springframework.web.server.ResponseStatusException;
     havingValue = "true"
 )
 @RequiredArgsConstructor
+@Slf4j
 public class HorizontalScaleSmokeOperations {
+
+    private static final int MAX_READINESS_SOURCES = 20_000;
+    private static final int MAX_REPORTED_IDS = 100;
 
     private final SmokeRuntimeConfigPublisher publisher;
     private final SourceRegistryCache cache;
@@ -33,9 +40,10 @@ public class HorizontalScaleSmokeOperations {
     private final ConnectorSupervisor supervisor;
     private final ConnectorLeaseManager leaseManager;
     private final ConnectorRuntimeProperties properties;
+    private final Clock clock;
 
     public Map<String, Object> publishSourceRuntimeConfig(SmokeSourceRuntimeConfigRequest request) {
-        SourceRuntimeConfigEvent event = request.toEvent();
+        SourceRuntimeConfigEvent event = request.toEvent(clock.instant());
         publisher.publish(event);
         return Map.of(
             "status",
@@ -82,10 +90,10 @@ public class HorizontalScaleSmokeOperations {
             request == null || request.expectedTokenPrefixes() == null
                 ? Map.of()
                 : request.expectedTokenPrefixes();
-        if (ids.size() > 20_000) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "At most 20000 dataSourceIds are allowed"
+        if (ids.size() > MAX_READINESS_SOURCES) {
+            throw new ApplicationFailure(
+                IngestionFailure.TOO_MANY_READINESS_SOURCES,
+                "At most " + MAX_READINESS_SOURCES + " dataSourceIds are allowed"
             );
         }
         List<UUID> missingSources = ids
@@ -116,16 +124,21 @@ public class HorizontalScaleSmokeOperations {
             missingSources.isEmpty() &&
                 missingRuntimeConfigs.isEmpty() &&
                 tokenPrefixMismatches.isEmpty(),
-            missingSources.stream().limit(100).toList(),
-            missingRuntimeConfigs.stream().limit(100).toList(),
-            tokenPrefixMismatches.stream().limit(100).toList()
+            missingSources.stream().limit(MAX_REPORTED_IDS).toList(),
+            missingRuntimeConfigs.stream().limit(MAX_REPORTED_IDS).toList(),
+            tokenPrefixMismatches.stream().limit(MAX_REPORTED_IDS).toList()
         );
     }
 
     private boolean ownsConnectorLease(UUID dataSourceId) {
         try {
             return leaseManager.current(dataSourceId).isPresent();
-        } catch (RuntimeException exception) {
+        } catch (DataAccessException unavailable) {
+            log.warn(
+                "connectorLeaseReadFailed dataSourceId={} reason={}",
+                dataSourceId,
+                unavailable.getClass().getSimpleName()
+            );
             return false;
         }
     }
@@ -150,7 +163,7 @@ public class HorizontalScaleSmokeOperations {
         long configVersion,
         String correlationId
     ) {
-        SourceRuntimeConfigEvent toEvent() {
+        SourceRuntimeConfigEvent toEvent(Instant publishedAt) {
             return new SourceRuntimeConfigEvent(
                 UUID.randomUUID(),
                 "v1",
@@ -171,7 +184,7 @@ public class HorizontalScaleSmokeOperations {
                 tokenHash,
                 homeRegion,
                 configVersion,
-                Instant.now(),
+                publishedAt,
                 correlationId,
                 "horizontal-scale-smoke"
             );

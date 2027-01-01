@@ -1,6 +1,8 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlFeatureSnapshot;
+import com.voltcanary.analytics.domain.MlFeatureSnapshotStatus;
 import com.voltcanary.analytics.domain.MlLifecycleAction;
 import com.voltcanary.analytics.dto.MlFeatureSnapshotResponse;
 import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
@@ -8,16 +10,16 @@ import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.repository.MlFeatureSnapshotRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +29,7 @@ public class MlFeatureSnapshotLifecycleService {
     private final MlTrainingRunRepository trainingRunRepository;
     private final MlModelVersionRepository modelVersionRepository;
     private final MlFeatureSnapshotResponseMapper mapper;
+    private final Clock clock;
 
     @Transactional
     public MlFeatureSnapshotResponse archive(
@@ -37,13 +40,13 @@ public class MlFeatureSnapshotLifecycleService {
     ) {
         MlFeatureSnapshot snapshot = findOwnedSnapshot(accountId, featureSnapshotId);
         String reason = requiredReason(request);
-        if ("DELETED".equals(snapshot.getLifecycleStatus())) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+        if (snapshot.getLifecycleStatus() == MlFeatureSnapshotStatus.DELETED) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_SNAPSHOT_NOT_FOUND,
                 "ML feature snapshot not found"
             );
         }
-        stampLifecycle(snapshot, "ARCHIVED", actorId, reason);
+        stampLifecycle(snapshot, MlFeatureSnapshotStatus.ARCHIVED, actorId, reason);
         featureSnapshotRepository.save(snapshot);
         return mapper.response(snapshot);
     }
@@ -88,9 +91,9 @@ public class MlFeatureSnapshotLifecycleService {
     ) {
         MlFeatureSnapshot snapshot = findOwnedSnapshot(accountId, featureSnapshotId);
         String reason = requiredReason(request);
-        if ("DELETED".equals(snapshot.getLifecycleStatus())) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+        if (snapshot.getLifecycleStatus() == MlFeatureSnapshotStatus.DELETED) {
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_SNAPSHOT_NOT_FOUND,
                 "ML feature snapshot not found"
             );
         }
@@ -107,7 +110,7 @@ public class MlFeatureSnapshotLifecycleService {
                 dependency("featureSnapshot", featureSnapshotId, dependencies)
             );
         }
-        stampLifecycle(snapshot, "DELETED", actorId, reason);
+        stampLifecycle(snapshot, MlFeatureSnapshotStatus.DELETED, actorId, reason);
         featureSnapshotRepository.save(snapshot);
         return mapper.response(snapshot);
     }
@@ -129,11 +132,14 @@ public class MlFeatureSnapshotLifecycleService {
         MlFeatureSnapshot snapshot = featureSnapshotRepository
             .findById(featureSnapshotId)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "ML feature snapshot not found")
+                new ApplicationFailure(
+                    AnalyticsFailure.FEATURE_SNAPSHOT_NOT_FOUND,
+                    "ML feature snapshot not found"
+                )
             );
         if (!accountId.equals(snapshot.getAccountId())) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_SNAPSHOT_NOT_FOUND,
                 "ML feature snapshot not found"
             );
         }
@@ -143,8 +149,8 @@ public class MlFeatureSnapshotLifecycleService {
     private String requiredReason(MlLifecycleActionRequest request) {
         String value = request == null ? null : request.reason();
         if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.LIFECYCLE_REASON_REQUIRED,
                 "Lifecycle reason is required"
             );
         }
@@ -153,13 +159,13 @@ public class MlFeatureSnapshotLifecycleService {
 
     private void stampLifecycle(
         MlFeatureSnapshot snapshot,
-        String status,
+        MlFeatureSnapshotStatus status,
         UUID actorId,
         String reason
     ) {
         snapshot.setLifecycleStatus(status);
         snapshot.setLifecycleActorId(actorId);
-        snapshot.setLifecycleAt(Instant.now());
+        snapshot.setLifecycleAt(clock.instant());
         snapshot.setLifecycleReason(reason);
     }
 

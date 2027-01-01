@@ -1,5 +1,6 @@
 package com.voltcanary.device.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.domain.DeviceAnalyticsConfig;
@@ -7,10 +8,12 @@ import com.voltcanary.device.dto.DeviceAnalyticsConfigResponse;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class DeviceAnalyticsPolicyMapper {
 
     private final ObjectMapper objectMapper;
@@ -31,7 +34,7 @@ public class DeviceAnalyticsPolicyMapper {
     public String toJson(Map<String, Object> config) {
         try {
             return objectMapper.writeValueAsString(config);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid analytics config", exception);
         }
     }
@@ -42,7 +45,8 @@ public class DeviceAnalyticsPolicyMapper {
         }
         try {
             return objectMapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
+            log.warn("storedAnalyticsConfigUnreadable");
             return Map.of();
         }
     }

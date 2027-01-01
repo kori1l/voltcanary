@@ -12,10 +12,12 @@ import com.voltcanary.common.business.OperationalFactKind;
 import com.voltcanary.dashboard.adapter.DashboardBusinessReads;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.OperationalWindows;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import java.math.BigDecimal;
 import java.time.*;
+import java.time.Clock;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +39,7 @@ class DashboardBusinessReadsTest {
             List.of(),
             10,
             0,
-            "ACTIVE",
+            IncidentMode.ACTIVE,
             List.of(),
             true,
             null
@@ -75,15 +77,19 @@ class DashboardBusinessReadsTest {
                 )
             );
         var calls = new ArrayList<ReadRequest>();
-        var result = new DashboardBusinessReads(mapper).cost(request(), tariffs, r -> {
-            calls.add(r);
-            return mapper
-                .createObjectNode()
-                .set(
-                    "period",
-                    mapper.createObjectNode().put("energyKWh", 1).put("coverage", "COMPLETE")
-                );
-        });
+        var result = new DashboardBusinessReads(mapper, Clock.systemUTC()).cost(
+            request(),
+            tariffs,
+            r -> {
+                calls.add(r);
+                return mapper
+                    .createObjectNode()
+                    .set(
+                        "period",
+                        mapper.createObjectNode().put("energyKWh", 1).put("coverage", "COMPLETE")
+                    );
+            }
+        );
         assertEquals(2, calls.size());
         assertEquals(from.plusSeconds(1800), calls.getFirst().time().to());
         assertEquals(new BigDecimal("0.01"), result.path("estimate").path("amount").decimalValue());
@@ -92,7 +98,7 @@ class DashboardBusinessReadsTest {
 
     @Test
     void missingTariffAndMixedCurrenciesDoNotInventAnAggregate() {
-        var reads = new DashboardBusinessReads(mapper);
+        var reads = new DashboardBusinessReads(mapper, Clock.systemUTC());
         var missing = reads.cost(
             request(),
             mapper.createObjectNode().set("tariffs", mapper.createArrayNode()),
@@ -246,7 +252,7 @@ class DashboardBusinessReadsTest {
             mapper.createArrayNode()
         );
         var calls = new ArrayList<ReadRequest>();
-        var output = new DashboardBusinessReads(mapper)
+        var output = new DashboardBusinessReads(mapper, Clock.systemUTC())
             .operations(request(), input, r -> {
                 calls.add(r);
                 return mapper.createObjectNode().set(
@@ -276,7 +282,7 @@ class DashboardBusinessReadsTest {
         var item = input.putArray("operations").addObject().put("deviceId", device.toString());
         item.set("facts", mapper.createArrayNode());
         item.set("schedules", mapper.createArrayNode());
-        var output = new DashboardBusinessReads(mapper)
+        var output = new DashboardBusinessReads(mapper, Clock.systemUTC())
             .operations(request(), input, r -> {
                 throw new AssertionError("Telemetry spikes cannot establish a cycle");
             })

@@ -2,6 +2,7 @@ package com.voltcanary.telemetry.service;
 
 import com.voltcanary.common.security.BoundedWindowRateLimiter;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class TelemetryIngestionRateLimiter {
 
+    private static final int MAX_TRACKED_DEVICES = 10_000;
+    private static final long WINDOW_MILLIS = Duration.ofMinutes(1).toMillis();
     private static final Duration REDIS_KEY_TTL = Duration.ofMinutes(2);
 
     private static final RedisScript<Long> COUNT_SCRIPT = new DefaultRedisScript<>(
@@ -24,13 +27,18 @@ public class TelemetryIngestionRateLimiter {
     );
 
     private final TelemetryValidationProperties properties;
-    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(10_000);
+    private final BoundedWindowRateLimiter counters = new BoundedWindowRateLimiter(
+        MAX_TRACKED_DEVICES
+    );
     private final StringRedisTemplate redisTemplate;
+    private final Clock clock;
 
     public TelemetryIngestionRateLimiter(
         TelemetryValidationProperties properties,
-        Optional<StringRedisTemplate> redisTemplate
+        Optional<StringRedisTemplate> redisTemplate,
+        Clock clock
     ) {
+        this.clock = clock;
         this.properties = properties;
         this.redisTemplate = redisTemplate.orElse(null);
     }
@@ -73,7 +81,7 @@ public class TelemetryIngestionRateLimiter {
     }
 
     private long currentMinuteStartedAt() {
-        long now = System.currentTimeMillis();
-        return now - (now % 60_000);
+        long now = clock.millis();
+        return now - (now % WINDOW_MILLIS);
     }
 }

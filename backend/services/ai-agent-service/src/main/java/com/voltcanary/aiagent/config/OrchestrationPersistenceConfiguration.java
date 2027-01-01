@@ -10,12 +10,17 @@ import com.voltcanary.aiagent.adapter.JdbcPrivateKnowledge;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.adapter.ScopedReviewContext;
 import com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge;
+import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
+import com.voltcanary.aiagent.orchestration.collaboration.RequirementChanges;
+import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.ConversationProperties;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Readers and persistence remain available independently of opt-in generation/context/domain wiring. */
 @Configuration(proxyBeanMethods = false)
 public class OrchestrationPersistenceConfiguration {
+
+    private static final int COLLABORATION_QUERY_TIMEOUT_SECONDS = 10;
 
     @Bean
     @ConditionalOnProperty(name = "app.ai.knowledge.enabled", havingValue = "true")
@@ -78,7 +85,23 @@ public class OrchestrationPersistenceConfiguration {
         TransactionTemplate tx,
         ObjectMapper mapper
     ) {
-        return new JdbcCollaborationStore(jdbc, tx, mapper);
+        // A template of its own, because the limit must not apply to the other stores.
+        var limited = new JdbcTemplate(jdbc.getDataSource());
+        limited.setQueryTimeout(COLLABORATION_QUERY_TIMEOUT_SECONDS);
+        return new JdbcCollaborationStore(limited, tx, mapper);
+    }
+
+    @Bean
+    RequirementAnswers requirementAnswers(ProtocolValidator validator) {
+        return new RequirementAnswers(
+            validator,
+            new RequirementChanges((schema, value) -> {
+                validator.validate("collab.VclLiteral", value);
+                if (!"text-v1".equals(schema) || !"TEXT".equals(value.path("type").asText())) {
+                    throw Requirements.invalid("SLOT_TYPE_MISMATCH");
+                }
+            })
+        );
     }
 
     @Bean
@@ -101,8 +124,8 @@ public class OrchestrationPersistenceConfiguration {
     }
 
     @Bean
-    JdbcContextCursors contextCursors(JdbcTemplate jdbc) {
-        return new JdbcContextCursors(jdbc);
+    JdbcContextCursors contextCursors(JdbcTemplate jdbc, Clock clock) {
+        return new JdbcContextCursors(jdbc, clock);
     }
 
     @Bean

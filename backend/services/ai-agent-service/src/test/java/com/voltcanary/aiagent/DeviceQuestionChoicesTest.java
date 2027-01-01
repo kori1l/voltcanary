@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,27 +10,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
-import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.port.WorkflowContextStore;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DeviceQuestionChoices;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class DeviceQuestionChoicesTest {
 
@@ -123,7 +119,7 @@ class DeviceQuestionChoicesTest {
     @Test
     void unavailableDevicesKeepTheQuestionAnswerable() {
         when(devices.device(any(), any())).thenThrow(
-            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)
+            AiAgentFailure.CONTEXT_UNAVAILABLE.because("Device owner unavailable")
         );
 
         var presented = present(question("Source 1", FIRST_REF, "Source 2", SECOND_REF));
@@ -151,23 +147,7 @@ class DeviceQuestionChoicesTest {
         device(FIRST, NAME, null, null);
         device(SECOND, NAME, null, null);
         var answered = new AtomicReference<AssistantProtocol.PendingQuestion>();
-        var runtime = new IntentOrchestration(
-            f.store,
-            f.graph,
-            model(answered),
-            f::compile,
-            f.receipts,
-            new IntentOrchestration.Runtime(
-                f.mapper,
-                f.validator,
-                f.clock,
-                Duration.ofMinutes(30),
-                f.traces,
-                new LangGraphAgentRunner(),
-                (input, step, session, nameRequested) -> false,
-                choices()
-            )
-        );
+        var runtime = f.orchestration(f.graph, model(answered), f::compile, choices());
         var asked = runtime.submit(
             f.session,
             f.conversation,

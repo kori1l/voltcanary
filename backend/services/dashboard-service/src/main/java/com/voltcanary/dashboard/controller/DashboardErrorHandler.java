@@ -1,23 +1,29 @@
 package com.voltcanary.dashboard.controller;
 
+import com.voltcanary.common.web.ApplicationFailureHandler;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.http.HttpStatus;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+@RequiredArgsConstructor
 @RestControllerAdvice
 public class DashboardErrorHandler {
+
+    private final Clock clock;
 
     public record FieldError(String field, String message) {}
 
     public record ErrorResponse(
-        String code,
+        DashboardFailureCode code,
         String message,
         List<FieldError> errors,
         String path,
@@ -30,26 +36,7 @@ public class DashboardErrorHandler {
         DashboardFailure failure,
         HttpServletRequest request
     ) {
-        HttpStatus status = switch (failure.code()) {
-            case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
-            case "UNAUTHENTICATED" -> HttpStatus.UNAUTHORIZED;
-            case "ACTOR_INACTIVE", "NO_ACCESS" -> HttpStatus.FORBIDDEN;
-            case
-                "OWNERSHIP_UNAVAILABLE",
-                "DEPENDENCY_UNAVAILABLE",
-                "DEPENDENCY_OWNER_UNAVAILABLE",
-                "READ_TIMEOUT",
-                "INVALID_READ_RESPONSE" -> HttpStatus.SERVICE_UNAVAILABLE;
-            case "CONFLICT" -> HttpStatus.CONFLICT;
-            case "SNAPSHOT_EXPIRED" -> HttpStatus.GONE;
-            case "PRECONDITION_REQUIRED" -> HttpStatus.PRECONDITION_REQUIRED;
-            case
-                "QUOTA_EXCEEDED",
-                "VALIDATION_ERROR",
-                "LIMIT_EXCEEDED" -> HttpStatus.UNPROCESSABLE_CONTENT;
-            default -> HttpStatus.INTERNAL_SERVER_ERROR;
-        };
-        return ResponseEntity.status(status).body(
+        return ResponseEntity.status(ApplicationFailureHandler.status(failure.code().kind())).body(
             new ErrorResponse(
                 failure.code(),
                 failure.getMessage(),
@@ -58,7 +45,7 @@ public class DashboardErrorHandler {
                     : List.of(new FieldError(failure.field(), failure.getMessage())),
                 request.getRequestURI(),
                 request.getHeader("X-Correlation-Id"),
-                Instant.now()
+                clock.instant()
             )
         );
     }
@@ -75,7 +62,7 @@ public class DashboardErrorHandler {
     public ResponseEntity<ErrorResponse> invalid(Exception ignored, HttpServletRequest request) {
         return domain(
             new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Request contains invalid typed values",
                 "request"
             ),

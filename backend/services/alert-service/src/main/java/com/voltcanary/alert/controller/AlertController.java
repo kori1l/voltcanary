@@ -1,8 +1,7 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertActionResponse;
-import com.voltcanary.alert.dto.AlertListFilters;
+import com.voltcanary.alert.dto.AlertFilterQuery;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
@@ -10,14 +9,13 @@ import com.voltcanary.alert.dto.ResolveAlertRequest;
 import com.voltcanary.alert.notification.application.NotificationAttemptService;
 import com.voltcanary.alert.notification.dto.NotificationAttemptResponse;
 import com.voltcanary.alert.service.AlertService;
-import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.security.UserRole;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,21 +51,10 @@ public class AlertController {
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "deviceId", required = false) UUID deviceId,
-        @RequestParam(value = "status", required = false) AlertStatus status,
-        @RequestParam(value = "severity", required = false) AlertSeverity severity,
-        @RequestParam(value = "alertType", required = false) String alertType,
-        @RequestParam(value = "ruleId", required = false) String ruleId,
-        @RequestParam(value = "from", required = false) Instant from,
-        @RequestParam(value = "to", required = false) Instant to,
+        @ParameterObject AlertFilterQuery query,
         @RequestParam(value = "limit", required = false) Integer limit
     ) {
-        return alertService.listAlerts(
-            userId,
-            role,
-            correlationId,
-            new AlertListFilters(deviceId, status, severity, alertType, ruleId, from, to, limit)
-        );
+        return alertService.listAlerts(userId, role, correlationId, query.filters(limit));
     }
 
     @GetMapping("/summary")
@@ -75,20 +62,9 @@ public class AlertController {
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "deviceId", required = false) UUID deviceId,
-        @RequestParam(value = "status", required = false) AlertStatus status,
-        @RequestParam(value = "severity", required = false) AlertSeverity severity,
-        @RequestParam(value = "alertType", required = false) String alertType,
-        @RequestParam(value = "ruleId", required = false) String ruleId,
-        @RequestParam(value = "from", required = false) Instant from,
-        @RequestParam(value = "to", required = false) Instant to
+        @ParameterObject AlertFilterQuery query
     ) {
-        return alertService.alertSummary(
-            userId,
-            role,
-            correlationId,
-            new AlertListFilters(deviceId, status, severity, alertType, ruleId, from, to, null)
-        );
+        return alertService.alertSummary(userId, role, correlationId, query.filters(null));
     }
 
     @GetMapping("/page")
@@ -96,13 +72,7 @@ public class AlertController {
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-        @RequestParam(value = "deviceId", required = false) UUID deviceId,
-        @RequestParam(value = "status", required = false) AlertStatus status,
-        @RequestParam(value = "severity", required = false) AlertSeverity severity,
-        @RequestParam(value = "alertType", required = false) String alertType,
-        @RequestParam(value = "ruleId", required = false) String ruleId,
-        @RequestParam(value = "from", required = false) Instant from,
-        @RequestParam(value = "to", required = false) Instant to,
+        @ParameterObject AlertFilterQuery query,
         @RequestParam(value = "page", required = false) Integer page,
         @RequestParam(value = "size", required = false) Integer size
     ) {
@@ -110,7 +80,7 @@ public class AlertController {
             userId,
             role,
             correlationId,
-            new AlertListFilters(deviceId, status, severity, alertType, ruleId, from, to, null),
+            query.filters(null),
             page,
             size
         );
@@ -121,20 +91,14 @@ public class AlertController {
         @RequestHeader(value = "X-User-Id", required = false) String userId,
         @RequestHeader(value = "X-User-Role", required = false) UserRole role,
         @RequestParam(value = "accountId", required = false) UUID accountId,
-        @RequestParam(value = "deviceId", required = false) UUID deviceId,
-        @RequestParam(value = "status", required = false) AlertStatus status,
-        @RequestParam(value = "severity", required = false) AlertSeverity severity,
-        @RequestParam(value = "alertType", required = false) String alertType,
-        @RequestParam(value = "ruleId", required = false) String ruleId,
-        @RequestParam(value = "from", required = false) Instant from,
-        @RequestParam(value = "to", required = false) Instant to,
+        @ParameterObject AlertFilterQuery query,
         @RequestParam(value = "page", required = false) Integer page,
         @RequestParam(value = "size", required = false) Integer size
     ) {
         return alertService.supportSearchAlerts(
             userId,
             role,
-            new AlertListFilters(deviceId, status, severity, alertType, ruleId, from, to, null),
+            query.filters(null),
             accountId,
             page,
             size

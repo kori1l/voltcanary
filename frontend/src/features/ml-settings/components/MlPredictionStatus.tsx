@@ -1,5 +1,6 @@
-import { failureRiskBandLabel } from "../model/predictionPresentation";
+import { BASELINE_POLICY_SOURCE, MlDeploymentMode } from "../../../analytics/mlDeploymentContract";
 import {
+  failureRiskBandLabel,
   predictionModelTypeLabel,
   predictionFallbackLabel,
   predictionPathLabel,
@@ -11,14 +12,16 @@ import {
   statusText,
   formatCanaryState,
   RiskDriverView,
-  formatPercentMetric,
-  formatSignedMetric,
   normalizeRiskDrivers,
   readableDriverDirection,
-  humanizeFeatureName,
-  formatDriverNumber,
   formatTrainingWindow,
 } from "../model/mlConsolePresentation";
+import {
+  formatPercentMetric,
+  formatSignedMetric,
+  humanizeFeatureName,
+  formatDriverNumber,
+} from "../model/metricPresentation";
 const PERCENT_SCALE = 100;
 const MIN_DRIVER_BAR_WIDTH_PERCENT = 6;
 const MIN_DRIVER_CONTRIBUTION_SCALE = 0.000001;
@@ -85,7 +88,8 @@ export function MlStatus({
         <div>
           <dt>{t("features.policy")}</dt>
           <dd>
-            {prediction.policySource ?? "BASELINE"} / {prediction.deploymentMode ?? "DISABLED"}
+            {prediction.policySource ?? BASELINE_POLICY_SOURCE} /{" "}
+            {prediction.deploymentMode ?? MlDeploymentMode.DISABLED}
           </dd>
         </div>
         <div>

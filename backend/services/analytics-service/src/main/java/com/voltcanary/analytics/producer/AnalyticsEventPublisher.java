@@ -84,7 +84,7 @@ public class AnalyticsEventPublisher {
             riskScore.getInputHash(),
             previousScore,
             riskScore.getScore(),
-            riskScore.getLevel(),
+            riskScore.getLevel().name(),
             riskScore.getCalculatedAt(),
             "v1",
             null,

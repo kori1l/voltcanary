@@ -3,9 +3,8 @@ package com.voltcanary.aiagent.nativeops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -14,15 +13,20 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PlanningInputGuard;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
+import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.vcl.VclCanonical;
-import java.time.Instant;
+import com.voltcanary.vcl.VclDocument;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +51,7 @@ public class NativeTableWorkflow {
     private final AuthorizedPlanningContext authority;
     private final PlanStore reviews;
     private final PrimaryOrchestrationJournal journal;
+    private final Clock clock;
 
     private com.voltcanary.vcl.VclSourceBindingDescription mappingSource(
         IntentPlans.ModelInput input,
@@ -93,7 +98,7 @@ public class NativeTableWorkflow {
         data.set("operationSchema", NativeMappingSkill.commandSchema(validator));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
@@ -162,7 +167,7 @@ public class NativeTableWorkflow {
             AssistantMessages.REVIEW_THE_CONVERSION_BEFORE_CONFIRMING.text(),
             List.of(AssistantProtocol.VERSION),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
         var saved = reviews.save(
             plan,
@@ -188,6 +193,13 @@ public class NativeTableWorkflow {
             owner.language(session.authorization());
             return Set.of(NativeTableSkill.CAPABILITY);
         } catch (RuntimeException unavailable) {
+            // The assistant continues without native tables; other skills do not need this owner.
+            AssistantTrace.event(
+                "NATIVE_CAPABILITIES",
+                TraceStatus.FAILED,
+                unavailable.getClass().getSimpleName(),
+                Map.of()
+            );
             return Set.of();
         }
     }
@@ -206,18 +218,16 @@ public class NativeTableWorkflow {
         data.set("operationSchema", NativeCollectionDraft.schema(mapper));
         return new ContextSources.Page(
             SkillRegistry.digest(data.toString()),
-            Instant.now(),
+            clock.instant(),
             data,
             null
         );
     }
 
     public void validate(JsonNode response) {
-        if (response.path("outcome").asText().equals("PREPARED")) new NativeCollectionDraft(
-            response.at("/command/payload"),
-            validator,
-            mapper
-        );
+        if (
+            response.path("outcome").asText().equals(StepOutcome.PREPARED.name())
+        ) new NativeCollectionDraft(response.at("/command/payload"), validator, mapper);
     }
 
     public OrchestrationPorts.Prepared prepare(
@@ -243,19 +253,7 @@ public class NativeTableWorkflow {
         var draft = new NativeCollectionDraft(command.payload(), validator, mapper);
         new PlanningInputGuard().inspect(mapper.convertValue(draft.value(), Map.class));
         String step = step(input);
-        String key =
-            "ai-native-" +
-            VclCanonical.sha256(
-                session.owner() +
-                    "\n" +
-                    input.state().planId() +
-                    "\n" +
-                    step +
-                    "\n" +
-                    input.token().requestId() +
-                    "\n" +
-                    VclCanonical.encode(draft.value())
-            );
+        String key = idempotencyKey(input, session, step, draft);
         var reserved = owner.reserve(session.authorization(), key, draft.fieldKeys());
         require(
             Set.of(NativeReviewStatus.RESERVED, NativeReviewStatus.PREPARED).contains(
@@ -265,49 +263,8 @@ public class NativeTableWorkflow {
         );
         var document = draft.document(reserved.datasetId(), reserved.fieldIds(), mapper);
         var prepared = owner.prepare(session.authorization(), reserved.id(), document.json());
-        require(
-            prepared.id().equals(reserved.id()) &&
-                prepared.datasetId().equals(reserved.datasetId()) &&
-                prepared.receiptId().equals(reserved.receiptId()) &&
-                prepared.fieldIds().equals(reserved.fieldIds()) &&
-                prepared.expiresAt().equals(reserved.expiresAt()) &&
-                prepared.revision() >= MIN_PREPARED_REVISION &&
-                prepared.digest() != null &&
-                prepared.status() == NativeReviewStatus.PREPARED &&
-                VclCanonical.semanticDigest(document).equals(prepared.semanticDigest()) &&
-                document.spec().equals(prepared.diff()),
-            "NATIVE_PREPARATION_CHANGED"
-        );
-        var values = Map.<String, Object>of(
-            "protocol",
-            NativeTableSkill.PROTOCOL,
-            "ownerReviewId",
-            prepared.id().toString(),
-            "ownerReviewRevision",
-            prepared.revision(),
-            "ownerReviewDigest",
-            prepared.digest(),
-            "ownerReceiptId",
-            prepared.receiptId().toString(),
-            "datasetId",
-            prepared.datasetId().toString(),
-            "ownerIdempotencyKey",
-            key,
-            "semanticDigest",
-            prepared.semanticDigest(),
-            "document",
-            mapper.convertValue(document.json(), Map.class)
-        );
-        var action = new AgentAction(
-            UUID.randomUUID(),
-            AgentTool.CREATE_NATIVE_TABLE,
-            AssistantMessages.CREATE_TABLE.text() + draft.value().path("label").asText() + "»",
-            AssistantMessages.TABLE_WITH.text() +
-                draft.fieldKeys().size() +
-                AssistantMessages.FIELDS.text(),
-            true,
-            values
-        );
+        requireUnchanged(prepared, reserved, document);
+        var action = creation(prepared, key, document, draft);
         var plan = new AgentPlan(
             UUID.randomUUID(),
             session.owner().userId(),
@@ -316,39 +273,10 @@ public class NativeTableWorkflow {
             AssistantMessages.REVIEW_THE_FIELDS_AND_CONFIRM_CREATION.text(),
             List.of(AssistantProtocol.VERSION, NativeCollectionDraft.PROFILE),
             List.of(action),
-            Instant.now()
+            clock.instant()
         );
-        if (selected != null) plan = new AgentPlan(
-            plan.id(),
-            plan.userId(),
-            plan.userMessage(),
-            plan.summary(),
-            plan.explanation(),
-            plan.safetyNotes(),
-            plan.actions(),
-            plan.createdAt(),
-            selected.provider().getProviderType().name(),
-            selected.provider().getName(),
-            selected.modelConfig().getModelId(),
-            selected.provider().getId(),
-            selected.modelConfig().getId(),
-            false
-        );
-        var ref = new AuthorizedPlanningContext.ResourceRef(
-            "native-review",
-            PlanningResourceKind.NATIVE_REVIEW,
-            prepared.id().toString(),
-            Map.of(
-                "reviewDigest",
-                prepared.digest(),
-                "revision",
-                prepared.revision(),
-                "datasetId",
-                prepared.datasetId().toString(),
-                "receiptId",
-                prepared.receiptId().toString()
-            )
-        );
+        if (selected != null) plan = withModel(plan, selected);
+        var ref = reference(prepared);
         authority.revalidate(List.of(ref), session.authorization());
         var saved = reviews.saveBounded(
             plan,
@@ -379,6 +307,126 @@ public class NativeTableWorkflow {
                     PlanningResourceKind.DATASET
                 )
             )
+        );
+    }
+
+    private static String idempotencyKey(
+        IntentPlans.ModelInput input,
+        OrchestrationPorts.Session session,
+        String step,
+        NativeCollectionDraft draft
+    ) {
+        return (
+            "ai-native-" +
+            VclCanonical.sha256(
+                session.owner() +
+                    "\n" +
+                    input.state().planId() +
+                    "\n" +
+                    step +
+                    "\n" +
+                    input.token().requestId() +
+                    "\n" +
+                    VclCanonical.encode(draft.value())
+            )
+        );
+    }
+
+    /** The owner must have prepared exactly the reserved table with the document sent to it. */
+    private void requireUnchanged(
+        NativeOwnerClient.Review prepared,
+        NativeOwnerClient.Review reserved,
+        VclDocument document
+    ) {
+        require(
+            prepared.id().equals(reserved.id()) &&
+                prepared.datasetId().equals(reserved.datasetId()) &&
+                prepared.receiptId().equals(reserved.receiptId()) &&
+                prepared.fieldIds().equals(reserved.fieldIds()) &&
+                prepared.expiresAt().equals(reserved.expiresAt()) &&
+                prepared.revision() >= MIN_PREPARED_REVISION &&
+                prepared.digest() != null &&
+                prepared.status() == NativeReviewStatus.PREPARED &&
+                VclCanonical.semanticDigest(document).equals(prepared.semanticDigest()) &&
+                document.spec().equals(prepared.diff()),
+            "NATIVE_PREPARATION_CHANGED"
+        );
+    }
+
+    private AgentAction creation(
+        NativeOwnerClient.Review prepared,
+        String key,
+        VclDocument document,
+        NativeCollectionDraft draft
+    ) {
+        var values = Map.<String, Object>of(
+            "protocol",
+            NativeTableSkill.PROTOCOL,
+            "ownerReviewId",
+            prepared.id().toString(),
+            "ownerReviewRevision",
+            prepared.revision(),
+            "ownerReviewDigest",
+            prepared.digest(),
+            "ownerReceiptId",
+            prepared.receiptId().toString(),
+            "datasetId",
+            prepared.datasetId().toString(),
+            "ownerIdempotencyKey",
+            key,
+            "semanticDigest",
+            prepared.semanticDigest(),
+            "document",
+            mapper.convertValue(document.json(), Map.class)
+        );
+        return new AgentAction(
+            UUID.randomUUID(),
+            AgentTool.CREATE_NATIVE_TABLE,
+            AssistantMessages.CREATE_TABLE.text() + draft.value().path("label").asText() + "»",
+            AssistantMessages.TABLE_WITH.text() +
+                draft.fieldKeys().size() +
+                AssistantMessages.FIELDS.text(),
+            true,
+            values
+        );
+    }
+
+    private static AuthorizedPlanningContext.ResourceRef reference(
+        NativeOwnerClient.Review prepared
+    ) {
+        return new AuthorizedPlanningContext.ResourceRef(
+            "native-review",
+            PlanningResourceKind.NATIVE_REVIEW,
+            prepared.id().toString(),
+            Map.of(
+                "reviewDigest",
+                prepared.digest(),
+                "revision",
+                prepared.revision(),
+                "datasetId",
+                prepared.datasetId().toString(),
+                "receiptId",
+                prepared.receiptId().toString()
+            )
+        );
+    }
+
+    private static AgentPlan withModel(AgentPlan plan, AiResolvedModel selected) {
+        return new AgentPlan(
+            plan.id(),
+            plan.userId(),
+            plan.userMessage(),
+            plan.summary(),
+            plan.explanation(),
+            plan.safetyNotes(),
+            plan.actions(),
+            plan.createdAt(),
+            selected.provider().getProviderType().name(),
+            selected.provider().getName(),
+            selected.modelConfig().getModelId(),
+            selected.provider().getId(),
+            selected.modelConfig().getId(),
+            false
         );
     }
 

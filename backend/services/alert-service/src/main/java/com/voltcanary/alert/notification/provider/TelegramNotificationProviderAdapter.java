@@ -1,13 +1,16 @@
 package com.voltcanary.alert.notification.provider;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -15,14 +18,11 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class TelegramNotificationProviderAdapter implements NotificationProviderAdapter {
 
-    private static final Set<String> PARSE_MODES = Set.of("Markdown", "MarkdownV2", "HTML");
     private static final int MAX_CHAT_ID_LENGTH = 128;
-    private static final int MAX_SUMMARY_LENGTH = 500;
 
     private final AlertNotificationProperties properties;
     private final RestClient restClient;
@@ -39,8 +39,8 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
     }
 
     @Override
-    public String channelType() {
-        return "TELEGRAM";
+    public NotificationChannelType channelType() {
+        return NotificationChannelType.TELEGRAM;
     }
 
     @Override
@@ -59,10 +59,19 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
                 "Telegram bot token is not configured"
             );
         }
+        URI uri;
+        try {
+            uri = sendMessageUri(token);
+        } catch (IllegalArgumentException invalid) {
+            return NotificationDeliveryResult.retryableFailure(
+                invalid.getClass().getSimpleName(),
+                ProviderFailureText.of(invalid)
+            );
+        }
         try {
             String body = restClient
                 .post()
-                .uri(sendMessageUri(token))
+                .uri(uri)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", command.idempotencyKey())
                 .body(deliveryPayload(command))
@@ -74,17 +83,17 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
             if (isRetryable(exception.getStatusCode())) {
                 return NotificationDeliveryResult.retryableFailure(
                     errorCode,
-                    responseSummary(exception)
+                    ProviderFailureText.of(exception, uri)
                 );
             }
             return NotificationDeliveryResult.permanentFailure(
                 errorCode,
-                responseSummary(exception)
+                ProviderFailureText.of(exception, uri)
             );
         } catch (Exception exception) {
             return NotificationDeliveryResult.retryableFailure(
                 exception.getClass().getSimpleName(),
-                bounded(exception.getMessage())
+                ProviderFailureText.of(exception)
             );
         }
     }
@@ -100,11 +109,11 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
     private Map<String, Object> deliveryPayload(NotificationDeliveryCommand command) {
         Map<String, Object> payload = new LinkedHashMap<>();
         Map<String, Object> config = command.channelConfig();
-        String parseMode = parseMode(config);
+        TelegramParseMode parseMode = parseMode(config);
         payload.put("chat_id", chatId(config));
         payload.put("text", telegramText(AlertNotificationMessage.from(command), parseMode));
         if (parseMode != null) {
-            payload.put("parse_mode", parseMode);
+            payload.put("parse_mode", parseMode.wireName());
         }
         Object disablePreview = config.get("disableWebPagePreview");
         if (disablePreview instanceof Boolean booleanValue) {
@@ -113,11 +122,12 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
         return payload;
     }
 
-    private String telegramText(AlertNotificationMessage message, String parseMode) {
-        return switch (parseMode == null ? "" : parseMode) {
-            case "MarkdownV2" -> escapeMarkdownV2(message.text());
-            case "HTML" -> escapeHtml(message.text());
-            default -> message.text();
+    private String telegramText(AlertNotificationMessage message, TelegramParseMode parseMode) {
+        return switch (parseMode) {
+            case MARKDOWN_V2 -> escapeMarkdownV2(message.text());
+            case HTML -> escapeHtml(message.text());
+            case MARKDOWN -> message.text();
+            case null -> message.text();
         };
     }
 
@@ -132,17 +142,15 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
         throw badRequest("chatId is required");
     }
 
-    private String parseMode(Map<String, Object> config) {
+    private TelegramParseMode parseMode(Map<String, Object> config) {
         Object value = config == null ? null : config.get("parseMode");
         if (value == null || (value instanceof String text && text.isBlank())) {
             return null;
         }
         if (value instanceof String text) {
-            String trimmed = text.trim();
-            return PARSE_MODES.stream()
-                .filter(mode -> mode.equalsIgnoreCase(trimmed))
-                .findFirst()
-                .orElseThrow(() -> badRequest("parseMode is not supported"));
+            return TelegramParseMode.parse(text).orElseThrow(() ->
+                badRequest("parseMode is not supported")
+            );
         }
         throw badRequest("parseMode must be a string");
     }
@@ -169,27 +177,10 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
             JsonNode root = objectMapper.readTree(body);
             JsonNode messageId = root.path("result").path("message_id");
             return messageId.isMissingNode() || messageId.isNull() ? null : messageId.asText();
-        } catch (Exception exception) {
+        } catch (JsonProcessingException unreadable) {
+            // The message was accepted. Its number is only a hint for support.
             return null;
         }
-    }
-
-    private String responseSummary(RestClientResponseException exception) {
-        String body = exception.getResponseBodyAsString();
-        if (body == null || body.isBlank()) {
-            return "HTTP " + exception.getStatusCode().value();
-        }
-        return bounded("HTTP " + exception.getStatusCode().value() + ": " + body);
-    }
-
-    private String bounded(String value) {
-        if (value == null || value.isBlank()) {
-            return "Telegram provider failed";
-        }
-        String trimmed = value.trim();
-        return trimmed.length() <= MAX_SUMMARY_LENGTH
-            ? trimmed
-            : trimmed.substring(0, MAX_SUMMARY_LENGTH);
     }
 
     private String escapeMarkdownV2(String value) {
@@ -200,8 +191,8 @@ public class TelegramNotificationProviderAdapter implements NotificationProvider
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private ResponseStatusException badRequest(String reason) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    private ApplicationFailure badRequest(String reason) {
+        return new ApplicationFailure(AlertFailure.NOTIFICATION_CHANNEL_INVALID, reason);
     }
 
     private SimpleClientHttpRequestFactory requestFactory(AlertNotificationProperties properties) {

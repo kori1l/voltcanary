@@ -11,8 +11,10 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.port.WorkflowContextStore;
+import com.voltcanary.aiagent.port.TraceStatus;
+import com.voltcanary.aiagent.orchestration.context.WorkflowContextStore;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,7 +26,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Stores device choices with real device IDs and names from the owner's current records. The model
@@ -65,11 +66,11 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         Map<UUID, String> labels;
         try {
             labels = labels(ids, session.authorization());
-        } catch (ResponseStatusException unavailable) {
+        } catch (ApplicationFailure unavailable) {
             // The question is still answerable with the proposed labels.
             AssistantTrace.event(
                 "SELECTION",
-                "OBSERVED",
+                TraceStatus.OBSERVED,
                 "QUESTION_DEVICE_LABELS_UNAVAILABLE",
                 Map.of("devices", ids.size())
             );
@@ -246,7 +247,7 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
         if (locationId == null) return "";
         try {
             return devices.location(locationId, authorization).path("name").asText().strip();
-        } catch (ResponseStatusException unavailable) {
+        } catch (ApplicationFailure unavailable) {
             return "";
         }
     }

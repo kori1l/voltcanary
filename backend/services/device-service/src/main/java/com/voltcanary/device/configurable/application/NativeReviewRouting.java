@@ -1,5 +1,6 @@
 package com.voltcanary.device.configurable.application;
 
+import com.voltcanary.device.configurable.domain.NativeReviewKind;
 import com.voltcanary.device.configurable.port.NativeReviewKinds;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.vcl.VclException;
@@ -20,6 +21,6 @@ public class NativeReviewRouting {
         var kinds = reviews.kinds(account, actor.id(), id);
         if (kinds.isEmpty()) throw new VclException("REVIEW_UNAVAILABLE", "");
         if (kinds.size() != 1) throw new VclException("REVIEW_INTEGRITY", "");
-        return kinds.getFirst().equals("ROW");
+        return kinds.getFirst() == NativeReviewKind.ROW;
     }
 }

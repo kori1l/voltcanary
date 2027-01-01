@@ -2,6 +2,7 @@ package com.voltcanary.simulator.generator;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +30,10 @@ public class MetricValueGenerator {
         metrics.put("relayState", derivedMetricCalculator.relayState(metrics));
         metrics.put("rssi", Math.round(constantMetricGenerator.value(-61, 3)));
         return metrics;
+    }
+
+    public void release(UUID runId) {
+        energyAccumulator.release(runId);
     }
 
     private double round(double value) {

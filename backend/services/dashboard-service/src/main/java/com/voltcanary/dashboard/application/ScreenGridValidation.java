@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.Set;
 
 /** Additive display settings; resource authorization is independent of the grid. */
@@ -42,7 +43,7 @@ final class ScreenGridValidation {
             case "tablet" -> 8; // Retain accepted legacy tablet coordinates.
             case "mobile" -> 1;
             default -> throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Unknown layout breakpoint",
                 "layouts"
             );
@@ -60,6 +61,10 @@ final class ScreenGridValidation {
     }
 
     private void require(boolean valid, String message) {
-        if (!valid) throw new DashboardFailure("VALIDATION_ERROR", message, "screens.grid");
+        if (!valid) throw new DashboardFailure(
+            DashboardFailureCode.VALIDATION_ERROR,
+            message,
+            "screens.grid"
+        );
     }
 }

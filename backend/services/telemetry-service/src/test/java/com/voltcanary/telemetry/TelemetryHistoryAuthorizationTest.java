@@ -5,18 +5,21 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.ApplicationFailureHandler;
 import com.voltcanary.telemetry.config.TelemetryValidationProperties;
 import com.voltcanary.telemetry.controller.TelemetryController;
 import com.voltcanary.telemetry.controller.TelemetryEvidenceController;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import com.voltcanary.telemetry.service.TelemetryEvidenceService;
 import com.voltcanary.telemetry.service.TelemetryQueryService;
+import com.voltcanary.telemetry.service.TelemetryReadWindow;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.server.ResponseStatusException;
 
 class TelemetryHistoryAuthorizationTest {
 
@@ -26,7 +29,9 @@ class TelemetryHistoryAuthorizationTest {
         TelemetryQueryService queries = mock(TelemetryQueryService.class);
         TelemetryEvidenceService evidence = mock(TelemetryEvidenceService.class);
         UUID device = UUID.randomUUID();
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Device access denied"))
+        doThrow(
+            new ApplicationFailure(TelemetryFailure.DEVICE_ACCESS_DENIED, "Device access denied")
+        )
             .when(access)
             .requireReadAccess(
                 eq(device),
@@ -36,9 +41,16 @@ class TelemetryHistoryAuthorizationTest {
                 nullable(String.class)
             );
         var mvc = MockMvcBuilders.standaloneSetup(
-            new TelemetryController(queries, access, new TelemetryValidationProperties()),
+            new TelemetryController(
+                queries,
+                access,
+                new TelemetryValidationProperties(),
+                new TelemetryReadWindow(new TelemetryValidationProperties(), Clock.systemUTC())
+            ),
             new TelemetryEvidenceController(evidence, access, new TelemetryValidationProperties())
-        ).build();
+        )
+            .setControllerAdvice(new ApplicationFailureHandler())
+            .build();
         for (String path : List.of(
             "metrics",
             "readings/envelope",

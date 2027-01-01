@@ -1,9 +1,9 @@
+import { Visualization, visualizationLabels } from "../model/dashboardVisualization";
+import { WidgetType, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { ChartLine, Hash, Table2, FileText, Plus, X, GripVertical, Search } from "lucide-react";
-import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
-import { visualizationLabels, type Visualization } from "../model/dashboardVisualization";
 import { widgetManifestVisualizations } from "../model/widgetManifestCapabilities";
 
 export const widgetDragMime = "application/x-voltcanary-widget";
@@ -11,7 +11,7 @@ const descriptions: Record<
   string,
   { name: string; detail: string; kind: "chart" | "number" | "table" | "note" }
 > = {
-  "configured-records": {
+  [WidgetType.CONFIGURED_RECORDS]: {
     get name() {
       return t("features.tableRecords");
     },
@@ -20,7 +20,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "rule-window-result": {
+  [WidgetType.RULE_WINDOW_RESULT]: {
     get name() {
       return t("features.savedRuleResult");
     },
@@ -29,7 +29,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "vehicle-value": {
+  [WidgetType.VEHICLE_VALUE]: {
     get name() {
       return t("vehicles.vehicleField");
     },
@@ -38,7 +38,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "vehicle-timeline": {
+  [WidgetType.VEHICLE_TIMELINE]: {
     get name() {
       return t("features.vehicleStateHistory");
     },
@@ -47,7 +47,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "vehicle-map": {
+  [WidgetType.VEHICLE_MAP]: {
     get name() {
       return t("features.vehicleMap");
     },
@@ -56,7 +56,7 @@ const descriptions: Record<
     },
     kind: "chart",
   },
-  "time-series": {
+  [WidgetType.TIME_SERIES]: {
     get name() {
       return t("features.timeSeries");
     },
@@ -65,7 +65,7 @@ const descriptions: Record<
     },
     kind: "chart",
   },
-  "latest-value": {
+  [WidgetType.LATEST_VALUE]: {
     get name() {
       return t("features.currentValue");
     },
@@ -74,7 +74,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "metric-summary": {
+  [WidgetType.METRIC_SUMMARY]: {
     get name() {
       return t("features.statistic");
     },
@@ -83,7 +83,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "fleet-count": {
+  [WidgetType.FLEET_COUNT]: {
     get name() {
       return t("features.equipmentOverview");
     },
@@ -92,7 +92,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "energy-period": {
+  [WidgetType.ENERGY_PERIOD]: {
     get name() {
       return t("features.energyConsumption");
     },
@@ -101,7 +101,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "peak-and-ranking": {
+  [WidgetType.PEAK_AND_RANKING]: {
     get name() {
       return t("features.energyRanking");
     },
@@ -110,7 +110,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "incident-list": {
+  [WidgetType.INCIDENT_LIST]: {
     get name() {
       return t("features.incidents");
     },
@@ -119,7 +119,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "maintenance-agenda": {
+  [WidgetType.MAINTENANCE_AGENDA]: {
     get name() {
       return t("app.maintenance2");
     },
@@ -128,7 +128,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "risk-list": {
+  [WidgetType.RISK_LIST]: {
     get name() {
       return t("features.riskEvidence");
     },
@@ -137,7 +137,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "quality-and-freshness": {
+  [WidgetType.QUALITY_AND_FRESHNESS]: {
     get name() {
       return t("design.dataQuality");
     },
@@ -146,7 +146,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "location-matrix": {
+  [WidgetType.LOCATION_MATRIX]: {
     get name() {
       return t("features.locations");
     },
@@ -155,7 +155,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "prediction-evidence": {
+  [WidgetType.PREDICTION_EVIDENCE]: {
     get name() {
       return t("features.predictions");
     },
@@ -164,7 +164,7 @@ const descriptions: Record<
     },
     kind: "table",
   },
-  "context-note": {
+  [WidgetType.CONTEXT_NOTE]: {
     get name() {
       return t("features.note");
     },
@@ -173,7 +173,7 @@ const descriptions: Record<
     },
     kind: "note",
   },
-  "estimated-cost": {
+  [WidgetType.ESTIMATED_COST]: {
     get name() {
       return t("features.estimatedCost");
     },
@@ -182,7 +182,7 @@ const descriptions: Record<
     },
     kind: "number",
   },
-  "uptime-or-cycle": {
+  [WidgetType.UPTIME_OR_CYCLE]: {
     get name() {
       return t("features.cyclesAndUptime");
     },
@@ -266,7 +266,7 @@ export function DashboardWidgetPalette({
               key={`${m.type}:${m.typeVersion}`}
               className={`dashboard-palette-card ${locked ? "dashboard-palette-card-disabled" : ""}`}
               draggable={!locked}
-              aria-label={`${description.name} widget`}
+              aria-label={t("features.valueWidget", { value0: description.name })}
               onDragStart={(e) => {
                 if (locked) {
                   e.preventDefault();
@@ -309,7 +309,10 @@ export function DashboardWidgetPalette({
                     type="button"
                     key={kind}
                     title={t("features.addValue", { value0: visualizationLabels[kind] })}
-                    aria-label={`Add ${visualizationLabels[kind]} — ${description.name}`}
+                    aria-label={t("features.addValueValue", {
+                      value0: visualizationLabels[kind],
+                      value1: description.name,
+                    })}
                     disabled={locked}
                     draggable={!locked}
                     onClick={() => onAdd(m.type, kind)}
@@ -327,11 +330,11 @@ export function DashboardWidgetPalette({
                     onDragEnd={() => onDragType(null)}
                   >
                     <svg viewBox="0 0 32 24" aria-label={visualizationLabels[kind]} role="img">
-                      {kind === "pie" || kind === "donut" ? (
+                      {kind === Visualization.PIE || kind === Visualization.DONUT ? (
                         <>
                           <circle cx="16" cy="12" r="10" fill="currentColor" />
                           <path d="M16 12 L16 2 A10 10 0 0 1 26 12 Z" fill="#f59e0b" />
-                          {kind === "donut" ? (
+                          {kind === Visualization.DONUT ? (
                             <circle cx="16" cy="12" r="5" fill="var(--panel-bg,#fff)" />
                           ) : null}
                         </>
@@ -341,14 +344,14 @@ export function DashboardWidgetPalette({
                           <rect x="13" y="5" width="6" height="17" fill="currentColor" />
                           <rect x="23" y="9" width="6" height="13" fill="currentColor" />
                         </>
-                      ) : kind === "number" ? (
+                      ) : kind === Visualization.NUMBER ? (
                         <text x="3" y="19" fill="currentColor">
                           123
                         </text>
                       ) : (
                         <path
-                          d={`M2 20 L10 12 L18 16 L30 3 ${kind === "area" ? "L30 22 L2 22 Z" : ""}`}
-                          fill={kind === "area" ? "currentColor" : "none"}
+                          d={`M2 20 L10 12 L18 16 L30 3 ${kind === Visualization.AREA ? "L30 22 L2 22 Z" : ""}`}
+                          fill={kind === Visualization.AREA ? "currentColor" : "none"}
                           stroke="currentColor"
                         />
                       )}

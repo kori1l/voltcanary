@@ -36,7 +36,7 @@ final class DeviceConnectionIntent {
         );
         return Map.of(
             "provider",
-            "HSL_HFP",
+            HslReviewTarget.PROVIDER,
             "mode",
             mode,
             "vehicleKey",

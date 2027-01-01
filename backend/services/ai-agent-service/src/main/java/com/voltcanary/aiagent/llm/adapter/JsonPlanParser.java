@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
+import com.voltcanary.aiagent.port.TraceStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,14 +49,14 @@ public class JsonPlanParser {
     ) throws Exception {
         com.voltcanary.aiagent.trace.AssistantTrace.event(
             "PROVIDER_RESPONSE",
-            "RECEIVED",
+            TraceStatus.RECEIVED,
             null,
             Map.of("provider", provider, "model", model)
         );
         JsonNode root = objectMapper.readTree(extractJson(text));
         com.voltcanary.aiagent.trace.AssistantTrace.event(
             "CANDIDATE",
-            "OBSERVED",
+            TraceStatus.OBSERVED,
             null,
             Map.of(
                 "actions",

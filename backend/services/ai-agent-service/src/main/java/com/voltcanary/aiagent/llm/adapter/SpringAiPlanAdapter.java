@@ -2,10 +2,12 @@ package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.adapter.springai.SpringAiExchange;
+import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import com.voltcanary.aiagent.dto.TestModelProviderResponse;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
-import java.time.Instant;
+import com.voltcanary.aiagent.llm.springai.SpringAiExchange;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -14,21 +16,23 @@ public abstract class SpringAiPlanAdapter implements AiModelAdapter {
 
     private final ObjectMapper mapper;
     private final JsonPlanParser parser;
+    private final Clock clock;
 
-    protected SpringAiPlanAdapter(ObjectMapper mapper, JsonPlanParser parser) {
+    protected SpringAiPlanAdapter(ObjectMapper mapper, JsonPlanParser parser, Clock clock) {
         this.mapper = mapper;
         this.parser = parser;
+        this.clock = clock;
     }
 
     @Override
     public TestModelProviderResponse test(AiResolvedModel model) {
         return new TestModelProviderResponse(
-            "READY",
+            ProviderTestStatus.READY,
             "Spring AI provider is configured.",
             model.provider().getProviderType().name(),
             model.modelConfig().getModelId(),
             0,
-            Instant.now()
+            clock.instant()
         );
     }
 

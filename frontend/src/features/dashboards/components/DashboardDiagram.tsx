@@ -1,10 +1,10 @@
+import { Visualization, diagramEvidence } from "../model/dashboardVisualization";
+import { WidgetType, type WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
 import i18n from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../hooks/useChartViewport";
 import { useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
-import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
-import { diagramEvidence, type Visualization } from "../model/dashboardVisualization";
 
 const colors = ["#3b82f6", "#f59e0b", "#94a3b8", "#8b5cf6", "#14b8a6"];
 /** SVG follows the existing telemetry renderer; no separate chart dependency or query. */
@@ -34,20 +34,29 @@ export function DashboardDiagram({
       </span>
     );
   const { values, total } = evidence,
-    circular = kind === "pie" || kind === "donut";
+    circular = kind === Visualization.PIE || kind === Visualization.DONUT;
   const min = Math.min(0, ...values.map((item) => item.value)),
     max = Math.max(1, ...values.map((item) => item.value));
   const y = (value: number) => bottom - ((value - min) / (max - min)) * plotHeight;
-  const x = (index: number) =>
-    values[index].at && panel.time
+  const x = (index: number) => {
+    const at = values[index].at;
+    return at && panel.time
       ? left +
-        ((Date.parse(values[index].at!) - Date.parse(panel.time.from)) /
-          Math.max(1, Date.parse(panel.time.to) - Date.parse(panel.time.from))) *
-          plotWidth
+          ((Date.parse(at) - Date.parse(panel.time.from)) /
+            Math.max(1, Date.parse(panel.time.to) - Date.parse(panel.time.from))) *
+            plotWidth
       : left + (index / Math.max(1, values.length - 1)) * plotWidth;
+  };
+  /** Milliseconds between two neighbouring samples, or null when either has no time. */
+  const interval = (index: number) => {
+    const from = values[index - 1].at,
+      to = values[index].at;
+    return from && to ? Date.parse(to) - Date.parse(from) : null;
+  };
   const intervals = values
     .slice(1)
-    .flatMap((v, i) => (v.at && values[i].at ? [Date.parse(v.at) - Date.parse(values[i].at!)] : []))
+    .map((_, index) => interval(index + 1))
+    .filter((v) => v !== null)
     .filter((v) => v > 0)
     .sort((a, b) => a - b);
   const device = Array.isArray(panel.data?.devices)
@@ -63,9 +72,7 @@ export function DashboardDiagram({
     index === 0 ||
     values[index].gap ||
     values[index - 1].gap ||
-    (values[index].at &&
-      values[index - 1].at &&
-      Date.parse(values[index].at!) - Date.parse(values[index - 1].at!) > gapThreshold);
+    (interval(index) ?? 0) > gapThreshold;
   let offset = 0;
   const accessible = (index: number) =>
     `${values[index].label}: ${values[index].value.toLocaleString(i18n.resolvedLanguage)} ${values[index].unit}${circular ? ` (${((values[index].value / (total ?? 1)) * 100).toFixed(1)}%)` : ""}`;
@@ -87,8 +94,8 @@ export function DashboardDiagram({
         aria-label={t("features.valueRecordedEvidence", { value0: kind })}
       >
         {!circular &&
-        kind !== "stacked-bar" &&
-        kind !== "horizontal-bar" &&
+        kind !== Visualization.STACKED_BAR &&
+        kind !== Visualization.HORIZONTAL_BAR &&
         widget.presentation.showAxes !== false ? (
           <g className="dashboard-diagram-axis" aria-hidden="true">
             {[0, 0.5, 1].map((fraction) => {
@@ -160,7 +167,7 @@ export function DashboardDiagram({
               </g>
             );
           })
-        ) : kind === "stacked-bar" ? (
+        ) : kind === Visualization.STACKED_BAR ? (
           values.map((item, index) => {
             const start = offset;
             offset += item.value / (total ?? 1);
@@ -184,7 +191,7 @@ export function DashboardDiagram({
           })
         ) : (
           <>
-            {kind === "area" &&
+            {kind === Visualization.AREA &&
               values.map((item, index) =>
                 disconnected(index) ? null : (
                   <path
@@ -195,7 +202,7 @@ export function DashboardDiagram({
                   />
                 ),
               )}
-            {(kind === "line" || kind === "area") &&
+            {(kind === Visualization.LINE || kind === Visualization.AREA) &&
               values.map((item, index) =>
                 disconnected(index) ? null : (
                   <line
@@ -221,7 +228,7 @@ export function DashboardDiagram({
                 onMouseEnter={() => setFocused(index)}
                 onMouseLeave={() => setFocused(null)}
               >
-                {kind === "horizontal-bar" ? (
+                {kind === Visualization.HORIZONTAL_BAR ? (
                   <rect
                     x={left + ((Math.min(0, item.value) - min) / (max - min)) * plotWidth}
                     y={top + (index / values.length) * plotHeight}
@@ -229,7 +236,7 @@ export function DashboardDiagram({
                     height={Math.max(1, (plotHeight * 0.8) / values.length)}
                     fill={colors[index % colors.length]}
                   />
-                ) : kind === "bar" ? (
+                ) : kind === Visualization.BAR ? (
                   <rect
                     x={left + (index / values.length) * plotWidth}
                     y={Math.min(y(item.value), y(0))}
@@ -245,7 +252,7 @@ export function DashboardDiagram({
             ))}
           </>
         )}
-        {kind === "donut" ? (
+        {kind === Visualization.DONUT ? (
           <circle cx="100" cy="50" r="27" fill="var(--panel-bg, #fff)" pointerEvents="none" />
         ) : null}
       </svg>
@@ -255,9 +262,9 @@ export function DashboardDiagram({
           <strong>
             {total.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 1 })}
           </strong>{" "}
-          {widget.type === "energy-period"
-            ? "kWh · covered consumption"
-            : "equipment in this scope"}
+          {widget.type === WidgetType.ENERGY_PERIOD
+            ? t("features.kwhCoveredConsumption")
+            : t("features.equipmentInThisScope")}
         </p>
       ) : null}
       {widget.presentation.showLegend === true ? (
@@ -269,8 +276,8 @@ export function DashboardDiagram({
                 style={{ background: colors[index % colors.length] }}
                 aria-hidden="true"
               />
-              {widget.type === "time-series"
-                ? new Date(item.at!).toLocaleTimeString(i18n.resolvedLanguage, {
+              {widget.type === WidgetType.TIME_SERIES && item.at
+                ? new Date(item.at).toLocaleTimeString(i18n.resolvedLanguage, {
                     hour: "2-digit",
                     minute: "2-digit",
                   })

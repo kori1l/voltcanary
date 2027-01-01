@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -36,15 +37,15 @@ public final class IntentPlans {
 
     public static final class Rejected extends RuntimeException {
 
-        private final int status;
+        private final FailureKind kind;
 
-        public Rejected(int status, String code) {
+        public Rejected(FailureKind kind, String code) {
             super(code);
-            this.status = status;
+            this.kind = kind;
         }
 
-        public int status() {
-            return status;
+        public FailureKind kind() {
+            return kind;
         }
     }
 
@@ -426,13 +427,10 @@ public final class IntentPlans {
     }
 
     public static Rejected reject(String code) {
-        return new Rejected(
-            org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT.value(),
-            code
-        );
+        return new Rejected(FailureKind.UNPROCESSABLE, code);
     }
 
     public static Rejected conflict(String code) {
-        return new Rejected(org.springframework.http.HttpStatus.CONFLICT.value(), code);
+        return new Rejected(FailureKind.CONFLICT, code);
     }
 }

@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.i18n;
 
 import com.voltcanary.common.web.LocalizedMessages;
 
+/** Prompts sent to a model and patterns that recognize user input; neither follows the user's locale. */
 public enum AssistantLanguage {
     PATTERN_DEVICE_PRONOUN,
     PROMPT_PLANNER_SYSTEM,
@@ -69,7 +70,15 @@ public enum AssistantLanguage {
     PATTERN_VALIDATE_IMPERATIVE,
     PATTERN_VALIDATE_VERB;
 
+    private static final String PROMPT_BUNDLE = "ai-agent-prompts";
+    private static final String INPUT_PATTERN_BUNDLE = "ai-agent-input-patterns";
+    private static final String PROMPT_PREFIX = "PROMPT_";
+
+    String bundle() {
+        return name().startsWith(PROMPT_PREFIX) ? PROMPT_BUNDLE : INPUT_PATTERN_BUNDLE;
+    }
+
     public String value() {
-        return LocalizedMessages.invariant("ai-agent-language", name());
+        return LocalizedMessages.invariant(bundle(), name());
     }
 }

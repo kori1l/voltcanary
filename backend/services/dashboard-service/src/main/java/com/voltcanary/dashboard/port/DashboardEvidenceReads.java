@@ -8,8 +8,12 @@ import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.EvidenceOwner;
+import com.voltcanary.dashboard.domain.TelemetryProjection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -19,14 +23,14 @@ import java.util.UUID;
 public interface DashboardEvidenceReads {
     default JsonNode nativeRows(String authorization, JsonNode document) {
         throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "DEPENDENCY_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Table owner is unavailable"
         );
     }
 
     default JsonNode ruleMeasure(String authorization, DashboardActor actor, JsonNode selection) {
         throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "DEPENDENCY_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Analytics owner is unavailable"
         );
     }
@@ -130,11 +134,11 @@ public interface DashboardEvidenceReads {
         List<UUID> detailDeviceIds,
         int rows,
         int offset,
-        String incidentMode,
+        IncidentMode incidentMode,
         List<QueryTypes.Series> series,
         boolean independentMetersConfirmed,
         UUID workspaceId,
-        Set<String> projections,
+        Set<TelemetryProjection> projections,
         String sourceId,
         java.util.Map<UUID, String> vehicleSources
     ) {
@@ -146,11 +150,11 @@ public interface DashboardEvidenceReads {
             List<UUID> detailDeviceIds,
             int rows,
             int offset,
-            String incidentMode,
+            IncidentMode incidentMode,
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed,
             UUID workspaceId,
-            Set<String> projections,
+            Set<TelemetryProjection> projections,
             String sourceId
         ) {
             this(
@@ -179,11 +183,11 @@ public interface DashboardEvidenceReads {
             List<UUID> detailDeviceIds,
             int rows,
             int offset,
-            String incidentMode,
+            IncidentMode incidentMode,
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed,
             UUID workspaceId,
-            Set<String> projections
+            Set<TelemetryProjection> projections
         ) {
             this(
                 deviceIds,
@@ -210,7 +214,7 @@ public interface DashboardEvidenceReads {
             List<UUID> detailDeviceIds,
             int rows,
             int offset,
-            String incidentMode,
+            IncidentMode incidentMode,
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed,
             UUID workspaceId
@@ -227,7 +231,7 @@ public interface DashboardEvidenceReads {
                 series,
                 independentMetersConfirmed,
                 workspaceId,
-                Set.of("latest", "summaries", "quality", "series")
+                Set.of(TelemetryProjection.values())
             );
         }
 
@@ -239,7 +243,7 @@ public interface DashboardEvidenceReads {
             List<UUID> detailDeviceIds,
             int rows,
             int offset,
-            String incidentMode,
+            IncidentMode incidentMode,
             List<QueryTypes.Series> series,
             boolean independentMetersConfirmed
         ) {
@@ -266,7 +270,7 @@ public interface DashboardEvidenceReads {
             List<UUID> detailDeviceIds,
             int rows,
             int offset,
-            String incidentMode,
+            IncidentMode incidentMode,
             List<QueryTypes.Series> series
         ) {
             this(
@@ -299,7 +303,7 @@ public interface DashboardEvidenceReads {
 
     default JsonNode positions(String authorization, DashboardActor actor, ReadRequest request) {
         throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "DEPENDENCY_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Position evidence unavailable"
         );
     }
@@ -314,21 +318,21 @@ public interface DashboardEvidenceReads {
         String authorization,
         DashboardActor actor,
         ReadRequest request,
-        String owner
+        EvidenceOwner owner
     ) {
         return null;
     }
 
     default JsonNode cost(String authorization, DashboardActor actor, ReadRequest request) {
         throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "DEPENDENCY_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Tariff evidence unavailable"
         );
     }
 
     default JsonNode operations(String authorization, DashboardActor actor, ReadRequest request) {
         throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "DEPENDENCY_UNAVAILABLE",
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
             "Operational evidence unavailable"
         );
     }

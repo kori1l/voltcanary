@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.port.DeviceIntegration;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,12 +14,15 @@ public class HslDeviceIntegration implements DeviceIntegration {
     private final RestClient connector;
 
     public HslDeviceIntegration(RestClient.Builder builder, AiAgentProperties properties) {
-        connector = builder.baseUrl(properties.getServices().getHslConnectorBaseUrl()).build();
+        connector = builder
+            .clone()
+            .baseUrl(properties.getServices().getHslConnectorBaseUrl())
+            .build();
     }
 
     @Override
     public String provider() {
-        return "HSL_HFP";
+        return HSL_PROVIDER;
     }
 
     private Map<String, Object> request(Map<String, Object> intent, String key) {

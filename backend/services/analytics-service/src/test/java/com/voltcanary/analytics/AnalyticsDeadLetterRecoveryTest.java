@@ -11,6 +11,7 @@ import com.voltcanary.analytics.config.AnalyticsDlqProperties;
 import com.voltcanary.analytics.config.AnalyticsKafkaProperties;
 import com.voltcanary.analytics.producer.AnalyticsDeadLetterPublisher;
 import com.voltcanary.analytics.producer.AnalyticsDeadLetterRecovery;
+import java.time.Clock;
 import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,8 @@ class AnalyticsDeadLetterRecoveryTest {
                 kafka,
                 new ObjectMapper(),
                 new AnalyticsDlqProperties(),
-                properties
+                properties,
+                Clock.systemUTC()
             )
         );
         assertThatThrownBy(() ->

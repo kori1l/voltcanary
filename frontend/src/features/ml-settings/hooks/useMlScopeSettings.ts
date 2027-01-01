@@ -1,9 +1,7 @@
-import { PredictionMode } from "../../../analytics/mlSettingsApi";
-import { MaintenanceMlBehavior } from "../../../analytics/mlSettingsApi";
-import { useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
+import { useSectionResource } from "../../../components/useSectionResource";
 import {
+  PredictionMode,
+  MaintenanceMlBehavior,
   clearDeviceMlSettings,
   getAccountMlSettings,
   getDeviceMlSettings,
@@ -13,6 +11,9 @@ import {
   saveAccountMlSettings,
   saveDeviceMlSettings,
 } from "../../../analytics/mlSettingsApi";
+import { useTranslation } from "react-i18next";
+import { FormEvent, useEffect, useRef, useState, useEffectEvent } from "react";
+import { getLatestPrediction, PredictionResponse } from "../../../analytics/analyticsApi";
 import {
   Device,
   DeviceType,
@@ -28,6 +29,8 @@ const initial: MlSettingsValues = {
   maintenanceBehavior: MaintenanceMlBehavior.REDUCE_CONFIDENCE,
   explanationsVisible: true,
 };
+
+const SELECTOR_DEVICE_LIMIT = 100;
 
 export function useMlScopeSettings() {
   const { t } = useTranslation();
@@ -47,12 +50,21 @@ export function useMlScopeSettings() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
-  useEffect(() => {
+  const deviceSection = useSectionResource<Device[]>("ml-devices");
+  const deviceTypeSection = useSectionResource<DeviceType[]>("ml-device-types");
+  const [openedDevice, setOpenedDevice] = useState<Device | null>(null);
+  const listedDevices = deviceSection.data ?? [];
+  const devices =
+    openedDevice && !listedDevices.some((device) => device.id === openedDevice.id)
+      ? [...listedDevices, openedDevice]
+      : listedDevices;
+  const deviceTypes = deviceTypeSection.data ?? [];
+  const loadInitial = useEffectEvent(() => {
     void loadAccount();
-    void loadSelectors();
-  }, []);
+    void loadDevices();
+    void loadDeviceTypes();
+  });
+  useEffect(() => loadInitial(), []);
   function adopt(v: MlSettingsResponse) {
     setEffective(v);
     setValues({
@@ -107,7 +119,7 @@ export function useMlScopeSettings() {
         void getDevice(requestedDeviceId)
           .then((device) => {
             if (generation === scopeGeneration.current && device.id === requestedDeviceId)
-              setDevices((current) => [...current.filter((item) => item.id !== device.id), device]);
+              setOpenedDevice(device);
           })
           .catch(() => {
             /* Ownership/settings evidence remains separate from unavailable device names/type. */
@@ -129,18 +141,8 @@ export function useMlScopeSettings() {
     }
   }
 
-  async function loadSelectors() {
-    const [deviceResult, deviceTypeResult] = await Promise.allSettled([
-      listDevices({ limit: 100 }),
-      listDeviceTypes(),
-    ]);
-    if (deviceResult.status === "fulfilled") {
-      setDevices(deviceResult.value);
-    }
-    if (deviceTypeResult.status === "fulfilled") {
-      setDeviceTypes(deviceTypeResult.value);
-    }
-  }
+  const loadDevices = () => deviceSection.load(() => listDevices({ limit: SELECTOR_DEVICE_LIMIT }));
+  const loadDeviceTypes = () => deviceTypeSection.load(listDeviceTypes);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -164,7 +166,7 @@ export function useMlScopeSettings() {
           ? await saveDeviceMlSettings(deviceId, values)
           : await saveAccountMlSettings(values),
       );
-      setMessage("ML settings saved");
+      setMessage(t("features.mlSettingsSaved"));
     } catch (x) {
       setError(safeMlError(x));
     } finally {
@@ -206,6 +208,10 @@ export function useMlScopeSettings() {
     setBusy,
     devices,
     deviceTypes,
+    selectorSections: [
+      { label: t("features.deviceList"), resource: deviceSection, retry: loadDevices },
+      { label: t("features.deviceTypeList"), resource: deviceTypeSection, retry: loadDeviceTypes },
+    ],
     loadAccount,
     loadDevice,
     save,

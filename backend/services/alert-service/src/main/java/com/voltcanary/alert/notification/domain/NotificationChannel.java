@@ -2,6 +2,8 @@ package com.voltcanary.alert.notification.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -24,8 +26,9 @@ public class NotificationChannel {
     @Column(name = "name", nullable = false)
     private String name;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "channel_type", nullable = false)
-    private String channelType;
+    private NotificationChannelType channelType;
 
     @Column(name = "config_json", nullable = false, columnDefinition = "text")
     private String configJson;

@@ -109,13 +109,13 @@ final class JdbcKeyedTransactions {
             } catch (SQLException | RuntimeException error) {
                 try {
                     connection.rollback();
-                } catch (SQLException ignored) {
-                    /* Preserve the original failure. */
+                } catch (SQLException rollbackFailure) {
+                    error.addSuppressed(rollbackFailure);
                 }
                 throw error;
             }
         } catch (SQLException error) {
-            throw unavailable();
+            throw unavailable(error);
         }
     }
 
@@ -166,7 +166,7 @@ final class JdbcKeyedTransactions {
         if (!condition) throw new VclException(code, "");
     }
 
-    static VclException unavailable() {
-        return new VclException("KEY_STORAGE_UNAVAILABLE", "");
+    static VclException unavailable(SQLException cause) {
+        return StorageFailure.of("KEY_STORAGE_UNAVAILABLE", cause);
     }
 }

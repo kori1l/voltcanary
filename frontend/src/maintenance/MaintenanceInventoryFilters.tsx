@@ -1,3 +1,5 @@
+import { ALL_FILTER } from "../shared/filterValues";
+import { MaintenanceOperationStatus } from "./maintenanceApi";
 import { useTranslation } from "react-i18next";
 import { CompactEntityFilter } from "../components/CompactEntityFilter";
 import type { EntityOption } from "../components/EntitySelector";
@@ -25,6 +27,13 @@ interface Props {
   onCancelled: (value: boolean) => void;
   onClear: () => void;
 }
+const legendNames = {
+  ACTIVE: "features.active2",
+  SCHEDULED: "maintenance.status.SCHEDULED",
+  FINISHED: "maintenance.status.FINISHED",
+  CANCELLED: "maintenance.status.CANCELLED",
+} as const;
+
 export function MaintenanceInventoryFilters(p: Props) {
   const { t } = useTranslation();
   return (
@@ -50,7 +59,7 @@ export function MaintenanceInventoryFilters(p: Props) {
         <CompactEntityFilter
           label={t("devices.location")}
           allLabel={t("maintenance.allLocations")}
-          value={p.location === "all" ? "" : p.location}
+          value={p.location === ALL_FILTER ? "" : p.location}
           options={p.locations}
           loadOptions={p.loadLocations}
           onChange={p.onLocation}
@@ -58,7 +67,7 @@ export function MaintenanceInventoryFilters(p: Props) {
         <label>
           <span className="sr-only">{t("devices.type")}</span>
           <select value={p.type} onChange={(e) => p.onType(e.target.value)}>
-            <option value="all">{t("features.allTypes")}</option>
+            <option value={ALL_FILTER}>{t("features.allTypes")}</option>
             {p.types.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -74,7 +83,7 @@ export function MaintenanceInventoryFilters(p: Props) {
           >
             {p.statuses.map((s) => (
               <option key={s} value={s}>
-                {s === "all" ? t("devices.allStatuses") : formatMaintenanceStatus(s)}
+                {s === ALL_FILTER ? t("devices.allStatuses") : formatMaintenanceStatus(s)}
               </option>
             ))}
           </select>
@@ -95,10 +104,17 @@ export function MaintenanceInventoryFilters(p: Props) {
             </label>
             <small>{t("maintenance.searchAndTypeFilterTheLoadedOperationPageAndRoster")}</small>
             <div className="maintenance-legend">
-              {["Active", "Scheduled", "Finished", "Cancelled"].map((s) => (
+              {(
+                [
+                  MaintenanceOperationStatus.ACTIVE,
+                  MaintenanceOperationStatus.SCHEDULED,
+                  MaintenanceOperationStatus.FINISHED,
+                  MaintenanceOperationStatus.CANCELLED,
+                ] as const
+              ).map((s) => (
                 <span key={s} className="maintenance-legend-item">
                   <i className={`legend-dot legend-${s.toLowerCase()}`} />
-                  {s}
+                  {t(legendNames[s])}
                 </span>
               ))}
             </div>

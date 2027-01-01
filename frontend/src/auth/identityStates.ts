@@ -5,7 +5,11 @@ export const UserRole = UserRoleSchema.enum;
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 export const UserStatusSchema = z.enum([
-  "ACTIVE", "DISABLED", "LOCKED", "PENDING_VERIFICATION", "DELETED",
+  "ACTIVE",
+  "DISABLED",
+  "LOCKED",
+  "PENDING_VERIFICATION",
+  "DELETED",
 ]);
 export const UserStatus = UserStatusSchema.enum;
 export type UserStatus = z.infer<typeof UserStatusSchema>;

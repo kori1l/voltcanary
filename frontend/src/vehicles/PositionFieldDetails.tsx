@@ -36,7 +36,9 @@ export function PositionFieldDetails({
   });
   Object.assign(fields, point.fields ?? {});
   const defaults =
-    visibleFields === undefined && Object.keys(point.fields ?? {}).length ? point.fields! : fields;
+    visibleFields === undefined && point.fields && Object.keys(point.fields).length
+      ? point.fields
+      : fields;
   const entries = Object.entries(defaults).filter(
     ([key, field]) =>
       (!stale || key !== "speedKmh") &&

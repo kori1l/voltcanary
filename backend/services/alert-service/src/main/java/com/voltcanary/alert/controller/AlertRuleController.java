@@ -8,6 +8,8 @@ import com.voltcanary.alert.dto.AlertRuleTestRequest;
 import com.voltcanary.alert.dto.AlertRuleTestResponse;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
+import com.voltcanary.alert.service.AlertRulePreview;
+import com.voltcanary.alert.service.AlertRuleQueries;
 import com.voltcanary.alert.service.AlertRuleService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -45,6 +47,8 @@ public class AlertRuleController {
     private static final int DEFAULT_RULE_PAGE_SIZE = AlertRulePolicy.MAX_PAGE_SIZE;
 
     private final AlertRuleService service;
+    private final AlertRuleQueries queries;
+    private final AlertRulePreview preview;
 
     @org.springframework.web.bind.annotation.InitBinder
     void bindFilters(org.springframework.web.bind.WebDataBinder binder) {
@@ -80,7 +84,7 @@ public class AlertRuleController {
         @RequestParam(value = "page", defaultValue = "" + FIRST_PAGE_INDEX) int page,
         @RequestParam(value = "size", defaultValue = "" + DEFAULT_RULE_PAGE_SIZE) int size
     ) {
-        return service.list(userId, accountId, enabled, ruleType, scopeType, metric, page, size);
+        return queries.list(userId, accountId, enabled, ruleType, scopeType, metric, page, size);
     }
 
     @GetMapping("/effective")
@@ -90,7 +94,7 @@ public class AlertRuleController {
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestParam("deviceId") UUID deviceId
     ) {
-        return service.effectiveForDevice(userId, accountId, deviceId, correlationId);
+        return queries.effectiveForDevice(userId, accountId, deviceId, correlationId);
     }
 
     @PostMapping("/test")
@@ -100,7 +104,7 @@ public class AlertRuleController {
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
         @RequestBody(required = false) AlertRuleTestRequest request
     ) {
-        return service.test(userId, accountId, correlationId, request);
+        return preview.test(userId, accountId, correlationId, request);
     }
 
     @PostMapping
@@ -120,7 +124,7 @@ public class AlertRuleController {
         @RequestHeader(value = "X-Account-Id", required = false) String accountId,
         @PathVariable("id") UUID id
     ) {
-        return service.get(id, userId, accountId);
+        return queries.get(id, userId, accountId);
     }
 
     @PutMapping("/{id}")

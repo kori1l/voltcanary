@@ -328,6 +328,11 @@ abstract class NativeImportsContract extends NativeRowsContract {
             parser.parse(query(f, 10, null).toString())
         );
         assertEquals(2, queried.rows().size());
+        assertEquals(
+            f.dataset().schema().id().toString(),
+            applied.result().path("datasetId").asText()
+        );
+        assertEquals(2, applied.result().path("dataVersion").asInt());
         for (var receipt : applied.result().path("rows"))
             assertTrue(
                 queried

@@ -9,10 +9,11 @@ import com.voltcanary.analytics.repository.MlSettingsRepository;
 import com.voltcanary.analytics.service.MlPolicyMapper;
 import com.voltcanary.analytics.service.MlPolicyService;
 import com.voltcanary.analytics.service.MlPolicyValidator;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlPolicyServiceTest {
 
@@ -20,7 +21,8 @@ class MlPolicyServiceTest {
     private final MlPolicyService service = new MlPolicyService(
         repository,
         new MlPolicyMapper(),
-        new MlPolicyValidator()
+        new MlPolicyValidator(),
+        Clock.systemUTC()
     );
 
     @Test
@@ -54,8 +56,8 @@ class MlPolicyServiceTest {
         when(repository.findByDeviceId(device)).thenReturn(
             Optional.of(settings(otherAccount, device))
         );
-        assertThrows(ResponseStatusException.class, () -> service.device(account, device));
-        assertThrows(ResponseStatusException.class, () -> service.clearDevice(account, device));
+        assertThrows(ApplicationFailure.class, () -> service.device(account, device));
+        assertThrows(ApplicationFailure.class, () -> service.clearDevice(account, device));
         verify(repository, never()).delete(any());
     }
 
@@ -68,7 +70,7 @@ class MlPolicyServiceTest {
             MaintenanceMlBehavior.SUPPRESS_ML,
             true
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             service.saveAccount(UUID.randomUUID(), UUID.randomUUID(), request)
         );
     }
@@ -82,7 +84,7 @@ class MlPolicyServiceTest {
             MaintenanceMlBehavior.SUPPRESS_ML,
             true
         );
-        assertThrows(ResponseStatusException.class, () ->
+        assertThrows(ApplicationFailure.class, () ->
             service.saveAccount(UUID.randomUUID(), UUID.randomUUID(), request)
         );
     }

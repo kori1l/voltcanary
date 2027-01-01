@@ -7,9 +7,11 @@ import static org.mockito.Mockito.verify;
 
 import com.voltcanary.analytics.config.AnalyticsJobProperties;
 import com.voltcanary.analytics.ml.MlClient;
+import com.voltcanary.analytics.repository.AnalyticsJobClaimRepository;
 import com.voltcanary.analytics.service.AnalyticsJobRunner;
 import com.voltcanary.analytics.service.AnalyticsJobWorker;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,13 @@ class AnalyticsJobClaimReplayTest {
         AnalyticsJobProperties properties = new AnalyticsJobProperties();
         properties.setAsync(true);
         properties.setWorkerEnabled(true);
-        return new AnalyticsJobWorker(jdbcTemplate, transactionTemplate, runner, properties);
+        return new AnalyticsJobWorker(
+            new AnalyticsJobClaimRepository(jdbcTemplate),
+            transactionTemplate,
+            runner,
+            properties,
+            Clock.systemUTC()
+        );
     }
 
     private UUID insertPendingJob() {

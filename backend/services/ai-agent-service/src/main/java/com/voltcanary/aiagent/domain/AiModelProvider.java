@@ -39,7 +39,10 @@ public class AiModelProvider {
     private AiModelAuthType authType;
 
     private String maskedSecretHint;
-    private String lastTestStatus;
+
+    @Enumerated(EnumType.STRING)
+    private ProviderTestStatus lastTestStatus;
+
     private String lastTestMessage;
     private Instant lastTestAt;
     private String metadata = "{}";

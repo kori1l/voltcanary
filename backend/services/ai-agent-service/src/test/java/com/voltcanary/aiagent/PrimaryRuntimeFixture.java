@@ -12,11 +12,13 @@ import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.adapter.JdbcCollaborationStore;
 import com.voltcanary.aiagent.adapter.JdbcContextCursors;
 import com.voltcanary.aiagent.adapter.JdbcContextHistory;
+import com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
 import com.voltcanary.aiagent.adapter.ScopedReviewContext;
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.aiagent.config.PrimaryAssistantConfiguration;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.config.PrimaryRuntimeWiring;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
@@ -24,7 +26,7 @@ import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.domain.outcome.ComposedDashboard;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.ContextLoading;
@@ -36,7 +38,8 @@ import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
-import com.voltcanary.aiagent.port.AssistantTraces;
+import com.voltcanary.aiagent.port.PrimaryDeviceReads;
+import com.voltcanary.aiagent.conversation.AssistantTraces;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardOperationProtocol;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
@@ -151,7 +154,8 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
             properties,
             JacksonRestClients.builder(),
             new PrimaryOrchestrationJournal(f.jdbc, f.store, f.mapper),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         var registry = new SkillRegistry(
             f.validator,
@@ -160,39 +164,38 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
         var history = new JdbcContextHistory(f.jdbc, f.clock);
         var resolver = mock(AiModelResolver.class);
         when(resolver.resolve(any(), any(), any())).thenReturn(Optional.of(model));
-        return new PrimaryRuntime(
-            new PrimaryRuntime.Infrastructure(
+        return new PrimaryRuntimeWiring(
+            f.mapper,
+            f.validator,
+            f.store,
+            f.ledger(),
+            history,
+            new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
+            new ContextLoading(
                 f.mapper,
+                registry,
                 f.validator,
-                f.store,
-                f.ledger(),
-                history,
-                new ScopedReviewContext(f.reviews, f.store, f.contexts, f.validator, f.mapper),
-                new ContextLoading(
-                    registry,
-                    f.validator,
-                    new JdbcContextCursors(f.jdbc),
-                    List.of(
-                        domain,
-                        new ConversationHistoryLoader(history, f.mapper, f.validator, f.clock)
-                    ),
-                    // Owner pages carry the current time, so freshness needs a running clock.
-                    Clock.systemUTC()
+                new JdbcContextCursors(f.jdbc, f.clock),
+                List.of(
+                    domain,
+                    new ConversationHistoryLoader(history, f.mapper, f.validator, f.clock)
                 ),
-                f.receipts,
-                mock(AssistantTraces.class),
-                resolver,
-                mock(AiAgentModelRunRecorder.class),
-                f.runner,
-                new JdbcCollaborationStore(f.jdbc, f.transactions, f.mapper),
-                f.contexts,
-                io.micrometer.observation.ObservationRegistry.NOOP,
-                f.clock,
-                (question, token, step, session) -> question
+                // Owner pages carry the current time, so freshness needs a running clock.
+                Clock.systemUTC()
             ),
+            f.receipts,
+            mock(AssistantTraces.class),
+            resolver,
+            mock(AiAgentModelRunRecorder.class),
+            f.runner,
+            new JdbcCollaborationStore(f.jdbc, f.transactions, f.mapper),
+            f.contexts,
             registry,
-            domain
-        );
+            domain,
+            mock(PrimaryDeviceReads.class),
+            new JdbcWorkflowContextStore(f.jdbc, f.mapper, f.validator),
+            f.clock
+        ).runtime();
     }
 
     /** Queues the next provider reply; the function receives the exact projected request input. */

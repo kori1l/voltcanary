@@ -10,6 +10,9 @@ import static org.mockito.Mockito.when;
 
 import com.voltcanary.common.business.dashboard.DashboardDataFamily;
 import com.voltcanary.dashboard.application.DashboardCapabilityResolution;
+import com.voltcanary.dashboard.application.DashboardCapabilityResolution.DataSelection;
+import com.voltcanary.dashboard.application.DeviceDataChoices;
+import com.voltcanary.dashboard.domain.CapabilityDiagnosticCode;
 import com.voltcanary.dashboard.domain.CapabilityHistoryState;
 import com.voltcanary.dashboard.domain.CapabilityObservationState;
 import com.voltcanary.dashboard.domain.CapabilityPeriod;
@@ -19,6 +22,7 @@ import com.voltcanary.dashboard.domain.CapabilitySourceFreshness;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDataChoices.Choice;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.VehicleFieldValueType;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence;
 import com.voltcanary.dashboard.port.DashboardCapabilityEvidence.Field;
@@ -28,6 +32,7 @@ import com.voltcanary.dashboard.port.TemplateDeviceCatalogue.Metric;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,12 +110,15 @@ class DashboardCapabilityResolutionTest {
     private final DashboardCapabilityResolution resolver = new DashboardCapabilityResolution(
         ownership,
         evidence,
-        manifests
+        manifests,
+        new DeviceDataChoices(manifests)
     );
 
     @BeforeEach
     void permit() {
-        when(ownership.canReadDevice(eq("auth"), any(), eq(actor))).thenReturn(true);
+        when(ownership.readableDevices(eq("auth"), any(), eq(actor))).thenAnswer(call ->
+            call.getArgument(1)
+        );
     }
 
     private Field field(String key, String type, boolean observed) {
@@ -186,13 +194,13 @@ class DashboardCapabilityResolutionTest {
         assertThatThrownBy(() ->
             resolver.requireCompatible(
                 result,
-                "vehicle-timeline",
                 List.of(device),
-                source,
-                null,
-                null,
-                "stop",
-                "line"
+                DataSelection.builder()
+                    .widgetType("vehicle-timeline")
+                    .source(source)
+                    .field("stop")
+                    .visualization("line")
+                    .build()
             )
         ).isInstanceOf(DashboardFailure.class);
     }
@@ -221,31 +229,30 @@ class DashboardCapabilityResolutionTest {
         );
         var result = resolve(CapabilityPurpose.HISTORY);
         assertThat(result.diagnostics()).anySatisfy(d ->
-            assertThat(d.code()).isEqualTo("AMBIGUOUS_SOURCE")
+            assertThat(d.code()).isEqualTo(CapabilityDiagnosticCode.AMBIGUOUS_SOURCE)
         );
         assertThatThrownBy(() ->
             resolver.requireCompatible(
                 result,
-                "vehicle-timeline",
                 List.of(device),
-                null,
-                null,
-                null,
-                "doors",
-                "line"
+                DataSelection.builder()
+                    .widgetType("vehicle-timeline")
+                    .field("doors")
+                    .visualization("line")
+                    .build()
             )
         )
             .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("source explicitly");
         resolver.requireCompatible(
             result,
-            "vehicle-timeline",
             List.of(device),
-            other,
-            null,
-            null,
-            "doors",
-            "line"
+            DataSelection.builder()
+                .widgetType("vehicle-timeline")
+                .source(other)
+                .field("doors")
+                .visualization("line")
+                .build()
         );
     }
 
@@ -269,13 +276,13 @@ class DashboardCapabilityResolutionTest {
         assertThatThrownBy(() ->
             resolver.requireCompatible(
                 current,
-                "vehicle-timeline",
                 List.of(device),
-                source,
-                null,
-                null,
-                "state",
-                "line"
+                DataSelection.builder()
+                    .widgetType("vehicle-timeline")
+                    .source(source)
+                    .field("state")
+                    .visualization("line")
+                    .build()
             )
         ).isInstanceOf(DashboardFailure.class);
         given(
@@ -286,25 +293,25 @@ class DashboardCapabilityResolutionTest {
         var booleanType = resolve(CapabilityPurpose.HISTORY);
         resolver.requireCompatible(
             booleanType,
-            "vehicle-timeline",
             List.of(device),
-            source,
-            null,
-            null,
-            "state",
-            "line"
+            DataSelection.builder()
+                .widgetType("vehicle-timeline")
+                .source(source)
+                .field("state")
+                .visualization("line")
+                .build()
         );
         assertThatThrownBy(() ->
             resolver.requireCompatible(
                 booleanType,
-                "vehicle-timeline",
                 List.of(device),
-                source,
-                null,
-                null,
-                "state",
-                "line",
-                old.choices().getFirst().choiceId()
+                DataSelection.builder()
+                    .widgetType("vehicle-timeline")
+                    .source(source)
+                    .field("state")
+                    .visualization("line")
+                    .expectedChoiceId(old.choices().getFirst().choiceId())
+                    .build()
             )
         ).isInstanceOf(DashboardFailure.class);
     }
@@ -325,13 +332,12 @@ class DashboardCapabilityResolutionTest {
             });
         resolver.requireCompatible(
             result,
-            "vehicle-value",
             List.of(device),
-            source,
-            null,
-            null,
-            "state",
-            null
+            DataSelection.builder()
+                .widgetType("vehicle-value")
+                .source(source)
+                .field("state")
+                .build()
         );
     }
 
@@ -361,13 +367,13 @@ class DashboardCapabilityResolutionTest {
         assertThatThrownBy(() ->
             resolver.requireCompatible(
                 result,
-                "time-series",
                 List.of(device),
-                null,
-                "consumption",
-                "kW",
-                null,
-                "line"
+                DataSelection.builder()
+                    .widgetType("time-series")
+                    .metric("consumption")
+                    .unit("kW")
+                    .visualization("line")
+                    .build()
             )
         ).isInstanceOf(DashboardFailure.class);
     }
@@ -407,13 +413,13 @@ class DashboardCapabilityResolutionTest {
             org.assertj.core.api.ThrowableAssert.ThrowingCallable check = () ->
                 resolver.requireCompatible(
                     result,
-                    "time-series",
                     List.of(device, second),
-                    null,
-                    "temperatureC",
-                    "C",
-                    null,
-                    "line"
+                    DataSelection.builder()
+                        .widgetType("time-series")
+                        .metric("temperatureC")
+                        .unit("C")
+                        .visualization("line")
+                        .build()
                 );
             if (secondMetrics.isEmpty()) org.assertj.core.api.Assertions.assertThatCode(
                 check
@@ -424,14 +430,14 @@ class DashboardCapabilityResolutionTest {
 
     @Test
     void deniesBeforeAnyEvidenceReadAndPropagatesDependencies() {
-        when(ownership.canReadDevice("auth", device, actor)).thenReturn(false);
+        when(ownership.readableDevices("auth", Set.of(device), actor)).thenReturn(Set.of());
         assertThatThrownBy(() -> resolve(null))
             .isInstanceOf(DashboardFailure.class)
             .hasMessageContaining("unavailable");
         verifyNoInteractions(evidence);
-        when(ownership.canReadDevice("auth", device, actor)).thenReturn(true);
+        when(ownership.readableDevices("auth", Set.of(device), actor)).thenReturn(Set.of(device));
         when(evidence.read("auth", device)).thenThrow(
-            new DashboardFailure("DEPENDENCY_UNAVAILABLE", "offline")
+            new DashboardFailure(DashboardFailureCode.DEPENDENCY_UNAVAILABLE, "offline")
         );
         assertThatThrownBy(() -> resolve(null))
             .isInstanceOf(DashboardFailure.class)

@@ -4,7 +4,7 @@ from app.models.tabular_anomaly_model import TabularAnomalyModel
 from app.schemas.training import TrainingRequest, TrainingRunResponse
 from app.services.anomaly_evaluation import AnomalyEvaluation
 from app.services.feature_service import FeatureService
-from app.services.model_artifact_publisher import ModelArtifactPublisher
+from app.services.model_artifact_publisher import ModelArtifactPublisher, TrainedModelDetails
 from app.services.model_registry_service import ModelRegistryService
 from app.services.training_coordinator import TrainingRunCoordinator
 from app.services.training_fit import fit_with_deadline
@@ -65,11 +65,13 @@ class AnomalyTrainingRunner:
             artifact_bundle_id,
             model_payload,
             self.publisher.manifest(
-                model_version_id=model_version_id,
                 run_id=run_id,
                 request=request,
-                snapshot=snapshot,
-                metrics=metrics,
+                model=TrainedModelDetails(
+                    version_id=model_version_id,
+                    feature_schema_hash=snapshot.feature_schema_hash,
+                    metrics=metrics,
+                ),
             ),
             supporting_files={
                 "model.joblib": model.serialized_pipeline(),

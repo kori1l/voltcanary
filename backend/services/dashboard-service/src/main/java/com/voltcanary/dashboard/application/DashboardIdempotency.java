@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardRecords.Idempotency;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.function.Consumer;
@@ -22,6 +24,7 @@ public class DashboardIdempotency {
 
     private final DashboardStorage storage;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     /** Call within the use case transaction, after current actor authorization. */
     public <T> T execute(
@@ -35,19 +38,19 @@ public class DashboardIdempotency {
     ) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new DashboardFailure(
-                "PRECONDITION_REQUIRED",
+                DashboardFailureCode.PRECONDITION_REQUIRED,
                 "A safe Idempotency-Key of 1–128 characters is required"
             );
         }
         storage.lockActor(actor);
         String keyHash = hash(key);
         String bodyHash = hash(body.toString());
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         var previous = storage.idempotency(actor, route, keyHash, now);
         if (previous.isPresent()) {
             if (!previous.get().bodyHash().equals(bodyHash)) {
                 throw new DashboardFailure(
-                    "CONFLICT",
+                    DashboardFailureCode.CONFLICT,
                     "Idempotency key was already used with a different body"
                 );
             }
@@ -74,11 +77,11 @@ public class DashboardIdempotency {
     ) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new DashboardFailure(
-                "PRECONDITION_REQUIRED",
+                DashboardFailureCode.PRECONDITION_REQUIRED,
                 "A safe Idempotency-Key is required"
             );
         }
-        return storage.readIdempotency(actor, route, hash(key), Instant.now()).map(receipt -> {
+        return storage.readIdempotency(actor, route, hash(key), clock.instant()).map(receipt -> {
             T outcome = mapper.convertValue(receipt.outcome(), type);
             authorizeReplay.accept(outcome);
             return outcome;

@@ -546,6 +546,20 @@ returns deviceId/dataSourceId/sourceId/deviceType/sourceType/protocol, never a
 credential. Owners must authorize the device before source resolution; a source
 from another device is not resolved. This route is not public through the gateway.
 
+## Internal batch reads
+
+These requests replace one request for every item. Each needs the internal service
+token, has a fixed limit and gives every item the answer that the single request gives.
+
+| Request | Limit | Answer |
+| --- | --- | --- |
+| `POST /internal/devices/position-sources` with `{targets:[{deviceId,sourceId}]}` | 100 targets | `[{deviceId,source}]`, where `source` is the answer of the single read. A target that is not found is left out. |
+| `POST /internal/dashboard/readable-resources` with `{deviceIds,locationIds}` and the signed viewer | 500 of each kind | The ids that the viewer may read, in the same form. |
+| `POST /internal/accounts/users/lifecycle-statuses` with `{userIds}` | 100 users | The account state of each user. |
+| `POST /internal/commercial/simulator-runs/reserve` | 100 runs | A permit or a refusal for each run. A conflict of one run does not affect the others. |
+
+An empty list of targets or a list over the limit gives 422 for the first two requests.
+
 ## Vehicle fleet authorization
 
 POST /internal/vehicles/position-sources requires the internal service token and {userId,targets:[{deviceId,sourceId}]}. It validates 1–100 current owner VEHICLE/source bindings before returning {allowed:true}; no credentials or GPS coordinates are returned.

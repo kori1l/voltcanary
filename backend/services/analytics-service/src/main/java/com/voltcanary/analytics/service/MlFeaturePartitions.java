@@ -1,8 +1,8 @@
 package com.voltcanary.analytics.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.domain.MlDatasetVersion;
 import com.voltcanary.analytics.domain.MlTrainingSplitStrategy;
+import com.voltcanary.analytics.json.PlainJson;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -36,7 +36,7 @@ public final class MlFeaturePartitions {
         long seed = DEFAULT_SPLIT_SEED;
         try {
             if (dataset.getSplitConfigJson() != null && !dataset.getSplitConfigJson().isBlank()) {
-                var config = new ObjectMapper().readTree(dataset.getSplitConfigJson());
+                var config = PlainJson.MAPPER.readTree(dataset.getSplitConfigJson());
                 train = config.path("train").asDouble(DEFAULT_TRAIN_RATIO);
                 validation = config.path("validation").asDouble(DEFAULT_HOLDOUT_RATIO);
                 double test = config.path("test").asDouble(DEFAULT_HOLDOUT_RATIO);

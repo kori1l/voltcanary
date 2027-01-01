@@ -1,10 +1,11 @@
 package com.voltcanary.identity.service;
 
-import java.sql.Timestamp;
+import com.voltcanary.identity.repository.RecoveryMailRepository;
+import com.voltcanary.identity.repository.RecoveryMailRepository.Lease;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,67 +26,44 @@ public class RecoveryMailQueue {
         public String toString() {
             return "RecoveryMailClaim[id=" + id + "]";
         }
+
+        private Lease lease() {
+            return new Lease(id, owner, attempt);
+        }
     }
 
-    private final JdbcTemplate jdbc;
+    private final RecoveryMailRepository messages;
     private final RecoveryMailCipher cipher;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID enqueue(RecoveryMail.Message message, Instant expires) {
         UUID id = UUID.randomUUID();
-        Instant now = Instant.now();
-        jdbc.update(
-            "insert into recovery_mail_outbox(id,payload_ciphertext,status,attempts,next_attempt_at,created_at,expires_at) values(?,?,'PENDING',0,?,?,?)",
-            id,
-            cipher.encrypt(message),
-            Timestamp.from(now),
-            Timestamp.from(now),
-            Timestamp.from(expires)
-        );
+        Instant now = clock.instant();
+        messages.insert(id, cipher.encrypt(message), now, expires);
         return id;
     }
 
     @Transactional
     public Claim claim() {
-        Instant now = Instant.now();
-        jdbc.update("delete from recovery_mail_outbox where expires_at<=?", Timestamp.from(now));
-        var due = jdbc.query(
-            "select id,payload_ciphertext,attempts from recovery_mail_outbox where expires_at>? and " +
-                "((status in ('PENDING','RETRYING') and next_attempt_at<=?) or (status='PROCESSING' and locked_at<?)) " +
-                "order by created_at,id limit ? for update skip locked",
-            (rs, index) ->
-                new Claim(
-                    rs.getObject("id", UUID.class),
-                    rs.getString("payload_ciphertext"),
-                    UUID.randomUUID().toString(),
-                    rs.getInt("attempts") + 1
-                ),
-            Timestamp.from(now),
-            Timestamp.from(now),
-            Timestamp.from(now.minus(PROCESSING_LEASE_TTL)),
-            CLAIM_BATCH_SIZE
-        );
+        Instant now = clock.instant();
+        messages.deleteExpired(now);
+        var due = messages.lockDue(now, now.minus(PROCESSING_LEASE_TTL), CLAIM_BATCH_SIZE);
         if (due.isEmpty()) return null;
-        var claim = due.getFirst();
-        jdbc.update(
-            "update recovery_mail_outbox set status='PROCESSING',attempts=?,locked_at=?,locked_by=? where id=?",
-            claim.attempt(),
-            Timestamp.from(now),
-            claim.owner(),
-            claim.id()
+        var message = due.getFirst();
+        var claim = new Claim(
+            message.id(),
+            message.ciphertext(),
+            UUID.randomUUID().toString(),
+            message.attempts() + 1
         );
+        messages.claim(claim.lease(), now);
         return claim;
     }
 
     @Transactional
     public void delivered(Claim claim) {
-        jdbc.update(
-            "update recovery_mail_outbox set status='SENT',payload_ciphertext=null,locked_at=null,locked_by=null,last_error_code=null " +
-                "where id=? and status='PROCESSING' and locked_by=? and attempts=?",
-            claim.id(),
-            claim.owner(),
-            claim.attempt()
-        );
+        messages.delivered(claim.lease());
     }
 
     @Transactional
@@ -94,14 +72,6 @@ public class RecoveryMailQueue {
             MAX_RETRY_DELAY_SECONDS,
             INITIAL_RETRY_DELAY_SECONDS << Math.min(MAX_RETRY_EXPONENT, claim.attempt() - 1)
         );
-        jdbc.update(
-            "update recovery_mail_outbox set status='RETRYING',next_attempt_at=?,locked_at=null,locked_by=null,last_error_code=? " +
-                "where id=? and status='PROCESSING' and locked_by=? and attempts=?",
-            Timestamp.from(Instant.now().plusSeconds(delay)),
-            errorCode,
-            claim.id(),
-            claim.owner(),
-            claim.attempt()
-        );
+        messages.failed(claim.lease(), clock.instant().plusSeconds(delay), errorCode);
     }
 }

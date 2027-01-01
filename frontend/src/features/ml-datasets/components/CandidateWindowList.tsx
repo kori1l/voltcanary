@@ -1,15 +1,16 @@
+import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { Trans, useTranslation } from "react-i18next";
-import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlModuleApi";
+import type { MlDatasetWorkbenchPreviewResponse } from "../../../analytics/mlDatasetPreviewContract";
 import type { DatasetWorkbenchDraft } from "../model/datasetWorkbench.types";
 import {
   formatDateTime,
   formatNumber,
   formatPercent,
   formatSeconds,
-  isoToDateTimeLocal,
   statusLabel,
   workbenchStatusClass,
-} from "../model/datasetWorkbench.utils";
+} from "../model/datasetWorkbenchFormat";
+import { isoToDateTimeLocal } from "../model/datasetWorkbench.utils";
 
 export function CandidateWindowList({
   draft,
@@ -117,7 +118,7 @@ export function CandidateWindowList({
                     onPatch({
                       from: isoToDateTimeLocal(candidate.from),
                       to: isoToDateTimeLocal(candidate.to),
-                      quickRange: "custom",
+                      quickRange: CUSTOM_TIME_RANGE,
                       selectedCandidateId: candidate.id,
                     })
                   }

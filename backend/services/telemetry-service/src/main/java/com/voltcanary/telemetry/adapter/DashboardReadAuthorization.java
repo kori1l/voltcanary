@@ -6,12 +6,13 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.common.web.DashboardScopeAuthorization;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
+import com.voltcanary.telemetry.service.DashboardScopes;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class DashboardReadAuthorization {
+public class DashboardReadAuthorization implements DashboardScopes {
 
     private final DashboardScopeAuthorization protocol;
 
@@ -29,6 +30,7 @@ public class DashboardReadAuthorization {
         );
     }
 
+    @Override
     public List<UUID> authorize(
         String token,
         String authorization,
@@ -37,6 +39,7 @@ public class DashboardReadAuthorization {
         return protocol.authorize(token, authorization, request);
     }
 
+    @Override
     public JsonNode renewedScope(
         String token,
         String authorization,

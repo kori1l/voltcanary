@@ -15,6 +15,7 @@ import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationRequestKind;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -22,6 +23,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @org.junit.jupiter.api.Tag("docker")
 class CollaborationPostgresTest {
@@ -205,6 +207,7 @@ class CollaborationPostgresTest {
 
         var initial = loader.initial(input, f.session, () -> submitted);
         var contextLoading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
             null,
@@ -549,13 +552,15 @@ class CollaborationPostgresTest {
             f.reviews,
             f.contexts,
             null,
-            new com.voltcanary.aiagent.config.AiAgentProperties(),
+            new com.voltcanary.aiagent.settings.AiAgentProperties(),
             ownerClients,
             journal,
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         domain.read(input, f.session);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             registry,
             f.validator,
             null,
@@ -593,17 +598,29 @@ class CollaborationPostgresTest {
             f.mapper,
             f.validator,
             registry,
-            store,
-            history,
-            loading,
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
+                f.validator,
+                store,
+                history,
+                loading,
+                200_000
+            ),
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                store,
+                loading,
+                ledger,
+                policy
+            ),
             (i, s) -> skills,
-            f.receipts,
-            (i, s) -> null,
-            (i, s) -> null,
-            f.clock,
-            200_000,
-            ledger,
-            policy
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
+                f.receipts,
+                (i, s) -> null,
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var count = new java.util.concurrent.atomic.AtomicInteger();
         var adapter =
@@ -741,7 +758,8 @@ class CollaborationPostgresTest {
             store,
             f.validator,
             false,
-            f.runner
+            f.runner,
+            f.clock
         );
         var outcome = routed.step(input, f.session, UUID.randomUUID());
         assertThat(outcome).isInstanceOfSatisfying(

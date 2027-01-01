@@ -8,13 +8,16 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.business.dashboard.DashboardCadenceSource;
 import com.voltcanary.common.business.dashboard.DashboardFreshnessPolicy;
 import com.voltcanary.common.events.device.DeviceStatus;
+import com.voltcanary.dashboard.adapter.DashboardBusinessReads;
 import com.voltcanary.dashboard.adapter.HttpDashboardEvidenceReads;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -66,7 +69,8 @@ class DashboardScopeFreshnessHttpTest {
                     "test-service",
                     Duration.ofSeconds(3)
                 ),
-                mapper
+                mapper,
+                new DashboardBusinessReads(mapper, Clock.systemUTC())
             );
             var snapshot = adapter.scope("Bearer test", actor, QueryTypes.Scope.all());
             var actual = snapshot.devices().getFirst();
@@ -91,7 +95,9 @@ class DashboardScopeFreshnessHttpTest {
                     assertThatThrownBy(() ->
                         adapter.scope("Bearer test", actor, QueryTypes.Scope.all())
                     ).isInstanceOfSatisfying(DashboardFailure.class, failure ->
-                        assertThat(failure.code()).isEqualTo("INVALID_READ_RESPONSE")
+                        assertThat(failure.code()).isEqualTo(
+                            DashboardFailureCode.INVALID_READ_RESPONSE
+                        )
                     );
                 }
             }

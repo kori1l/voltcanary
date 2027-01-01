@@ -2,6 +2,7 @@ package com.voltcanary.telemetry.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.telemetry.domain.MetricCatalog;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

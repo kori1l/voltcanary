@@ -8,7 +8,10 @@ import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
+import com.voltcanary.device.service.DeviceCsv;
+import com.voltcanary.device.service.DeviceReads;
 import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.DeviceStatusTransitions;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class DeviceController {
 
     private final DeviceService deviceService;
+    private final DeviceReads reads;
+    private final DeviceCsv csvExchange;
+    private final DeviceStatusTransitions transitions;
     private final AuthenticatedUserResolver userResolver;
     private final com.voltcanary.device.service.DeviceCreation creation;
 
@@ -60,12 +66,12 @@ public class DeviceController {
         @RequestHeader HttpHeaders headers,
         @RequestBody String csv
     ) {
-        return deviceService.importCsv(user(headers), csv);
+        return csvExchange.importCsv(user(headers), csv);
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
     public String exportCsv(@RequestHeader HttpHeaders headers) {
-        return deviceService.exportCsv(user(headers));
+        return csvExchange.exportCsv(user(headers));
     }
 
     @GetMapping
@@ -78,12 +84,12 @@ public class DeviceController {
         @RequestParam(value = "limit", required = false) Integer limit,
         @RequestParam(value = "offset", required = false) Integer offset
     ) {
-        return deviceService.list(user(headers), locationId, type, status, search, limit, offset);
+        return reads.list(user(headers), locationId, type, status, search, limit, offset);
     }
 
     @GetMapping("/{id}")
     public DeviceResponse get(@RequestHeader HttpHeaders headers, @PathVariable("id") UUID id) {
-        return deviceService.get(user(headers), id);
+        return reads.get(user(headers), id);
     }
 
     @PatchMapping("/{id}")
@@ -97,17 +103,17 @@ public class DeviceController {
 
     @DeleteMapping("/{id}")
     public void delete(@RequestHeader HttpHeaders headers, @PathVariable("id") UUID id) {
-        deviceService.delete(user(headers), id);
+        transitions.delete(user(headers), id);
     }
 
     @PostMapping("/{id}/enable")
     public DeviceResponse enable(@RequestHeader HttpHeaders headers, @PathVariable("id") UUID id) {
-        return deviceService.enable(user(headers), id);
+        return transitions.enable(user(headers), id);
     }
 
     @PostMapping("/{id}/disable")
     public DeviceResponse disable(@RequestHeader HttpHeaders headers, @PathVariable("id") UUID id) {
-        return deviceService.disable(user(headers), id);
+        return transitions.disable(user(headers), id);
     }
 
     @PostMapping("/{id}/decommission")
@@ -115,7 +121,7 @@ public class DeviceController {
         @RequestHeader HttpHeaders headers,
         @PathVariable("id") UUID id
     ) {
-        return deviceService.decommission(user(headers), id);
+        return transitions.decommission(user(headers), id);
     }
 
     private AuthenticatedUser user(HttpHeaders headers) {

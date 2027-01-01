@@ -1,7 +1,7 @@
 package com.voltcanary.analytics.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.json.PlainJson;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompilation;
 import com.voltcanary.vcl.VclException;
@@ -18,7 +18,6 @@ public final class CompilationBundle {
 
     public static final int MAX_BYTES = 8_388_608;
     public static final String VERSION = "vcl-owner-compiled-bundle-1";
-    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final com.voltcanary.vcl.VclParser PARSER = new com.voltcanary.vcl.VclParser();
     private final UUID accountId;
     private final UUID id;
@@ -66,12 +65,12 @@ public final class CompilationBundle {
             compilation,
             UUID.fromString(document.at("/spec/executionGrantId").asText())
         );
-        var root = MAPPER.createObjectNode()
+        var root = PlainJson.MAPPER.createObjectNode()
             .put("version", VERSION)
             .put("stage", "OWNER_VALIDATED_IR")
             .put("accountId", accountId.toString())
             .put("bundleId", id.toString());
-        JsonNode typed = MAPPER.valueToTree(compilation);
+        JsonNode typed = PlainJson.MAPPER.valueToTree(compilation);
         for (var node : typed.path("graph")) {
             node.path("fields").forEach(field -> {
                 if (field.path("enumValues").isArray()) {
@@ -85,7 +84,7 @@ public final class CompilationBundle {
             });
         }
         root.set("compilation", typed);
-        root.set("ownerValidation", MAPPER.valueToTree(validation));
+        root.set("ownerValidation", PlainJson.MAPPER.valueToTree(validation));
         String payload = VclCanonical.encode(root);
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new VclException(
             "BUNDLE_SIZE",
@@ -117,7 +116,7 @@ public final class CompilationBundle {
                 !VclCanonical.encode(node.config()).equals(
                     VclCanonical.encode(declaration.path("config"))
                 ) ||
-                !MAPPER.valueToTree(node.inputs()).equals(declaration.path("inputs")) ||
+                !PlainJson.MAPPER.valueToTree(node.inputs()).equals(declaration.path("inputs")) ||
                 !resolved.containsAll(node.inputs().values())
             ) {
                 throw new VclException("BUNDLE_GRAPH_CHANGED", "");
@@ -186,7 +185,7 @@ public final class CompilationBundle {
             !VclCanonical.sha256(payload).equals(digest)
         ) throw new VclException("BUNDLE_INTEGRITY", "");
         try {
-            JsonNode json = MAPPER.readTree(payload);
+            JsonNode json = PlainJson.MAPPER.readTree(payload);
             if (
                 !json.isObject() ||
                 json.size() != 6 ||
@@ -197,8 +196,11 @@ public final class CompilationBundle {
                 !accountId.toString().equals(json.path("accountId").asText()) ||
                 !id.toString().equals(json.path("bundleId").asText())
             ) throw new VclException("BUNDLE_INTEGRITY", "");
-            var compilation = MAPPER.treeToValue(json.path("compilation"), VclCompilation.class);
-            var validation = MAPPER.treeToValue(
+            var compilation = PlainJson.MAPPER.treeToValue(
+                json.path("compilation"),
+                VclCompilation.class
+            );
+            var validation = PlainJson.MAPPER.treeToValue(
                 json.path("ownerValidation"),
                 CompilationOwnerValidation.class
             );
@@ -233,7 +235,7 @@ public final class CompilationBundle {
     /** Return a detached view of the verified bundle envelope. */
     public JsonNode json() {
         try {
-            return MAPPER.readTree(payload);
+            return PlainJson.MAPPER.readTree(payload);
         } catch (IOException invalid) {
             throw new VclException("BUNDLE_INTEGRITY", "");
         }

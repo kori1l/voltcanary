@@ -2,6 +2,7 @@ package com.voltcanary.vcl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -188,7 +189,7 @@ final class VclExpressionTypes {
     }
 
     static VclType field(Map<String, VclType> fields, String id, String path) {
-        var result = fields.get(id.toLowerCase());
+        var result = fields.get(id.toLowerCase(Locale.ROOT));
         VclException.require(result != null, "FIELD_NOT_IN_SCOPE", path);
         return result;
     }

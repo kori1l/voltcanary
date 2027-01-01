@@ -1,3 +1,4 @@
+import { EvidenceCoverage } from "../../../dashboards/dashboardEvidenceContract";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -54,11 +55,12 @@ export function DashboardOperationalEvidence({
           </div>
         </dl>
         {operations.some(
-          (item) => (item.uptime as Record<string, unknown>)?.coverage !== "COMPLETE",
+          (item) =>
+            (item.uptime as Record<string, unknown>)?.coverage !== EvidenceCoverage.COMPLETE,
         ) ? (
           <span className="dashboard-state-badge">{t("features.partialOrUnknownObservation")}</span>
         ) : null}
-        {operations.some((item) => item.cycleCoverage !== "COMPLETE") ? (
+        {operations.some((item) => item.cycleCoverage !== EvidenceCoverage.COMPLETE) ? (
           <span className="dashboard-state-badge">{t("features.partialOrUnknownCycleEnergy")}</span>
         ) : null}
         <small>{t("common.observedDeviceCount", { count: operations.length })}</small>
@@ -67,10 +69,10 @@ export function DashboardOperationalEvidence({
   }
   return (
     <>
-      {operations.map((item, index) => {
+      {operations.map((item) => {
         const uptime = (item.uptime ?? {}) as Record<string, unknown>;
         return (
-          <section key={index}>
+          <section key={String(item.deviceId)}>
             {widget.presentation.showLegend === true ? (
               <strong>
                 {String(
@@ -98,7 +100,7 @@ export function DashboardOperationalEvidence({
                 </dd>
               </div>
             </dl>
-            {uptime.coverage !== "COMPLETE" ? (
+            {uptime.coverage !== EvidenceCoverage.COMPLETE ? (
               <span className="dashboard-state-badge">
                 <Trans
                   i18nKey="features.observation2"
@@ -106,7 +108,7 @@ export function DashboardOperationalEvidence({
                 />
               </span>
             ) : null}
-            {item.cycleCoverage !== "COMPLETE" ? (
+            {item.cycleCoverage !== EvidenceCoverage.COMPLETE ? (
               <span className="dashboard-state-badge">
                 <Trans
                   i18nKey="features.cycleEnergy2"

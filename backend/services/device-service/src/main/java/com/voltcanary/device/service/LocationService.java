@@ -3,16 +3,22 @@ package com.voltcanary.device.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.Location;
 import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.dto.LocationResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.LocationRepository;
 import com.voltcanary.device.repository.RegistryQueries;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import com.voltcanary.common.web.OrganizationAudit.Action;
@@ -34,11 +40,12 @@ public class LocationService {
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Transactional
     public LocationResponse create(AuthenticatedUser user, LocationRequest request) {
         Account account = accountService.currentAccount(user);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         Snapshot previous = null;
         Location location = new Location();
@@ -51,8 +58,15 @@ public class LocationService {
         Location saved = locationRepository.save(location);
         auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
             previous, Snapshot.related(saved.getParentId()));
-        auditService.record(user, account.getId(), "LOCATION_CREATED", "LOCATION", saved.getId());
-        eventPublisher.publish("LOCATION", "CREATED", account.getId(), null, saved.getId(), null);
+        auditService.record(user, account.getId(), AuditedAction.LOCATION_CREATED, saved.getId());
+        eventPublisher.publish(
+            RegistryResource.LOCATION,
+            RegistryAction.CREATED,
+            account.getId(),
+            null,
+            saved.getId(),
+            null
+        );
         return toResponse(saved);
     }
 
@@ -86,20 +100,19 @@ public class LocationService {
         Location location = findOwned(user, id);
         var previous = Snapshot.related(location.getParentId());
         applyRequest(user, location, request);
-        location.setUpdatedAt(Instant.now());
+        location.setUpdatedAt(clock.instant());
         Location saved = locationRepository.save(location);
         auditService.change(user, saved.getAccountId(), saved.getId(), Action.LOCATION_CHANGED,
             previous, Snapshot.related(saved.getParentId()));
         auditService.record(
             user,
             saved.getAccountId(),
-            "LOCATION_UPDATED",
-            "LOCATION",
+            AuditedAction.LOCATION_UPDATED,
             saved.getId()
         );
         eventPublisher.publish(
-            "LOCATION",
-            "UPDATED",
+            RegistryResource.LOCATION,
+            RegistryAction.UPDATED,
             saved.getAccountId(),
             null,
             saved.getId(),
@@ -117,13 +130,12 @@ public class LocationService {
         auditService.record(
             user,
             location.getAccountId(),
-            "LOCATION_DELETED",
-            "LOCATION",
+            AuditedAction.LOCATION_DELETED,
             location.getId()
         );
         eventPublisher.publish(
-            "LOCATION",
-            "DELETED",
+            RegistryResource.LOCATION,
+            RegistryAction.DELETED,
             location.getAccountId(),
             null,
             location.getId(),
@@ -135,7 +147,7 @@ public class LocationService {
         Account account = accountService.currentAccount(user);
         return locationRepository
             .findByIdAndAccountId(id, account.getId())
-            .orElseThrow(() -> new NotFoundException("Location not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.LOCATION_NOT_FOUND));
     }
 
     private LocationResponse toResponse(Location location) {
@@ -155,7 +167,7 @@ public class LocationService {
     private String normalizeRequired(String value, String field) {
         String normalized = normalizeOptional(value);
         if (normalized == null) {
-            throw new IllegalArgumentException(field + " is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, field);
         }
         return normalized;
     }
@@ -172,7 +184,7 @@ public class LocationService {
         if (request.parentId() != null) {
             Location parent = findOwned(user, request.parentId());
             if (location.getId() != null && parent.getId().equals(location.getId())) {
-                throw new IllegalArgumentException("Location cannot be its own parent");
+                throw new InvalidRequestException(DeviceMessages.LOCATION_IS_ITS_OWN_PARENT);
             }
             location.setParentId(parent.getId());
         } else {
@@ -199,7 +211,7 @@ public class LocationService {
             .toList();
         try {
             return objectMapper.writeValueAsString(normalized);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid location tags");
         }
     }

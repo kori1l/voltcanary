@@ -138,7 +138,9 @@ export function DashboardFleetMap({
             <small>
               <Trans
                 i18nKey="vehicles.selectAVehicleMarkerOrNameRecordedPositions2"
-                values={{ value0: attribution ? ` · Source: ${attribution}` : "" }}
+                values={{
+                  value0: attribution ? ` · ${t("devices.source3", { value0: attribution })}` : "",
+                }}
               />
             </small>
           )}

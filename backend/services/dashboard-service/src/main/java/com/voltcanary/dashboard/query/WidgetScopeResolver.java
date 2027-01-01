@@ -5,12 +5,16 @@ import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.WidgetType;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ScopeSnapshot;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -44,19 +48,7 @@ public class WidgetScopeResolver {
             runtime = collaboration(runtime, dashboard);
             widget = collaboration(widget, dashboard);
         }
-        // Start with the narrowest explicit binding, so a fixed one-device panel does not read the whole fleet.
-        Scope start =
-            widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
-                ? widget
-                : !runtime.deviceIds().isEmpty()
-                  ? runtime
-                  : !widget.deviceIds().isEmpty()
-                    ? widget
-                    : runtime.mode() != DashboardScopeMode.ALL
-                      ? runtime
-                      : widget.mode() != DashboardScopeMode.ALL
-                        ? widget
-                        : dashboard;
+        Scope start = narrowest(dashboard, runtime, widget);
         ScopeSnapshot snapshot = load(authorization, actor, start, memo);
         LinkedHashSet<UUID> ids = new LinkedHashSet<>();
         snapshot.devices().forEach(device -> ids.add(device.id()));
@@ -94,7 +86,7 @@ public class WidgetScopeResolver {
                 .collect(java.util.stream.Collectors.toSet());
             ids.retainAll(allowedIds);
             if (allowed.deniedBindingCount() > 0) throw new DashboardFailure(
-                "NO_ACCESS",
+                DashboardFailureCode.NO_ACCESS,
                 "Resource binding is no longer accessible"
             );
         }
@@ -118,6 +110,18 @@ public class WidgetScopeResolver {
         );
     }
 
+    /** A fixed panel for one device must not read the whole fleet first. */
+    private static Scope narrowest(Scope dashboard, Scope runtime, Scope widget) {
+        if (
+            widget.mode() == DashboardScopeMode.FIXED || widget.mode() == DashboardScopeMode.UNBOUND
+        ) return widget;
+        if (!runtime.deviceIds().isEmpty()) return runtime;
+        if (!widget.deviceIds().isEmpty()) return widget;
+        if (runtime.mode() != DashboardScopeMode.ALL) return runtime;
+        if (widget.mode() != DashboardScopeMode.ALL) return widget;
+        return dashboard;
+    }
+
     private Scope collaboration(Scope value, Scope dashboard) {
         return new Scope(
             value.mode(),
@@ -131,74 +135,95 @@ public class WidgetScopeResolver {
         );
     }
 
+    /** Keeps the devices for which the reader holds every permission that the widget needs. */
     public ScopeSnapshot capabilities(
         String authorization,
         DashboardActor actor,
         ScopeSnapshot snapshot,
-        String type
+        WidgetType type
     ) {
         if (snapshot.workspaceId() == null) return snapshot;
-        java.util.Set<UUID> ids = snapshot
+        Set<UUID> ids = snapshot
             .devices()
             .stream()
             .map(DashboardEvidenceReads.Device::id)
-            .collect(java.util.stream.Collectors.toSet());
-        java.util.List<ResourceAction> actions = switch (type) {
-            case "incident-list" -> java.util.List.of(ResourceAction.INCIDENT_READ);
-            case "maintenance-agenda" -> java.util.List.of(ResourceAction.MAINTENANCE_READ);
-            case "risk-list" -> java.util.List.of(ResourceAction.ANALYTICS_READ);
-            case "prediction-evidence" -> java.util.List.of(
-                ResourceAction.ANALYTICS_READ,
-                ResourceAction.ML_READ
-            );
-            case "estimated-cost" -> java.util.List.of(
-                ResourceAction.TELEMETRY_READ,
-                ResourceAction.TARIFF_READ
-            );
-            case "uptime-or-cycle" -> java.util.List.of(
-                ResourceAction.TELEMETRY_READ,
-                ResourceAction.OPERATIONAL_READ
-            );
-            case "quality-and-freshness" -> java.util.List.of(
-                ResourceAction.TELEMETRY_READ,
-                ResourceAction.ANALYTICS_READ
-            );
-            case "location-matrix" -> java.util.List.of(
-                ResourceAction.TELEMETRY_READ,
-                ResourceAction.ANALYTICS_READ,
-                ResourceAction.INCIDENT_READ
-            );
-            case "context-note" -> java.util.List.of();
-            default -> java.util.List.of(ResourceAction.TELEMETRY_READ);
-        };
+            .collect(Collectors.toSet());
         StringBuilder fingerprint = new StringBuilder(
             String.valueOf(snapshot.authorizationFingerprint())
         );
-        for (ResourceAction action : actions) {
-            Scope scope = new Scope(
-                ids.isEmpty() ? DashboardScopeMode.UNBOUND : DashboardScopeMode.FIXED,
-                ids,
-                java.util.Set.of(),
-                false,
-                java.util.Set.of(),
-                java.util.Set.of(),
-                snapshot.workspaceId(),
-                snapshot.accountId()
+        for (ResourceAction action : requiredActions(type)) {
+            var allowed = reads.scopeForAction(
+                authorization,
+                actor,
+                granted(snapshot, ids),
+                action
             );
-            var allowed = reads.scopeForAction(authorization, actor, scope, action);
             ids.retainAll(
                 allowed
                     .devices()
                     .stream()
                     .map(DashboardEvidenceReads.Device::id)
-                    .collect(java.util.stream.Collectors.toSet())
+                    .collect(Collectors.toSet())
             );
             fingerprint.append(':').append(allowed.authorizationFingerprint());
         }
-        if (ids.isEmpty() && !"context-note".equals(type)) throw new DashboardFailure(
-            "NO_ACCESS",
+        if (ids.isEmpty() && type != WidgetType.CONTEXT_NOTE) throw new DashboardFailure(
+            DashboardFailureCode.NO_ACCESS,
             "Current resource capabilities are unavailable"
         );
+        return narrowed(actor, snapshot, ids, fingerprint.toString());
+    }
+
+    private static List<ResourceAction> requiredActions(WidgetType type) {
+        return switch (type) {
+            case INCIDENT_LIST -> List.of(ResourceAction.INCIDENT_READ);
+            case MAINTENANCE_AGENDA -> List.of(ResourceAction.MAINTENANCE_READ);
+            case RISK_LIST -> List.of(ResourceAction.ANALYTICS_READ);
+            case PREDICTION_EVIDENCE -> List.of(
+                ResourceAction.ANALYTICS_READ,
+                ResourceAction.ML_READ
+            );
+            case ESTIMATED_COST -> List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.TARIFF_READ
+            );
+            case UPTIME_OR_CYCLE -> List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.OPERATIONAL_READ
+            );
+            case QUALITY_AND_FRESHNESS -> List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.ANALYTICS_READ
+            );
+            case LOCATION_MATRIX -> List.of(
+                ResourceAction.TELEMETRY_READ,
+                ResourceAction.ANALYTICS_READ,
+                ResourceAction.INCIDENT_READ
+            );
+            case CONTEXT_NOTE -> List.of();
+            default -> List.of(ResourceAction.TELEMETRY_READ);
+        };
+    }
+
+    private static Scope granted(ScopeSnapshot snapshot, Set<UUID> ids) {
+        return new Scope(
+            ids.isEmpty() ? DashboardScopeMode.UNBOUND : DashboardScopeMode.FIXED,
+            ids,
+            Set.of(),
+            false,
+            Set.of(),
+            Set.of(),
+            snapshot.workspaceId(),
+            snapshot.accountId()
+        );
+    }
+
+    private static ScopeSnapshot narrowed(
+        DashboardActor actor,
+        ScopeSnapshot snapshot,
+        Set<UUID> ids,
+        String fingerprint
+    ) {
         var devices = snapshot
             .devices()
             .stream()
@@ -207,7 +232,7 @@ public class WidgetScopeResolver {
         var locations = devices
             .stream()
             .map(DashboardEvidenceReads.Device::locationId)
-            .collect(java.util.stream.Collectors.toSet());
+            .collect(Collectors.toSet());
         return new ScopeSnapshot(
             actor.userId(),
             snapshot.accountId(),
@@ -223,7 +248,7 @@ public class WidgetScopeResolver {
             false,
             snapshot.resolvedAt(),
             snapshot.workspaceId(),
-            fingerprint.toString()
+            fingerprint
         );
     }
 
@@ -249,12 +274,12 @@ public class WidgetScopeResolver {
                     .count() != result.devices().size()
             ) {
                 throw new DashboardFailure(
-                    "INVALID_READ_RESPONSE",
+                    DashboardFailureCode.INVALID_READ_RESPONSE,
                     "Owner scope response is inconsistent"
                 );
             }
             if (result.evaluatedCount() > 500) throw new DashboardFailure(
-                "LIMIT_EXCEEDED",
+                DashboardFailureCode.LIMIT_EXCEEDED,
                 "Scope exceeds 500 devices"
             );
             return result;

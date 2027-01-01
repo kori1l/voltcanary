@@ -2,6 +2,7 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -15,6 +16,7 @@ import java.util.UUID;
 final class IntervalWindowSchedule {
 
     static final String PROFILE = "vcl-interval-window-close-1";
+    static final String MEASURE = "vcl-interval-final-measure-1";
     private static final VclParser PARSER = new VclParser();
     private static final int PREFIX_STEPS = 16;
 
@@ -131,7 +133,7 @@ final class IntervalWindowSchedule {
 
     static boolean terminalMeasure(com.fasterxml.jackson.databind.JsonNode result) {
         return (
-            "vcl-interval-final-measure-1".equals(result.path("profile").textValue()) &&
+            MEASURE.equals(result.path("profile").textValue()) &&
             (result.path("finalized").booleanValue() ||
                 "WINDOW_SOURCE_IDLE".equals(result.path("reason").textValue()))
         );
@@ -187,11 +189,7 @@ final class IntervalWindowSchedule {
         );
     }
 
-    static String pins(
-        KeyedStateStore.Key key,
-        JdbcRuleDeployments.Deployment deployment,
-        Recipe recipe
-    ) {
+    static String pins(KeyedStateStore.Key key, RuleDeployment deployment, Recipe recipe) {
         return VclCanonical.sha256(
             String.join(
                 "\n",
@@ -231,7 +229,7 @@ final class IntervalWindowSchedule {
 
     static void stage(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         Recipe recipe,
         long checkpoint,
@@ -245,7 +243,7 @@ final class IntervalWindowSchedule {
 
     static void stageCorrected(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         JdbcKeyedStateStore.CorrectedWindow corrected,
         long checkpoint,
         UUID holder
@@ -263,7 +261,7 @@ final class IntervalWindowSchedule {
 
     private static void stageRegistered(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key key,
         Recipe recipe,
         long checkpoint,
@@ -328,7 +326,7 @@ final class IntervalWindowSchedule {
 
     private static void stageRoute(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         KeyedStateStore.Key target,
         Recipe recipe,
         long checkpoint,

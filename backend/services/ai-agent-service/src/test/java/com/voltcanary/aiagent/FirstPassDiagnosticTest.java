@@ -4,13 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
-import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
-import com.voltcanary.aiagent.service.PrimaryExecutionProfile;
+import com.voltcanary.aiagent.settings.PrimaryExecutionProfile;
 import com.voltcanary.common.test.LanguageFixtures;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -75,33 +73,19 @@ class FirstPassDiagnosticTest {
                 );
             }
         };
-        var runtime = new IntentOrchestration(
-            f.store,
-            f.graph,
-            models,
-            (input, skill, command, session) -> {
-                if (preparations.incrementAndGet() == 1) throw new StepPreparationFailure(
-                    new AssistantProtocol.Diagnostic(
-                        "OUTCOME",
-                        "INTENT_OUTCOME_REJECTED",
-                        "Fixture verified mismatch",
-                        List.of(),
-                        true
-                    )
-                );
-                assertEquals("Corrected", command.payload().path("name").asText());
-                return f.compile(input, skill, command, session);
-            },
-            f.receipts,
-            new IntentOrchestration.Runtime(
-                f.mapper,
-                f.validator,
-                f.clock,
-                Duration.ofMinutes(30),
-                f.traces,
-                new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-            )
-        );
+        var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
+            if (preparations.incrementAndGet() == 1) throw new StepPreparationFailure(
+                new AssistantProtocol.Diagnostic(
+                    "OUTCOME",
+                    "INTENT_OUTCOME_REJECTED",
+                    "Fixture verified mismatch",
+                    List.of(),
+                    true
+                )
+            );
+            assertEquals("Corrected", command.payload().path("name").asText());
+            return f.compile(input, skill, command, session);
+        });
         var result = f.send(
             runtime,
             null,
@@ -170,31 +154,17 @@ class FirstPassDiagnosticTest {
                 return null;
             }
         };
-        var runtime = new IntentOrchestration(
-            f.store,
-            f.graph,
-            models,
-            (input, skill, command, session) -> {
-                throw new StepPreparationFailure(
-                    new AssistantProtocol.Diagnostic(
-                        "INVALID_PLAN",
-                        "DOMAIN_PREPARATION_REJECTED",
-                        "Fixture domain rejection",
-                        List.of(),
-                        true
-                    )
-                );
-            },
-            f.receipts,
-            new IntentOrchestration.Runtime(
-                f.mapper,
-                f.validator,
-                f.clock,
-                Duration.ofMinutes(30),
-                f.traces,
-                new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-            )
-        );
+        var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
+            throw new StepPreparationFailure(
+                new AssistantProtocol.Diagnostic(
+                    "INVALID_PLAN",
+                    "DOMAIN_PREPARATION_REJECTED",
+                    "Fixture domain rejection",
+                    List.of(),
+                    true
+                )
+            );
+        });
         var result = f.send(
             runtime,
             null,

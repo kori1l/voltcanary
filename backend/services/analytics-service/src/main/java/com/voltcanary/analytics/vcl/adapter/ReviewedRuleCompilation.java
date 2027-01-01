@@ -2,15 +2,17 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleCutovers.CompilationReceipt;
+import com.voltcanary.analytics.vcl.RuleCutovers.Lookup;
+import com.voltcanary.analytics.vcl.RuleCutovers.Preview;
+import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreview;
+import com.voltcanary.analytics.vcl.RuleCutovers.SessionPreviewRequest;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.CompilationReceipt;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.Lookup;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.Preview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.SessionPreview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.SessionPreviewRequest;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
@@ -23,9 +25,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 /** Prepares and verifies owner-bound compilation checkpoints. */
+@Component
 final class ReviewedRuleCompilation {
+
+    private static final int NANOS_PER_MICRO = 1_000;
+    private static final Duration MAX_SESSION_PREVIEW = Duration.ofDays(32);
 
     private final JdbcCompilationBundleStore bundles;
     private final NativeDatasetDependencies dependencies;
@@ -38,7 +46,7 @@ final class ReviewedRuleCompilation {
         JdbcCompilationBundleStore bundles,
         NativeDatasetDependencies dependencies,
         RuleCompilationSnapshots snapshots,
-        ConfigurableOwnerReads device,
+        @Qualifier(VclRuleWiring.DEVICE_OWNER_READS) ConfigurableOwnerReads device,
         VclParser parser,
         VclCompiler compiler
     ) {
@@ -55,11 +63,7 @@ final class ReviewedRuleCompilation {
         return dependencies.inspectCircle(owned.accountId(), owned.id(), owned.revision());
     }
 
-    RuleCompilationSnapshots.StartCheckpoint preview(
-        String authorization,
-        UUID actor,
-        Preview preview
-    ) {
+    RuleStartCheckpoint preview(String authorization, UUID actor, Preview preview) {
         var bundle = bundle(preview.account(), preview.bundle());
         var checkpoint = snapshots.prepareStartCheckpoint(
             authorization,
@@ -79,23 +83,7 @@ final class ReviewedRuleCompilation {
     }
 
     SessionPreview previewSession(String authorization, UUID actor, SessionPreviewRequest request) {
-        if (
-            request == null ||
-            request.account() == null ||
-            request.bundle() == null ||
-            request.checkpoint() == null ||
-            request.node() == null ||
-            request.subjectLiteral() == null ||
-            request.occurrenceLiteral() == null ||
-            request.from() == null ||
-            request.until() == null ||
-            !request.from().isBefore(request.until()) ||
-            request.from().getNano() % 1000 != 0 ||
-            request.until().getNano() % 1000 != 0 ||
-            Duration.between(request.from(), request.until()).compareTo(Duration.ofDays(32)) > 0
-        ) {
-            throw new VclException("SESSION_PREVIEW_INVALID", "");
-        }
+        requireValid(request);
         var bundle = bundle(request.account(), request.bundle());
         var document = document(bundle);
         var snapshot = snapshots.verifiedStartSnapshot(
@@ -110,37 +98,19 @@ final class ReviewedRuleCompilation {
         );
         snapshot.verifyBundleOwners(bundle);
         var geometry = previewGeometry(authorization, bundle, snapshot, request.circle());
-        var plan = snapshot.prepareSessionAbsence(
-            compiler,
-            request.node(),
-            null,
-            geometry,
-            request.circle()
-        );
+        var plan = snapshot
+            .sessions()
+            .prepareSessionAbsence(compiler, request.node(), null, geometry, request.circle());
         if ((plan.zoneReplay() != null) != (geometry != null)) throw new VclException(
             "SESSION_PREVIEW_INVALID",
             ""
         );
-        var subject = com.voltcanary.analytics.vcl.ScalarValue.known(
-            parser,
-            request.subjectLiteral()
-        );
-        var occurrence = com.voltcanary.analytics.vcl.ScalarValue.known(
-            parser,
-            request.occurrenceLiteral()
-        );
-        var key = new com.voltcanary.analytics.vcl.KeyedStateStore.Key(
-            request.account(),
-            UUID.fromString(document.spec().path("ruleId").textValue()),
-            bundle.id(),
-            VclWindowSessionKernel.identity(subject),
-            VclWindowSessionKernel.identity(occurrence)
-        );
+        var key = sessionKey(request, document, bundle.id());
         var window = new com.voltcanary.analytics.vcl.VclWindowPlan.Window(
             request.from(),
             request.until()
         );
-        var facts = snapshot.sessionPreviewFacts(plan, key, window, request.proof());
+        var facts = snapshot.sessions().sessionPreviewFacts(plan, key, window, request.proof());
         var result = new com.voltcanary.analytics.vcl.VclSessionAbsenceKernel().preview(
             plan,
             key,
@@ -160,11 +130,54 @@ final class ReviewedRuleCompilation {
         if (
             !java.util.Objects.equals(
                 facts.proof(),
-                snapshot.sessionPreviewProof(plan, window, request.proof())
+                snapshot.sessions().sessionPreviewProof(plan, window, request.proof())
             )
         ) {
             throw new VclException("SESSION_COVERAGE_CHANGED", "");
         }
+        return sessionPreview(facts, result);
+    }
+
+    private static void requireValid(SessionPreviewRequest request) {
+        if (
+            request == null ||
+            request.account() == null ||
+            request.bundle() == null ||
+            request.checkpoint() == null ||
+            request.node() == null ||
+            request.subjectLiteral() == null ||
+            request.occurrenceLiteral() == null ||
+            request.from() == null ||
+            request.until() == null ||
+            !request.from().isBefore(request.until()) ||
+            request.from().getNano() % NANOS_PER_MICRO != 0 ||
+            request.until().getNano() % NANOS_PER_MICRO != 0 ||
+            Duration.between(request.from(), request.until()).compareTo(MAX_SESSION_PREVIEW) > 0
+        ) {
+            throw new VclException("SESSION_PREVIEW_INVALID", "");
+        }
+    }
+
+    private KeyedStateStore.Key sessionKey(
+        SessionPreviewRequest request,
+        VclDocument document,
+        UUID bundle
+    ) {
+        var subject = ScalarValue.known(parser, request.subjectLiteral());
+        var occurrence = ScalarValue.known(parser, request.occurrenceLiteral());
+        return new KeyedStateStore.Key(
+            request.account(),
+            UUID.fromString(document.spec().path("ruleId").textValue()),
+            bundle,
+            VclWindowSessionKernel.identity(subject),
+            VclWindowSessionKernel.identity(occurrence)
+        );
+    }
+
+    private static SessionPreview sessionPreview(
+        RuleSessionPreparation.SessionAbsenceInput facts,
+        com.voltcanary.analytics.vcl.VclSessionAbsenceKernel.Result result
+    ) {
         var verdict = result.absence();
         var witness = result.witness();
         var proof = facts.proof();
@@ -193,7 +206,7 @@ final class ReviewedRuleCompilation {
         if (id == null) return null;
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
             if (
-                !"SPATIAL_FEATURE".equals(pin.path("kind").textValue()) ||
+                !ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) ||
                 !id.toString().equals(pin.path("id").textValue())
             ) continue;
             var revision = circle(
@@ -239,12 +252,12 @@ final class ReviewedRuleCompilation {
         UUID account;
         Instant from;
         Instant boundary;
-        RuleCompilationSnapshot.SourceStartProof proof;
+        RuleStartCheckpoint.SourceProof proof;
         try {
             account = UUID.fromString(readSet.path("account").textValue());
             from = Instant.parse(readSet.path("from").textValue());
             boundary = Instant.parse(readSet.path("boundary").textValue());
-            proof = new RuleCompilationSnapshot.SourceStartProof(
+            proof = new RuleStartCheckpoint.SourceProof(
                 UUID.fromString(readSet.path("binding").textValue()),
                 readSet.path("schemaRevision").longValue(),
                 UUID.fromString(readSet.path("proofId").textValue())
@@ -275,7 +288,11 @@ final class ReviewedRuleCompilation {
             lookups
         );
         var circles = compilationCircles(authorization, account, readSet);
-        var validation = snapshot.bundleValidation(compiler, prepared, circles);
+        var validation = new RuleBundleValidation(snapshot).bundleValidation(
+            compiler,
+            prepared,
+            circles
+        );
         var canonical = CompilationBundle.seal(
             account,
             new UUID(0, 0),
@@ -345,7 +362,7 @@ final class ReviewedRuleCompilation {
 
     void verifyBundleCircles(String authorization, CompilationBundle bundle) {
         for (var pin : bundle.json().at("/ownerValidation/execution/resourceRevisions")) {
-            if (!"SPATIAL_FEATURE".equals(pin.path("kind").textValue())) continue;
+            if (!ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) continue;
             var current = circle(
                 authorization,
                 bundle.accountId(),

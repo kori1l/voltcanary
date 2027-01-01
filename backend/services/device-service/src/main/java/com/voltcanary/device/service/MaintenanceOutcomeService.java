@@ -1,9 +1,11 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Account;
 import com.voltcanary.device.domain.Device;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenanceOutcome;
 import com.voltcanary.device.domain.MaintenanceOutcomePolicy;
@@ -11,10 +13,12 @@ import com.voltcanary.device.domain.MaintenanceWindow;
 import com.voltcanary.device.dto.MaintenanceOutcomeRequest;
 import com.voltcanary.device.dto.MaintenanceOutcomeResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.MaintenanceOperationRepository;
 import com.voltcanary.device.repository.MaintenanceOutcomeRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,11 +34,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class MaintenanceOutcomeService {
 
     private final AccountService accountService;
-    private final DeviceService deviceService;
+    private final OwnedDevices ownedDevices;
     private final MaintenanceOperationRepository operationRepository;
     private final MaintenanceWindowRepository windowRepository;
     private final MaintenanceOutcomeRepository outcomeRepository;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<MaintenanceOutcomeResponse> list(AuthenticatedUser user, UUID operationId) {
@@ -61,7 +66,7 @@ public class MaintenanceOutcomeService {
     ) {
         Account account = accountService.currentAccount(user);
         MaintenanceOperation operation = loadOperation(account.getId(), operationId);
-        Device device = deviceService.findOwned(user, request.deviceId());
+        Device device = ownedDevices.find(user, request.deviceId());
         MaintenanceWindow window = loadWindow(
             operation,
             device.getId(),
@@ -69,7 +74,7 @@ public class MaintenanceOutcomeService {
         );
         validateRequest(request);
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         MaintenanceOutcome outcome = new MaintenanceOutcome();
         outcome.setId(UUID.randomUUID());
         outcome.setAccountId(account.getId());
@@ -87,8 +92,7 @@ public class MaintenanceOutcomeService {
         auditService.record(
             user,
             saved.getAccountId(),
-            "MAINTENANCE_OUTCOME_CREATED",
-            "MAINTENANCE_OUTCOME",
+            AuditedAction.MAINTENANCE_OUTCOME_CREATED,
             saved.getId()
         );
         return toResponse(saved);
@@ -103,7 +107,7 @@ public class MaintenanceOutcomeService {
         Account account = accountService.currentAccount(user);
         MaintenanceOutcome outcome = loadOwned(account.getId(), outcomeId);
         MaintenanceOperation operation = loadOperation(account.getId(), outcome.getOperationId());
-        Device device = deviceService.findOwned(user, request.deviceId());
+        Device device = ownedDevices.find(user, request.deviceId());
         MaintenanceWindow window = loadWindow(
             operation,
             device.getId(),
@@ -115,15 +119,14 @@ public class MaintenanceOutcomeService {
         outcome.setMaintenanceWindowId(window == null ? null : window.getId());
         applyRequest(outcome, request);
         outcome.setUpdatedBy(user.id());
-        outcome.setUpdatedAt(Instant.now());
+        outcome.setUpdatedAt(clock.instant());
         outcome.setVersion(outcome.getVersion() + 1);
 
         MaintenanceOutcome saved = outcomeRepository.save(outcome);
         auditService.record(
             user,
             saved.getAccountId(),
-            "MAINTENANCE_OUTCOME_UPDATED",
-            "MAINTENANCE_OUTCOME",
+            AuditedAction.MAINTENANCE_OUTCOME_UPDATED,
             saved.getId()
         );
         return toResponse(saved);
@@ -154,17 +157,19 @@ public class MaintenanceOutcomeService {
 
     private MaintenanceOperation loadOperation(UUID accountId, UUID operationId) {
         if (operationId == null) {
-            throw new IllegalArgumentException("operationId is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, "operationId");
         }
         return operationRepository
             .findByIdAndAccountId(operationId, accountId)
-            .orElseThrow(() -> new NotFoundException("Maintenance operation not found"));
+            .orElseThrow(() ->
+                new NotFoundException(DeviceMessages.MAINTENANCE_OPERATION_NOT_FOUND)
+            );
     }
 
     private MaintenanceOutcome loadOwned(UUID accountId, UUID outcomeId) {
         return outcomeRepository
             .findByIdAndAccountId(outcomeId, accountId)
-            .orElseThrow(() -> new NotFoundException("Maintenance outcome not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.MAINTENANCE_OUTCOME_NOT_FOUND));
     }
 
     private MaintenanceWindow loadWindow(
@@ -179,18 +184,18 @@ public class MaintenanceOutcomeService {
                 .filter(window -> deviceId.equals(window.getDeviceId()))
                 .findFirst()
                 .orElseThrow(() ->
-                    new IllegalArgumentException("Device is not part of the maintenance operation")
+                    new InvalidRequestException(DeviceMessages.DEVICE_NOT_IN_OPERATION)
                 );
         }
         MaintenanceWindow window = windowRepository
             .findById(maintenanceWindowId)
-            .orElseThrow(() -> new NotFoundException("Maintenance window not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.MAINTENANCE_WINDOW_NOT_FOUND));
         if (
             !operation.getAccountId().equals(window.getAccountId()) ||
             !operation.getId().equals(window.getOperationId()) ||
             !deviceId.equals(window.getDeviceId())
         ) {
-            throw new NotFoundException("Maintenance window not found");
+            throw new NotFoundException(DeviceMessages.MAINTENANCE_WINDOW_NOT_FOUND);
         }
         return window;
     }
@@ -234,21 +239,19 @@ public class MaintenanceOutcomeService {
 
     private void validateRequest(MaintenanceOutcomeRequest request) {
         if (request.observedAt() == null) {
-            throw new IllegalArgumentException("observedAt is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, "observedAt");
         }
         if (request.outcomeType() == null) {
-            throw new IllegalArgumentException("outcomeType is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, "outcomeType");
         }
         if (request.resolvedAt() != null && request.resolvedAt().isBefore(request.observedAt())) {
-            throw new IllegalArgumentException("resolvedAt must not be before observedAt");
+            throw new InvalidRequestException(DeviceMessages.RESOLVED_BEFORE_OBSERVED);
         }
         if (
             request.downtimeMinutes() != null &&
             request.downtimeMinutes() < MaintenanceOutcomePolicy.MIN_DOWNTIME_MINUTES
         ) {
-            throw new IllegalArgumentException(
-                "downtimeMinutes must be greater than or equal to 0"
-            );
+            throw new InvalidRequestException(DeviceMessages.DOWNTIME_NEGATIVE);
         }
         double confidence =
             request.confidence() == null
@@ -259,7 +262,7 @@ public class MaintenanceOutcomeService {
             confidence < MaintenanceOutcomePolicy.MIN_CONFIDENCE ||
             confidence > MaintenanceOutcomePolicy.MAX_CONFIDENCE
         ) {
-            throw new IllegalArgumentException("confidence must be between 0 and 1");
+            throw new InvalidRequestException(DeviceMessages.CONFIDENCE_OUT_OF_RANGE);
         }
     }
 
@@ -294,9 +297,7 @@ public class MaintenanceOutcomeService {
         }
         String normalized = value.trim();
         if (normalized.length() > maxLength) {
-            throw new IllegalArgumentException(
-                field + " must be at most " + maxLength + " characters"
-            );
+            throw new InvalidRequestException(DeviceMessages.FIELD_TOO_LONG, field, maxLength);
         }
         return normalized;
     }
@@ -309,8 +310,9 @@ public class MaintenanceOutcomeService {
             limit < MaintenanceOutcomePolicy.MIN_CHANGE_ROWS ||
             limit > MaintenanceOutcomePolicy.MAX_CHANGE_ROWS
         ) {
-            throw new IllegalArgumentException(
-                "limit must be between 1 and " + MaintenanceOutcomePolicy.MAX_CHANGE_ROWS
+            throw new InvalidRequestException(
+                DeviceMessages.LIMIT_OUT_OF_RANGE,
+                MaintenanceOutcomePolicy.MAX_CHANGE_ROWS
             );
         }
         return limit;

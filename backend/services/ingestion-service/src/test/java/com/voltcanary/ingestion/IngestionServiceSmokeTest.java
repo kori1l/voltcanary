@@ -19,7 +19,7 @@ import org.springframework.http.ResponseEntity;
         "app.ingestion.redis-rate-limit-enabled=false",
         "app.ingestion.multi-replica-mode=false",
         "app.ingestion.local-correctness-state-enabled=true",
-        "spring.kafka.bootstrap-servers=localhost:19092",
+        "spring.kafka.bootstrap-servers=127.0.0.1:1",
     }
 )
 class IngestionServiceSmokeTest {

@@ -2,7 +2,9 @@ package com.voltcanary.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.analytics.repository.DeviceHistoryRepository;
 import com.voltcanary.analytics.service.DeviceHistoryDeletion;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -26,7 +28,10 @@ class DeviceHistoryDeletionTest {
         Flyway.configure().dataSource(source).load().migrate();
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-        var history = new DeviceHistoryDeletion(jdbc);
+        var history = new DeviceHistoryDeletion(
+            new DeviceHistoryRepository(jdbc),
+            new JdbcDeviceFence(jdbc)
+        );
         UUID retained = UUID.randomUUID(),
             purged = UUID.randomUUID(),
             untouched = UUID.randomUUID();
@@ -101,7 +106,10 @@ class DeviceHistoryDeletionTest {
         Flyway.configure().dataSource(source).load().migrate();
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-        var history = new DeviceHistoryDeletion(jdbc);
+        var history = new DeviceHistoryDeletion(
+            new DeviceHistoryRepository(jdbc),
+            new JdbcDeviceFence(jdbc)
+        );
         UUID account = UUID.randomUUID(),
             dataset = UUID.randomUUID(),
             version = UUID.randomUUID(),
@@ -128,7 +136,7 @@ class DeviceHistoryDeletionTest {
         tx.executeWithoutResult(status -> history.close(device, false));
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             tx.executeWithoutResult(status -> history.close(device, true))
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         tx.executeWithoutResult(status -> assertThat(history.writable(device)).isFalse());
         assertThat(
             jdbc.queryForObject(

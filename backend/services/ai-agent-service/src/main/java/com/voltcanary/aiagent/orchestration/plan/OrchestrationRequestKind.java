@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.orchestration.plan;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
 
 /** Closed persisted protocol vocabulary, independent of plan and action lifecycles. */
 public enum OrchestrationRequestKind {

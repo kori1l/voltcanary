@@ -2,6 +2,7 @@ package com.voltcanary.dashboard.port;
 
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
+import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
@@ -71,5 +72,11 @@ public interface DashboardStorage {
         Instant now
     );
     void saveIdempotency(DashboardActor actor, String route, String keyHash, Idempotency outcome);
-    void audit(DashboardActor actor, UUID id, int revision, String action, Instant at);
+    void audit(
+        DashboardActor actor,
+        UUID id,
+        int revision,
+        DashboardLifecycleAction action,
+        Instant at
+    );
 }

@@ -1,30 +1,34 @@
 package com.voltcanary.aiagent.conversation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Conversation;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Message;
 import com.voltcanary.aiagent.conversation.ConversationContracts.Page;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.JdbcInsertIfAbsent;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Short serialized writes; provider and domain calls always happen outside these transactions. */
 @Repository
@@ -47,9 +51,10 @@ public class ConversationStore {
     private final TransactionTemplate transactions;
     private final ConversationProperties properties;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public Conversation create(Scope user, UUID id) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         JdbcInsertIfAbsent.insert(
             jdbc,
             "ai_conversations",
@@ -85,10 +90,9 @@ public class ConversationStore {
             id,
             user.userId(),
             user.accountId(),
-            time(Instant.now())
+            time(clock.instant())
         );
-        if (result.isEmpty()) throw new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
+        if (result.isEmpty()) throw AiAgentFailure.CONVERSATION_NOT_FOUND.because(
             "Conversation unavailable"
         );
         return result.getFirst();
@@ -99,7 +103,7 @@ public class ConversationStore {
         Conversation cursor = before == null ? null : get(user, before);
         String where = cursor == null ? "" : " and (created_at<? or (created_at=? and id<?))";
         var params = new java.util.ArrayList<Object>(
-            List.of(user.userId(), user.accountId(), time(Instant.now()))
+            List.of(user.userId(), user.accountId(), time(clock.instant()))
         );
         if (cursor != null) params.addAll(
             List.of(time(cursor.createdAt()), time(cursor.createdAt()), cursor.id())
@@ -132,7 +136,7 @@ public class ConversationStore {
             (row, index) -> row.getObject(1, UUID.class),
             user.userId(),
             user.accountId(),
-            time(Instant.now())
+            time(clock.instant())
         );
         return rows.isEmpty() ? null : rows.getFirst();
     }
@@ -204,7 +208,7 @@ public class ConversationStore {
             if (pending != null && pending > NO_MATCHING_ROWS) throw conflict(
                 "Conversation has a pending request; reload its status"
             );
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             jdbc.update(
                 "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,lease_until) values(?,?,?,?,?)",
                 id,
@@ -310,7 +314,7 @@ public class ConversationStore {
                 (row, index) -> row.getObject(1, UUID.class),
                 id,
                 ConversationRequestStatus.PENDING.name(),
-                time(Instant.now())
+                time(clock.instant())
             );
             for (UUID request : interrupted) {
                 jdbc.update(
@@ -335,6 +339,9 @@ public class ConversationStore {
                 join ai_conversation_messages m on m.plan_id=p.id
                 where m.conversation_id=? and p.user_id=? and p.account_id=?
                 and p.status not in (?,?,?)
+                and not exists (select 1 from ai_conversation_messages recorded
+                where recorded.conversation_id=m.conversation_id and recorded.plan_id=p.id
+                and recorded.kind=? and recorded.outcome=p.status)
                 """,
                 (row, index) ->
                     new Receipt(
@@ -347,7 +354,8 @@ public class ConversationStore {
                 user.accountId(),
                 ReviewedPlanStatus.READY.name(),
                 ReviewedPlanStatus.NEEDS_INPUT.name(),
-                ReviewedPlanStatus.RUNNING.name()
+                ReviewedPlanStatus.RUNNING.name(),
+                ConversationMessageKind.EXECUTION.name()
             );
             for (var receipt : receipts) {
                 UUID receiptEvent = UUID.nameUUIDFromBytes(
@@ -355,15 +363,7 @@ public class ConversationStore {
                         java.nio.charset.StandardCharsets.UTF_8
                     )
                 );
-                Integer count = jdbc.queryForObject(
-                    "select count(*) from ai_conversation_messages where conversation_id=? and plan_id=? and kind=? and outcome=?",
-                    Integer.class,
-                    id,
-                    receipt.plan(),
-                    ConversationMessageKind.EXECUTION.name(),
-                    receipt.status().name()
-                );
-                if (count != null && count == NO_MATCHING_ROWS) append(
+                append(
                     id,
                     receiptEvent,
                     ConversationMessageKind.EXECUTION,
@@ -462,14 +462,15 @@ public class ConversationStore {
                 receipt.status() +
                 (summaries.isEmpty() ? "" : "\n\n" + String.join("\n\n", summaries))
             );
-        } catch (Exception invalid) {
+        } catch (Exception unreadable) {
+            // The recorded status is still true when the stored details cannot be shown.
             return AssistantMessages.EXECUTION_RESULT.text() + receipt.status();
         }
     }
 
     @Scheduled(fixedDelayString = "${app.ai.conversations.cleanup-delay:3600000}")
     public void purge() {
-        jdbc.update("delete from ai_conversations where expires_at<?", time(Instant.now()));
+        jdbc.update("delete from ai_conversations where expires_at<?", time(clock.instant()));
     }
 
     private void lock(Scope user, UUID id) {
@@ -479,10 +480,9 @@ public class ConversationStore {
             id,
             user.userId(),
             user.accountId(),
-            time(Instant.now())
+            time(clock.instant())
         );
-        if (rows.isEmpty()) throw new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
+        if (rows.isEmpty()) throw AiAgentFailure.CONVERSATION_NOT_FOUND.because(
             "Conversation unavailable"
         );
     }
@@ -503,7 +503,7 @@ public class ConversationStore {
         );
         long next = (revision == null ? INITIAL_REVISION : revision) + REVISION_STEP;
         String safe = ConversationRedaction.text(text);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         jdbc.update(
             """
             insert into ai_conversation_messages(id,conversation_id,sequence,request_id,role,kind,display_text,redacted,
@@ -562,10 +562,9 @@ public class ConversationStore {
     }
 
     private int size(int limit) {
-        if (limit < MIN_PAGE_SIZE || limit > MAX_PAGE_SIZE) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Page size must be 1..100"
-        );
+        if (
+            limit < MIN_PAGE_SIZE || limit > MAX_PAGE_SIZE
+        ) throw AiAgentFailure.PAGE_INVALID.because("Page size must be 1..100");
         return limit;
     }
 
@@ -573,7 +572,7 @@ public class ConversationStore {
         return Timestamp.from(instant);
     }
 
-    private ResponseStatusException conflict(String text) {
-        return new ResponseStatusException(HttpStatus.CONFLICT, text);
+    private ApplicationFailure conflict(String text) {
+        return AiAgentFailure.CONVERSATION_CONFLICT.because(text);
     }
 }

@@ -1,5 +1,6 @@
+import { ResourceStatus, type SectionResource } from "./useSectionResource";
+import { isOneOf } from "../shared/valueMembership";
 import { Trans, useTranslation } from "react-i18next";
-import type { SectionResource } from "./useSectionResource";
 import { EvidenceAge } from "./EvidenceAge";
 
 export function SectionFeedback({
@@ -19,28 +20,33 @@ export function SectionFeedback({
 }) {
   const { t } = useTranslation();
   const showTimestamp = Boolean(
-    resource.receivedAt && (showFreshness || resource.status === "stale" || resource.refreshing),
+    resource.receivedAt &&
+    (showFreshness || resource.status === ResourceStatus.STALE || resource.refreshing),
   );
   if (
-    !["idle", "loading", "waiting-dependency"].includes(resource.status) &&
+    !isOneOf(resource.status, [
+      ResourceStatus.IDLE,
+      ResourceStatus.LOADING,
+      ResourceStatus.WAITING_DEPENDENCY,
+    ]) &&
     !resource.error &&
     !showTimestamp &&
-    !(resource.status === "empty" && emptyMessage)
+    !(resource.status === ResourceStatus.EMPTY && emptyMessage)
   )
     return null;
   return (
     <div className="section-feedback" aria-busy={resource.refreshing}>
-      {resource.status === "loading" ? (
+      {resource.status === ResourceStatus.LOADING ? (
         <p role="status">
           <Trans i18nKey="components.loading" values={{ value0: label }} />
         </p>
       ) : null}
-      {resource.status === "idle" ? (
+      {resource.status === ResourceStatus.IDLE ? (
         <p>
           <Trans i18nKey="components.notRequested2" values={{ value0: label }} />
         </p>
       ) : null}
-      {resource.status === "waiting-dependency" ? (
+      {resource.status === ResourceStatus.WAITING_DEPENDENCY ? (
         <p>
           <Trans i18nKey="components.waitingForDependency2" values={{ value0: label }} />
         </p>
@@ -53,14 +59,18 @@ export function SectionFeedback({
       ) : null}
       {resource.error ? (
         <div
-          className={resource.status === "stale" ? "warning-message" : "error-message"}
+          className={resource.status === ResourceStatus.STALE ? "warning-message" : "error-message"}
           role="alert"
           aria-label={
             context ? t("components.valueForValue", { value0: label, value1: context }) : undefined
           }
         >
           <strong>
-            {label}: {resource.status === "stale" ? "showing stale data" : "unavailable"}.
+            {label}:{" "}
+            {resource.status === ResourceStatus.STALE
+              ? t("components.showingStaleData")
+              : t("components.unavailable")}
+            .
           </strong>{" "}
           {resource.error}
           {onRetry ? (
@@ -80,7 +90,7 @@ export function SectionFeedback({
           ) : null}
         </div>
       ) : null}
-      {resource.status === "empty" && emptyMessage ? (
+      {resource.status === ResourceStatus.EMPTY && emptyMessage ? (
         <p className="empty-state" role="status">
           {emptyMessage}
         </p>

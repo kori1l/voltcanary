@@ -9,19 +9,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.repository.AlertRuleRepository;
 import com.voltcanary.alert.service.VariableAnomalyAdmission;
 import com.voltcanary.alert.service.VariableRuleValidation;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.VariableRuleEvidence;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class VariableAnomalyAdmissionTest {
 
@@ -29,7 +30,12 @@ class VariableAnomalyAdmissionTest {
     void delayedRevokedAndEditedRulesCannotCreateAlertsAndOutagesRemainRetryable() {
         var rules = mock(AlertRuleRepository.class);
         var validation = mock(VariableRuleValidation.class);
-        var admission = new VariableAnomalyAdmission(rules, validation, new ObjectMapper());
+        var admission = new VariableAnomalyAdmission(
+            rules,
+            validation,
+            new ObjectMapper(),
+            Clock.systemUTC()
+        );
         UUID ruleId = UUID.randomUUID(),
             device = UUID.randomUUID(),
             account = UUID.randomUUID();
@@ -83,16 +89,14 @@ class VariableAnomalyAdmissionTest {
         assertThat(
             admission.accepts(event(ruleId, device, account, now.minusSeconds(601), evidence))
         ).isFalse();
-        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST))
+        doThrow(new ApplicationFailure(AlertFailure.VARIABLE_RULE_INVALID, "Invalid rule"))
             .when(validation)
             .validate(any(), any(), isNull());
         assertThat(admission.accepts(event)).isFalse();
-        doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
+        doThrow(new ApplicationFailure(AlertFailure.VARIABLE_METADATA_UNAVAILABLE, "Owner is down"))
             .when(validation)
             .validate(any(), any(), isNull());
-        assertThatThrownBy(() -> admission.accepts(event)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> admission.accepts(event)).isInstanceOf(ApplicationFailure.class);
     }
 
     private AnomalyDetectedEvent event(

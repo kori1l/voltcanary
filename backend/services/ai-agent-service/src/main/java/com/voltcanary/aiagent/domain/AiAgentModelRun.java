@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.domain;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -24,7 +26,10 @@ public class AiAgentModelRun {
     private UUID modelConfigId;
     private String providerType;
     private String modelId;
-    private String status;
+
+    @Enumerated(EnumType.STRING)
+    private ModelRunStatus status;
+
     private Integer promptTokens;
     private Integer completionTokens;
     private Integer totalTokens;

@@ -7,6 +7,7 @@ import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
@@ -46,7 +47,10 @@ public class DashboardPreviewController {
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(body);
         } catch (java.io.IOException invalid) {
-            throw new DashboardFailure("VALIDATION_ERROR", "Unsupported preview fields");
+            throw new DashboardFailure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported preview fields"
+            );
         }
         checks.validate(actor, authorization, request.definition());
         return queries.preview(authorization, actor, request.definition());

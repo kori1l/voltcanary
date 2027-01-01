@@ -1,10 +1,12 @@
+import { isOneOf } from "../shared/valueMembership";
+import { AgentTool } from "./agentToolContract";
 import type {
   ConversationRequestStatus,
   ConversationMessageKind,
   ConversationMessageRole,
 } from "./conversationProtocol";
 import type { ConversationResourceStatus } from "./aiAgentApi";
-import { ReviewedPlanStatus } from "./aiAgentApi";
+import { ReviewedPlanStatus, AgentPlanPlanningStatus } from "./aiAgentApi";
 import { t } from "../i18n";
 import { getAgentPlan, type AgentPlan, type DashboardTaskSummary } from "./aiAgentApi";
 import {
@@ -55,9 +57,9 @@ export function dashboardReview(plan: AgentPlan) {
   return (
     plan.actions.some(
       (action) =>
-        ["CREATE_DASHBOARD", "UPDATE_DASHBOARD_DRAFT"].includes(action.tool) &&
+        isOneOf(action.tool, [AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT]) &&
         action.parameters.definition,
-    ) && plan.planningStatus !== "NEEDS_INPUT"
+    ) && plan.planningStatus !== AgentPlanPlanningStatus.NEEDS_INPUT
   );
 }
 export function reviewSelection(plan: AgentPlan, previous?: Conversation) {

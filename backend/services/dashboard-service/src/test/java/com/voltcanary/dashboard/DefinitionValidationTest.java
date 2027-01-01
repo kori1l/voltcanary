@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -89,7 +90,7 @@ class DefinitionValidationTest {
                     )
                 )
             );
-            assertEquals("VALIDATION_ERROR", failure.code());
+            assertEquals(DashboardFailureCode.VALIDATION_ERROR, failure.code());
         }
     }
 

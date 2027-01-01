@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.analytics.vcl.adapter.JdbcCompilationBundleStore;
 import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
 import com.voltcanary.analytics.vcl.adapter.WorkerGrantReads;
@@ -14,6 +13,7 @@ import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import java.net.InetSocketAddress;
@@ -226,21 +226,26 @@ class WorkerGrantReadsTest {
                 .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
             properties.getAlertService().setTimeout(Duration.ofSeconds(2));
             var worker = new WorkerGrantReads(
-                database,
-                JacksonRestClients.builder(),
-                properties,
-                new VclWorkerIdentityProperties(Base64.getEncoder().encodeToString(key), "worker-1")
-            );
-            assertEquals(grant, worker.read(account, active.epoch()).id());
-            var policies = new WorkerPolicyReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(
                     Base64.getEncoder().encodeToString(key),
                     "worker-1"
                 ),
-                worker
+                Clock.systemUTC()
+            );
+            assertEquals(grant, worker.read(account, active.epoch()).id());
+            var policies = new WorkerPolicyReads(
+                registry,
+                JacksonRestClients.builder(),
+                properties,
+                new VclWorkerIdentityProperties(
+                    Base64.getEncoder().encodeToString(key),
+                    "worker-1"
+                ),
+                worker,
+                Clock.systemUTC()
             );
             assertEquals(policy, policies.read(account, active.epoch(), policy).id());
             assertEquals(

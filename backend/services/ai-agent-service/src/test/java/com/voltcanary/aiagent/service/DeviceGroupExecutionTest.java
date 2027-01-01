@@ -17,9 +17,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.voltcanary.aiagent.adapter.JdbcPlanStore;
 import com.voltcanary.aiagent.audit.AuditLogger;
-import com.voltcanary.aiagent.config.AiAgentProperties;
-import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.config.ToolExecutorFixture;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -27,13 +28,18 @@ import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
-import com.voltcanary.aiagent.nativeops.NativeTableExecutor;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.web.Commercial;
 import com.voltcanary.common.web.CommercialClient;
 import com.voltcanary.common.web.JacksonRestClients;
 import com.voltcanary.common.web.UsageDenied;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,12 +55,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.server.ResponseStatusException;
 
 class DeviceGroupExecutionTest {
 
@@ -117,10 +121,11 @@ class DeviceGroupExecutionTest {
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V002__durable_reviewed_plans.sql")
         ).execute(source);
-        var store = new PlanStore(
+        var store = new JdbcPlanStore(
             jdbc,
             JsonMapper.builder().findAndAddModules().build(),
-            new AiTaskProperties()
+            new AiTaskProperties(),
+            Clock.systemUTC()
         );
         store.save(plan, new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of()));
 
@@ -128,13 +133,10 @@ class DeviceGroupExecutionTest {
         owner = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDeviceBaseUrl("http://devices");
-        var executor = new ToolExecutor(
+        var executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            mock(DashboardCreationExecutor.class),
-            new ActionExecutionBoundary(),
-            new DeviceSetupExecutor(builder, properties, List.of()),
-            mock(NativeTableExecutor.class)
+            new DeviceSetupExecutor(builder, properties, List.of())
         );
         when(contexts.scope(actor, TOKEN)).thenReturn(scope);
         when(commercial.require(any())).thenReturn(
@@ -154,13 +156,19 @@ class DeviceGroupExecutionTest {
         orchestrator = new AiAgentOrchestrator(
             mock(CreationTaskPlanning.class),
             store,
-            executor,
             mock(AuditLogger.class),
             contexts,
-            new CreationReconciliation(executor),
-            mock(PlanClarifications.class)
+            mock(PlanClarifications.class),
+            new ReviewedActionExecution(
+                store,
+                executor,
+                mock(AuditLogger.class),
+                contexts,
+                new CreationReconciliation(executor),
+                commercial,
+                Clock.systemUTC()
+            )
         );
-        ReflectionTestUtils.setField(orchestrator, "commercial", commercial);
     }
 
     @Test
@@ -249,8 +257,8 @@ class DeviceGroupExecutionTest {
                     approval.version(),
                     approval.digest()
                 )
-            ).isInstanceOfSatisfying(ResponseStatusException.class, refused ->
-                assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT)
+            ).isInstanceOfSatisfying(ApplicationFailure.class, refused ->
+                assertThat(refused.kind()).isEqualTo(FailureKind.CONFLICT)
             );
         }
         verifyNoInteractions(commercial);
@@ -260,9 +268,9 @@ class DeviceGroupExecutionTest {
     @Test
     void lostPermissionAndExhaustedCapacityLeaveTheReviewUnstarted() {
         when(contexts.scope(actor, TOKEN)).thenThrow(
-            new ResponseStatusException(HttpStatus.FORBIDDEN)
+            AiAgentFailure.ACTIVE_ACCOUNT_REQUIRED.because("unavailable")
         );
-        assertThatThrownBy(this::execute).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(this::execute).isInstanceOf(ApplicationFailure.class);
         verifyNoInteractions(commercial);
 
         reset(contexts);

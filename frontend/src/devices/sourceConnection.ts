@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiRequest } from "../api/client";
 import { t } from "../i18n";
+import { DataSourceProtocol, DataSourceType } from "./deviceContract";
 import type { DataSource } from "./devicesApi";
 
 export enum Connector {
@@ -9,24 +10,8 @@ export enum Connector {
   Opc = "OPC_UA",
 }
 export const connectorSchema = z.enum(Connector);
-export enum SourceKind {
-  SmartPlug = "SMART_PLUG",
-  Sensor = "SENSOR",
-  Simulator = "SIMULATOR",
-  Mqtt = "MQTT",
-  Api = "API",
-  Csv = "CSV",
-  Custom = "CUSTOM",
-}
-export enum SourceProtocol {
-  Rest = "REST",
-  Mqtt = "MQTT",
-  Csv = "CSV",
-  Webhook = "WEBHOOK",
-  Vendor = "VENDOR_API",
-}
-export const sourceProtocolSchema = z.union([z.enum(SourceProtocol), connectorSchema]);
-export const sourceKindSchema = z.enum(SourceKind);
+export const sourceProtocolSchema = z.enum(DataSourceProtocol);
+export const sourceKindSchema = z.enum(DataSourceType);
 export enum SourceStatus {
   Active = "ACTIVE",
   Disabled = "DISABLED",

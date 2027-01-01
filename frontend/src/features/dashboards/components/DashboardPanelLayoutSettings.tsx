@@ -1,3 +1,8 @@
+import {
+  MoveDirection,
+  relativePlacementReason,
+  RelativePosition,
+} from "../model/dashboardLayoutCommands";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useRef } from "react";
 import type {
@@ -6,13 +11,8 @@ import type {
   DashboardScreen,
 } from "../../../dashboards/dashboardsApi";
 import { workingGrid } from "../model/dashboardGrid";
-import {
-  relativePlacementReason,
-  resolveLayout,
-  widgetSize,
-  widgetDefaultSize,
-  type RelativePosition,
-} from "../model/dashboardLayout";
+import { resolveLayout } from "../model/dashboardLayout";
+import { widgetSize, widgetDefaultSize } from "../model/widgetSizes";
 
 type Props = {
   definition: DashboardDefinition;
@@ -22,7 +22,7 @@ type Props = {
   screenId: string;
   disabled: boolean;
   limitReached: boolean;
-  onMove: (direction: "up" | "down" | "left" | "right") => void;
+  onMove: (direction: MoveDirection) => void;
   onResize: (w: number, h: number) => void;
   onPlace: (anchor: string, direction: RelativePosition) => void;
   onScreen: (id: string) => void;
@@ -30,6 +30,20 @@ type Props = {
   onDuplicate: () => void;
   onDelete: () => void;
 };
+const moveNames = {
+  up: "features.moveUp",
+  down: "features.moveDown",
+  left: "features.moveLeft",
+  right: "features.moveRight",
+} as const;
+
+const positionNames = {
+  above: "features.above",
+  below: "features.below",
+  left: "aiAgent.left",
+  right: "aiAgent.right",
+} as const;
+
 export function DashboardPanelLayoutSettings({
   definition,
   id,
@@ -50,7 +64,7 @@ export function DashboardPanelLayoutSettings({
   const widthInput = useRef<HTMLInputElement>(null),
     heightInput = useRef<HTMLInputElement>(null);
   const [anchor, setAnchor] = useState(""),
-    [direction, setDirection] = useState<RelativePosition>("below");
+    [direction, setDirection] = useState<RelativePosition>(RelativePosition.BELOW);
   const widget = definition.widgets.find((w) => w.id === id);
   if (!widget) return <p>{t("features.updatingPanelLocation")}</p>;
   const totalColumns = workingGrid(definition, breakpoint, id).columns;
@@ -152,23 +166,25 @@ export function DashboardPanelLayoutSettings({
         role="group"
         aria-label={t("features.keyboardMovement")}
       >
-        {(["up", "down", "left", "right"] as const).map((side) => (
+        {(
+          [MoveDirection.UP, MoveDirection.DOWN, MoveDirection.LEFT, MoveDirection.RIGHT] as const
+        ).map((side) => (
           <button
             type="button"
             className="ghost-button"
             key={side}
             disabled={
-              side === "up"
+              side === MoveDirection.UP
                 ? index <= 0
-                : side === "down"
+                : side === MoveDirection.DOWN
                   ? index < 0 || index === positions.length - 1
-                  : side === "left"
+                  : side === MoveDirection.LEFT
                     ? !position || position.x === 0
                     : !position || position.x + position.w >= totalColumns
             }
             onClick={() => onMove(side)}
           >
-            <Trans i18nKey="features.move2" values={{ value0: side }} />
+            {t(moveNames[side])}
           </button>
         ))}
       </div>
@@ -193,9 +209,9 @@ export function DashboardPanelLayoutSettings({
               value={direction}
               onChange={(e) => setDirection(e.target.value as RelativePosition)}
             >
-              {(["above", "below", "left", "right"] as const).map((side) => (
+              {Object.values(RelativePosition).map((side) => (
                 <option value={side} key={side}>
-                  {side}
+                  {t(positionNames[side])}
                 </option>
               ))}
             </select>

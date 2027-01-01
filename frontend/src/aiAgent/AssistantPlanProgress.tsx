@@ -3,7 +3,7 @@ import {
   StepStatus,
   terminalPlanStatuses,
   undispatchedStepStatuses,
-  type ControlAction,
+  ControlAction,
 } from "./assistantStates";
 import { AssistantRefinementOutcome } from "./AssistantRefinementOutcome";
 import { DEVICE_GROUP_INTENT } from "./deviceGroup";
@@ -92,7 +92,9 @@ export function AssistantPlanProgress({
                   </li>
                 ))}
               </ul>
-            ) : step.diagnostic ? <p role="status">{step.diagnostic.message}</p> : null}
+            ) : step.diagnostic ? (
+              <p role="status">{step.diagnostic.message}</p>
+            ) : null}
             {step.refinementOutcome ? (
               <AssistantRefinementOutcome
                 outcome={step.refinementOutcome}
@@ -105,7 +107,11 @@ export function AssistantPlanProgress({
               </button>
             ) : null}
             {!terminal && step.status === StepStatus.FAILED ? (
-              <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onControl(ControlAction.RETRY, step.stepId)}
+              >
                 {t(
                   step.intentId === DEVICE_GROUP_INTENT && step.reviewId
                     ? "aiAgent.retryUnfinishedRows"
@@ -114,7 +120,11 @@ export function AssistantPlanProgress({
               </button>
             ) : null}
             {needsReceiptCheck(step.status, busy) && plan.status !== PlanStatus.EXPIRED ? (
-              <button type="button" disabled={busy} onClick={() => onControl("RETRY", step.stepId)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onControl(ControlAction.RETRY, step.stepId)}
+              >
                 {t("aiAgent.checkExecutionResult")}
               </button>
             ) : null}
@@ -122,7 +132,7 @@ export function AssistantPlanProgress({
         ))}
       </ol>
       {!terminal ? (
-        <button type="button" onClick={() => onControl("CANCEL")}>
+        <button type="button" onClick={() => onControl(ControlAction.CANCEL)}>
           {t("aiAgent.cancelPlan")}
         </button>
       ) : null}

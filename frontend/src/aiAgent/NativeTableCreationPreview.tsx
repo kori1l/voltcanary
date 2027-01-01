@@ -1,3 +1,7 @@
+import {
+  NATIVE_LANGUAGE_VERSION,
+  NativeDocumentKind,
+} from "../features/native-data/nativeDocumentContract";
 import { useTranslation } from "react-i18next";
 import type { AgentAction } from "./aiAgentApi";
 import {
@@ -15,7 +19,8 @@ export function nativeTableDefinition(action: AgentAction) {
   )
     return null;
   const value = document as Record<string, unknown>;
-  if (value.language !== "VCL/1" || value.kind !== "COLLECTION") return null;
+  if (value.language !== NATIVE_LANGUAGE_VERSION || value.kind !== NativeDocumentKind.COLLECTION)
+    return null;
   return readNativeCollectionDefinition(value.spec);
 }
 

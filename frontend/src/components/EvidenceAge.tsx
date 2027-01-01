@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEvidenceClock } from "./useEvidenceClock";
 import { TimeDisplay } from "./TimeDisplay";
 
@@ -16,7 +17,7 @@ export function EvidenceAge({ value }: { value: string | null | undefined }) {
   return (
     <span>
       <TimeDisplay value={value} />
-      {Number.isFinite(measured) ? ` · ${age} ago` : ""}
+      {Number.isFinite(measured) ? ` · ${t("components.valueAgo", { value0: age })}` : ""}
     </span>
   );
 }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardEnergyBatchReadRequest;
 import com.voltcanary.common.web.DashboardEnergyReadRequest;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +39,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @org.junit.jupiter.api.Tag("docker")
 class EnergyReadingSelectionTest {
@@ -139,7 +142,12 @@ class EnergyReadingSelectionTest {
         insert(account, 600, 999999, "source", "OK", "Wh");
         jdbc.execute("VACUUM ANALYZE telemetry.measurements");
         repository = spy(new EnergyReadingRepository(jdbc));
-        service = new EnergyPeriodReadService(repository, mapper);
+        service = new EnergyPeriodReadService(
+            repository,
+            mapper,
+            java.time.Clock.systemUTC(),
+            new com.voltcanary.telemetry.service.EnergyPeriodEvidence(mapper)
+        );
     }
 
     private static Connection counted(Connection connection) {
@@ -184,8 +192,16 @@ class EnergyReadingSelectionTest {
 
     private List<EnergyMeterDefinition> history() {
         var events = List.of(
-            new EnergyMeterDefinition.CounterEvent(base.plusSeconds(7200), "RESET", null),
-            new EnergyMeterDefinition.CounterEvent(base.plusSeconds(14400), "ROLLOVER", 1200.0)
+            new EnergyMeterDefinition.CounterEvent(
+                base.plusSeconds(7200),
+                EnergyMeterDefinition.EventKind.RESET,
+                null
+            ),
+            new EnergyMeterDefinition.CounterEvent(
+                base.plusSeconds(14400),
+                EnergyMeterDefinition.EventKind.ROLLOVER,
+                1200.0
+            )
         );
         return List.of(
             new EnergyMeterDefinition(
@@ -193,7 +209,7 @@ class EnergyReadingSelectionTest {
                 firstPhysical,
                 null,
                 "source",
-                "COUNTER_DELTA",
+                EnergyMeterDefinition.Method.COUNTER_DELTA,
                 900,
                 base.minusSeconds(172800),
                 base.plusSeconds(5700),
@@ -204,7 +220,7 @@ class EnergyReadingSelectionTest {
                 firstPhysical,
                 null,
                 "source",
-                "COUNTER_DELTA",
+                EnergyMeterDefinition.Method.COUNTER_DELTA,
                 1200,
                 base.plusSeconds(5700),
                 base.plusSeconds(10800),
@@ -215,7 +231,7 @@ class EnergyReadingSelectionTest {
                 replacement,
                 null,
                 "source",
-                "COUNTER_DELTA",
+                EnergyMeterDefinition.Method.COUNTER_DELTA,
                 900,
                 base.plusSeconds(10800),
                 base.plusSeconds(21600),
@@ -226,7 +242,7 @@ class EnergyReadingSelectionTest {
                 UUID.nameUUIDFromBytes("aux".getBytes()),
                 null,
                 "aux",
-                "POWER_INTEGRAL",
+                EnergyMeterDefinition.Method.POWER_INTEGRAL,
                 900,
                 base.plusSeconds(21600),
                 null,
@@ -449,7 +465,7 @@ class EnergyReadingSelectionTest {
             true
         );
         assertThatThrownBy(() -> repository.readSelected(account, List.of(range)))
-            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("500000");
         var tooMany = java.util.stream.IntStream.range(0, 10001)
             .mapToObj(index ->
@@ -465,7 +481,7 @@ class EnergyReadingSelectionTest {
             .toList();
         selects.set(0);
         assertThatThrownBy(() -> repository.readSelected(account, tooMany))
-            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("10000");
         assertThat(selects.get()).isZero();
     }
@@ -511,9 +527,10 @@ class EnergyReadingSelectionTest {
                 last++;
             Instant physicalFrom = history.get(first).effectiveFrom(),
                 physicalTo = history.get(last).effectiveTo();
-            String metric = epoch.authoritativeMethod().equals("COUNTER_DELTA")
-                ? "energyWh"
-                : "activePowerW";
+            String metric =
+                epoch.authoritativeMethod() == EnergyMeterDefinition.Method.COUNTER_DELTA
+                    ? "energyWh"
+                    : "activePowerW";
             var samples = broad
                 .stream()
                 .filter(
@@ -542,7 +559,7 @@ class EnergyReadingSelectionTest {
                 .map(event ->
                     new LegacyEnergyPeriodCalculator.CounterEvent(
                         event.at(),
-                        LegacyEnergyPeriodCalculator.EventKind.valueOf(event.kind()),
+                        LegacyEnergyPeriodCalculator.EventKind.valueOf(event.kind().name()),
                         event.rolloverWh()
                     )
                 )
@@ -558,7 +575,7 @@ class EnergyReadingSelectionTest {
                 start,
                 end,
                 new LegacyEnergyPeriodCalculator.Policy(
-                    LegacyEnergyPeriodCalculator.Method.valueOf(epoch.authoritativeMethod()),
+                    LegacyEnergyPeriodCalculator.Method.valueOf(epoch.authoritativeMethod().name()),
                     epoch.sourceId(),
                     epoch.maxGapSeconds(),
                     events
@@ -569,7 +586,7 @@ class EnergyReadingSelectionTest {
                 .put("revision", epoch.revision())
                 .put("physicalMeterId", epoch.physicalMeterId().toString())
                 .put("sourceId", epoch.sourceId())
-                .put("method", epoch.authoritativeMethod());
+                .put("method", epoch.authoritativeMethod().name());
             assertThat(period.path("devices").get(0).path("epochs").get(position++)).isEqualTo(
                 evidence
             );

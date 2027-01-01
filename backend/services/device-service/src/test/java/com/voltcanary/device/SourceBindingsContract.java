@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
 import com.voltcanary.common.web.JacksonRestClients;
@@ -17,16 +18,20 @@ import com.voltcanary.common.events.device.DataSourceType;
 import com.voltcanary.device.domain.DeviceDeletionStatus;
 import com.voltcanary.device.dto.DataSourceRequest;
 import com.voltcanary.device.dto.DeviceRequest;
+import com.voltcanary.device.repository.SourceRuntimeStateRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.AccountService;
 import com.voltcanary.device.service.DataSourceService;
 import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.InternalSourceReads;
+import com.voltcanary.device.service.SourceCredentials;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclJournalCoverage;
 import com.voltcanary.vcl.VclJournalState;
 import com.voltcanary.vcl.VclSourceBindingDescription;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:source-bindings;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.kafka.publish-enabled=false",
         "app.kafka.consume-enabled=false",
@@ -75,6 +81,12 @@ abstract class SourceBindingsContract extends SignedUserTest {
 
     @Autowired
     DataSourceService sources;
+
+    @Autowired
+    SourceCredentials credentials;
+
+    @Autowired
+    InternalSourceReads internalSources;
 
     @Autowired
     AccountService accounts;
@@ -342,7 +354,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
                 .at("/fields/1/type")
                 .textValue()
         );
-        var runtime = mapper.valueToTree(sources.findInternal(f.source()).mapping());
+        var runtime = mapper.valueToTree(internalSources.findInternal(f.source()).mapping());
         assertEquals(2, runtime.at("/bindingSchemaPin/schemaRevision").longValue());
         assertEquals(
             "parse_boolean",
@@ -587,7 +599,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             fixture.source(),
             request(fixture.external(), "switch.open", true)
         );
-        sources.markTokenUsed(fixture.source());
+        credentials.markTokenUsed(fixture.source());
         var second = catalog.describe(fixture.actor().id(), fixture.source(), null);
         assertEquals(first, second);
         assertEquals(1, count(fixture.source()));
@@ -653,7 +665,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         String path = "/data/source-bindings/" + fixture.source();
         var spoofed = new HttpHeaders();
         spoofed.set("X-User-Id", fixture.actor().id().toString());
-        spoofed.set("X-Internal-Service-Token", "dev-internal-token");
+        spoofed.set("X-Internal-Service-Token", IsolatedTestEnvironment.INTERNAL_TOKEN);
         assertEquals(
             HttpStatus.UNAUTHORIZED,
             http
@@ -1151,7 +1163,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
         assertEquals(description.definition(), json(publication.canonicalDefinition()));
         assertFalse(publication.canonicalDefinition().contains("private-adapter-host"));
         assertFalse(publication.canonicalDefinition().contains("private-reference"));
-        var internal = sources.findInternal(fixture.source());
+        var internal = internalSources.findInternal(fixture.source());
         var pin = mapper.convertValue(
             internal.mapping().get("bindingSchemaPin"),
             com.voltcanary.common.events.telemetry.SourceBindingSchemaPin.class
@@ -1169,10 +1181,11 @@ abstract class SourceBindingsContract extends SignedUserTest {
         var account = accounts.findByUserId(fixture.actor().id()).orElseThrow().getId();
         var publisher = new com.voltcanary.device.event.SourceRuntimeConfigEventPublisher(
             outbox,
-            new com.voltcanary.device.config.DeviceKafkaProperties(),
+            new com.voltcanary.device.settings.DeviceKafkaProperties(),
             mapper,
-            jdbc,
-            catalog
+            new SourceRuntimeStateRepository(jdbc),
+            catalog,
+            Clock.systemUTC()
         );
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(ignored ->

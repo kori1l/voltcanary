@@ -18,19 +18,25 @@ public class TelemetryQualityFlagRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public void save(UUID accountId, TelemetryQualityFlag flag) {
-        jdbcTemplate.update(
+    public void saveAll(UUID accountId, List<TelemetryQualityFlag> flags) {
+        if (flags.isEmpty()) return;
+        jdbcTemplate.batchUpdate(
             """
             insert into telemetry_quality_flags (account_id, id, reading_id, device_id, flag, message, created_at)
             values (?, ?, ?, ?, ?, ?, ?)
             """,
-            accountId,
-            flag.getId(),
-            flag.getReadingId(),
-            flag.getDeviceId(),
-            flag.getFlag().name(),
-            flag.getMessage(),
-            Timestamp.from(flag.getCreatedAt())
+            flags
+                .stream()
+                .map(flag -> new Object[] {
+                    accountId,
+                    flag.getId(),
+                    flag.getReadingId(),
+                    flag.getDeviceId(),
+                    flag.getFlag().name(),
+                    flag.getMessage(),
+                    Timestamp.from(flag.getCreatedAt()),
+                })
+                .toList()
         );
     }
 

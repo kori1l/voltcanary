@@ -1,13 +1,17 @@
 package com.voltcanary.telemetry;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.common.web.DashboardPositionReadRequest;
 import com.voltcanary.telemetry.adapter.DashboardReadAuthorization;
 import com.voltcanary.telemetry.adapter.PositionSourceAccess;
 import com.voltcanary.telemetry.controller.DashboardPositionController;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
+import com.voltcanary.telemetry.service.FleetPositionReads;
 import com.voltcanary.telemetry.service.PositionReads;
 import java.time.Instant;
 import java.util.List;
@@ -38,7 +42,9 @@ class DashboardFleetPositionsTest {
         var access = mock(DashboardReadAuthorization.class);
         var sources = mock(PositionSourceAccess.class);
         var reads = mock(PositionReads.class);
-        var controller = new DashboardPositionController(access, sources, reads);
+        var controller = new DashboardPositionController(
+            new FleetPositionReads(access, sources, reads)
+        );
         var request = new DashboardPositionReadRequest(
             scope,
             null,
@@ -46,20 +52,24 @@ class DashboardFleetPositionsTest {
             Map.of(first, "gps-a", second, "gps-b")
         );
         when(access.authorize("internal", "bearer", scope)).thenReturn(List.of(first));
-        assertThatThrownBy(() -> controller.read("internal", "bearer", request)).isInstanceOf(
-            org.springframework.web.server.ResponseStatusException.class
+        assertThatThrownBy(() ->
+            controller.read("internal", "bearer", request)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.POSITION_ACCESS_DENIED)
         );
         verifyNoInteractions(reads, sources);
         when(access.authorize("internal", "bearer", scope)).thenReturn(List.of(first, second));
         doThrow(new IllegalArgumentException("source removed"))
             .when(sources)
-            .require(second, "gps-b");
+            .requireAll(request.vehicleSources());
         assertThatThrownBy(() -> controller.read("internal", "bearer", request)).isInstanceOf(
             IllegalArgumentException.class
         );
         verifyNoInteractions(reads);
         reset(sources);
         controller.read("internal", "bearer", request);
+        verify(sources).requireAll(request.vehicleSources());
+        verifyNoMoreInteractions(sources);
         verify(reads).fleetEvidence(request.vehicleSources(), now.minusSeconds(60), now, now);
         assertThatThrownBy(() ->
             controller.read(
@@ -67,6 +77,8 @@ class DashboardFleetPositionsTest {
                 "bearer",
                 new DashboardPositionReadRequest(scope, null, null, Map.of(first, "gps-a"))
             )
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.POSITION_SCOPE_MISMATCH)
+        );
     }
 }

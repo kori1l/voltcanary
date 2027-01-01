@@ -23,9 +23,11 @@ import com.voltcanary.analytics.dto.MlLifecycleActionRequest;
 import com.voltcanary.analytics.dto.MlModelStatusRequest;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlDeploymentAuditEventRepository;
 import com.voltcanary.analytics.repository.MlDeploymentPolicyRepository;
 import com.voltcanary.analytics.repository.MlModelVersionRepository;
+import com.voltcanary.analytics.repository.MlRegistryFence;
 import com.voltcanary.analytics.repository.PredictionResultRepository;
 import com.voltcanary.analytics.service.MlDemoModelSeeder;
 import com.voltcanary.analytics.service.MlDeploymentAuditWriter;
@@ -33,17 +35,19 @@ import com.voltcanary.analytics.service.MlDeploymentPolicyResolver;
 import com.voltcanary.analytics.service.MlDeploymentPolicyService;
 import com.voltcanary.analytics.service.MlLifecycleConflictException;
 import com.voltcanary.analytics.service.MlModelApprovalGateVerifier;
+import com.voltcanary.analytics.service.MlModelDependencies;
 import com.voltcanary.analytics.service.MlModelLifecycleService;
 import com.voltcanary.analytics.service.MlModelQueryService;
 import com.voltcanary.analytics.service.MlModelRegistryResponseMapper;
 import com.voltcanary.analytics.service.MlModelRegistryService;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.web.server.ResponseStatusException;
 
 class MlModelRegistryServiceTest {
 
@@ -61,7 +65,8 @@ class MlModelRegistryServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MlDeploymentAuditWriter auditWriter = new MlDeploymentAuditWriter(
         auditRepository,
-        objectMapper
+        objectMapper,
+        Clock.systemUTC()
     );
     private final MlModelRegistryResponseMapper mapper = new MlModelRegistryResponseMapper(
         new com.fasterxml.jackson.databind.ObjectMapper()
@@ -70,26 +75,27 @@ class MlModelRegistryServiceTest {
         new MlModelQueryService(
             modelRepository,
             registryProperties,
-            new MlDemoModelSeeder(modelRepository, auditWriter),
+            new MlDemoModelSeeder(modelRepository, auditWriter, Clock.systemUTC()),
             mapper
         ),
         new MlModelLifecycleService(
-            mock(com.voltcanary.analytics.service.MlRegistryFence.class),
-            mock(jakarta.persistence.EntityManager.class),
+            mock(MlRegistryFence.class),
+            mock(ManagedRows.class),
             modelRepository,
-            policyRepository,
-            predictionResultRepository,
+            new MlModelDependencies(policyRepository, predictionResultRepository),
             new MlModelApprovalGateVerifier(objectMapper),
             auditWriter,
-            mapper
+            mapper,
+            Clock.systemUTC()
         ),
         new MlDeploymentPolicyService(
-            mock(com.voltcanary.analytics.service.MlRegistryFence.class),
-            mock(jakarta.persistence.EntityManager.class),
+            mock(MlRegistryFence.class),
+            mock(ManagedRows.class),
             policyRepository,
             modelRepository,
             auditWriter,
-            mapper
+            mapper,
+            Clock.systemUTC()
         ),
         new MlDeploymentPolicyResolver(policyRepository)
     );
@@ -290,7 +296,7 @@ class MlModelRegistryServiceTest {
         assertThatThrownBy(() ->
             service.approve(accountId, actorId, model.getId(), new MlModelStatusRequest("reviewed"))
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("artifact manifest URI");
     }
 
@@ -304,7 +310,7 @@ class MlModelRegistryServiceTest {
         assertThatThrownBy(() ->
             service.approve(accountId, actorId, model.getId(), new MlModelStatusRequest("reviewed"))
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("approval gates are missing");
     }
 
@@ -340,7 +346,7 @@ class MlModelRegistryServiceTest {
         assertThatThrownBy(() ->
             service.approve(accountId, actorId, model.getId(), new MlModelStatusRequest("reviewed"))
         )
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(ApplicationFailure.class)
             .hasMessageContaining("minimum_precision")
             .hasMessageContaining("ml-service-default-config");
     }

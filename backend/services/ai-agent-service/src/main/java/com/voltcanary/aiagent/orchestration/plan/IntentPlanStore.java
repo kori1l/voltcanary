@@ -1,5 +1,7 @@
 package com.voltcanary.aiagent.orchestration.plan;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.orchestration.collaboration.RequirementAnswers;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.util.List;
 import java.util.Set;
@@ -38,6 +40,12 @@ public interface IntentPlanStore {
     UUID conversation(Scope owner, UUID planId);
     IntentPlans.SourceMessage latestInput(Scope owner, UUID planId);
     String request(Scope owner, UUID planId, UUID requestId);
+    IntentPlans.State submitRequirementAnswer(
+        RequirementAnswers answers,
+        Scope owner,
+        UUID planId,
+        JsonNode body
+    );
 
     default IntentPlans.Claim begin(
         Scope owner,

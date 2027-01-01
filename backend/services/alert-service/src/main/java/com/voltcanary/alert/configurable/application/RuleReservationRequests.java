@@ -1,5 +1,6 @@
 package com.voltcanary.alert.configurable.application;
 
+import com.voltcanary.alert.configurable.domain.ReservationKind;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.ArrayList;
@@ -25,7 +26,7 @@ public final class RuleReservationRequests {
         json.fieldNames().forEachRemaining(fields::add);
         if (
             !fields.equals(Set.of("kind", "outputKeys", "idempotencyKey")) ||
-            !json.path("kind").asText().equals("RULE")
+            !ReservationKind.RULE.matches(json.path("kind"))
         ) {
             throw new VclException("REQUEST_FIELDS_INVALID", "");
         }

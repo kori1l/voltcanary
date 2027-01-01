@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { apiRequest } from "../api/client";
-import { listMlModels, approveMlModel } from "./mlModuleApi";
+import { listMlModels, approveMlModel } from "./mlModelsApi";
 import { mlModelFixture } from "../test/fixtures/mlModel";
 vi.mock("../api/client", () => ({ apiRequest: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());

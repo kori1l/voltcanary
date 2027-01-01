@@ -1,6 +1,6 @@
 package com.voltcanary.alert.consumer;
 
-import com.voltcanary.alert.service.AlertAccessService;
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.service.ThresholdTransitions;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import lombok.RequiredArgsConstructor;

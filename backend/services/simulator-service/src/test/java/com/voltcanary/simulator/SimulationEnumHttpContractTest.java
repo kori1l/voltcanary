@@ -15,6 +15,7 @@ import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.dto.SaveSimulationConfigRequest;
 import com.voltcanary.simulator.runner.SimulationRunManager;
+import com.voltcanary.simulator.runner.SimulationRunQueries;
 import com.voltcanary.simulator.service.SimulationProfileService;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,11 @@ class SimulationEnumHttpContractTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final SimulationProfileService profiles = mock(SimulationProfileService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new SimulationController(profiles, mock(SimulationRunManager.class))
+        new SimulationController(
+            profiles,
+            mock(SimulationRunManager.class),
+            mock(SimulationRunQueries.class)
+        )
     )
         .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
         .build();

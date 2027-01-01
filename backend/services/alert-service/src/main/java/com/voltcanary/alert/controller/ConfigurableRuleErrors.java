@@ -34,7 +34,22 @@ public class ConfigurableRuleErrors {
 
     @ExceptionHandler(VclException.class)
     public ResponseEntity<Error> handle(VclException failure) {
-        HttpStatus status = switch (failure.code()) {
+        HttpStatus status = status(failure.code());
+        return ResponseEntity.status(status).body(
+            new Error(
+                failure.code(),
+                "RULE_OWNER",
+                failure.path(),
+                status == HttpStatus.SERVICE_UNAVAILABLE,
+                null,
+                Map.of()
+            )
+        );
+    }
+
+    /** The codes belong to the VCL contract, so they stay text here. */
+    private static HttpStatus status(String code) {
+        return switch (code) {
             case "ACCOUNT_ACCESS_REVOKED" -> HttpStatus.FORBIDDEN;
             case "ALERT_EFFECT_RECEIPT_UNAVAILABLE" -> HttpStatus.NOT_FOUND;
             case
@@ -73,15 +88,5 @@ public class ConfigurableRuleErrors {
             case "OWNER_ACCESS_REVOKED", "OWNER_AUTHENTICATION_REQUIRED" -> HttpStatus.FORBIDDEN;
             default -> HttpStatus.BAD_REQUEST;
         };
-        return ResponseEntity.status(status).body(
-            new Error(
-                failure.code(),
-                "RULE_OWNER",
-                failure.path(),
-                status == HttpStatus.SERVICE_UNAVAILABLE,
-                null,
-                Map.of()
-            )
-        );
     }
 }

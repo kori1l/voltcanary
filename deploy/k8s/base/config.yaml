@@ -9,7 +9,8 @@ data:
   OBSERVATION_CAPTURE_ENABLED: "false"
   OBSERVATION_CAPTURE_BINDING_IDS: ""
   VARIABLE_ALERTS_ENABLED: "false"
-  SPRING_PROFILES_ACTIVE: local
+  SPRING_PROFILES_ACTIVE: kubernetes
+  ALERT_KAFKA_CONSUME_ENABLED: "true"
   SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
   KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
   POSTGRES_HOST: postgres
@@ -40,8 +41,8 @@ data:
   DASHBOARD_SERVICE_URI: http://dashboard-service:8089
   DASHBOARD_DB_URL: jdbc:postgresql://postgres:5432/voltcanary_dashboard
   IDENTITY_KAFKA_PUBLISH_ENABLED: "true"
-  # Local cluster HTTP profile. TLS overlays must set Secure and their console origin.
-  BROWSER_SESSION_SECURE_COOKIE: "false"
+  # Set the console origin of the installation in its overlay.
+  BROWSER_SESSION_SECURE_COOKIE: "true"
   BROWSER_SESSION_ALLOWED_ORIGINS: "http://localhost:3000,https://localhost:8443"
   IDENTITY_DEVICE_LIFECYCLE_RECONCILIATION_ENABLED: "true"
   DEVICE_KAFKA_PUBLISH_ENABLED: "true"
@@ -85,6 +86,7 @@ stringData:
   JWT_SECRET: change_me
   # Supply a stable Base64-encoded 32-byte random key before enabling recovery mail.
   AUTH_MAIL_ENCRYPTION_KEY: ""
+  # Services refuse to start with this placeholder outside the local profile.
   INTERNAL_SERVICE_TOKEN: change_me_internal_token
   MINIO_ROOT_USER: voltcanary
   MINIO_ROOT_PASSWORD: change_me_change_me

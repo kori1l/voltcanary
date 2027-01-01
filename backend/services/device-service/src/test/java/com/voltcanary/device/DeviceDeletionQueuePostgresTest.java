@@ -7,15 +7,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.voltcanary.device.client.DeviceCleanupClient;
+import com.voltcanary.device.domain.DeviceDeletionParticipant;
 import com.voltcanary.device.domain.DeviceDeletionStatus;
+import com.voltcanary.device.repository.DeviceDeletionRepository;
 import com.voltcanary.device.service.DeviceDeletionCoordinator;
 import com.voltcanary.device.service.DeviceDeletionFinalization;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
@@ -63,7 +69,8 @@ class DeviceDeletionQueuePostgresTest {
         var failing = queued.subList(0, FAILING_ROWS);
         var healthy = queued.subList(FAILING_ROWS, queued.size());
 
-        var registry = new DeviceDeletionFinalization(jdbc);
+        var deletions = new DeviceDeletionRepository(jdbc);
+        var registry = new DeviceDeletionFinalization(deletions);
         var finalization = mock(DeviceDeletionFinalization.class);
         var blocked = new HashSet<>(failing);
         doAnswer(call -> {
@@ -75,14 +82,14 @@ class DeviceDeletionQueuePostgresTest {
             .when(finalization)
             .complete(any(UUID.class));
         var coordinator = new DeviceDeletionCoordinator(
-            jdbc,
+            deletions,
             finalization,
-            "test-internal",
-            UNREACHABLE_PARTICIPANT,
-            UNREACHABLE_PARTICIPANT,
-            UNREACHABLE_PARTICIPANT,
-            UNREACHABLE_PARTICIPANT,
-            UNREACHABLE_PARTICIPANT
+            new DeviceCleanupClient(
+                "test-internal",
+                Arrays.stream(DeviceDeletionParticipant.values()).collect(
+                    Collectors.toMap(Function.identity(), participant -> UNREACHABLE_PARTICIPANT)
+                )
+            )
         );
 
         coordinator.resume();

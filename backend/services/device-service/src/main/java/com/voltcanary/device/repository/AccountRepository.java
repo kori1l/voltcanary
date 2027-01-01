@@ -1,12 +1,15 @@
 package com.voltcanary.device.repository;
 
 import com.voltcanary.device.domain.Account;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface AccountRepository extends JpaRepository<Account, UUID> {
+public interface AccountRepository extends JpaRepository<Account, UUID>, AccountReloading {
     Optional<Account> findByUserId(UUID userId);
+
+    List<Account> findByUserIdIn(List<UUID> userIds);
 
     Optional<Account> findByOrganizationWorkspaceId(UUID organizationWorkspaceId);
 

@@ -2,8 +2,9 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.MlTrainingRun;
 import com.voltcanary.analytics.domain.MlTrainingRunStatus;
+import com.voltcanary.analytics.repository.ManagedRows;
 import com.voltcanary.analytics.repository.MlTrainingRunRepository;
-import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -29,7 +30,8 @@ public class MlTrainingLeases {
     }
 
     private final MlTrainingRunRepository repository;
-    private final EntityManager entityManager;
+    private final ManagedRows rows;
+    private final Clock clock;
 
     @Transactional
     public Optional<MlTrainingRun> claim(String owner, Duration duration) {
@@ -39,14 +41,14 @@ public class MlTrainingLeases {
             .filter(run -> run.getStatus() == MlTrainingRunStatus.QUEUED)
             .findFirst()
             .map(run -> {
-                Instant now = Instant.now();
+                Instant now = clock.instant();
                 run.setStatus(MlTrainingRunStatus.RUNNING);
                 if (run.getStartedAt() == null) run.setStartedAt(now);
                 run.setLeaseOwner(owner);
                 run.setLeaseExpiresAt(now.plus(duration));
                 run.setHeartbeatAt(now);
                 var saved = repository.saveAndFlush(run);
-                entityManager.detach(saved);
+                rows.detach(saved);
                 return saved;
             });
     }
@@ -55,7 +57,7 @@ public class MlTrainingLeases {
     public int recover() {
         var stale = repository.stale(
             MlTrainingRunStatus.RUNNING,
-            Instant.now(),
+            clock.instant(),
             PageRequest.of(0, RECOVERY_BATCH_SIZE)
         );
         for (var run : stale) {
@@ -64,7 +66,7 @@ public class MlTrainingLeases {
             run.setLeaseExpiresAt(null);
             run.setHeartbeatAt(null);
             run.setRetryCount(run.getRetryCount() + 1);
-            run.setStaleRecoveredAt(Instant.now());
+            run.setStaleRecoveredAt(clock.instant());
             run.setLogsSummary("Training run recovered from stale worker lease.");
         }
         repository.saveAll(stale);
@@ -74,7 +76,7 @@ public class MlTrainingLeases {
     @Transactional
     public void heartbeat(MlTrainingRun expected, Duration duration) {
         var actual = owned(expected);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         actual.setHeartbeatAt(now);
         actual.setLeaseExpiresAt(now.plus(duration));
         repository.save(actual);
@@ -97,7 +99,7 @@ public class MlTrainingLeases {
             actual.setLogsSummary(expected.getLogsSummary());
             if (actual.getStatus() == MlTrainingRunStatus.SUCCEEDED) registerCandidate.run();
         }
-        actual.setCompletedAt(Instant.now());
+        actual.setCompletedAt(clock.instant());
         actual.setLeaseOwner(null);
         actual.setLeaseExpiresAt(null);
         actual.setHeartbeatAt(null);
@@ -107,13 +109,13 @@ public class MlTrainingLeases {
     private MlTrainingRun owned(MlTrainingRun expected) {
         String owner = expected.getLeaseOwner();
         var actual = repository.lockById(expected.getId()).orElseThrow(Lost::new);
-        entityManager.refresh(actual);
+        rows.reload(actual);
         // A terminal result in `expected` has not yet been persisted. Authority comes from the stored row.
         if (
             !Objects.equals(actual.getLeaseOwner(), owner) ||
             actual.getLeaseOwner() == null ||
             actual.getLeaseExpiresAt() == null ||
-            !actual.getLeaseExpiresAt().isAfter(Instant.now()) ||
+            !actual.getLeaseExpiresAt().isAfter(clock.instant()) ||
             !Set.of(MlTrainingRunStatus.RUNNING, MlTrainingRunStatus.CANCELED).contains(
                 actual.getStatus()
             )

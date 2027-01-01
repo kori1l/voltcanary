@@ -1,15 +1,17 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.Alert;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,10 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -29,7 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AlertReadQueries {
 
     private final AlertRepository alertRepository;
-    private final jakarta.persistence.EntityManager entityManager;
+    private final Clock clock;
 
     private Specification<Alert> specification(AlertListFilters filters) {
         return Specification.allOf(
@@ -72,7 +72,7 @@ public class AlertReadQueries {
         return alertRepository
             .findById(id)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found")
+                new ApplicationFailure(AlertFailure.ALERT_NOT_FOUND, "Alert not found")
             );
     }
 
@@ -121,21 +121,11 @@ public class AlertReadQueries {
             statuses,
             severities,
             grouped(account, filters, "deviceId"),
-            Instant.now()
+            clock.instant()
         );
     }
 
     private Map<String, Long> grouped(UUID account, AlertListFilters filters, String field) {
-        var cb = entityManager.getCriteriaBuilder();
-        var query = cb.createQuery(Object[].class);
-        var root = query.from(Alert.class);
-        query
-            .multiselect(root.get(field), cb.count(root))
-            .where(scoped(account, filters).toPredicate(root, query, cb))
-            .groupBy(root.get(field));
-        Map<String, Long> result = new LinkedHashMap<>();
-        for (var row : entityManager.createQuery(query).getResultList())
-            result.put(row[0].toString(), ((Number) row[1]).longValue());
-        return result;
+        return alertRepository.countBy(field, scoped(account, filters));
     }
 }

@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  ResourceStatus,
+  failedResource,
+  initialResource,
+  type SectionResource,
+} from "./useSectionResource";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
-import { failedResource, initialResource, type SectionResource } from "./useSectionResource";
+import { useTriggeredEffect } from "./useTriggeredEffect";
 
 /** Independent request generations and retained evidence per entity and authorized scope. */
 export function useEntityResources<T>(scope: string) {
@@ -12,13 +18,10 @@ export function useEntityResources<T>(scope: string) {
   }>({ scope, items: {} });
   const epoch = useRef(0);
   const generations = useRef(new Map<string, number>());
-  useEffect(
-    () => () => {
-      epoch.current++;
-      generations.current.clear();
-    },
-    [scope],
-  );
+  useTriggeredEffect([scope], [], () => () => {
+    epoch.current++;
+    generations.current.clear();
+  });
   const load = useCallback(
     async (id: string, loader: () => Promise<T>, isEmpty: (data: T) => boolean = () => false) => {
       const generation = (generations.current.get(id) ?? 0) + 1;
@@ -31,7 +34,7 @@ export function useEntityResources<T>(scope: string) {
         });
       write((previous) => ({
         ...previous,
-        status: previous.data === null ? "loading" : previous.status,
+        status: previous.data === null ? ResourceStatus.LOADING : previous.status,
         refreshing: true,
         error: null,
       }));
@@ -39,7 +42,7 @@ export function useEntityResources<T>(scope: string) {
         const data = await loader();
         if (epoch.current !== startedEpoch || generations.current.get(id) !== generation)
           return null;
-        const status = isEmpty(data) ? "empty" : "ready";
+        const status = isEmpty(data) ? ResourceStatus.EMPTY : ResourceStatus.READY;
         write(() => ({
           data,
           status,
@@ -65,7 +68,7 @@ export function useEntityResources<T>(scope: string) {
           ...(previous.scope === scope ? previous.items : {}),
           [id]: {
             data,
-            status: "ready",
+            status: ResourceStatus.READY,
             refreshing: false,
             error: null,
             receivedAt: new Date().toISOString(),

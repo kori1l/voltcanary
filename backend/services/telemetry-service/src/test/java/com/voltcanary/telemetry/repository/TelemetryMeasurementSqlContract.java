@@ -126,12 +126,16 @@ abstract class TelemetryMeasurementSqlContract {
         );
         assertEquals(EXPECTED_SERIES_LIMIT, series.size());
         assertEquals(start.plusSeconds(EXPECTED_SERIES_LIMIT - 1), series.getLast().recordedAt());
-        assertEquals(
-            SOURCE_ROWS,
-            repository
-                .findSeriesRaw(device, "power", start.minusSeconds(1), start.plusSeconds(2000))
-                .size()
+        var times = new java.util.ArrayList<Instant>();
+        repository.forEachValue(
+            device,
+            "power",
+            start.minusSeconds(1),
+            start.plusSeconds(2000),
+            (recordedAt, value) -> times.add(recordedAt)
         );
+        assertEquals(SOURCE_ROWS, times.size());
+        assertEquals(times.stream().sorted().toList(), times);
         verifyFreshness(repository, account, device, start);
     }
 

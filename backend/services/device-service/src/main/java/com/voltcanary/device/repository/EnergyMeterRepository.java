@@ -5,11 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.EnergyMeterDefinition;
 import com.voltcanary.common.business.EnergyMeterDefinition.CounterEvent;
 import com.voltcanary.common.events.identity.AccountStatus;
-import com.voltcanary.device.dto.EnergyMeterRequest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +26,7 @@ public class EnergyMeterRepository {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public boolean lockAccount(UUID accountId) {
         return !jdbc
@@ -104,23 +104,17 @@ public class EnergyMeterRepository {
         );
     }
 
-    public EnergyMeterDefinition append(
-        UUID accountId,
-        UUID deviceId,
-        EnergyMeterRequest request,
-        long revision
-    ) {
+    /** Closes the current revision at the start of the new one. */
+    public void append(UUID accountId, UUID deviceId, EnergyMeterDefinition meter) {
         jdbc.update(
             "UPDATE energy_meter_revisions SET effective_to=?,active_marker=NULL WHERE account_id=? AND device_id=? AND effective_to IS NULL",
-            Timestamp.from(request.effectiveFrom()),
+            Timestamp.from(meter.effectiveFrom()),
             accountId,
             deviceId
         );
-        List<CounterEvent> events =
-            request.counterEvents() == null ? List.of() : request.counterEvents();
         String json;
         try {
-            json = mapper.writeValueAsString(events);
+            json = mapper.writeValueAsString(meter.counterEvents());
         } catch (java.io.IOException exception) {
             throw new IllegalArgumentException("Invalid counter metadata", exception);
         }
@@ -133,31 +127,20 @@ public class EnergyMeterRepository {
             UUID.randomUUID(),
             accountId,
             deviceId,
-            revision,
-            request.physicalMeterId(),
-            request.parentPhysicalMeterId(),
-            request.sourceId(),
-            request.authoritativeMethod(),
-            request.maxGapSeconds(),
-            Timestamp.from(request.effectiveFrom()),
+            meter.revision(),
+            meter.physicalMeterId(),
+            meter.parentPhysicalMeterId(),
+            meter.sourceId(),
+            meter.authoritativeMethod().name(),
+            meter.maxGapSeconds(),
+            Timestamp.from(meter.effectiveFrom()),
             json
         );
         jdbc.update(
             "UPDATE devices SET updated_at=? WHERE id=? AND account_id=?",
-            Timestamp.from(Instant.now()),
+            Timestamp.from(clock.instant()),
             deviceId,
             accountId
-        );
-        return new EnergyMeterDefinition(
-            revision,
-            request.physicalMeterId(),
-            request.parentPhysicalMeterId(),
-            request.sourceId(),
-            request.authoritativeMethod(),
-            request.maxGapSeconds(),
-            request.effectiveFrom(),
-            null,
-            events
         );
     }
 
@@ -224,7 +207,7 @@ public class EnergyMeterRepository {
             row.getObject("physical_meter_id", UUID.class),
             row.getObject("parent_physical_meter_id", UUID.class),
             row.getString("source_id"),
-            row.getString("authoritative_method"),
+            EnergyMeterDefinition.Method.valueOf(row.getString("authoritative_method")),
             row.getLong("max_gap_seconds"),
             row.getTimestamp("effective_from").toInstant(),
             until == null ? null : until.toInstant(),

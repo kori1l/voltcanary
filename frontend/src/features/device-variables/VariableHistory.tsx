@@ -1,7 +1,14 @@
+import {
+  AlertRuleConditionType,
+  AlertRuleScopeType,
+  AlertRuleType,
+} from "../../alerts/alertRuleContract";
+import { VariableEvaluationStatus } from "./variableContract";
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { apiRequest } from "../../api/client";
 import * as api from "./variablesApi";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 export function VariableHistory({
   deviceId,
@@ -26,12 +33,14 @@ export function VariableHistory({
     [busy, setBusy] = useState(false),
     [refresh, setRefresh] = useState(0);
   const [threshold, setThreshold] = useState(8),
-    [condition, setCondition] = useState("ABOVE_THRESHOLD");
+    [condition, setCondition] = useState<AlertRuleConditionType>(
+      AlertRuleConditionType.ABOVE_THRESHOLD,
+    );
   const [from, setFrom] = useState(() =>
     new Date(Date.now() - 86400000).toISOString().slice(0, 16),
   );
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 16));
-  useEffect(() => {
+  useTriggeredEffect([refreshKey, refresh], [deviceId, sourceId], () => {
     const controller = new AbortController();
     setDescriptors([]);
     setSeries(null);
@@ -49,40 +58,46 @@ export function VariableHistory({
           if (!controller.signal.aborted) setError(String(failure));
         });
     return () => controller.abort();
-  }, [deviceId, sourceId, refreshKey, refresh]);
+  });
   const selected = descriptors.find((item) => item.variableId === variableId) ?? descriptors[0];
-  useEffect(() => {
-    let active = true;
-    setSeries(null);
-    setLatest(null);
-    setOutcomes([]);
-    if (!selected || !sourceId) return;
-    if (!Number.isFinite(Date.parse(from + "Z")) || !Number.isFinite(Date.parse(to + "Z"))) return;
-    const start = new Date(from + "Z").toISOString(),
-      end = new Date(to + "Z").toISOString();
-    const bucketSeconds = Math.max(
-      1,
-      Math.ceil((Date.parse(end) - Date.parse(start)) / 1000 / 1000),
-    );
-    void Promise.all([
-      api.readVariable(deviceId, selected.variableId, sourceId, start, end, { bucketSeconds }),
-      api.latestVariable(deviceId, selected.variableId, sourceId),
-      api.variableOutcomes(deviceId, sourceId),
-    ])
-      .then(([history, last, status]) => {
-        if (active) {
-          setSeries(history);
-          setLatest(last);
-          setOutcomes(status);
-        }
-      })
-      .catch((failure) => {
-        if (active) setError(String(failure));
-      });
-    return () => {
-      active = false;
-    };
-  }, [selected?.variableId, deviceId, sourceId, from, to, refreshKey, refresh, descriptors]);
+  const selectedVariableId = selected?.variableId;
+  useTriggeredEffect(
+    [refreshKey, refresh, descriptors],
+    [selectedVariableId, deviceId, sourceId, from, to],
+    () => {
+      let active = true;
+      setSeries(null);
+      setLatest(null);
+      setOutcomes([]);
+      if (!selectedVariableId || !sourceId) return;
+      if (!Number.isFinite(Date.parse(from + "Z")) || !Number.isFinite(Date.parse(to + "Z")))
+        return;
+      const start = new Date(from + "Z").toISOString(),
+        end = new Date(to + "Z").toISOString();
+      const bucketSeconds = Math.max(
+        1,
+        Math.ceil((Date.parse(end) - Date.parse(start)) / 1000 / 1000),
+      );
+      void Promise.all([
+        api.readVariable(deviceId, selectedVariableId, sourceId, start, end, { bucketSeconds }),
+        api.latestVariable(deviceId, selectedVariableId, sourceId),
+        api.variableOutcomes(deviceId, sourceId),
+      ])
+        .then(([history, last, status]) => {
+          if (active) {
+            setSeries(history);
+            setLatest(last);
+            setOutcomes(status);
+          }
+        })
+        .catch((failure) => {
+          if (active) setError(String(failure));
+        });
+      return () => {
+        active = false;
+      };
+    },
+  );
   const binding = bindings.find((item) => item.variableId === selected?.variableId);
   const outcome = outcomes.find((item) => item.variableId === selected?.variableId);
   const point = latest?.points[0];
@@ -90,7 +105,9 @@ export function VariableHistory({
     ? "UNBOUND"
     : !binding.enabled
       ? "DISABLED"
-      : outcome && outcome.status !== "OK" && outcome.generation === desiredGeneration
+      : outcome &&
+          outcome.status !== VariableEvaluationStatus.OK &&
+          outcome.generation === desiredGeneration
         ? "ERROR"
         : selected &&
             selected.generation >= desiredGeneration &&
@@ -112,10 +129,10 @@ export function VariableHistory({
     if (!selected || !Number.isFinite(threshold))
       throw new Error(t("features.chooseAVariableAndFiniteThreshold"));
     return {
-      name: selected.label + " threshold",
-      ruleType: "THRESHOLD",
+      name: t("features.valueThreshold", { value0: selected.label }),
+      ruleType: AlertRuleType.THRESHOLD,
       enabled: true,
-      scopeType: "DEVICE",
+      scopeType: AlertRuleScopeType.DEVICE,
       scopeId: deviceId,
       metric: selected.metricToken,
       conditionType: condition,
@@ -181,13 +198,13 @@ export function VariableHistory({
         <Trans
           i18nKey="features.requestedGenerationApplied"
           values={{
-            value0: sourceId ? state : "UNBOUND — choose a source",
+            value0: sourceId ? state : t("features.unboundChooseASource"),
             value1: desiredGeneration,
-            value2: selected?.generation ?? "unknown",
+            value2: selected?.generation ?? t("devices.unknown"),
           }}
         />
       </p>
-      {outcome?.status && outcome.status !== "OK" ? (
+      {outcome?.status && outcome.status !== VariableEvaluationStatus.OK ? (
         <p>
           <Trans i18nKey="features.latestCalculation2" values={{ value0: outcome.status }} />
         </p>
@@ -262,9 +279,16 @@ export function VariableHistory({
         <div className="form-grid">
           <label>
             {t("features.condition")}{" "}
-            <select value={condition} onChange={(event) => setCondition(event.target.value)}>
-              <option>{t("features.aboveThreshold")}</option>
-              <option>{t("features.belowThreshold")}</option>
+            <select
+              value={condition}
+              onChange={(event) => setCondition(event.target.value as AlertRuleConditionType)}
+            >
+              <option value={AlertRuleConditionType.ABOVE_THRESHOLD}>
+                {t("features.aboveThreshold")}
+              </option>
+              <option value={AlertRuleConditionType.BELOW_THRESHOLD}>
+                {t("features.belowThreshold")}
+              </option>
             </select>
           </label>
           <label>
@@ -297,7 +321,10 @@ export function VariableHistory({
                   },
                 );
                 setError(
-                  `Threshold test: ${result.evaluationStatus}; ${result.matchCount} matching observations. No alert was created.`,
+                  t("features.thresholdTestValueValueMatchingObservationsNoAlertWas", {
+                    value0: result.evaluationStatus,
+                    value1: result.matchCount,
+                  }),
                 );
               })
             }
@@ -336,7 +363,11 @@ function VariableChart({ points, unit }: { points: api.VariablePoint[]; unit: st
   const y = (value: number) => 150 - (130 * (value - minimum)) / Math.max(1, maximum - minimum);
   return (
     <div>
-      <svg viewBox="0 0 500 180" role="img" aria-label={"Recorded variable values in " + unit}>
+      <svg
+        viewBox="0 0 500 180"
+        role="img"
+        aria-label={t("features.recordedVariableValuesInValue", { value0: unit })}
+      >
         <text x="0" y="14">
           {maximum.toFixed(2)}
         </text>

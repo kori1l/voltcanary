@@ -1,5 +1,5 @@
+import { DataSourceProtocol, DataSourceType } from "../deviceContract";
 import { useTranslation } from "react-i18next";
-import { SourceKind, SourceProtocol, type Connector } from "../sourceConnection";
 import { useState } from "react";
 import {
   AnalyticsConfig,
@@ -39,9 +39,9 @@ export function useDeviceRegistryActions({
     '{\n  "baselineWindowDays": 14\n}',
   );
   const [dataSourceExternalId, setDataSourceExternalId] = useState("");
-  const [dataSourceType, setDataSourceType] = useState<SourceKind>(SourceKind.SmartPlug);
-  const [dataSourceProtocol, setDataSourceProtocol] = useState<SourceProtocol | Connector>(
-    SourceProtocol.Rest,
+  const [dataSourceType, setDataSourceType] = useState<DataSourceType>(DataSourceType.SMART_PLUG);
+  const [dataSourceProtocol, setDataSourceProtocol] = useState<DataSourceProtocol>(
+    DataSourceProtocol.REST,
   );
   const [sourceCsvText, setSourceCsvText] = useState("externalId,sourceType,protocol\n");
   const [sourceCsvMessage, setSourceCsvMessage] = useState<string | null>(null);
@@ -74,7 +74,11 @@ export function useDeviceRegistryActions({
     const failures = [sourcesResponse, sensorsResponse, analyticsConfigResponse].flatMap(
       (result, index) =>
         result.status === "rejected"
-          ? [["Sources", "Sensors", t("devices.analyticsConfiguration")][index]]
+          ? [
+              [t("devices.sources2"), t("devices.sensors"), t("devices.analyticsConfiguration")][
+                index
+              ],
+            ]
           : [],
     );
     setRegistryLoaded(failures.length === 0);
@@ -233,7 +237,10 @@ export function useDeviceRegistryActions({
       const response = await importDataSourcesCsv(deviceId, sourceCsvText);
       setSourceCsvMessage(
         response.errors.length > 0
-          ? `Imported ${response.importedCount}; ${response.errors.join("; ")}`
+          ? t("devices.importedValueValue", {
+              value0: response.importedCount,
+              value1: response.errors.join("; "),
+            })
           : t("devices.importedValueDataSources", { value0: response.importedCount }),
       );
       await loadRegistry(deviceId);

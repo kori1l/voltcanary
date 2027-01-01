@@ -1,10 +1,16 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
+from app.config.settings import DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS
 from app.models.failure_prediction_model import FailurePredictionModel
 from app.models.failure_target import FailureTargetSample
 from app.services.training_fit import fit_with_deadline
+
+FAILURE_DECISION_THRESHOLD = 0.5
+MINIMUM_SAMPLES_FOR_SPLIT = 4
+PREFERRED_VALIDATION_SHARE = 0.3
 
 
 @dataclass(frozen=True)
@@ -36,17 +42,23 @@ class FailurePredictionEvaluator:
             }
 
         model = FailurePredictionModel(algorithm)
-        model = fit_with_deadline(model, (split.train_samples,), remaining() if remaining else 600)
+        model = fit_with_deadline(
+            model,
+            (split.train_samples,),
+            remaining() if remaining else DEFAULT_TRAINING_FIT_TIMEOUT_SECONDS,
+        )
         scores = [
             model.predict(sample.features)["failureRiskScore"]
             for sample in split.validation_samples
         ]
         labels = [int(sample.target or 0) for sample in split.validation_samples]
-        predictions = [1 if score >= 0.5 else 0 for score in scores]
+        predictions = [1 if score >= FAILURE_DECISION_THRESHOLD else 0 for score in scores]
         precision, recall, f1 = self._classification_metrics(labels, predictions)
         baseline_score = self._training_positive_rate(split.train_samples)
         baseline_scores = [baseline_score for _ in split.validation_samples]
-        baseline_predictions = [1 if score >= 0.5 else 0 for score in baseline_scores]
+        baseline_predictions = [
+            1 if score >= FAILURE_DECISION_THRESHOLD else 0 for score in baseline_scores
+        ]
         baseline_precision, baseline_recall, baseline_f1 = self._classification_metrics(
             labels, baseline_predictions
         )
@@ -58,7 +70,7 @@ class FailurePredictionEvaluator:
                 if any(sample.split_assignment for sample in samples)
                 else "time_based_holdout",
                 "status": "EVALUATED",
-                "threshold": 0.5,
+                "threshold": FAILURE_DECISION_THRESHOLD,
                 "baseline": {
                     "name": "training-positive-rate-baseline-v1",
                     "description": "No-skill failure baseline using the training split positive label rate.",
@@ -106,28 +118,52 @@ class FailurePredictionEvaluator:
                 raise ValueError("Invalid split assignments")
             training = [sample for sample in usable if sample.split_assignment == "TRAIN"]
             validation = [sample for sample in usable if sample.split_assignment == "VALIDATION"]
+            training = self.purge_label_overlap(training, validation)
             return (
                 FailureEvaluationSplit(training, validation)
                 if self._has_both_classes(training) and validation
                 else None
             )
-        if len(usable) < 4:
+        if len(usable) < MINIMUM_SAMPLES_FOR_SPLIT:
             return None
 
-        preferred_validation_count = max(1, round(len(usable) * 0.3))
+        preferred_validation_count = max(1, round(len(usable) * PREFERRED_VALIDATION_SHARE))
         for validation_count in range(preferred_validation_count, 0, -1):
             split_index = len(usable) - validation_count
             cutoff = usable[split_index].prediction_at
             # An observation time is indivisible, including across devices.
             while split_index > 0 and usable[split_index - 1].prediction_at == cutoff:
                 split_index -= 1
-            train_samples = usable[:split_index]
+            train_samples = self._ending_before(usable[:split_index], cutoff)
             validation_samples = usable[split_index:]
             if self._has_both_classes(train_samples) and validation_samples:
                 return FailureEvaluationSplit(
                     train_samples=train_samples, validation_samples=validation_samples
                 )
         return None
+
+    def purge_label_overlap(
+        self, training: list[FailureTargetSample], validation: list[FailureTargetSample]
+    ) -> list[FailureTargetSample]:
+        """Drop training samples whose label looks into a later validation period.
+
+        Partitions by device or at random overlap in time on purpose and stay unchanged.
+        """
+        if not training or not validation:
+            return training
+        cutoff = min(sample.prediction_at for sample in validation)
+        if max(sample.prediction_at for sample in training) >= cutoff:
+            return training
+        return self._ending_before(training, cutoff)
+
+    def _ending_before(
+        self, samples: list[FailureTargetSample], cutoff: datetime
+    ) -> list[FailureTargetSample]:
+        return [
+            sample
+            for sample in samples
+            if sample.prediction_at + timedelta(days=sample.horizon_days) <= cutoff
+        ]
 
     def _classification_metrics(
         self, labels: list[int], predictions: list[int]

@@ -1,8 +1,12 @@
-import { DeviceStatus } from "../devicesApi";
+import { DeviceStatusAction, DeviceStatus } from "../devicesApi";
+import { ResourceStatus } from "../../components/useSectionResource";
+import { formatShortTime } from "../../shared/shortTime";
+import { isOneOf } from "../../shared/valueMembership";
+import { AnalyticsJobStatus } from "../../analytics/analyticsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { DeviceDeletionAction } from "./DeviceDeletionAction";
-import { formatEnum, formatShortTime } from "./deviceDetailsFormatting";
+import { formatEnum } from "./deviceDetailsFormatting";
 import { useDeviceDetailsData } from "./useDeviceDetailsData";
 import { useDeviceAnalyticsWorkspace } from "./useDeviceAnalyticsWorkspace";
 import { useDeviceTelemetryWorkspace } from "./useDeviceTelemetryWorkspace";
@@ -30,24 +34,29 @@ export function DeviceDetailsHeader({
   const { suppressingMaintenanceWindow, upcomingMaintenanceWindows } = maintenance;
   const lastTelemetry = latest
     ? formatShortTime(latest.timestamp)
-    : telemetry.latestResource.status === "error" || telemetry.latestResource.status === "no-access"
-      ? "Unavailable"
-      : telemetry.latestResource.status === "empty"
+    : telemetry.latestResource.status === ResourceStatus.ERROR ||
+        telemetry.latestResource.status === ResourceStatus.NO_ACCESS
+      ? t("aiAgent.unavailable")
+      : telemetry.latestResource.status === ResourceStatus.EMPTY
         ? t("devices.noSampleConfirmed")
         : t("devices.notConfirmed");
-  const statusActions: { action: "enable" | "disable" | "decommission"; label: string }[] = [];
+  const statusActions: { action: DeviceStatusAction; label: string }[] = [];
   if (device?.status === DeviceStatus.DISABLED)
-    statusActions.push({ action: "enable", label: t("devices.enable") });
+    statusActions.push({ action: DeviceStatusAction.ENABLE, label: t("devices.enable") });
   if (
     device &&
     device.status !== DeviceStatus.DISABLED &&
     device.status !== DeviceStatus.DECOMMISSIONED
   )
-    statusActions.push({ action: "disable", label: t("devices.disable") });
+    statusActions.push({ action: DeviceStatusAction.DISABLE, label: t("devices.disable") });
   if (device && device.status !== DeviceStatus.DECOMMISSIONED)
-    statusActions.push({ action: "decommission", label: t("devices.decommission") });
+    statusActions.push({
+      action: DeviceStatusAction.DECOMMISSION,
+      label: t("devices.decommission"),
+    });
   const calculationPending = Boolean(
-    analyticsJob && ["PENDING", "RUNNING"].includes(analyticsJob.status),
+    analyticsJob &&
+    isOneOf(analyticsJob.status, [AnalyticsJobStatus.PENDING, AnalyticsJobStatus.RUNNING]),
   );
   return (
     <header className="page-header page-header-row">
@@ -63,7 +72,7 @@ export function DeviceDetailsHeader({
                 value1: formatEnum(device.status),
                 value2: lastTelemetry,
               })
-            : details.resource.status === "error"
+            : details.resource.status === ResourceStatus.ERROR
               ? t("devices.deviceUnavailable")
               : t("devices.loadingDeviceStatus")}
         </p>

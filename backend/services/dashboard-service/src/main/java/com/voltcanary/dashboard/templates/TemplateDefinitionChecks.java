@@ -5,6 +5,7 @@ import com.voltcanary.dashboard.application.DefinitionValidation;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,10 @@ public class TemplateDefinitionChecks {
                 .find(widget.type(), widget.typeVersion())
                 .filter(item -> item.supported())
                 .orElseThrow(() ->
-                    new DashboardFailure("VALIDATION_ERROR", "Template widget is unsupported")
+                    new DashboardFailure(
+                        DashboardFailureCode.VALIDATION_ERROR,
+                        "Template widget is unsupported"
+                    )
                 );
             decoder.scope(widget.binding());
             decoder.config(widget, manifest);

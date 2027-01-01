@@ -1,5 +1,6 @@
 import { DashboardDataFamily } from "../dashboards/dashboardCapabilityContract";
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { useEffect, useState } from "react";
 import { getTelemetryFields, type TelemetryField } from "../telemetry/telemetryFieldsApi";
 import {
@@ -54,7 +55,7 @@ export function VehicleFieldSelection({
         })
         .catch(() => {
           if (!controller.signal.aborted)
-            setError(t("vehicles.recordedFieldCapabilitiesAreUnavailable"));
+            setError(translate("vehicles.recordedFieldCapabilitiesAreUnavailable"));
         });
     else if (deviceId && sourceId)
       void getTelemetryFields(deviceId, sourceId, controller.signal)
@@ -63,7 +64,7 @@ export function VehicleFieldSelection({
         })
         .catch(() => {
           if (!controller.signal.aborted)
-            setError(t("vehicles.recordedFieldChoicesAreUnavailable"));
+            setError(translate("vehicles.recordedFieldChoicesAreUnavailable"));
         });
     return () => controller.abort();
   }, [deviceId, sourceId, widgetType]);
@@ -83,7 +84,7 @@ export function VehicleFieldSelection({
   }, [incompatible, error, widgetType, loaded, onValidityChange]);
   const available = widgetType
     ? choices.map((choice) => ({
-        key: choice.key!,
+        key: choice.key ?? "",
         label: choice.label,
         type: choice.valueType,
         unit: choice.unit,

@@ -1,7 +1,7 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.device.security.AuthenticatedUserResolver;
-import com.voltcanary.device.telemetry.TelemetryTemplates;
+import com.voltcanary.device.template.TelemetryTemplates;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

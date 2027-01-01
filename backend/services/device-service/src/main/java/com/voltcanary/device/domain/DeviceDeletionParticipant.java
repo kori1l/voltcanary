@@ -1,44 +1,45 @@
 package com.voltcanary.device.domain;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
-import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Services that must finish their own cleanup before the registry row is finalized. */
+/** Services that remove their own device data before the registry removes the device. */
 public enum DeviceDeletionParticipant {
-    SIMULATOR("simulator"),
-    HSL("hsl"),
-    TELEMETRY("telemetry"),
-    ANALYTICS("analytics"),
-    ALERTS("alerts");
+    SIMULATOR,
+    HSL,
+    TELEMETRY,
+    ANALYTICS,
+    ALERTS;
 
-    private static final String STEP_SEPARATOR = ",";
-    private final String wireName;
+    private static final String SEPARATOR = ",";
 
-    DeviceDeletionParticipant(String wireName) {
-        this.wireName = wireName;
+    public String storedName() {
+        return name().toLowerCase(Locale.ROOT);
     }
 
-    public String wireName() {
-        return wireName;
-    }
-
-    /** Reads persisted progress. Unknown steps are ignored: participants are idempotent and rerun. */
-    public static Set<DeviceDeletionParticipant> parseSteps(String completedSteps) {
-        var steps = EnumSet.noneOf(DeviceDeletionParticipant.class);
-        var persisted = new HashSet<>(Arrays.asList(completedSteps.split(STEP_SEPARATOR)));
-        for (var participant : values()) {
-            if (persisted.contains(participant.wireName)) steps.add(participant);
+    /** Unknown steps are ignored: participants are idempotent, and one bad row must not stop the queue. */
+    public static Set<DeviceDeletionParticipant> parse(String storedNames) {
+        var parsed = EnumSet.noneOf(DeviceDeletionParticipant.class);
+        if (storedNames == null) {
+            return parsed;
         }
-        return steps;
+        var stored = Arrays.stream(storedNames.split(SEPARATOR))
+            .map(String::strip)
+            .collect(Collectors.toSet());
+        Arrays.stream(values())
+            .filter(participant -> stored.contains(participant.storedName()))
+            .forEach(parsed::add);
+        return parsed;
     }
 
-    public static String formatSteps(Set<DeviceDeletionParticipant> steps) {
-        return steps
+    public static String format(Collection<DeviceDeletionParticipant> participants) {
+        return participants
             .stream()
-            .map(DeviceDeletionParticipant::wireName)
-            .collect(Collectors.joining(STEP_SEPARATOR));
+            .map(DeviceDeletionParticipant::storedName)
+            .collect(Collectors.joining(SEPARATOR));
     }
 }

@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 
@@ -104,6 +106,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
     private final ProtocolValidator validator;
     private final boolean automaticCorrections;
     private final AgentGraphRunner graphRunner;
+    private final Clock clock;
 
     public RoutedIntentModels(
         RoutedModelCalls calls,
@@ -111,9 +114,10 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         Policies policies,
         IntentPlanStore store,
         ProtocolValidator validator,
-        AgentGraphRunner graphRunner
+        AgentGraphRunner graphRunner,
+        Clock clock
     ) {
-        this(calls, requests, policies, store, validator, true, graphRunner);
+        this(calls, requests, policies, store, validator, true, graphRunner, clock);
     }
 
     public RoutedIntentModels(
@@ -123,7 +127,8 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         IntentPlanStore store,
         ProtocolValidator validator,
         boolean automaticCorrections,
-        AgentGraphRunner graphRunner
+        AgentGraphRunner graphRunner,
+        Clock clock
     ) {
         this.calls = calls;
         this.requests = requests;
@@ -132,6 +137,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         this.validator = validator;
         this.automaticCorrections = automaticCorrections;
         this.graphRunner = graphRunner;
+        this.clock = clock;
     }
 
     @Override
@@ -194,7 +200,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
             .addObject()
             .put("loaderId", "verification.candidate")
             .put("snapshotId", candidate.path("candidateDigest").asText())
-            .put("asOf", java.time.Instant.now().toString())
+            .put("asOf", clock.instant().toString())
             .put("completeness", "COMPLETE")
             .putNull("nextCursor")
             .set("data", candidate);
@@ -315,56 +321,10 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
         ModelCallPhase phase,
         JsonNode request
     ) {
-        var current = store.read(session.owner(), input.state().planId());
-        if (
-            current.revision() != input.token().revision() ||
-            current.status() == PlanStatus.CANCELLED
-        ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
-        if (
-            !request
-                .path("messageId")
-                .asText()
-                .equals(input.currentMessage().messageId().toString()) ||
-            !request.path("message").asText().equals(input.currentMessage().text())
-        ) throw IntentPlans.reject("CURRENT_INPUT_MISSING_OR_CHANGED");
-        JsonNode dialogue =
-            phase == ModelCallPhase.PLANNER
-                ? request.path("dialogue")
-                : request.at("/context/dialogue");
-        if (input.token().answeredQuestion() != null) {
-            var question = dialogue.path("pendingQuestion");
-            var expected = input.token().answeredQuestion();
-            var actual = validator.read(
-                "pendingQuestion",
-                question,
-                com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion.class
-            );
-            if (!expected.equals(actual)) throw IntentPlans.reject(
-                "EXACT_QUESTION_CONTEXT_MISSING"
-            );
-        }
+        requireOwned(input, session);
+        requireCurrentInput(input, phase, request);
         var route = policies.route(input, session, phase);
-        var submitted = validator.parse(
-            store.request(session.owner(), input.state().planId(), input.token().requestId())
-        );
-        if (
-            !route.policy().path("policyId").asText().equals(input.state().policyId()) ||
-            !route.policy().path("policyVersion").asText().equals(input.state().policyVersion()) ||
-            route.selection().phase() != phase
-        ) throw IntentPlans.conflict("MODEL_POLICY_VERSION_CHANGED");
-        if (submitted.path("kind").asText().equals("turn.submit")) {
-            if (
-                !submitted
-                    .at("/routing/mode")
-                    .asText()
-                    .equals(route.policy().path("mode").asText()) ||
-                (submitted.at("/routing/mode").asText().equals("PINNED") &&
-                    !submitted
-                        .at("/routing/modelConfigId")
-                        .asText()
-                        .equals(route.policy().path("pinnedModelConfigId").asText()))
-            ) throw IntentPlans.conflict("PINNED_OR_ROUTING_PREFERENCE_CHANGED");
-        }
+        requirePinnedRoute(input, session, phase, route);
         var token = input.token();
         var turn = new AttemptLedger.Turn(
             session.owner(),
@@ -401,11 +361,7 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 !automaticCorrections ||
                 Set.of(ModelCallPhase.REPAIR, ModelCallPhase.VERIFY).contains(phase)
             ) throw rejected;
-            var latest = store.read(session.owner(), input.state().planId());
-            if (
-                latest.revision() != input.token().revision() ||
-                latest.status() == PlanStatus.CANCELLED
-            ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+            requireOwned(input, session);
             requests.verifyForDispatch(input, session, request);
             UUID correctionId = UUID.nameUUIDFromBytes(
                 (callId + ":format-correction").getBytes(java.nio.charset.StandardCharsets.UTF_8)
@@ -425,6 +381,73 @@ public final class RoutedIntentModels implements OrchestrationPorts.Models {
                 route.proposalCheck(),
                 prepared -> requests.verifyForDispatch(input, session, prepared)
             );
+        }
+    }
+
+    private void requireOwned(IntentPlans.ModelInput input, OrchestrationPorts.Session session) {
+        var current = store.read(session.owner(), input.state().planId());
+        if (
+            current.revision() != input.token().revision() ||
+            current.status() == PlanStatus.CANCELLED
+        ) throw IntentPlans.conflict("MODEL_TURN_NO_LONGER_OWNED");
+    }
+
+    private void requireCurrentInput(
+        IntentPlans.ModelInput input,
+        ModelCallPhase phase,
+        JsonNode request
+    ) {
+        if (
+            !request
+                .path("messageId")
+                .asText()
+                .equals(input.currentMessage().messageId().toString()) ||
+            !request.path("message").asText().equals(input.currentMessage().text())
+        ) throw IntentPlans.reject("CURRENT_INPUT_MISSING_OR_CHANGED");
+        JsonNode dialogue =
+            phase == ModelCallPhase.PLANNER
+                ? request.path("dialogue")
+                : request.at("/context/dialogue");
+        if (input.token().answeredQuestion() != null) {
+            var question = dialogue.path("pendingQuestion");
+            var expected = input.token().answeredQuestion();
+            var actual = validator.read(
+                "pendingQuestion",
+                question,
+                com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PendingQuestion.class
+            );
+            if (!expected.equals(actual)) throw IntentPlans.reject(
+                "EXACT_QUESTION_CONTEXT_MISSING"
+            );
+        }
+    }
+
+    private void requirePinnedRoute(
+        IntentPlans.ModelInput input,
+        OrchestrationPorts.Session session,
+        ModelCallPhase phase,
+        Route route
+    ) {
+        var submitted = validator.parse(
+            store.request(session.owner(), input.state().planId(), input.token().requestId())
+        );
+        if (
+            !route.policy().path("policyId").asText().equals(input.state().policyId()) ||
+            !route.policy().path("policyVersion").asText().equals(input.state().policyVersion()) ||
+            route.selection().phase() != phase
+        ) throw IntentPlans.conflict("MODEL_POLICY_VERSION_CHANGED");
+        if (submitted.path("kind").asText().equals("turn.submit")) {
+            if (
+                !submitted
+                    .at("/routing/mode")
+                    .asText()
+                    .equals(route.policy().path("mode").asText()) ||
+                (submitted.at("/routing/mode").asText().equals(ModelRoutingMode.PINNED.name()) &&
+                    !submitted
+                        .at("/routing/modelConfigId")
+                        .asText()
+                        .equals(route.policy().path("pinnedModelConfigId").asText()))
+            ) throw IntentPlans.conflict("PINNED_OR_ROUTING_PREFERENCE_CHANGED");
         }
     }
 }

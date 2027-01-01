@@ -2,14 +2,14 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsAuthorizationProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Slf4j
@@ -39,8 +39,8 @@ public class AnalyticsAccessService {
             return;
         }
         if (userId == null || userId.isBlank()) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
+            throw new ApplicationFailure(
+                AnalyticsFailure.USER_REQUIRED,
                 "Missing authenticated user"
             );
         }
@@ -53,9 +53,12 @@ public class AnalyticsAccessService {
                 .retrieve()
                 .body(DeviceAccessResponse.class);
             if (response == null || !response.allowed()) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Device access denied");
+                throw new ApplicationFailure(
+                    AnalyticsFailure.DEVICE_ACCESS_DENIED,
+                    "Device access denied"
+                );
             }
-        } catch (ResponseStatusException exception) {
+        } catch (ApplicationFailure exception) {
             throw exception;
         } catch (Exception exception) {
             log.warn(
@@ -64,15 +67,15 @@ public class AnalyticsAccessService {
                 userId,
                 exception.getClass().getSimpleName()
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEVICE_AUTHORIZATION_UNAVAILABLE,
                 "Device authorization unavailable"
             );
         }
     }
 
     public UUID accountIdForUser(String userId, String correlationId) {
-        UUID parsedUserId = parseUserId(userId);
+        UUID parsedUserId = AuthenticatedUser.id(userId);
         try {
             AccountLifecycleResponse response = restClient
                 .get()
@@ -82,10 +85,13 @@ public class AnalyticsAccessService {
                 .retrieve()
                 .body(AccountLifecycleResponse.class);
             if (response == null || response.accountId() == null) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account access denied");
+                throw new ApplicationFailure(
+                    AnalyticsFailure.ACCOUNT_ACCESS_DENIED,
+                    "Account access denied"
+                );
             }
             return response.accountId();
-        } catch (ResponseStatusException exception) {
+        } catch (ApplicationFailure exception) {
             throw exception;
         } catch (Exception exception) {
             log.warn(
@@ -93,8 +99,8 @@ public class AnalyticsAccessService {
                 userId,
                 exception.getClass().getSimpleName()
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                AnalyticsFailure.ACCOUNT_AUTHORIZATION_UNAVAILABLE,
                 "Account authorization unavailable"
             );
         }
@@ -110,10 +116,10 @@ public class AnalyticsAccessService {
                 .retrieve()
                 .body(DeviceOwnerResponse.class);
             if (response == null || response.accountId() == null) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found");
+                throw new ApplicationFailure(AnalyticsFailure.DEVICE_NOT_FOUND, "Device not found");
             }
             return response.accountId();
-        } catch (ResponseStatusException exception) {
+        } catch (ApplicationFailure exception) {
             throw exception;
         } catch (Exception exception) {
             log.warn(
@@ -121,20 +127,9 @@ public class AnalyticsAccessService {
                 deviceId,
                 exception.getClass().getSimpleName()
             );
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                AnalyticsFailure.DEVICE_OWNERSHIP_UNAVAILABLE,
                 "Device ownership unavailable"
-            );
-        }
-    }
-
-    private UUID parseUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
             );
         }
     }

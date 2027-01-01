@@ -245,12 +245,12 @@ public final class ModelRouting {
                 failure = "NO_AFFORDABLE_MODEL";
                 continue;
             }
-            ModelRouteReason reason =
-                policy.mode() == ModelRoutingMode.PINNED
-                    ? ModelRouteReason.PINNED_EXPLICIT
-                    : previousModel != null && !previousModel.equals(candidate.modelConfigId())
-                      ? ModelRouteReason.AUTO_AUTHORIZED_ESCALATION
-                      : ModelRouteReason.AUTO_LOWEST_RESERVED_COST;
+            ModelRouteReason reason = ModelRouteReason.AUTO_LOWEST_RESERVED_COST;
+            if (policy.mode() == ModelRoutingMode.PINNED) {
+                reason = ModelRouteReason.PINNED_EXPLICIT;
+            } else if (previousModel != null && !previousModel.equals(candidate.modelConfigId())) {
+                reason = ModelRouteReason.AUTO_AUTHORIZED_ESCALATION;
+            }
             eligible.add(new Route(candidate, size, cost, priced ? price : null, reason));
         }
         String stopCode = failure;

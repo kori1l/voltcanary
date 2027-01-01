@@ -3,6 +3,7 @@ package com.voltcanary.simulator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.web.JdbcDeviceFence;
+import com.voltcanary.simulator.repository.DeviceHistoryRepository;
 import com.voltcanary.simulator.service.DeviceHistoryDeletion;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -27,7 +28,7 @@ class DeviceHistoryDeletionTest {
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var history = new DeviceHistoryDeletion(
-            jdbc,
+            new DeviceHistoryRepository(jdbc),
             org.mockito.Mockito.mock(
                 com.voltcanary.simulator.runner.RunningSimulationRegistry.class
             )

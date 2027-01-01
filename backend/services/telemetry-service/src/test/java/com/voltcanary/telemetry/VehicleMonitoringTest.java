@@ -3,6 +3,8 @@ package com.voltcanary.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringRepository;
 import com.voltcanary.telemetry.vehicle.VehicleMonitoringSettings;
 import java.util.List;
@@ -13,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(
     properties = {
+        "spring.datasource.url=jdbc:h2:mem:vehicle-monitoring-test;DB_CLOSE_DELAY=-1",
         "app.kafka.consume-enabled=false",
         "app.kafka.publish-enabled=false",
         "app.telemetry.reconciliation.enabled=false",
@@ -42,7 +45,9 @@ class VehicleMonitoringTest {
         assertThat(repository.get(user, device).zones()).isEmpty();
         assertThatThrownBy(() ->
             repository.save(user, device, new VehicleMonitoringSettings(0, 1, List.of()))
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.MONITORING_SETTINGS_INVALID)
+        );
         assertThatThrownBy(() ->
             repository.save(
                 user,
@@ -55,6 +60,8 @@ class VehicleMonitoringTest {
                     )
                 )
             )
-        ).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.code()).isEqualTo(TelemetryFailure.MONITORING_SETTINGS_INVALID)
+        );
     }
 }

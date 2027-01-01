@@ -7,6 +7,8 @@ import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ParameterProposalPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.vcl.VclBooleanTokens;
 import com.voltcanary.vcl.VclSourceMappingMethod;
@@ -81,8 +83,8 @@ public final class NativeMappingSkill {
             COMMAND,
             rules,
             List.of(),
-            "MODEL",
-            "REVIEW_REQUIRED",
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
             List.of(ContextLoaderIds.WORKFLOW_CONTEXT),
             List.of(INTENT),
             List.of("SCOPED_DOMAIN_PREPARATION", "IMMUTABLE_REVIEW"),

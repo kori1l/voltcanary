@@ -3,6 +3,7 @@ package com.voltcanary.alert.configurable.domain;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.vcl.VclException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,7 +42,7 @@ public record AutomationGrantScope(
                 year > ReviewedGrantLimits.MAX_EXPIRY_YEAR ||
                 expiry.getNano() % ReviewedGrantLimits.NANOS_PER_MICROSECOND != 0
             ) throw new IllegalArgumentException();
-        } catch (RuntimeException failure) {
+        } catch (IllegalArgumentException | DateTimeException failure) {
             throw new VclException("GRANT_EXPIRY_INVALID", "/definition/expiresAt");
         }
         return new AutomationGrantScope(

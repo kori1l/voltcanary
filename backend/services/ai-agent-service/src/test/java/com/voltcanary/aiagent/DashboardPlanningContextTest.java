@@ -4,15 +4,16 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.*;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
 class DashboardPlanningContextTest {
 
@@ -87,7 +88,12 @@ class DashboardPlanningContextTest {
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         properties.getServices().setDeviceBaseUrl("http://devices");
         properties.getServices().setTelemetryBaseUrl("http://telemetry");
-        return new DashboardPlanningContext(properties, builder, new PlanningInputGuard());
+        return new DashboardPlanningContext(
+            properties,
+            builder,
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
+        );
     }
 
     private void templates() {
@@ -116,6 +122,74 @@ class DashboardPlanningContextTest {
                     MediaType.APPLICATION_JSON
                 )
             );
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    void missingMetadataOfDataAndWidgetsIsLeftOut(boolean operations) {
+        properties.setDashboardOperationsEnabled(operations);
+        UUID device = UUID.randomUUID();
+        server
+            .expect(requestTo("http://dashboards/dashboard-templates"))
+            .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server
+            .expect(requestTo("http://dashboards/dashboards/composition/widget-types"))
+            .andRespond(
+                withSuccess(
+                    """
+                    [{"type":"text"},{"type":"value","capabilities":{}},
+                     {"type":"map","capabilities":{"settings":null}}]""",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        server
+            .expect(requestTo("http://devices/devices/" + device))
+            .andRespond(
+                withSuccess(
+                    "{\"id\":\"" + device + "\",\"name\":\"Bus\",\"type\":\"VEHICLE\"}",
+                    MediaType.APPLICATION_JSON
+                )
+            );
+        server
+            .expect(requestTo("http://devices/devices/" + device + "/data-sources"))
+            .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server
+            .expect(requestTo("http://dashboards/dashboards/composition/capabilities"))
+            .andRespond(
+                withSuccess(
+                    """
+                    {"snapshotId":"current","diagnostics":[],"choices":[
+                      {"choiceId":"doors","deviceId":"%1$s","family":"REGISTERED_NUMERIC_METRIC","key":"doorCount",
+                       "views":[]},
+                      {"choiceId":"line","deviceId":"%1$s","family":"RECORDED_VEHICLE_FIELD","key":"route",
+                       "views":[]}]}
+                    """.formatted(device),
+                    MediaType.APPLICATION_JSON
+                )
+            );
+
+        var prepared = context().enrich(
+            base,
+            Map.of("deviceIds", List.of(device.toString())),
+            "Bearer current"
+        );
+
+        assertThat(prepared.refs())
+            .filteredOn(ref -> ref.kind() == PlanningResourceKind.METRIC)
+            .singleElement()
+            .satisfies(ref -> assertThat(ref.summary()).isEqualTo(Map.of("name", "doorCount")));
+        assertThat(prepared.refs())
+            .filteredOn(ref -> ref.kind() == PlanningResourceKind.WIDGET_DESCRIPTOR)
+            .hasSize(operations ? 3 : 0)
+            .allSatisfy(ref -> assertThat(ref.summary()).isEmpty());
+        // The operation protocol offers fields only as data choices.
+        if (!operations) assertThat(prepared.context().get("dashboardDevices"))
+            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(Map.class))
+            .singleElement()
+            .satisfies(choice ->
+                assertThat(choice.get("fields")).isEqualTo(List.of(Map.of("key", "route")))
+            );
+        server.verify();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -288,8 +362,8 @@ class DashboardPlanningContextTest {
                 Map.of("deviceIds", List.of(foreign.toString())),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         server.verify();
     }
@@ -334,8 +408,8 @@ class DashboardPlanningContextTest {
                 Map.of("deviceIds", List.of(device.toString(), device.toString())),
                 "Bearer current"
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            assertThat(failure.getStatusCode().value()).isEqualTo(422)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNPROCESSABLE)
         );
         server.verify();
     }

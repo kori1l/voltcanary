@@ -1,11 +1,17 @@
+import { isOneOf } from "../shared/valueMembership";
+import { observedTimePresets } from "../dashboards/dashboardTimeContract";
+import { VehicleSection } from "../vehicles/vehicleContract";
+import { AlertSeverity } from "../alerts/alertRuleContract";
+import { MlModelFamily } from "../analytics/mlModelContract";
+import { DashboardScopeMode } from "../dashboards/dashboardScopeContract";
 import { MaintenanceStatus } from "../maintenance/maintenanceContract";
 const enumValues: Record<string, readonly string[]> = {
   workflow: ["dashboard", "source-mapping"],
-  scopeMode: ["ALL", "DYNAMIC"],
+  scopeMode: [DashboardScopeMode.ALL, DashboardScopeMode.DYNAMIC],
   scope: ["account", "device"],
-  family: ["ANOMALY_DETECTION", "FAILURE_PREDICTION"],
+  family: [MlModelFamily.ANOMALY_DETECTION, MlModelFamily.FAILURE_PREDICTION],
   sort: ["severity", "time"],
-  severity: ["all", "INFO", "WARNING", "HIGH", "CRITICAL"],
+  severity: ["all", ...Object.values(AlertSeverity)],
   status: [
     "all",
     "active",
@@ -163,25 +169,12 @@ export function consoleQuery(
       Math.abs(Number(value)) <= (key === "latitude" ? 90 : 180)
     )
       output.set(key, value);
-    else if (key === "section" && ["LIVE", "HISTORY", "ZONES"].includes(value))
+    else if (key === "section" && isOneOf(value, Object.values(VehicleSection)))
       output.set(key, value);
     else if (key === "setup" && value === "activation") output.set(key, value);
     else if (key === "screenId" && /^[a-zA-Z0-9_-]{1,80}$/.test(value)) output.set(key, value);
     else if (["kiosk", "overview"].includes(key) && value === "true") output.set(key, value);
-    else if (
-      key === "period" &&
-      [
-        "LAST_1_HOUR",
-        "LAST_6_HOURS",
-        "LAST_24_HOURS",
-        "LAST_7_DAYS",
-        "LAST_30_DAYS",
-        "TODAY",
-        "WEEK_TO_DATE",
-        "MONTH_TO_DATE",
-      ].includes(value)
-    )
-      output.set(key, value);
+    else if (key === "period" && isOneOf(value, observedTimePresets)) output.set(key, value);
     else if (key === "tab" && (pathname === "/settings/ml" ? mlTabs : deviceTabs).includes(value))
       output.set(key, value);
     else if (
@@ -224,12 +217,9 @@ export function consoleQuery(
       }
     }
   }
-  if (
-    !allowTransientRange &&
-    output.has("from") &&
-    output.has("to") &&
-    Date.parse(output.get("from")!) >= Date.parse(output.get("to")!)
-  ) {
+  const from = output.get("from"),
+    to = output.get("to");
+  if (!allowTransientRange && from && to && Date.parse(from) >= Date.parse(to)) {
     output.delete("from");
     output.delete("to");
   }

@@ -1,5 +1,6 @@
 import { DashboardPermission } from "../../../dashboards/dashboardAccessContract";
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
@@ -62,7 +63,9 @@ export function DashboardSettingsDialog({
       })
       .catch(() => {
         if (active)
-          setHistoryError(t("features.publishedHistoryIsUnavailableRetryByReopeningSettings"));
+          setHistoryError(
+            translate("features.publishedHistoryIsUnavailableRetryByReopeningSettings"),
+          );
       });
     return () => {
       active = false;
@@ -145,7 +148,7 @@ export function DashboardSettingsDialog({
                 ...canvas.sections,
                 {
                   id: commandKey(),
-                  title: `Section ${canvas.sections.length + 1}`,
+                  title: t("features.sectionValue", { value0: canvas.sections.length + 1 }),
                   widgetIds: [],
                   screenId: active.id,
                 },

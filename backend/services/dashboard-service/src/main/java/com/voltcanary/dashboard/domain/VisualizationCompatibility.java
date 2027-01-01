@@ -7,20 +7,35 @@ public final class VisualizationCompatibility {
     private VisualizationCompatibility() {}
 
     public static List<String> choices(String type) {
+        return choices(WidgetType.of(type)).stream().map(WidgetVisualization::wireValue).toList();
+    }
+
+    static List<WidgetVisualization> choices(WidgetType type) {
         return switch (type) {
-            case "fleet-count", "quality-and-freshness" -> List.of(
-                "number",
-                "bar",
-                "horizontal-bar",
-                "stacked-bar",
-                "pie",
-                "donut"
+            case FLEET_COUNT, QUALITY_AND_FRESHNESS -> List.of(
+                WidgetVisualization.NUMBER,
+                WidgetVisualization.BAR,
+                WidgetVisualization.HORIZONTAL_BAR,
+                WidgetVisualization.STACKED_BAR,
+                WidgetVisualization.PIE,
+                WidgetVisualization.DONUT
             );
-            case "time-series" -> List.of("line", "area", "bar", "horizontal-bar");
-            case "vehicle-timeline" -> List.of("list", "line");
-            case "energy-period" -> List.of("number", "bar", "horizontal-bar", "pie", "donut");
-            case "latest-value", "metric-summary", "estimated-cost", "uptime-or-cycle" -> List.of(
-                "number"
+            case TIME_SERIES -> List.of(
+                WidgetVisualization.LINE,
+                WidgetVisualization.AREA,
+                WidgetVisualization.BAR,
+                WidgetVisualization.HORIZONTAL_BAR
+            );
+            case VEHICLE_TIMELINE -> List.of(WidgetVisualization.LIST, WidgetVisualization.LINE);
+            case ENERGY_PERIOD -> List.of(
+                WidgetVisualization.NUMBER,
+                WidgetVisualization.BAR,
+                WidgetVisualization.HORIZONTAL_BAR,
+                WidgetVisualization.PIE,
+                WidgetVisualization.DONUT
+            );
+            case LATEST_VALUE, METRIC_SUMMARY, ESTIMATED_COST, UPTIME_OR_CYCLE -> List.of(
+                WidgetVisualization.NUMBER
             );
             default -> List.of();
         };

@@ -8,7 +8,7 @@ import type {
   DashboardWidget,
 } from "../../../dashboards/dashboardsApi";
 import type { WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
-import { relativePlacementReason, type RelativePosition } from "../model/dashboardLayout";
+import { relativePlacementReason, type RelativePosition } from "../model/dashboardLayoutCommands";
 
 export interface PlacementIntent {
   mode: "add" | "move";

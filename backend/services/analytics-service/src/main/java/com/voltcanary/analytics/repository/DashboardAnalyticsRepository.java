@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -8,11 +9,14 @@ import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -21,10 +25,12 @@ import org.springframework.transaction.annotation.Transactional;
 /** Reads persisted analytics evidence only; no recalculation or ML invocation. */
 @Repository
 @RequiredArgsConstructor
+@Slf4j
 public class DashboardAnalyticsRepository {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ObjectNode read(DashboardOwnerReadRequest request, List<UUID> allowed) {
@@ -34,7 +40,7 @@ public class DashboardAnalyticsRepository {
             .put("requestedCount", request.deviceIds().size())
             .put("evaluatedCount", allowed.size())
             .put("deniedBindingCount", request.deviceIds().size() - allowed.size())
-            .put("queryAt", Instant.now().toString())
+            .put("queryAt", clock.instant().toString())
             .put("source", "STORED_ANALYTICS_RECORDS")
             .put("confidenceMeaning", "MODEL_REPORTED_CONFIDENCE_NOT_ACCURACY")
             .put("riskMeaning", "RISK_SCORE_NOT_FAILURE_PROBABILITY");
@@ -43,6 +49,13 @@ public class DashboardAnalyticsRepository {
         ArrayNode predictions = result.putArray("predictions");
         ArrayNode exclusions = result.putArray("maintenanceIntervals");
         if (allowed.isEmpty()) return result;
+        readRisks(risks, request, allowed);
+        readPredictions(predictions, request, allowed);
+        readMaintenance(exclusions, request, allowed);
+        return result;
+    }
+
+    private void readRisks(ArrayNode risks, DashboardOwnerReadRequest request, List<UUID> allowed) {
         List<Object> args = new ArrayList<>(allowed);
         args.add(request.accountId());
         args.add(Timestamp.from(request.time().asOf()));
@@ -68,9 +81,16 @@ public class DashboardAnalyticsRepository {
             },
             args.toArray()
         );
-        List<Object> predictionArgs = new ArrayList<>(allowed);
-        predictionArgs.add(request.accountId());
-        predictionArgs.add(Timestamp.from(request.time().asOf()));
+    }
+
+    private void readPredictions(
+        ArrayNode predictions,
+        DashboardOwnerReadRequest request,
+        List<UUID> allowed
+    ) {
+        List<Object> args = new ArrayList<>(allowed);
+        args.add(request.accountId());
+        args.add(Timestamp.from(request.time().asOf()));
         jdbc.query(
             """
             SELECT DISTINCT ON(device_id) device_id,model_name,model_version,confidence,status,policy_source,
@@ -93,12 +113,19 @@ public class DashboardAnalyticsRepository {
                 time(prediction, row, "created_at", "measuredAt");
                 metadata(prediction, row.getString("prediction_json"));
             },
-            predictionArgs.toArray()
+            args.toArray()
         );
-        List<Object> exclusionArgs = new ArrayList<>(allowed);
-        exclusionArgs.add(request.accountId());
-        exclusionArgs.add(Timestamp.from(request.time().to()));
-        exclusionArgs.add(Timestamp.from(request.time().from()));
+    }
+
+    private void readMaintenance(
+        ArrayNode exclusions,
+        DashboardOwnerReadRequest request,
+        List<UUID> allowed
+    ) {
+        List<Object> args = new ArrayList<>(allowed);
+        args.add(request.accountId());
+        args.add(Timestamp.from(request.time().to()));
+        args.add(Timestamp.from(request.time().from()));
         jdbc.query(
             """
             SELECT maintenance_window_id,device_id,start_at,end_at,exclude_from_analytics,exclude_from_ml
@@ -118,30 +145,24 @@ public class DashboardAnalyticsRepository {
                 time(interval, row, "start_at", "from");
                 time(interval, row, "end_at", "to");
             },
-            exclusionArgs.toArray()
+            args.toArray()
         );
-        return result;
     }
 
     private void metadata(ObjectNode target, String json) {
         try {
             JsonNode source = mapper.readTree(json);
-            JsonNode modelIdentity = source.has("responseModelVersionId")
-                ? source.get("responseModelVersionId")
-                : source.has("response_model_version_id")
-                  ? source.get("response_model_version_id")
-                  : source.has("modelVersionId")
-                    ? source.get("modelVersionId")
-                    : source.get("model_version_id");
+            JsonNode modelIdentity = firstPresent(
+                source,
+                "responseModelVersionId",
+                "response_model_version_id",
+                "modelVersionId",
+                "model_version_id"
+            );
             if (modelIdentity != null && modelIdentity.isTextual()) {
-                try {
-                    target.put(
-                        "modelVersionId",
-                        UUID.fromString(modelIdentity.asText()).toString()
-                    );
-                } catch (IllegalArgumentException ignored) {
-                    // Unknown response identity must not become a policy-model link.
-                }
+                modelVersionId(modelIdentity.textValue()).ifPresent(id ->
+                    target.put("modelVersionId", id.toString())
+                );
             }
             for (String key : List.of(
                 "modelFamily",
@@ -154,17 +175,35 @@ public class DashboardAnalyticsRepository {
                 "featureSnapshotId",
                 "reason"
             )) {
-                String snake = key.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
-                JsonNode value = source.has(key) ? source.get(key) : source.get(snake);
+                String snake = key.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+                JsonNode value = firstPresent(source, key, snake);
                 if (value == null && "horizonDays".equals(key)) {
-                    value = source.has("failureHorizonDays")
-                        ? source.get("failureHorizonDays")
-                        : source.get("failure_horizon_days");
+                    value = firstPresent(source, "failureHorizonDays", "failure_horizon_days");
                 }
                 if (value != null && value.isValueNode()) target.set(key, value);
             }
-        } catch (Exception ignored) {
+        } catch (JsonProcessingException | IllegalArgumentException unreadable) {
+            log.warn(
+                "dashboardPredictionMetadataUnreadable reason={}",
+                unreadable.getClass().getSimpleName()
+            );
             target.put("payloadStatus", "INVALID_STORED_METADATA");
+        }
+    }
+
+    private static JsonNode firstPresent(JsonNode source, String... names) {
+        for (String name : names) {
+            if (source.has(name)) return source.get(name);
+        }
+        return null;
+    }
+
+    /** An unknown response identity must not become a policy-model link. */
+    private static Optional<UUID> modelVersionId(String value) {
+        try {
+            return Optional.of(UUID.fromString(value));
+        } catch (IllegalArgumentException unknownIdentity) {
+            return Optional.empty();
         }
     }
 

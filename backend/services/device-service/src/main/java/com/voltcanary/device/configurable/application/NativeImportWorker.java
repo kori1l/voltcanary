@@ -32,7 +32,10 @@ public class NativeImportWorker {
         try {
             pending = queue.pending(clock.instant());
         } catch (RuntimeException unavailable) {
-            log.warn("nativeImportWorker outcome=OWNER_STORE_UNAVAILABLE");
+            log.warn(
+                "nativeImportWorker outcome=OWNER_STORE_UNAVAILABLE reason={}",
+                unavailable.getClass().getSimpleName()
+            );
             return;
         }
         for (var job : pending) {
@@ -41,6 +44,11 @@ public class NativeImportWorker {
             } catch (VclException held) {
                 defer(job, held.code());
             } catch (RuntimeException unavailable) {
+                log.warn(
+                    "nativeImportWorker jobId={} reason={}",
+                    job.id(),
+                    unavailable.getClass().getSimpleName()
+                );
                 defer(job, "OWNER_STORE_UNAVAILABLE");
             }
         }
@@ -51,7 +59,11 @@ public class NativeImportWorker {
         try {
             queue.defer(job, clock.instant().plusSeconds(15));
         } catch (RuntimeException unavailable) {
-            log.warn("nativeImportWorker jobId={} outcome=RETRY_SCHEDULE_UNAVAILABLE", job.id());
+            log.warn(
+                "nativeImportWorker jobId={} outcome=RETRY_SCHEDULE_UNAVAILABLE reason={}",
+                job.id(),
+                unavailable.getClass().getSimpleName()
+            );
         }
     }
 }

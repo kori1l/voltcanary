@@ -290,3 +290,31 @@ describe("assistant review boundary", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+it("shows a newer recorded execution that arrives for the same reviewed plan", () => {
+  const reviewed: AgentPlan = {
+    ...plan,
+    version: 1,
+    executionStatus: "RUNNING",
+    execution: { planId: plan.planId, status: "RUNNING", actions: [] },
+  };
+  const view = render(
+    <MemoryRouter>
+      <PlanReview plan={reviewed} />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: /RUNNING/ })).toBeVisible();
+  view.rerender(
+    <MemoryRouter>
+      <PlanReview
+        plan={{
+          ...reviewed,
+          executionStatus: "SUCCESS",
+          execution: { planId: plan.planId, status: "SUCCESS", actions: [] },
+        }}
+      />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: /SUCCESS/ })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: /RUNNING/ })).not.toBeInTheDocument();
+});

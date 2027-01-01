@@ -6,6 +6,7 @@ import com.voltcanary.analytics.domain.AnalyticsJobStatus;
 import com.voltcanary.analytics.domain.AnalyticsJobType;
 import com.voltcanary.analytics.repository.AnalyticsJobRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,13 +28,16 @@ public class AnalyticsJobQueue {
     private final AnalyticsJobRepository jobRepository;
     private final AnalyticsMetricProperties metricProperties;
     private final MeterRegistry meterRegistry;
+    private final Clock clock;
 
     public AnalyticsJobQueue(
         AnalyticsJobRepository jobRepository,
         AnalyticsMetricProperties metricProperties,
         MeterRegistry meterRegistry,
-        DeviceHistoryDeletion deletions
+        DeviceHistoryDeletion deletions,
+        Clock clock
     ) {
+        this.clock = clock;
         this.jobRepository = jobRepository;
         this.metricProperties = metricProperties;
         this.meterRegistry = meterRegistry;
@@ -47,8 +51,8 @@ public class AnalyticsJobQueue {
             canceled.setDeviceId(deviceId);
             canceled.setJobType(AnalyticsJobType.RECALCULATION);
             canceled.setStatus(AnalyticsJobStatus.CANCELLED);
-            canceled.setCreatedAt(Instant.now());
-            canceled.setCompletedAt(Instant.now());
+            canceled.setCreatedAt(clock.instant());
+            canceled.setCompletedAt(clock.instant());
             canceled.setErrorMessage("DEVICE_DELETED");
             return canceled;
         }
@@ -67,7 +71,7 @@ public class AnalyticsJobQueue {
         job.setJobType(AnalyticsJobType.RECALCULATION);
         job.setStatus(AnalyticsJobStatus.PENDING);
         job.setActiveKey("ACTIVE");
-        job.setCreatedAt(Instant.now());
+        job.setCreatedAt(clock.instant());
         applyDeterministicWindow(job, eventTime);
         jobRepository.saveAndFlush(job);
         meterRegistry.counter("analytics.jobs.enqueued", "status", "pending").increment();

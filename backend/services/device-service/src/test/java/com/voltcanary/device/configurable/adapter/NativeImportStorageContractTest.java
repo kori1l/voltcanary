@@ -36,13 +36,15 @@ class NativeImportStorageContractTest {
             JOB,
             ACCOUNT,
             ACTOR,
-            VclCanonical.sha256(document),
-            SCOPE,
-            VclCanonical.sha256(plan),
-            EXPIRES,
-            REVIEWED_ROWS,
-            REVIEWED_ROWS,
-            errors
+            new NativeImportIntegrity.Reviewed(
+                VclCanonical.sha256(document),
+                SCOPE,
+                VclCanonical.sha256(plan),
+                EXPIRES,
+                REVIEWED_ROWS,
+                REVIEWED_ROWS,
+                errors
+            )
         );
         assertEquals("f087da36b38503958ff3a4316f5157ad76ceaa6fc58b96bb56095f19938dc4a8", digest);
         var saved = new NativeImportSaved(

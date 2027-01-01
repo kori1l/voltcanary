@@ -1,38 +1,47 @@
 package com.voltcanary.device.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.Sensor;
 import com.voltcanary.device.dto.SensorRequest;
 import com.voltcanary.device.dto.SensorResponse;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
+import com.voltcanary.device.event.RegistryAction;
+import com.voltcanary.device.event.RegistryResource;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.SensorRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SensorService {
 
-    private final DeviceService deviceService;
+    private final OwnedDevices ownedDevices;
     private final SensorRepository sensorRepository;
     private final ObjectMapper objectMapper;
     private final DeviceRegistryEventPublisher eventPublisher;
     private final DeviceAuditService auditService;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<SensorResponse> list(AuthenticatedUser user, UUID deviceId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         return sensorRepository
             .findByDeviceId(device.getId())
             .stream()
@@ -42,14 +51,14 @@ public class SensorService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SensorResponse get(AuthenticatedUser user, UUID deviceId, UUID sensorId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         return toResponse(findOwnedSensor(device, sensorId));
     }
 
     @Transactional
     public SensorResponse create(AuthenticatedUser user, UUID deviceId, SensorRequest request) {
-        Device device = deviceService.findOwned(user, deviceId);
-        Instant now = Instant.now();
+        Device device = ownedDevices.find(user, deviceId);
+        Instant now = clock.instant();
         Sensor sensor = new Sensor();
         sensor.setId(UUID.randomUUID());
         sensor.setDeviceId(device.getId());
@@ -57,10 +66,15 @@ public class SensorService {
         sensor.setCreatedAt(now);
         sensor.setUpdatedAt(now);
         Sensor saved = sensorRepository.save(sensor);
-        auditService.record(user, device.getAccountId(), "SENSOR_CREATED", "SENSOR", saved.getId());
+        auditService.record(
+            user,
+            device.getAccountId(),
+            AuditedAction.SENSOR_CREATED,
+            saved.getId()
+        );
         eventPublisher.publish(
-            "SENSOR",
-            "CREATED",
+            RegistryResource.SENSOR,
+            RegistryAction.CREATED,
             device.getAccountId(),
             device.getId(),
             saved.getId(),
@@ -76,15 +90,20 @@ public class SensorService {
         UUID sensorId,
         SensorRequest request
     ) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Sensor sensor = findOwnedSensor(device, sensorId);
         apply(sensor, request);
-        sensor.setUpdatedAt(Instant.now());
+        sensor.setUpdatedAt(clock.instant());
         Sensor saved = sensorRepository.save(sensor);
-        auditService.record(user, device.getAccountId(), "SENSOR_UPDATED", "SENSOR", saved.getId());
+        auditService.record(
+            user,
+            device.getAccountId(),
+            AuditedAction.SENSOR_UPDATED,
+            saved.getId()
+        );
         eventPublisher.publish(
-            "SENSOR",
-            "UPDATED",
+            RegistryResource.SENSOR,
+            RegistryAction.UPDATED,
             device.getAccountId(),
             device.getId(),
             saved.getId(),
@@ -95,19 +114,18 @@ public class SensorService {
 
     @Transactional
     public void delete(AuthenticatedUser user, UUID deviceId, UUID sensorId) {
-        Device device = deviceService.findOwned(user, deviceId);
+        Device device = ownedDevices.find(user, deviceId);
         Sensor sensor = findOwnedSensor(device, sensorId);
         sensorRepository.delete(sensor);
         auditService.record(
             user,
             device.getAccountId(),
-            "SENSOR_DELETED",
-            "SENSOR",
+            AuditedAction.SENSOR_DELETED,
             sensor.getId()
         );
         eventPublisher.publish(
-            "SENSOR",
-            "DELETED",
+            RegistryResource.SENSOR,
+            RegistryAction.DELETED,
             device.getAccountId(),
             device.getId(),
             sensor.getId(),
@@ -127,7 +145,7 @@ public class SensorService {
         return sensorRepository
             .findById(sensorId)
             .filter(sensor -> sensor.getDeviceId().equals(device.getId()))
-            .orElseThrow(() -> new NotFoundException("Sensor not found"));
+            .orElseThrow(() -> new NotFoundException(DeviceMessages.SENSOR_NOT_FOUND));
     }
 
     private SensorResponse toResponse(Sensor sensor) {
@@ -154,7 +172,7 @@ public class SensorService {
     private String toJson(Map<String, Object> metadata) {
         try {
             return objectMapper.writeValueAsString(metadata);
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid sensor metadata");
         }
     }
@@ -165,7 +183,8 @@ public class SensorService {
         }
         try {
             return objectMapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
+            log.warn("storedSensorMetadataUnreadable");
             return Map.of();
         }
     }

@@ -8,10 +8,11 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DeviceGroup;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -168,7 +169,7 @@ public class ExistingOrchestrationReceipts implements OrchestrationPorts.Receipt
     private void checkSession(OrchestrationPorts.Session session) {
         if (
             !contexts.scope(session.user(), session.authorization()).equals(session.owner())
-        ) throw new IntentPlans.Rejected(403, "SESSION_SCOPE_CHANGED");
+        ) throw new IntentPlans.Rejected(FailureKind.FORBIDDEN, "SESSION_SCOPE_CHANGED");
     }
 
     @Override

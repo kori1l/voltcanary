@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
 import com.voltcanary.analytics.vcl.adapter.JdbcCompilationBundleStore;
 import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
 import com.voltcanary.analytics.vcl.adapter.WorkerGrantReads;
@@ -14,6 +13,7 @@ import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.JacksonRestClients;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCaptureCoverageReason;
 import com.voltcanary.vcl.VclException;
@@ -289,7 +289,7 @@ class WorkerSourceCaptureReadsTest {
             properties.getDeviceService().setTimeout(Duration.ofSeconds(2));
             var grants = org.mockito.Mockito.mock(WorkerGrantReads.class);
             var worker = new WorkerSourceCaptureReads(
-                database,
+                registry,
                 JacksonRestClients.builder(),
                 properties,
                 new VclWorkerIdentityProperties(

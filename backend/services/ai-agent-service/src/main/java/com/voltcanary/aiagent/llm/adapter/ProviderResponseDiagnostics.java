@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -9,18 +10,20 @@ import java.util.Set;
 /** Public response metadata only; never persist provider bodies or hidden reasoning. */
 final class ProviderResponseDiagnostics {
 
+    /** Recorded without a response and for a status that the provider contract does not define. */
+    private static final String UNREPORTED_STATUS = "UNKNOWN";
+
     private ProviderResponseDiagnostics() {}
 
     static void record(JsonNode response, int configuredLimit) {
         var details = new LinkedHashMap<String, Object>();
         details.put("configuredOutputLimit", configuredLimit);
-        String status =
-            response == null ? "NO_RESPONSE" : response.path("status").asText("UNKNOWN");
+        String status = response == null ? "" : response.path("status").asText();
         details.put(
             "providerStatus",
             Set.of("completed", "incomplete", "failed", "cancelled").contains(status)
                 ? status
-                : "UNKNOWN"
+                : UNREPORTED_STATUS
         );
         if (response != null) {
             String reason = response.path("incomplete_details").path("reason").asText();
@@ -51,7 +54,7 @@ final class ProviderResponseDiagnostics {
             }
             details.put("finalTextCharacters", characters);
         }
-        AssistantTrace.event("PROVIDER_USAGE", "OBSERVED", null, Map.copyOf(details));
+        AssistantTrace.event("PROVIDER_USAGE", TraceStatus.OBSERVED, null, Map.copyOf(details));
     }
 
     private static void number(Map<String, Object> target, String key, JsonNode value) {

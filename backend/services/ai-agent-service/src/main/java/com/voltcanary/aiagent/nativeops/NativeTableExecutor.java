@@ -147,7 +147,7 @@ public class NativeTableExecutor {
             checkResult(expected, current);
             return committed(expected, current, authorization);
         } catch (IllegalArgumentException unavailable) {
-            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNAVAILABLE");
+            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNAVAILABLE", unavailable);
         }
     }
 
@@ -159,7 +159,7 @@ public class NativeTableExecutor {
             checkResult(expected, review);
             return committed(expected, review, authorization);
         } catch (IllegalArgumentException unavailable) {
-            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNAVAILABLE");
+            throw new NativeOwnerClient.Uncertain("NATIVE_OUTCOME_UNAVAILABLE", unavailable);
         }
     }
 
@@ -242,7 +242,7 @@ public class NativeTableExecutor {
         try {
             check(expected, review);
         } catch (IllegalArgumentException changed) {
-            throw new NativeOwnerClient.Uncertain("NATIVE_OWNER_RESULT_CHANGED");
+            throw new NativeOwnerClient.Uncertain("NATIVE_OWNER_RESULT_CHANGED", changed);
         }
     }
 
@@ -287,7 +287,10 @@ public class NativeTableExecutor {
                 "NATIVE_TABLE_READY"
             );
         } catch (RuntimeException unavailable) {
-            throw new NativeOwnerClient.Uncertain("NATIVE_CREATED_RESOURCE_UNVERIFIED");
+            throw new NativeOwnerClient.Uncertain(
+                "NATIVE_CREATED_RESOURCE_UNVERIFIED",
+                unavailable
+            );
         }
     }
 

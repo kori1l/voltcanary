@@ -1,6 +1,15 @@
+import { filterQuery } from "../api/filterQuery";
 import { MaintenanceStatus, maintenanceStateSchema } from "../maintenance/maintenanceContract";
 import { z } from "zod";
 import { apiRequest, apiTextRequest } from "../api/client";
+
+/** Registration commands of a device. */
+export const DeviceStatusAction = {
+  ENABLE: "enable",
+  DISABLE: "disable",
+  DECOMMISSION: "decommission",
+} as const;
+export type DeviceStatusAction = (typeof DeviceStatusAction)[keyof typeof DeviceStatusAction];
 
 export function describeSourceBinding(id: string) {
   return apiRequest<{
@@ -179,19 +188,8 @@ export interface MaintenanceWindowRequest {
   excludeFromMl: boolean;
 }
 
-function query<T extends object>(params: T) {
-  const searchParams = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== "" && value !== "all") {
-      searchParams.set(key, String(value));
-    }
-  });
-  const value = searchParams.toString();
-  return value ? `?${value}` : "";
-}
-
 export function listDevices(params: DeviceListParams = {}, signal?: AbortSignal) {
-  return apiRequest<Device[]>(`/devices${query(params)}`, { signal }).then((devices) =>
+  return apiRequest<Device[]>(`/devices${filterQuery(params)}`, { signal }).then((devices) =>
     devices.map(parseDevice),
   );
 }
@@ -232,7 +230,7 @@ export function requestDeviceDeletion(deviceId: string, deleteHistory: boolean) 
 }
 
 export function listLocations(params: LocationListParams = {}, signal?: AbortSignal) {
-  return apiRequest<Location[]>(`/locations${query(params)}`, { signal });
+  return apiRequest<Location[]>(`/locations${filterQuery(params)}`, { signal });
 }
 
 export function createLocation(request: CreateLocationRequest | string) {

@@ -1,3 +1,5 @@
+import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { HttpStatus } from "../../api/httpStatus";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -209,7 +211,7 @@ export function useDeviceTelemetryWorkspace({
       Number.isFinite(Date.parse(to)) &&
       Date.parse(from) < Date.parse(to)
     ) {
-      setChartTimeRange("custom");
+      setChartTimeRange(CUSTOM_TIME_RANGE);
       setCustomChartFrom(toDateTimeLocalValue(new Date(from)));
       setCustomChartTo(toDateTimeLocalValue(new Date(to)));
     }
@@ -237,13 +239,15 @@ export function useDeviceTelemetryWorkspace({
     expandedChartMetricKey,
   ]);
 
-  useEffect(() => {
-    if (!deviceId) {
-      return;
-    }
-    void loadTelemetry(deviceId);
-    return () => request.current?.abort();
-  }, [deviceId, chartTimeRange, customChartFrom, customChartTo]);
+  useTriggeredEffect(
+    [chartTimeRange, customChartFrom, customChartTo],
+    [deviceId, loadTelemetry],
+    () => {
+      if (!deviceId) return;
+      void loadTelemetry(deviceId);
+      return () => request.current?.abort();
+    },
+  );
 
   function toggleChartMetric(metricKey: string) {
     setSelectedChartMetricKeys((current) =>

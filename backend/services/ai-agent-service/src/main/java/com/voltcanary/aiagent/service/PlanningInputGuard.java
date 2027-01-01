@@ -1,11 +1,10 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import java.util.Collection;
 import java.util.Map;
 import java.util.regex.Pattern;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Applies before any provider call or persistence, including for legacy requests. */
 @Component
@@ -78,6 +77,6 @@ public class PlanningInputGuard {
     }
 
     private void reject(String reason) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+        throw AiAgentFailure.ASSISTANT_INPUT_REJECTED.because(reason);
     }
 }

@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.ScalarDecimalPolicy;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclIntervalUnionPlan;
@@ -10,8 +12,6 @@ import com.voltcanary.analytics.vcl.VclTimingPlan;
 import com.voltcanary.analytics.vcl.VclWindowAggregateKernel;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.IntervalInput;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.Metadata;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.RetainedWindowInput;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.WindowPreview;
 import com.voltcanary.vcl.VclCanonical;
@@ -22,11 +22,9 @@ import com.voltcanary.vcl.VclObservationPage;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclReducer;
 import com.voltcanary.vcl.VclSourceCoverage;
-import com.voltcanary.vcl.VclSourceEventTimeBasis;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclWindowEmission;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +32,12 @@ import java.util.UUID;
 
 public final class RuleJournalWindowBatch {
 
-    private final RuleCompilationSnapshot snapshot;
+    /** Rows times windows that one batch of a deployed rule may assign. */
+    static final long MEMBERSHIP_BUDGET = 64L * VclWindowAggregateKernel.MAX_INPUTS;
+
+    private static final String OCCURRENCE_DEDUP = "RULE_SUBJECT_OCCURRENCE";
+
+    final RuleCompilationSnapshot snapshot;
     final VclWindowAggregateKernel.Plan plan;
     final long maximumMemberships;
     final SourceCaptureSnapshot journal;
@@ -44,40 +47,37 @@ public final class RuleJournalWindowBatch {
     final VclCompilation compilation;
     final VclCompilation.Node aggregateNode;
     final ScalarDecimalPolicy decimalPolicy;
-    final IntervalInput input;
+    final JournalInputRows.Input input;
     final Map<String, java.util.function.Function<VclIntervalUnionPlan.Row, ScalarValue>> filters;
     final RulePreparedLookups prepared;
-    final Metadata owner;
+    final RuleOwnerMetadata owner;
+    final JournalWindowReduction reduction;
 
     RuleJournalWindowBatch(
         RuleCompilationSnapshot snapshot,
-        VclWindowAggregateKernel.Plan plan,
-        long maximumMemberships,
-        SourceCaptureSnapshot journal,
-        VclTimingPlan timing,
-        String subjectField,
-        String valueField,
         VclCompilation compilation,
-        VclCompilation.Node aggregateNode,
-        ScalarDecimalPolicy decimalPolicy,
-        IntervalInput input,
         RulePreparedLookups prepared,
-        Metadata owner
+        VclCompilation.Node aggregateNode,
+        JournalInputRows.Input input,
+        SourceCaptureSnapshot journal,
+        VclWindowAggregateKernel.Plan plan,
+        long maximumMemberships
     ) {
         this.snapshot = snapshot;
+        this.compilation = compilation;
+        this.prepared = prepared;
+        this.aggregateNode = aggregateNode;
+        this.input = input;
+        this.journal = journal;
         this.plan = plan;
         this.maximumMemberships = maximumMemberships;
-        this.journal = journal;
-        this.timing = timing;
-        this.subjectField = subjectField;
-        this.valueField = valueField;
-        this.compilation = compilation;
-        this.aggregateNode = aggregateNode;
-        this.decimalPolicy = decimalPolicy;
-        this.input = input;
-        this.prepared = prepared;
-        this.owner = owner;
-        this.filters = snapshot.intervalFilters(compilation, input, owner);
+        timing = VclTimingPlan.compile(compilation);
+        decimalPolicy = snapshot.decimalPolicy();
+        owner = prepared == null ? snapshot.metadata() : prepared.metadata();
+        subjectField = aggregateNode.config().path("subjectFieldId").textValue();
+        valueField = aggregateNode.config().path("valueFieldId").textValue();
+        filters = JournalInputRows.filters(compilation, input, owner, decimalPolicy);
+        reduction = new JournalWindowReduction(this);
     }
 
     public VclWindowAggregateKernel.Plan plan() {
@@ -99,10 +99,10 @@ public final class RuleJournalWindowBatch {
         ScalarValue subject;
         if (prepared != null) {
             UUID id = UUID.fromString(observation.path("inputEventId").textValue());
-            var rows = RuleCompilationSnapshot.expandIntervalInput(
+            var rows = JournalInputRows.expand(
                 prepared,
                 input.steps(),
-                RuleCompilationSnapshot.sustainedSample(observation, id, eventTime),
+                RuleSustainedPreparation.sustainedSample(observation, id, eventTime),
                 1,
                 new StringBuilder(),
                 filters
@@ -110,11 +110,11 @@ public final class RuleJournalWindowBatch {
             if (rows.isEmpty()) return new AggregateRoute(null, List.of());
             subject = rows.getFirst().fields().get(UUID.fromString(subjectField));
         } else {
-            var identity = RuleCompilationSnapshot.observationField(observation, subjectField);
+            var identity = ObservationFields.field(observation, subjectField);
             if (!filters.isEmpty() && filterWindowObservation(observation, eventTime).isEmpty()) {
                 return new AggregateRoute(null, List.of());
             }
-            subject = RuleCompilationSnapshot.observationValue(
+            subject = ObservationFields.value(
                 identity,
                 UUID.fromString(observation.path("inputEventId").textValue())
             );
@@ -134,10 +134,10 @@ public final class RuleJournalWindowBatch {
         Instant eventTime
     ) {
         UUID id = UUID.fromString(observation.path("inputEventId").textValue());
-        return RuleCompilationSnapshot.expandIntervalInput(
+        return JournalInputRows.expand(
             null,
             input.steps(),
-            RuleCompilationSnapshot.sustainedSample(observation, id, eventTime),
+            RuleSustainedPreparation.sustainedSample(observation, id, eventTime),
             1,
             new StringBuilder(),
             filters
@@ -162,15 +162,7 @@ public final class RuleJournalWindowBatch {
             decimalPolicy,
             owner
         );
-        var terminal = compilation
-            .graph()
-            .stream()
-            .filter(node -> node.id().equals(decision.terminalId()))
-            .findFirst()
-            .orElseThrow();
-        if (!"RULE_SUBJECT_OCCURRENCE".equals(terminal.config().path("dedup").textValue())) {
-            throw new VclException("WINDOW_ALERT_DEDUP_UNSUPPORTED", "");
-        }
+        requireOccurrenceDedup(decision);
         return VclCanonical.sha256(
             String.join(
                 "\n",
@@ -189,7 +181,7 @@ public final class RuleJournalWindowBatch {
         VclWindowPlan.Window window,
         UUID coverageProof
     ) {
-        DurableJournalWindow.Commit commit =
+        JournalWindowSource.Commit commit =
             store instanceof JdbcKeyedStateStore jdbc
                 ? (key, lease, transition, watermark) ->
                       jdbc.commitJournalWindow(
@@ -220,7 +212,7 @@ public final class RuleJournalWindowBatch {
         VclWindowPlan.Window window,
         UUID coverageProof,
         Runnable deploymentCheck,
-        DurableJournalWindow.Commit commit,
+        JournalWindowSource.Commit commit,
         String reviewedBundleDigest
     ) {
         return durable(
@@ -242,7 +234,7 @@ public final class RuleJournalWindowBatch {
 
     record CoveredAggregate(
         Instant through,
-        SourceCaptureSnapshot.Cut cut,
+        RuleStartCheckpoint.JournalCut cut,
         String inputDigest,
         VclSourceCoverage proof,
         ScalarValue value,
@@ -259,7 +251,7 @@ public final class RuleJournalWindowBatch {
 
     void stageAggregateWindow(
         JdbcKeyedStateStore store,
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         ScalarValue scalar,
         VclWindowPlan.Window window,
         long checkpoint,
@@ -304,7 +296,7 @@ public final class RuleJournalWindowBatch {
     }
 
     String aggregateSubjectDigest(ScalarValue subject) {
-        return usesCountPrefixes() || !"TEXT".equals(subject.literal().path("type").textValue())
+        return usesCountPrefixes() || !ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT)
             ? VclWindowSessionKernel.identity(subject)
             : VclCanonical.sha256(subject.literal().path("value").textValue());
     }
@@ -338,19 +330,12 @@ public final class RuleJournalWindowBatch {
             );
             frontierAt = Instant.parse(frontier.literal().path("value").textValue());
         }
-        String scope = VclCanonical.sha256(
-            String.join(
-                "\n",
-                "RULE_JOURNAL_WATERMARK/1",
-                key.ruleId().toString(),
-                progressScope(),
-                dependency.id().toString(),
-                Long.toString(dependency.revision()),
-                proof.snapshotId().toString(),
-                proof.inputGeneration().toString(),
-                evidence.position().epoch().toString(),
-                VclSourceEventTimeBasis.SOURCE_EVENT_TIME_V1.name()
-            )
+        String scope = JournalWindowCoverage.watermarkScope(
+            key.ruleId(),
+            progressScope(),
+            dependency.id(),
+            dependency.revision(),
+            proof
         );
         return new JdbcJournalWatermarks.Candidate(
             scope,
@@ -384,7 +369,7 @@ public final class RuleJournalWindowBatch {
         long minimumCheckpoint,
         java.util.function.BiFunction<Instant, Instant, UUID> discoverProof
     ) {
-        boolean text = "TEXT".equals(subject.literal().path("type").textValue());
+        boolean text = ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT);
         validateWindow(text ? subject.literal().path("value").textValue() : "", window);
         boolean lowerBound = through.isBefore(window.endExclusive());
         if (
@@ -409,14 +394,14 @@ public final class RuleJournalWindowBatch {
                 VclTimingPlan.Admission.QUARANTINED_FUTURE
         ) return Optional.empty();
         var covered = base.forFinalization(proof);
-        var retained = readRetainedInput(
+        var retained = reduction.read(
             covered,
             RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES,
             prefix
         );
         // The reducer still checks the assigned calendar or rolling window. Only the supplied input
         // is clipped.
-        var evaluated = reduceWindow(retained, subject, window, lowerBound);
+        var evaluated = reduction.reduce(retained, subject, window, lowerBound);
         var predicate = JournalWindowDecision.compileTyped(
             compilation,
             aggregateNode,
@@ -450,41 +435,22 @@ public final class RuleJournalWindowBatch {
         VclWindowPlan.Window window,
         UUID coverageProof,
         Runnable deploymentCheck,
-        DurableJournalWindow.Commit commit,
+        JournalWindowSource.Commit commit,
         String reviewedBundleDigest,
         java.util.function.Supplier<UUID> discoverProof
     ) {
-        boolean requireFinalization = reviewedBundleDigest != null;
         validateWindow(subject, window);
         UUID rule = UUID.fromString(snapshot.document.spec().path("ruleId").textValue());
         var decision = JournalWindowDecision.compile(
             compilation,
             aggregateNode,
             decimalPolicy,
-            snapshot.new Metadata(),
+            snapshot.metadata(),
             subject
         );
-        DurableJournalWindow.AlertIntent alertIntent = null;
-        if (requireFinalization) {
-            var terminal = compilation
-                .graph()
-                .stream()
-                .filter(node -> node.id().equals(decision.terminalId()))
-                .findFirst()
-                .orElseThrow();
-            if (!"RULE_SUBJECT_OCCURRENCE".equals(terminal.config().path("dedup").textValue())) {
-                throw new VclException("WINDOW_ALERT_DEDUP_UNSUPPORTED", "");
-            }
-            alertIntent = new DurableJournalWindow.AlertIntent(
-                reviewedBundleDigest,
-                snapshot.grantPin.id(),
-                snapshot.grantPin.revision(),
-                snapshot.grantPin.snapshotDigest(),
-                snapshot.policyPin.id(),
-                snapshot.policyPin.snapshotDigest(),
-                terminal.config().path("severity").textValue()
-            );
-        }
+        var alertIntent =
+            reviewedBundleDigest == null ? null : alertIntent(decision, reviewedBundleDigest);
+        boolean finalizing = alertIntent != null;
         var source = input.source().config();
         var recipe = new DurableJournalWindow.Recipe(
             compilation.canonicalDocument(),
@@ -497,53 +463,74 @@ public final class RuleJournalWindowBatch {
             window,
             coverageProof
         );
-        String progressScope = progressScope();
-        return new DurableJournalWindow(
-            store,
+        var identity = JournalWindowIdentity.of(
             journal.accountId(),
             rule,
             executionEpoch,
-            subject,
-            window,
-            coverageProof,
-            journal.cutDigest(),
-            plan.digest(),
-            timing,
-            compilation.accessScopeDigest(),
-            progressScope,
-            decision.digest(),
-            closeDueAt(window),
-            byteBudget -> preview(subject, window, byteBudget, requireFinalization),
-            decision,
-            discoverProof,
-            proof ->
-                journal.coverage(
-                    proof,
-                    window.startInclusive(),
-                    window.endExclusive(),
-                    requireFinalization
-                ),
-            proof -> {
-                var finalCut = journal.forFinalization(proof);
-                var retained = readRetainedInput(
-                    finalCut,
-                    RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES,
-                    window
-                );
-                return new DurableJournalWindow.FinalInput(
-                    finalCut.cut(),
-                    retained.inputDigest(),
-                    reduceWindow(retained, textSubject(subject), window, false).localValue()
-                );
-            },
-            () -> {
-                snapshot.reauthorize();
-                deploymentCheck.run();
-            },
             recipe,
-            commit,
+            new JournalWindowIdentity.RulePins(
+                plan.digest(),
+                timing.digest(),
+                decision.digest(),
+                progressScope()
+            ),
+            finalizing
+        );
+        return new DurableJournalWindow(
+            store,
+            new RuleJournalWindowSource(
+                this,
+                subject,
+                window,
+                finalizing,
+                discoverProof,
+                deploymentCheck,
+                commit
+            ),
+            identity,
+            recipe,
+            closeDueAt(window),
+            decision,
+            new JournalWindowCoverage(
+                timing,
+                compilation.accessScopeDigest(),
+                progressScope(),
+                rule,
+                recipe
+            ),
             alertIntent
         );
+    }
+
+    private DurableJournalWindow.AlertIntent alertIntent(
+        JournalWindowDecision decision,
+        String bundleDigest
+    ) {
+        requireOccurrenceDedup(decision);
+        return new DurableJournalWindow.AlertIntent(
+            bundleDigest,
+            snapshot.grantPin.id(),
+            snapshot.grantPin.revision(),
+            snapshot.grantPin.snapshotDigest(),
+            snapshot.policyPin.id(),
+            snapshot.policyPin.snapshotDigest(),
+            terminal(decision).config().path("severity").textValue()
+        );
+    }
+
+    private VclCompilation.Node terminal(JournalWindowDecision decision) {
+        return compilation
+            .graph()
+            .stream()
+            .filter(node -> node.id().equals(decision.terminalId()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private void requireOccurrenceDedup(JournalWindowDecision decision) {
+        if (!OCCURRENCE_DEDUP.equals(terminal(decision).config().path("dedup").textValue())) {
+            throw new VclException("WINDOW_ALERT_DEDUP_UNSUPPORTED", "");
+        }
     }
 
     /**
@@ -559,69 +546,7 @@ public final class RuleJournalWindowBatch {
 
     /** Materialize the complete retained generation prefix within row and encoded-byte bounds. */
     public RetainedWindowInput readRetainedInput(long encodedByteBudget) {
-        return readRetainedInput(journal, encodedByteBudget, null);
-    }
-
-    private RetainedWindowInput readRetainedInput(
-        SourceCaptureSnapshot input,
-        long encodedByteBudget,
-        VclWindowPlan.Window range
-    ) {
-        if (
-            encodedByteBudget <= 0 ||
-            encodedByteBudget > RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES
-        ) {
-            throw new VclException("WINDOW_INPUT_BYTE_BUDGET_INVALID", "");
-        }
-        var pages = new ArrayList<VclObservationPage>();
-        var eventIds = new HashSet<UUID>();
-        String cutDigest = input.cutDigest();
-        var fingerprints = new StringBuilder("RULE_JOURNAL_INPUT/1\n").append(cutDigest);
-        if (range != null) fingerprints
-            .append('\n')
-            .append(range.startInclusive())
-            .append('\n')
-            .append(range.endExclusive());
-        String after = input.generationStartCheckpoint();
-        long remainingBytes = encodedByteBudget;
-        VclObservationPage page;
-        do {
-            owner.reauthorizeInputs();
-            page =
-                range == null
-                    ? input.readPage(after, 128)
-                    : input.readPage(after, 128, range.startInclusive(), range.endExclusive());
-            int bytes = page.bytes().length;
-            if (bytes > remainingBytes) throw new VclException(
-                "WINDOW_INPUT_BYTE_BUDGET_EXCEEDED",
-                ""
-            );
-            remainingBytes -= bytes;
-            for (var observation : page.observations()) {
-                if (!eventIds.add(UUID.fromString(observation.path("inputEventId").textValue()))) {
-                    throw new VclException("WINDOW_INPUT_EVENT_DUPLICATE", "");
-                }
-                if (range != null && eventIds.size() > VclWindowAggregateKernel.MAX_INPUTS) {
-                    throw new VclException("WINDOW_BATCH_INPUT_LIMIT", "");
-                }
-                fingerprints
-                    .append('\n')
-                    .append(VclCanonical.sha256(VclCanonical.encode(observation)));
-            }
-            pages.add(page);
-            after = page.nextCheckpoint();
-        } while (page.hasMore());
-        if (range == null && eventIds.size() != input.retainedObservationCount()) {
-            throw new VclException("WINDOW_INPUT_CHECKPOINT_MISMATCH", "");
-        }
-        owner.reauthorizeInputs();
-        return new RetainedWindowInput(
-            cutDigest,
-            VclCanonical.sha256(fingerprints.toString()),
-            pages,
-            eventIds.size(),
-            encodedByteBudget - remainingBytes
-        );
+        return reduction.read(journal, encodedByteBudget, null);
     }
 
     /** Evaluate one exact subject/window over the retained prefix for diagnostics. */
@@ -635,13 +560,13 @@ public final class RuleJournalWindowBatch {
 
     WindowPreview preview(ScalarValue subject, VclWindowPlan.Window window, long byteBudget) {
         validateWindow(
-            "TEXT".equals(subject.literal().path("type").textValue())
+            ScalarValue.hasType(subject.literal(), VclType.Kind.TEXT)
                 ? subject.literal().path("value").textValue()
                 : "",
             window
         );
-        var evaluation = reduceWindow(
-            readRetainedInput(journal, byteBudget, window),
+        var evaluation = reduction.reduce(
+            reduction.read(journal, byteBudget, window),
             subject,
             window,
             false
@@ -657,15 +582,15 @@ public final class RuleJournalWindowBatch {
         boolean ranged
     ) {
         validateWindow(subject, window);
-        var retained = readRetainedInput(journal, encodedByteBudget, ranged ? window : null);
-        var evaluated = reduceWindow(retained, textSubject(subject), window, false);
+        var retained = reduction.read(journal, encodedByteBudget, ranged ? window : null);
+        var evaluated = reduction.reduce(retained, textSubject(subject), window, false);
         snapshot.reauthorize();
         return prepared == null
             ? new WindowPreview(retained.inputDigest(), evaluated.localValue())
             : evaluated;
     }
 
-    private static ScalarValue textSubject(String subject) {
+    static ScalarValue textSubject(String subject) {
         return ScalarValue.known(
             RuleCompilationSnapshot.PARSER,
             JsonNodeFactory.instance
@@ -673,99 +598,6 @@ public final class RuleJournalWindowBatch {
                 .put("type", "TEXT")
                 .put("value", subject)
                 .toString()
-        );
-    }
-
-    private WindowPreview reduceWindow(
-        RetainedWindowInput retained,
-        ScalarValue subject,
-        VclWindowPlan.Window window,
-        boolean lowerBound
-    ) {
-        var fingerprints = new StringBuilder("RULE_TYPED_AGGREGATE/1\n")
-            .append(retained.inputDigest())
-            .append('\n')
-            .append(compilation.accessScopeDigest())
-            .append('\n')
-            .append(VclCanonical.encode(subject.literal()));
-        var rows = new ArrayList<VclWindowAggregateKernel.Input>();
-        UUID subjectId = UUID.fromString(subjectField);
-        UUID valueId = valueField == null ? null : UUID.fromString(valueField);
-        ScalarValue unresolved = null;
-        for (var page : retained.pages()) {
-            for (var event : page.observations()) {
-                var at = Instant.parse(event.path("eventTime").textValue());
-                if (!window.contains(at)) continue;
-                UUID id = UUID.fromString(event.path("inputEventId").textValue());
-                var sample = RuleCompilationSnapshot.sustainedSample(event, id, at);
-                if (
-                    prepared == null && otherSubject(sample.fields().get(subjectId), subject)
-                ) continue;
-                for (var row : RuleCompilationSnapshot.expandIntervalInput(
-                    prepared,
-                    input.steps(),
-                    sample,
-                    1,
-                    fingerprints,
-                    filters
-                )) {
-                    var identity = row.fields().get(subjectId);
-                    boolean knownSubject =
-                        identity != null &&
-                        identity.status() == ScalarValue.Status.OK &&
-                        !identity.isNull();
-                    if (knownSubject && !subject.literal().equals(identity.literal())) continue;
-                    String reason = null;
-                    if (row.eligibility() != null) {
-                        reason = "WINDOW_FILTER_UNKNOWN";
-                    } else if (!knownSubject) {
-                        reason = "WINDOW_SUBJECT_UNKNOWN";
-                    } else if (
-                        timing.classify(at, sample.recordedAt()) ==
-                        VclTimingPlan.Admission.QUARANTINED_FUTURE
-                    ) {
-                        reason = "WINDOW_FUTURE_OBSERVATION";
-                    }
-                    if (reason != null) {
-                        if (unresolved == null) unresolved = ScalarValue.unknown(
-                            reason,
-                            List.of(id)
-                        );
-                        continue;
-                    }
-                    rows.add(
-                        new VclWindowAggregateKernel.Input(
-                            id,
-                            at,
-                            valueId == null ? null : row.fields().get(valueId)
-                        )
-                    );
-                }
-            }
-        }
-        var context = new VclWindowAggregateKernel.Context(
-            VclWindowAggregateKernel.VERSION,
-            plan.digest(),
-            compilation.accessScopeDigest(),
-            window
-        );
-        var result = new VclWindowAggregateKernel().evaluate(
-            plan,
-            context,
-            rows,
-            compilation.accessScopeDigest()
-        );
-        if (!lowerBound && !result.isFailure() && unresolved != null) result = unresolved;
-        if (prepared != null) prepared.verifyManifests();
-        return new WindowPreview(VclCanonical.sha256(fingerprints.toString()), result);
-    }
-
-    private static boolean otherSubject(ScalarValue identity, ScalarValue subject) {
-        return (
-            identity != null &&
-            identity.status() == ScalarValue.Status.OK &&
-            !identity.isNull() &&
-            !subject.literal().equals(identity.literal())
         );
     }
 

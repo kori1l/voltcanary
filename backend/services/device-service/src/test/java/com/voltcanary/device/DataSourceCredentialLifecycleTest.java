@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.DeviceStatus;
 import com.voltcanary.device.audit.DeviceAuditService;
@@ -15,36 +17,34 @@ import com.voltcanary.device.domain.DataSource;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.event.DeviceRegistryEventPublisher;
 import com.voltcanary.device.event.SourceRuntimeConfigEventPublisher;
-import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.repository.DataSourceRepository;
-import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
-import com.voltcanary.device.service.DataSourceService;
-import com.voltcanary.device.service.DeviceService;
-import com.voltcanary.device.telemetry.SourceRuntimeMappings;
+import com.voltcanary.device.service.OwnedDevices;
+import com.voltcanary.device.service.SourceChanges;
+import com.voltcanary.device.service.SourceCredentials;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class DataSourceCredentialLifecycleTest {
 
-    private final DeviceService devices = mock(DeviceService.class);
+    private final OwnedDevices devices = mock(OwnedDevices.class);
     private final DataSourceRepository sources = mock(DataSourceRepository.class);
     private final SourceRuntimeConfigEventPublisher events = mock(
         SourceRuntimeConfigEventPublisher.class
     );
-    private final DataSourceService service = new DataSourceService(
+    private final SourceCredentials service = new SourceCredentials(
         devices,
-        mock(AccountRepository.class),
-        mock(DeviceRepository.class),
         sources,
-        mock(DeviceRegistryEventPublisher.class),
-        events,
-        mock(DeviceAuditService.class),
-        mock(SourceRuntimeMappings.class)
+        new SourceChanges(
+            mock(DeviceAuditService.class),
+            mock(DeviceRegistryEventPublisher.class),
+            events
+        ),
+        Clock.systemUTC()
     );
     private final AuthenticatedUser owner = new AuthenticatedUser(
         UUID.randomUUID(),
@@ -64,7 +64,7 @@ class DataSourceCredentialLifecycleTest {
         source.setStatus(SourceStatus.REVOKED);
         source.setTokenRevokedAt(Instant.now());
         source.setIngestionTokenHash("old-hash");
-        when(devices.lockSourceOwner(owner, device.getId())).thenReturn(device);
+        when(devices.lock(owner, device.getId())).thenReturn(device);
         when(sources.findByIdAndDeviceId(source.getId(), device.getId())).thenReturn(
             Optional.of(source)
         );
@@ -100,9 +100,11 @@ class DataSourceCredentialLifecycleTest {
             DeviceStatus.DECOMMISSIONED,
         }) {
             device.setStatus(status);
-            assertThatThrownBy(() -> service.rotateToken(owner, device.getId(), source.getId()))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("409");
+            assertThatThrownBy(() ->
+                service.rotateToken(owner, device.getId(), source.getId())
+            ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.CONFLICT)
+            );
         }
         assertThat(source.getIngestionTokenHash()).isEqualTo("old-hash");
         assertThat(source.getStatus()).isEqualTo(SourceStatus.REVOKED);

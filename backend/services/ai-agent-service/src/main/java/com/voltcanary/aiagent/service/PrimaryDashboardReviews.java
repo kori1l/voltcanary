@@ -14,6 +14,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.port.PlanStore;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ import java.util.UUID;
 
 /** Dashboard composition, undo and draft-version admission; returns a review candidate only. */
 @lombok.RequiredArgsConstructor
-final class PrimaryDashboardReviews {
+public final class PrimaryDashboardReviews {
 
     static final String DEVICE_NAMES = "deviceNames";
 
@@ -64,6 +65,7 @@ final class PrimaryDashboardReviews {
         OrchestrationPorts.Refinement refinement;
         var domainPayload = DashboardSkillContract.domainPayload(mapper, intentId, payload);
         var envelope = DashboardOperationProtocol.parse(domainPayload, mapper);
+        var goalsByOperation = DashboardOperationGoals.read(payload, goals);
         if (DashboardEditScope.of(context.context()) == DashboardEditScope.NAME_ONLY) {
             return rename(
                 plan,
@@ -74,46 +76,20 @@ final class PrimaryDashboardReviews {
                 authorization,
                 pinnedDraftTarget,
                 verification,
-                DashboardOperationGoals.read(payload, goals)
+                goalsByOperation
             );
         }
         var compiled = DashboardOperationCompiler.compile(envelope, context, requestId.toString());
         if (compiled.restoreSteps() != null) {
-            if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
-            Map<String, Object> restore =
-                compiled.restoreSteps() == 0
-                    ? Map.of("keepReview", true)
-                    : Map.of("restoreSteps", compiled.restoreSteps());
-            plan = replace(
+            var restored = restore(
                 plan,
-                new AgentAction(
-                    action.id(),
-                    tool,
-                    action.title(),
-                    action.description(),
-                    true,
-                    restore
-                )
+                action,
+                prior,
+                tool,
+                compiled.restoreSteps(),
+                authorization,
+                pinnedDraftTarget
             );
-            var history = new DashboardReviewHistory(reviews, authority);
-            CreationTaskPlanning.PreparedTask restored;
-            if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-                if (
-                    !(pinnedDraftTarget instanceof Map<?, ?> target) ||
-                    !(target.get("dashboardId") instanceof String dashboardId)
-                ) {
-                    throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
-                }
-                restored = history.restoreDraft(
-                    plan,
-                    prior,
-                    authorization,
-                    draftTarget,
-                    dashboardId
-                );
-            } else {
-                restored = history.restore(plan, prior, authorization, "v2ParentReviewId");
-            }
             plan = restored.plan();
             context = restored.context();
             refinement =
@@ -126,64 +102,89 @@ final class PrimaryDashboardReviews {
                       )
                     : verification.kept();
         } else {
-            var proposed = new AgentAction(
+            plan = composed(plan, action, context, tool, compiled, authorization);
+            PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
+            refinement = verification.verify(plan, envelope, compiled, context, goalsByOperation);
+            plan = described(plan, compiled);
+        }
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            plan = forCurrentDraft(plan, prior, authorization, pinnedDraftTarget);
+        }
+        return new Candidate(plan, context, refinement);
+    }
+
+    /** Undo: the content of an earlier review becomes the next review. */
+    private CreationTaskPlanning.PreparedTask restore(
+        AgentPlan plan,
+        AgentAction action,
+        PlanStore.Stored prior,
+        AgentTool tool,
+        int steps,
+        String authorization,
+        Object pinnedDraftTarget
+    ) {
+        if (prior == null) throw IntentPlans.reject("UNDO_REVIEW_UNAVAILABLE");
+        Map<String, Object> restore =
+            steps == 0 ? Map.of("keepReview", true) : Map.of("restoreSteps", steps);
+        plan = replace(
+            plan,
+            new AgentAction(action.id(), tool, action.title(), action.description(), true, restore)
+        );
+        var history = new DashboardReviewHistory(reviews, authority);
+        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
+            if (
+                !(pinnedDraftTarget instanceof Map<?, ?> target) ||
+                !(target.get("dashboardId") instanceof String dashboardId)
+            ) {
+                throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+            }
+            return history.restoreDraft(plan, prior, authorization, draftTarget, dashboardId);
+        }
+        return history.restore(plan, prior, authorization, "v2ParentReviewId");
+    }
+
+    private AgentPlan composed(
+        AgentPlan plan,
+        AgentAction action,
+        AuthorizedPlanningContext.Prepared context,
+        AgentTool tool,
+        DashboardOperationCompiler.Result compiled,
+        String authorization
+    ) {
+        var proposed = new AgentAction(
+            action.id(),
+            tool,
+            action.title(),
+            action.description(),
+            true,
+            compiled.intent()
+        );
+        plan = compositions.compile(plan, context, proposed, authorization);
+        if (plan.actions().size() != 1) throw new DashboardPreparationRejected(plan.explanation());
+        return plan;
+    }
+
+    private static AgentPlan described(
+        AgentPlan plan,
+        DashboardOperationCompiler.Result compiled
+    ) {
+        var action = plan.actions().getFirst();
+        var metadata = new LinkedHashMap<>(action.parameters());
+        metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
+        metadata.put("operationChanges", compiled.allowedChanges());
+        metadata.put("expectedOutcomes", compiled.expectedOutcomes());
+        metadata.put("responsiveReflow", compiled.responsiveReflow());
+        return replace(
+            plan,
+            new AgentAction(
                 action.id(),
-                tool,
+                action.tool(),
                 action.title(),
                 action.description(),
                 true,
-                compiled.intent()
-            );
-            plan = compositions.compile(plan, context, proposed, authorization);
-            if (plan.actions().size() != 1) throw new DashboardPreparationRejected(
-                plan.explanation()
-            );
-            PrimaryDashboardVerification.verify(mapper, prior, plan, compiled, envelope, context);
-            refinement = verification.verify(
-                plan,
-                envelope,
-                compiled,
-                context,
-                DashboardOperationGoals.read(payload, goals)
-            );
-            var metadata = new LinkedHashMap<>(plan.actions().getFirst().parameters());
-            metadata.put("planningProtocol", DashboardOperationProtocol.VERSION);
-            metadata.put("operationChanges", compiled.allowedChanges());
-            metadata.put("expectedOutcomes", compiled.expectedOutcomes());
-            metadata.put("responsiveReflow", compiled.responsiveReflow());
-            plan = replace(
-                plan,
-                new AgentAction(
-                    action.id(),
-                    tool,
-                    action.title(),
-                    action.description(),
-                    true,
-                    Map.copyOf(metadata)
-                )
-            );
-        }
-        if (tool == AgentTool.UPDATE_DASHBOARD_DRAFT) {
-            var target = draftTarget.load(prior, authorization);
-            if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
-                "DASHBOARD_DRAFT_VERSION_CHANGED"
-            );
-            var prepared = plan.actions().getFirst();
-            var values = new LinkedHashMap<>(prepared.parameters());
-            values.putAll(target);
-            plan = replace(
-                plan,
-                new AgentAction(
-                    prepared.id(),
-                    AgentTool.UPDATE_DASHBOARD_DRAFT,
-                    AssistantMessages.UPDATE_DASHBOARD_DRAFT.text(),
-                    AssistantMessages.THIS_DASHBOARD_WILL_BE_UPDATED_AFTER_ITS_VERSION_IS.text(),
-                    true,
-                    Map.copyOf(values)
-                )
-            );
-        }
-        return new Candidate(plan, context, refinement);
+                Map.copyOf(metadata)
+            )
+        );
     }
 
     /** Saves the owner's exact definition with one field replaced; nothing is recomposed. */
@@ -238,5 +239,32 @@ final class PrimaryDashboardReviews {
             )
         );
         return new Candidate(reviewed, context, refinement);
+    }
+
+    /** The draft may have changed while the review was prepared; its version is read again. */
+    private AgentPlan forCurrentDraft(
+        AgentPlan plan,
+        PlanStore.Stored prior,
+        String authorization,
+        Object pinnedDraftTarget
+    ) {
+        var target = draftTarget.load(prior, authorization);
+        if (!target.equals(pinnedDraftTarget)) throw IntentPlans.conflict(
+            "DASHBOARD_DRAFT_VERSION_CHANGED"
+        );
+        var prepared = plan.actions().getFirst();
+        var values = new LinkedHashMap<>(prepared.parameters());
+        values.putAll(target);
+        return replace(
+            plan,
+            new AgentAction(
+                prepared.id(),
+                AgentTool.UPDATE_DASHBOARD_DRAFT,
+                AssistantMessages.UPDATE_DASHBOARD_DRAFT.text(),
+                AssistantMessages.THIS_DASHBOARD_WILL_BE_UPDATED_AFTER_ITS_VERSION_IS.text(),
+                true,
+                Map.copyOf(values)
+            )
+        );
     }
 }

@@ -57,10 +57,9 @@ public class HttpRuleAccountAuthority implements RuleAccountAuthority {
             ) {
                 throw new VclException("ACCOUNT_OWNER_UNAVAILABLE", "");
             }
-            if (
-                AccountStatus.valueOf(value.path("status").textValue()) != AccountStatus.ACTIVE
-            ) throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
-            return UUID.fromString(value.path("accountId").asText());
+            if (AccountStatus.valueOf(value.path("status").textValue()) == AccountStatus.ACTIVE) {
+                return UUID.fromString(value.path("accountId").asText());
+            }
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(
                 failure.code() == OwnerReadFailureCode.ACCOUNT_UNAVAILABLE
@@ -68,11 +67,9 @@ public class HttpRuleAccountAuthority implements RuleAccountAuthority {
                     : "ACCOUNT_OWNER_UNAVAILABLE",
                 ""
             );
-        } catch (VclException failure) {
-            if (failure.code().equals("ACCOUNT_ACCESS_REVOKED")) throw failure;
-            throw new VclException("ACCOUNT_OWNER_UNAVAILABLE", "");
         } catch (IllegalArgumentException failure) {
             throw new VclException("ACCOUNT_OWNER_UNAVAILABLE", "");
         }
+        throw new VclException("ACCOUNT_ACCESS_REVOKED", "");
     }
 }

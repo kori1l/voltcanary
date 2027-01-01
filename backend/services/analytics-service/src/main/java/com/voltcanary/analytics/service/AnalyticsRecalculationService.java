@@ -14,6 +14,7 @@ import com.voltcanary.analytics.dto.RecommendationResponse;
 import com.voltcanary.analytics.dto.RiskResponse;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,10 +37,11 @@ public class AnalyticsRecalculationService {
     private final AnalyticsReadService reads;
     private final MeterRegistry meterRegistry;
     private final DeviceHistoryDeletion deletions;
+    private final Clock clock;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RecalculationResult recalculate(UUID deviceId) {
-        return recalculate(deviceId, Instant.now(), null);
+        return recalculate(deviceId, clock.instant(), null);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -100,30 +102,8 @@ public class AnalyticsRecalculationService {
                     committed.name()
                 );
             }
-            calculated
-                .anomalies()
-                .forEach(anomaly ->
-                    meterRegistry
-                        .counter(
-                            "analytics.anomalies.detected",
-                            "type",
-                            anomaly.getType() == null ? "unknown" : anomaly.getType(),
-                            "severity",
-                            anomaly.getSeverity() == null ? "unknown" : anomaly.getSeverity()
-                        )
-                        .increment()
-                );
+            recordCompleted(deviceId, input, calculated);
             status = "success";
-            log.info(
-                "analyticsRecalculationCompleted deviceId={} windowStart={} windowEnd={} inputHash={} anomalies={} riskLevel={} riskScore={}",
-                deviceId,
-                input.from(),
-                input.to(),
-                input.inputHash(),
-                calculated.anomalies().size(),
-                calculated.risk().getLevel(),
-                calculated.risk().getScore()
-            );
             return new RecalculationResult(
                 calculated.baselines().isEmpty() ? null : calculated.baselines().getFirst(),
                 calculated.anomalies(),
@@ -139,6 +119,36 @@ public class AnalyticsRecalculationService {
         } finally {
             sample.stop(meterRegistry.timer("analytics.recalculation.duration", "status", status));
         }
+    }
+
+    private void recordCompleted(
+        UUID deviceId,
+        AnalyticsInputReader.Input input,
+        AnalyticsComputation.Computed calculated
+    ) {
+        calculated
+            .anomalies()
+            .forEach(anomaly ->
+                meterRegistry
+                    .counter(
+                        "analytics.anomalies.detected",
+                        "type",
+                        anomaly.getType() == null ? "unknown" : anomaly.getType(),
+                        "severity",
+                        anomaly.getSeverity() == null ? "unknown" : anomaly.getSeverity()
+                    )
+                    .increment()
+            );
+        log.info(
+            "analyticsRecalculationCompleted deviceId={} windowStart={} windowEnd={} inputHash={} anomalies={} riskLevel={} riskScore={}",
+            deviceId,
+            input.from(),
+            input.to(),
+            input.inputHash(),
+            calculated.anomalies().size(),
+            calculated.risk().getLevel(),
+            calculated.risk().getScore()
+        );
     }
 
     @Transactional(readOnly = true)

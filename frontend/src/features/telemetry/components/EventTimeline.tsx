@@ -54,7 +54,7 @@ export function EventTimeline({
                       })
                     : "-"}
                 </em>
-                <small>{event.metricKey ?? "device"}</small>
+                <small>{event.metricKey ?? t("maintenance.device")}</small>
               </button>
             </li>
           ))}

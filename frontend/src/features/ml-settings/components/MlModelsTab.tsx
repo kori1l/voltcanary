@@ -1,27 +1,28 @@
+import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
+import { lifecycleCommandLabel } from "../model/mlLifecycleActions";
+import { ApprovalGateStatus } from "../../../analytics/approvalGateContract";
 import { isOneOf } from "../../../shared/valueMembership";
-import { MlModelStatus } from "../../../analytics/mlModuleApi";
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
+import {
+  MlModelStatus,
+  MlModelFamily,
+  type MlModelVersion,
+} from "../../../analytics/mlModelContract";
+import { approveMlModel, archiveMlModel, rejectMlModel } from "../../../analytics/mlModelsApi";
+import { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
 import { Trans, useTranslation } from "react-i18next";
 import {
   approvalGateSummary,
-  humanizeAlgorithm,
   formatGateValue,
   formatGateThreshold,
   type ApprovalGateSummary,
-} from "../model/mlConsolePresentation";
+} from "../model/approvalGateSummary";
+import { humanizeAlgorithm } from "../model/trainingTemplates";
 import { useState } from "react";
-import {
-  approveMlModel,
-  archiveMlModel,
-  MlLifecycleStatusFilter,
-  MlModelVersion,
-  rejectMlModel,
-} from "../../../analytics/mlModuleApi";
 import { useActionConfirmation } from "../../../components/useActionConfirmation";
 import { useEntityCommands } from "../../../components/useEntityCommands";
 import { CommandFeedback } from "../../../components/CommandFeedback";
+import { modelOriginLabel } from "../model/mlConsolePresentation";
 import {
-  StatusFilterSelect,
   formatDecimalMetric,
   formatPercentMetric,
   formatQualityValue,
@@ -29,8 +30,13 @@ import {
   humanizeFeatureName,
   humanizeKey,
   metricNumber,
-  modelOriginLabel,
-} from "./mlOperationalPresentation";
+} from "../model/metricPresentation";
+import { StatusFilterSelect } from "./MlLifecycleFilter";
+
+type MlModelAction = Exclude<
+  MlLifecycleAction,
+  typeof MlLifecycleAction.DELETE | typeof MlLifecycleAction.DISABLE
+>;
 
 export function MlModelsTab(props: {
   selectedModelId?: string;
@@ -52,19 +58,19 @@ export function MlModelsTab(props: {
     ? props.models.filter((model) => model.id === props.selectedModelId)
     : props.models;
   const [savedModels, setSavedModels] = useState<Record<string, MlModelVersion>>({});
-  async function modelCommand(model: MlModelVersion, action: "approve" | "reject" | "archive") {
+  async function modelCommand(model: MlModelVersion, action: MlModelAction) {
     let reason = "";
-    const label = `${action[0].toUpperCase()}${action.slice(1)} ${model.modelKey} v${model.version}`;
+    const label = lifecycleCommandLabel(action, `${model.modelKey} v${model.version}`);
     await commands.run(`model:${model.id}:${action}`, {
       label,
       review: async () => {
         const answer = await confirmation.confirm({
-          title: `${action[0].toUpperCase()}${action.slice(1)} model`,
+          title: lifecycleCommandLabel(action, t("features.model")),
           object: `${model.modelKey} v${model.version}`,
           impact:
-            action === "approve"
+            action === MlLifecycleAction.APPROVE
               ? t("features.makeThisVersionEligibleForDeploymentSelectionApprovalDoes")
-              : action === "reject"
+              : action === MlLifecycleAction.REJECT
                 ? t("features.rejectThisModelVersionForDeploymentExistingPolicyAnd")
                 : t("features.archivesThisModelVersionWhileRetainingItsArtifactAnd"),
           reasonRequired: true,
@@ -73,9 +79,9 @@ export function MlModelsTab(props: {
         return Boolean(answer);
       },
       mutate: () =>
-        action === "approve"
+        action === MlLifecycleAction.APPROVE
           ? approveMlModel(model.id, reason)
-          : action === "reject"
+          : action === MlLifecycleAction.REJECT
             ? rejectMlModel(model.id, reason)
             : archiveMlModel(model.id, reason),
       onCommitted: (saved) => {
@@ -142,8 +148,11 @@ export function MlModelsTab(props: {
                     <button
                       aria-label={t("features.approveValue", { value0: modelLabel })}
                       className="ghost-button"
-                      disabled={approveBlocked || commands.isPending(`model:${model.id}:approve`)}
-                      onClick={() => void modelCommand(model, "approve")}
+                      disabled={
+                        approveBlocked ||
+                        commands.isPending(`model:${model.id}:${MlLifecycleAction.APPROVE}`)
+                      }
+                      onClick={() => void modelCommand(model, MlLifecycleAction.APPROVE)}
                       title={
                         approveBlocked
                           ? t("features.promotionGatesMustPassBeforeApproval")
@@ -159,8 +168,8 @@ export function MlModelsTab(props: {
                     <button
                       aria-label={t("features.rejectValue", { value0: modelLabel })}
                       className="ghost-button"
-                      disabled={commands.isPending(`model:${model.id}:reject`)}
-                      onClick={() => void modelCommand(model, "reject")}
+                      disabled={commands.isPending(`model:${model.id}:${MlLifecycleAction.REJECT}`)}
+                      onClick={() => void modelCommand(model, MlLifecycleAction.REJECT)}
                       type="button"
                     >
                       {t("features.reject")}
@@ -170,8 +179,8 @@ export function MlModelsTab(props: {
                   <button
                     aria-label={t("features.archiveValue", { value0: modelLabel })}
                     className="ghost-button"
-                    disabled={commands.isPending(`model:${model.id}:archive`)}
-                    onClick={() => void modelCommand(model, "archive")}
+                    disabled={commands.isPending(`model:${model.id}:${MlLifecycleAction.ARCHIVE}`)}
+                    onClick={() => void modelCommand(model, MlLifecycleAction.ARCHIVE)}
                     type="button"
                   >
                     {t("features.archive")}
@@ -250,12 +259,16 @@ function FailureModelCard({
           <dd>
             {falseAlerts === null
               ? t("features.nA")
-              : `${formatDecimalMetric(falseAlerts)} / device-month`}
+              : t("features.valueDeviceMonth", { value0: formatDecimalMetric(falseAlerts) })}
           </dd>
         </div>
         <div>
           <dt>{t("features.leadTime")}</dt>
-          <dd>{leadTime === null ? t("features.nA") : `${formatDecimalMetric(leadTime)} days`}</dd>
+          <dd>
+            {leadTime === null
+              ? t("features.nA")
+              : t("features.valueDays", { value0: formatDecimalMetric(leadTime) })}
+          </dd>
         </div>
       </dl>
       <dl className="ml-model-lineage">
@@ -264,7 +277,12 @@ function FailureModelCard({
           <dd>
             {positives === null
               ? t("features.nA")
-              : `${positives} positive${negatives === null ? "" : ` / ${negatives} negative`}`}
+              : negatives === null
+                ? t("features.valuePositive", { value0: positives })
+                : t("features.valuePositiveValueNegative", {
+                    value0: positives,
+                    value1: negatives,
+                  })}
           </dd>
         </div>
         <div>
@@ -307,7 +325,7 @@ function ApprovalGatePanel({ gates }: { gates: ApprovalGateSummary }) {
     >
       <div>
         <strong>
-          {gates.status === "UNAVAILABLE"
+          {gates.status === ApprovalGateStatus.UNAVAILABLE
             ? t("features.promotionReadinessUnavailable")
             : gates.promotionEligible
               ? t("features.promotionGatesPassed")

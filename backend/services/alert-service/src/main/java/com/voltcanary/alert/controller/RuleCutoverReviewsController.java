@@ -1,6 +1,7 @@
 package com.voltcanary.alert.controller;
 
-import com.voltcanary.alert.configurable.adapter.RuleCutoverReviews;
+import com.voltcanary.alert.configurable.domain.RuleCutoverReview;
+import com.voltcanary.alert.configurable.port.RuleCutoverConsent;
 import com.voltcanary.vcl.VclRuleCutoverIntent;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class RuleCutoverReviewsController {
 
-    private final RuleCutoverReviews reviews;
+    private final RuleCutoverConsent reviews;
 
     @PostMapping
-    public RuleCutoverReviews.Review prepare(
+    public RuleCutoverReview prepare(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @RequestBody VclRuleCutoverIntent intent
@@ -31,7 +32,7 @@ public class RuleCutoverReviewsController {
     public record Confirmation(String reviewDigest) {}
 
     @GetMapping("/{id}/confirmed")
-    public RuleCutoverReviews.Review confirmed(
+    public RuleCutoverReview confirmed(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @PathVariable UUID id
@@ -40,7 +41,7 @@ public class RuleCutoverReviewsController {
     }
 
     @PostMapping("/{id}/confirm")
-    public RuleCutoverReviews.Review confirm(
+    public RuleCutoverReview confirm(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @PathVariable UUID id,

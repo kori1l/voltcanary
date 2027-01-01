@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.dashboard.DashboardScopeMode;
 import com.voltcanary.common.business.dashboard.DashboardScopePolicy;
 import com.voltcanary.common.web.DashboardReadPolicy;
-import com.voltcanary.dashboard.contract.PositionWidgetKind;
 import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Config;
 import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
@@ -15,6 +14,9 @@ import com.voltcanary.dashboard.contract.QueryTypes.Scope;
 import com.voltcanary.dashboard.contract.QueryTypes.Time;
 import com.voltcanary.dashboard.domain.DashboardDefinition.Widget;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.WidgetType;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -69,7 +71,7 @@ public class WidgetQueryDecoder {
                     ))
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Scope contains an invalid resource or metadata key",
                 "scope"
             );
@@ -93,7 +95,7 @@ public class WidgetQueryDecoder {
             parsed.accountId()
         );
         if ((normalized.workspaceId() == null) != (normalized.accountId() == null)) throw failure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Workspace binding requires an associated account",
             "scope"
         );
@@ -107,7 +109,11 @@ public class WidgetQueryDecoder {
                 normalized.deviceIds().isEmpty() &&
                 normalized.locationIds().isEmpty())
         ) {
-            throw failure("LIMIT_EXCEEDED", "Invalid or oversized resource binding", "scope");
+            throw failure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Invalid or oversized resource binding",
+                "scope"
+            );
         }
         return normalized;
     }
@@ -124,112 +130,167 @@ public class WidgetQueryDecoder {
     }
 
     public Config config(Widget widget, Manifest manifest) {
+        requireExplicitMeters(widget);
+        Config parsed = parse(widget);
+        if (widget.kind().showsPositions()) requirePositionSources(widget, parsed);
+        List<QueryTypes.Series> series = parsed.series() == null ? List.of() : parsed.series();
+        int rows = parsed.rows() == UNSPECIFIED_ROWS ? DEFAULT_ROWS : parsed.rows();
+        requireBounds(parsed, manifest, rows, series.size());
+        requireRegisteredKeys(parsed, manifest);
+        requireSeriesKeys(series);
+        requireColumns(parsed);
+        return new Config(
+            parsed.metric(),
+            parsed.unit(),
+            parsed.reducer(),
+            parsed.time(),
+            parsed.compare(),
+            rows,
+            parsed.offset(),
+            parsed.freshnessPolicy(),
+            parsed.cadenceSeconds(),
+            parsed.incidentMode(),
+            series,
+            parsed.columns() == null ? List.of() : parsed.columns(),
+            parsed.independentMetersConfirmed(),
+            parsed.sourceId(),
+            parsed.vehicleSources()
+        );
+    }
+
+    private void requireExplicitMeters(Widget widget) {
         if (
             widget.query() != null &&
             widget.query().has("independentMetersConfirmed") &&
             !widget.query().path("independentMetersConfirmed").isBoolean()
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Meter independence must be an explicit boolean",
                 "independentMetersConfirmed"
             );
         }
-        Config parsed =
-            widget.query() == null || widget.query().isNull()
-                ? new Config(
-                      null,
-                      null,
-                      null,
-                      null,
-                      null,
-                      DEFAULT_ROWS,
-                      DashboardReadPolicy.MIN_OFFSET,
-                      null,
-                      null,
-                      null,
-                      List.of(),
-                      List.of()
-                  )
-                : decode(widget.query(), Config.class, "query");
-        var positionKind = PositionWidgetKind.fromType(widget.type());
-        if (positionKind.isPresent()) {
-            Scope binding = scope(widget.binding());
-            if (
-                positionKind.get() != PositionWidgetKind.MAP &&
-                (binding.deviceIds().size() != SINGLE_VEHICLE ||
-                    parsed.vehicleSources() != null ||
-                    widget.presentation() == null ||
-                    !DATA_FIELD_KEY.matcher(
-                        widget.presentation().path("vehicleField").asText()
-                    ).matches())
-            ) {
-                throw failure(
-                    "VALIDATION_ERROR",
-                    "Vehicle field widgets require one vehicle, one source and a field key",
-                    "query"
-                );
-            }
-            boolean fleet = parsed.vehicleSources() != null;
-            boolean validSources = fleet
-                ? parsed.sourceId() == null &&
-                  parsed.vehicleSources().keySet().equals(binding.deviceIds()) &&
-                  parsed
-                      .vehicleSources()
-                      .values()
-                      .stream()
-                      .allMatch(
-                          source ->
-                              source != null &&
-                              !source.isBlank() &&
-                              source.length() <= MAX_SOURCE_ID_CHARACTERS
-                      )
-                : binding.deviceIds().size() == SINGLE_VEHICLE &&
-                  parsed.sourceId() != null &&
-                  !parsed.sourceId().isBlank() &&
-                  parsed.sourceId().length() <= MAX_SOURCE_ID_CHARACTERS;
-            if (
-                binding.mode() != DashboardScopeMode.FIXED ||
-                binding.deviceIds().isEmpty() ||
-                binding.deviceIds().size() > MAX_FLEET_VEHICLES ||
-                !binding.locationIds().isEmpty() ||
-                !validSources ||
-                parsed.metric() != null ||
-                parsed.reducer() != null ||
-                parsed.unit() != null ||
-                parsed.compare() != null ||
-                parsed.offset() != DashboardReadPolicy.MIN_OFFSET
-            ) {
-                throw failure(
-                    "VALIDATION_ERROR",
-                    "Vehicle map requires fixed vehicles with explicit sources, without reducers or comparison",
-                    "query"
-                );
-            }
+    }
+
+    private Config parse(Widget widget) {
+        return widget.query() == null || widget.query().isNull()
+            ? new Config(
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  DEFAULT_ROWS,
+                  DashboardReadPolicy.MIN_OFFSET,
+                  null,
+                  null,
+                  null,
+                  List.of(),
+                  List.of()
+              )
+            : decode(widget.query(), Config.class, "query");
+    }
+
+    private void requirePositionSources(Widget widget, Config parsed) {
+        WidgetType type = widget.kind();
+        Scope binding = scope(widget.binding());
+        if (
+            type != WidgetType.VEHICLE_MAP &&
+            (binding.deviceIds().size() != SINGLE_VEHICLE ||
+                parsed.vehicleSources() != null ||
+                widget.presentation() == null ||
+                !DATA_FIELD_KEY.matcher(
+                    widget.presentation().path("vehicleField").asText()
+                ).matches())
+        ) {
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Vehicle field widgets require one vehicle, one source and a field key",
+                "query"
+            );
         }
-        List<QueryTypes.Series> series = parsed.series() == null ? List.of() : parsed.series();
-        int rows = parsed.rows() == UNSPECIFIED_ROWS ? DEFAULT_ROWS : parsed.rows();
+        boolean fleet = parsed.vehicleSources() != null;
+        boolean validSources = fleet
+            ? parsed.sourceId() == null &&
+              parsed.vehicleSources().keySet().equals(binding.deviceIds()) &&
+              parsed
+                  .vehicleSources()
+                  .values()
+                  .stream()
+                  .allMatch(
+                      source ->
+                          source != null &&
+                          !source.isBlank() &&
+                          source.length() <= MAX_SOURCE_ID_CHARACTERS
+                  )
+            : binding.deviceIds().size() == SINGLE_VEHICLE &&
+              parsed.sourceId() != null &&
+              !parsed.sourceId().isBlank() &&
+              parsed.sourceId().length() <= MAX_SOURCE_ID_CHARACTERS;
+        if (
+            binding.mode() != DashboardScopeMode.FIXED ||
+            binding.deviceIds().isEmpty() ||
+            binding.deviceIds().size() > MAX_FLEET_VEHICLES ||
+            !binding.locationIds().isEmpty() ||
+            !validSources ||
+            parsed.metric() != null ||
+            parsed.reducer() != null ||
+            parsed.unit() != null ||
+            parsed.compare() != null ||
+            parsed.offset() != DashboardReadPolicy.MIN_OFFSET
+        ) {
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Vehicle map requires fixed vehicles with explicit sources, without reducers or comparison",
+                "query"
+            );
+        }
+    }
+
+    private void requireBounds(Config parsed, Manifest manifest, int rows, int seriesCount) {
         if (
             rows < DashboardReadPolicy.MIN_ROWS ||
             rows > manifest.maxRows() ||
             parsed.offset() < DashboardReadPolicy.MIN_OFFSET ||
             parsed.offset() > DashboardReadPolicy.MAX_OFFSET ||
-            series.size() > manifest.maxSeries() ||
+            seriesCount > manifest.maxSeries() ||
             (parsed.cadenceSeconds() != null &&
                 (parsed.cadenceSeconds() < MIN_CADENCE_SECONDS ||
                     parsed.cadenceSeconds() > MAX_CADENCE.toSeconds()))
         ) {
-            throw failure("LIMIT_EXCEEDED", "Widget exceeds row/series/cadence bounds", "query");
+            throw failure(
+                DashboardFailureCode.LIMIT_EXCEEDED,
+                "Widget exceeds row/series/cadence bounds",
+                "query"
+            );
         }
+    }
+
+    private void requireRegisteredKeys(Config parsed, Manifest manifest) {
         if (parsed.reducer() != null && !manifest.reducers().contains(parsed.reducer())) {
-            throw failure("VALIDATION_ERROR", "Reducer is unsupported by this widget", "reducer");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Reducer is unsupported by this widget",
+                "reducer"
+            );
         }
         if (parsed.unit() != null && !manifest.units().contains(parsed.unit())) {
-            throw failure("VALIDATION_ERROR", "Unit is unsupported by this widget", "unit");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unit is unsupported by this widget",
+                "unit"
+            );
         }
         if (parsed.metric() != null && !DATA_FIELD_KEY.matcher(parsed.metric()).matches()) {
-            throw failure("VALIDATION_ERROR", "Metric must be a registered key", "metric");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Metric must be a registered key",
+                "metric"
+            );
         }
+    }
+
+    private void requireSeriesKeys(List<QueryTypes.Series> series) {
         if (
             series
                 .stream()
@@ -242,7 +303,7 @@ public class WidgetQueryDecoder {
                 )
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Series require an owned device and a metric key",
                 "series"
             );
@@ -266,35 +327,25 @@ public class WidgetQueryDecoder {
                 )
         ) {
             throw failure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Variable series require an explicit variable and source",
                 "series"
             );
         }
+    }
+
+    private void requireColumns(Config parsed) {
         if (
             parsed.columns() != null &&
             (parsed.columns().size() > MAX_MATRIX_COLUMNS ||
                 parsed.columns().stream().anyMatch(java.util.Objects::isNull))
         ) {
-            throw failure("VALIDATION_ERROR", "Unsupported matrix columns", "columns");
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported matrix columns",
+                "columns"
+            );
         }
-        return new Config(
-            parsed.metric(),
-            parsed.unit(),
-            parsed.reducer(),
-            parsed.time(),
-            parsed.compare(),
-            rows,
-            parsed.offset(),
-            parsed.freshnessPolicy(),
-            parsed.cadenceSeconds(),
-            parsed.incidentMode(),
-            series,
-            parsed.columns() == null ? List.of() : parsed.columns(),
-            parsed.independentMetersConfirmed(),
-            parsed.sourceId(),
-            parsed.vehicleSources()
-        );
     }
 
     private <T> T decode(JsonNode value, Class<T> type, String field) {
@@ -305,12 +356,16 @@ public class WidgetQueryDecoder {
                 .with(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .readValue(value);
-        } catch (Exception exception) {
-            throw failure("VALIDATION_ERROR", "Unsupported typed fields or values", field);
+        } catch (IOException | IllegalArgumentException exception) {
+            throw failure(
+                DashboardFailureCode.VALIDATION_ERROR,
+                "Unsupported typed fields or values",
+                field
+            );
         }
     }
 
-    private DashboardFailure failure(String code, String message, String field) {
+    private DashboardFailure failure(DashboardFailureCode code, String message, String field) {
         return new DashboardFailure(code, message, field);
     }
 }

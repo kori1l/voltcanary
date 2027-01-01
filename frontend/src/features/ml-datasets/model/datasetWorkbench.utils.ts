@@ -1,27 +1,28 @@
-import { MlTrainingSplitStrategy } from "../../../analytics/mlModuleApi";
-import { MlModelFamily } from "../../../analytics/mlModuleApi";
-import { MlMetricSelectionMode } from "../../../analytics/mlModuleApi";
-import { MlWorkbenchGateStatus } from "../../../analytics/mlModuleApi";
-import { DeviceStatus } from "../../../devices/devicesApi";
-import { t } from "../../../i18n";
-import i18n from "../../../i18n";
+import { ALL_FILTER, CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import {
-  MlDatasetMetricCoverage,
-  MlDatasetWorkbenchPreviewRequest,
-  MlDatasetWorkbenchPreviewResponse,
-  MlWorkbenchStatus,
-} from "../../../analytics/mlModuleApi";
-import type { Device } from "../../../devices/devicesApi";
-import type {
-  DatasetWorkbenchDraft,
-  DatasetWorkbenchModelFamily,
-  DatasetWorkbenchQuickRange,
-  DatasetWorkbenchValidation,
+  DatasetWorkbenchPreviewStatus,
+  type DatasetWorkbenchDraft,
+  type DatasetWorkbenchQuickRange,
+  type DatasetWorkbenchValidation,
 } from "./datasetWorkbench.types";
+import { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
+import {
+  MlMetricSelectionMode,
+  MlWorkbenchGateStatus,
+  type MlDatasetWorkbenchPreviewRequest,
+  type MlDatasetWorkbenchPreviewResponse,
+  MlWorkbenchStatus,
+} from "../../../analytics/mlDatasetPreviewContract";
+import { DeviceStatus, type Device } from "../../../devices/devicesApi";
+import { t } from "../../../i18n";
 
 const hourMs = 60 * 60 * 1000;
+
 const dayMs = 24 * hourMs;
+
 export const maxPreviewRangeDays = 30;
+export const DEFAULT_HORIZON_DAYS = 30;
 
 export const defaultDatasetWorkbenchDraft: DatasetWorkbenchDraft = {
   get name() {
@@ -29,17 +30,17 @@ export const defaultDatasetWorkbenchDraft: DatasetWorkbenchDraft = {
   },
   description: "",
   modelFamily: MlModelFamily.ANOMALY_DETECTION,
-  horizonDays: 30,
+  horizonDays: DEFAULT_HORIZON_DAYS,
   deviceIds: [],
   deviceQuery: "",
-  deviceTypeFilter: "all",
-  deviceStatusFilter: "all",
+  deviceTypeFilter: ALL_FILTER,
+  deviceStatusFilter: ALL_FILTER,
   metricSelectionMode: MlMetricSelectionMode.COMMON,
   selectedMetrics: [],
   focusedMetric: "",
   from: "2026-07-01T00:00",
   to: "2026-07-02T00:00",
-  quickRange: "custom",
+  quickRange: CUSTOM_TIME_RANGE,
   selectedCandidateId: null,
   splitStrategy: MlTrainingSplitStrategy.TIME_BASED,
   featureConfigVersion: "feature-config-v1",
@@ -55,7 +56,7 @@ export function applyQuickRange(
   range: DatasetWorkbenchQuickRange,
   now = new Date(),
 ): Pick<DatasetWorkbenchDraft, "from" | "to" | "quickRange"> {
-  if (range === "custom") {
+  if (range === CUSTOM_TIME_RANGE) {
     return {
       from: defaultDatasetWorkbenchDraft.from,
       to: defaultDatasetWorkbenchDraft.to,
@@ -76,7 +77,7 @@ export function buildPreviewRequest(
   return {
     modelFamily: draft.modelFamily,
     deviceIds: draft.deviceIds,
-    deviceType: draft.deviceTypeFilter === "all" ? null : draft.deviceTypeFilter,
+    deviceType: draft.deviceTypeFilter === ALL_FILTER ? null : draft.deviceTypeFilter,
     deviceMetadata: {},
     metricSelectionMode: draft.metricSelectionMode,
     selectedMetrics: draft.selectedMetrics,
@@ -154,10 +155,10 @@ export function selectedDeviceSummary(
 export function filterDevices(devices: Device[], draft: DatasetWorkbenchDraft) {
   const query = draft.deviceQuery.trim().toLowerCase();
   return devices.filter((device) => {
-    if (draft.deviceTypeFilter !== "all" && device.type !== draft.deviceTypeFilter) {
+    if (draft.deviceTypeFilter !== ALL_FILTER && device.type !== draft.deviceTypeFilter) {
       return false;
     }
-    if (draft.deviceStatusFilter !== "all" && device.status !== draft.deviceStatusFilter) {
+    if (draft.deviceStatusFilter !== ALL_FILTER && device.status !== draft.deviceStatusFilter) {
       return false;
     }
     if (!query) {
@@ -190,7 +191,7 @@ export function validateWorkbench(
   draft: DatasetWorkbenchDraft,
   devices: Device[],
   preview: MlDatasetWorkbenchPreviewResponse | null,
-  previewStatus: "idle" | "loading" | "ready" | "stale" | "error",
+  previewStatus: DatasetWorkbenchPreviewStatus,
 ): DatasetWorkbenchValidation {
   const staleDeviceIds = selectedDeviceSummary(devices, draft.deviceIds, preview).staleDeviceIds;
   const availableNames = availableMetricNames(preview);
@@ -229,13 +230,13 @@ export function validateWorkbench(
     createDisabledReason = t("features.previewRangeMustBeValueDaysOrLess", {
       value0: maxPreviewRangeDays,
     });
-  } else if (previewStatus === "idle") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.IDLE) {
     createDisabledReason = t("features.runPreviewBeforeCreatingADataset");
-  } else if (previewStatus === "loading") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.LOADING) {
     createDisabledReason = t("features.previewIsStillLoading");
-  } else if (previewStatus === "stale") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.STALE) {
     createDisabledReason = t("features.previewIsStaleRefreshPreviewFirst");
-  } else if (previewStatus === "error") {
+  } else if (previewStatus === DatasetWorkbenchPreviewStatus.ERROR) {
     createDisabledReason = t("features.previewFailedRetryBeforeCreating");
   } else if (preview?.status === MlWorkbenchStatus.BLOCKED) {
     createDisabledReason = t("features.previewIsBlocked");
@@ -287,102 +288,6 @@ export function isSupportedPreviewRange(from: string, to: string) {
   return days !== null && days <= maxPreviewRangeDays;
 }
 
-export function formatPercent(value: number | null | undefined) {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "N/A";
-  }
-  return `${Math.round(value * 100)}%`;
-}
-
-export function formatNumber(value: number | null | undefined) {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "N/A";
-  }
-  return Number.isInteger(value)
-    ? value.toLocaleString(i18n.resolvedLanguage)
-    : value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 });
-}
-
-export function formatSeconds(value: number | null | undefined) {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "N/A";
-  }
-  if (value >= 86400) {
-    return `${formatNumber(value / 86400)}d`;
-  }
-  if (value >= 3600) {
-    return `${formatNumber(value / 3600)}h`;
-  }
-  return `${formatNumber(value)}s`;
-}
-
-export function formatDateTime(value: string) {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return value;
-  }
-  return date.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export function statusLabel(value: string) {
-  return value
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .replace(/^./, (match) => match.toUpperCase());
-}
-
-export function workbenchStatusClass(
-  status: MlWorkbenchStatus | "PASS" | "WARN" | "BLOCK" | string,
-) {
-  if (status === MlWorkbenchStatus.READY || status === MlWorkbenchGateStatus.PASS) {
-    return "workbench-status-ready";
-  }
-  if (
-    status === MlWorkbenchStatus.READY_WITH_WARNINGS ||
-    status === MlWorkbenchGateStatus.WARN ||
-    status === MlWorkbenchStatus.NO_DATA
-  ) {
-    return "workbench-status-warning";
-  }
-  if (status === MlWorkbenchStatus.BLOCKED || status === MlWorkbenchGateStatus.BLOCK) {
-    return "workbench-status-blocked";
-  }
-  return "workbench-status-muted";
-}
-
-export function metricStatusReason(metric: MlDatasetMetricCoverage) {
-  if (metric.blockingReasons.length > 0) {
-    return metric.blockingReasons.join(" ");
-  }
-  if (metric.warningReasons.length > 0) {
-    return metric.warningReasons.join(" ");
-  }
-  return statusLabel(metric.status);
-}
-
-export function humanizeModelFamily(value: DatasetWorkbenchModelFamily) {
-  return value === MlModelFamily.FAILURE_PREDICTION
-    ? t("design.failurePrediction")
-    : t("features.anomalyDetection");
-}
-
-export function humanizeFeatureName(value: string) {
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) =>
-      part.length <= 2 ? part.toUpperCase() : part.replace(/^./, (match) => match.toUpperCase()),
-    )
-    .join(" ");
-}
-
 function isActiveDeviceStatus(status: DeviceStatus) {
   return status === DeviceStatus.ACTIVE;
 }
@@ -405,4 +310,37 @@ function deviceHasTelemetryMetadata(
     }
     return false;
   });
+}
+
+/** A stored draft with defaults for the fields that it does not have. */
+export function restoreWorkbenchDraft(
+  stored: Partial<DatasetWorkbenchDraft> | null,
+): DatasetWorkbenchDraft {
+  return {
+    ...defaultDatasetWorkbenchDraft,
+    ...(stored ?? {}),
+    modelFamily:
+      stored?.modelFamily === MlModelFamily.FAILURE_PREDICTION
+        ? MlModelFamily.FAILURE_PREDICTION
+        : MlModelFamily.ANOMALY_DETECTION,
+    metricSelectionMode:
+      stored?.metricSelectionMode === MlMetricSelectionMode.ALL_AVAILABLE
+        ? MlMetricSelectionMode.ALL_AVAILABLE
+        : MlMetricSelectionMode.COMMON,
+    selectedCandidateId: stored?.selectedCandidateId ?? null,
+  };
+}
+
+export function canAutoPreview(draft: DatasetWorkbenchDraft) {
+  if (
+    draft.deviceIds.length === 0 ||
+    !isValidRange(draft.from, draft.to) ||
+    !isSupportedPreviewRange(draft.from, draft.to)
+  ) {
+    return false;
+  }
+  return (
+    draft.modelFamily !== MlModelFamily.FAILURE_PREDICTION ||
+    Boolean(draft.horizonDays && draft.horizonDays > 0)
+  );
 }

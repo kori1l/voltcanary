@@ -1,11 +1,12 @@
 package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeRowOutcome;
 import com.voltcanary.device.configurable.domain.NativeRowReview;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeRowMutations;
 import com.voltcanary.device.configurable.port.NativeRowReviews;
 import com.voltcanary.device.security.AuthenticatedUser;
@@ -42,7 +43,6 @@ public class NativeRowWorkflows {
     ) {}
 
     private static final VclParser PARSER = new VclParser();
-    private static final ObjectMapper MAPPER = new ObjectMapper();
     private final AccountService accounts;
     private final NativeRowReviews reviews;
     private final NativeRowMutations mutations;
@@ -112,8 +112,10 @@ public class NativeRowWorkflows {
         try {
             return view(mutations.apply(account, actor.id(), id));
         } catch (VclException failure) {
-            if (failure.code().equals("ACCOUNT_ACCESS_REVOKED")) throw failure;
-            NativeRowOutcome outcome = failure.code().equals("ROW_COMMIT_UNCERTAIN")
+            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) throw failure;
+            NativeRowOutcome outcome = failure
+                .code()
+                .equals(NativeFailureCodes.ROW_COMMIT_UNCERTAIN)
                 ? NativeRowOutcome.UNKNOWN
                 : NativeRowOutcome.FAILED;
             return view(reviews.outcome(account, actor.id(), id, outcome, failure.code()));
@@ -138,7 +140,7 @@ public class NativeRowWorkflows {
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
         if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            "ACCOUNT_ACCESS_REVOKED",
+            NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
             ""
         );
         return account.getId();
@@ -148,7 +150,7 @@ public class NativeRowWorkflows {
         JsonNode result = null;
         if (review.resultJson() != null) {
             try {
-                result = MAPPER.readTree(review.resultJson());
+                result = PlainJson.MAPPER.readTree(review.resultJson());
             } catch (java.io.IOException invalid) {
                 throw new VclException("RECEIPT_INTEGRITY", "");
             }

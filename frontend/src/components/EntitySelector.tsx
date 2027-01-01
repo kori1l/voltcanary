@@ -1,3 +1,5 @@
+import { ResourceStatus } from "./useSectionResource";
+import { isOneOf } from "../shared/valueMembership";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
@@ -39,13 +41,13 @@ export function EntitySelector({
   const paging = usePagedEntityOptions(query, loadOptions);
   const choices = loadOptions ? (paging.resource.data?.options ?? []) : options;
   const selected =
-    loadOptions && paging.resource.status === "no-access"
+    loadOptions && paging.resource.status === ResourceStatus.NO_ACCESS
       ? undefined
       : (choices.find((option) => option.id === value) ??
         options.find((option) => option.id === value) ??
         (pinned?.identity === identity && pinned.option.id === value ? pinned.option : undefined));
   useEffect(() => {
-    if (paging.resource.status === "no-access") setPinned(null);
+    if (paging.resource.status === ResourceStatus.NO_ACCESS) setPinned(null);
   }, [paging.resource.status]);
   const filtered = loadOptions
     ? choices
@@ -76,7 +78,8 @@ export function EntitySelector({
         error={error || (loadOptions ? (paging.resource.error ?? undefined) : undefined)}
         hint={
           loading ||
-          (loadOptions && (paging.resource.refreshing || paging.resource.status === "idle"))
+          (loadOptions &&
+            (paging.resource.refreshing || paging.resource.status === ResourceStatus.IDLE))
             ? t("components.loadingAvailableChoices")
             : choices.length === 0
               ? t("components.noAvailableChoices")
@@ -97,7 +100,8 @@ export function EntitySelector({
               disabled ||
               loading ||
               !!error ||
-              (loadOptions && ["loading", "no-access"].includes(paging.resource.status))
+              (loadOptions &&
+                isOneOf(paging.resource.status, [ResourceStatus.LOADING, ResourceStatus.NO_ACCESS]))
             }
           >
             <option value="">

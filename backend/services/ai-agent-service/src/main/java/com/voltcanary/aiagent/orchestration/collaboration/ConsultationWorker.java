@@ -1,7 +1,6 @@
 package com.voltcanary.aiagent.orchestration.collaboration;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RoutingPolicy;
 import com.voltcanary.aiagent.orchestration.contract.ModelCallPhase;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
@@ -12,16 +11,36 @@ import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.common.business.failure.FailureKind;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 /** Executes one durable task inside a native library subgraph, only during an authorized root turn. */
 @RequiredArgsConstructor
 public final class ConsultationWorker {
+
+    private static final int MAX_EXCHANGES = 2;
+    private static final Duration ASSIGNMENT_LEASE = Duration.ofSeconds(120);
+
+    private enum Node {
+        AUTHORIZE,
+        SPECIALIST,
+        CLAIM,
+        GUARD,
+        EXCHANGE,
+        ACCEPT;
+
+        private String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     public record Evidence(
         Map<UUID, String> versions,
@@ -75,12 +94,11 @@ public final class ConsultationWorker {
 
     private final CollaborationStore store;
     private final ConsultationPolicy policy;
-    private final ConsultationContracts contracts;
-    private final RoutedModelCalls calls;
+    private final ConsultationExchange exchange;
     private final AttemptLedger ledger;
     private final AgentGraphRunner graph;
-    private final ObjectMapper mapper;
     private final ProtocolValidator validator;
+    private final Clock clock;
 
     public CollaborationStore.State run(
         IntentPlans.Token root,
@@ -116,39 +134,47 @@ public final class ConsultationWorker {
         );
         var context = new Run(root, taskId, expectedTaskRevision, authority, route, turn, reader);
         var specialist = new AgentGraphRunner.Graph(
-            "claim",
+            Node.CLAIM.id(),
             List.of(
                 new AgentGraphRunner.Node(
-                    "claim",
+                    Node.CLAIM.id(),
                     context::claim,
-                    Set.of("guard", AgentGraphRunner.END)
+                    Set.of(Node.GUARD.id(), AgentGraphRunner.END)
                 ),
                 new AgentGraphRunner.Node(
-                    "guard",
+                    Node.GUARD.id(),
                     context::guard,
-                    Set.of("exchange", AgentGraphRunner.END)
+                    Set.of(Node.EXCHANGE.id(), AgentGraphRunner.END)
                 ),
                 new AgentGraphRunner.Node(
-                    "exchange",
+                    Node.EXCHANGE.id(),
                     context::exchange,
-                    Set.of("accept", AgentGraphRunner.END)
+                    Set.of(Node.ACCEPT.id(), AgentGraphRunner.END)
                 ),
-                new AgentGraphRunner.Node("accept", context::accept, Set.of(AgentGraphRunner.END))
+                new AgentGraphRunner.Node(
+                    Node.ACCEPT.id(),
+                    context::accept,
+                    Set.of(AgentGraphRunner.END)
+                )
             ),
             List.of()
         );
         graph.runTurn(
             new AgentGraphRunner.Graph(
-                "authorize",
+                Node.AUTHORIZE.id(),
                 List.of(
                     new AgentGraphRunner.Node(
-                        "authorize",
+                        Node.AUTHORIZE.id(),
                         context::authorize,
-                        Set.of("specialist", AgentGraphRunner.END)
+                        Set.of(Node.SPECIALIST.id(), AgentGraphRunner.END)
                     )
                 ),
                 List.of(
-                    new AgentGraphRunner.Subgraph("specialist", specialist, AgentGraphRunner.END)
+                    new AgentGraphRunner.Subgraph(
+                        Node.SPECIALIST.id(),
+                        specialist,
+                        AgentGraphRunner.END
+                    )
                 )
             ),
             root.planId() + ":consult:" + taskId
@@ -186,7 +212,7 @@ public final class ConsultationWorker {
         var parent = state.consultations().tasks().get(taskId);
         if (
             parent.status() == Consultations.Status.WAITING_DATA &&
-            parent.exchanges() < 2 &&
+            parent.exchanges() < MAX_EXCHANGES &&
             parent.assignment().originatingTurnId().equals(root.requestId())
         ) {
             return run(root, taskId, parent.revision(), authority, route, reader);
@@ -241,7 +267,10 @@ public final class ConsultationWorker {
 
         private Consultations.Task task() {
             var task = state.consultations().tasks().get(id);
-            if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+            if (task == null) throw new Requirements.Rejected(
+                FailureKind.NOT_FOUND,
+                "CONSULTATION_UNAVAILABLE"
+            );
             return task;
         }
 
@@ -249,90 +278,19 @@ public final class ConsultationWorker {
             state = store.read(root.owner(), root.planId());
             evidence = authority.current(root, task());
             if (Consultations.TERMINAL.contains(task().status())) return AgentGraphRunner.END;
-            if (task().status() == Consultations.Status.WAITING_USER) {
-                var current = state;
-                if (
-                    policy
-                        .wakeAfterAnswer(
-                            current.consultations(),
-                            id,
-                            expected,
-                            current.requirements()
-                        )
-                        .equals(current.consultations())
-                ) {
-                    return AgentGraphRunner.END;
-                }
-                String key = "answer-wake:" + id + ":" + expected;
-                state = store.update(
-                    root,
-                    current.revision(),
-                    key,
-                    SkillRegistry.digest(key),
-                    (before, now) ->
-                        new CollaborationStore.State(
-                            before.revision() + 1,
-                            before.requirements(),
-                            policy.wakeAfterAnswer(
-                                before.consultations(),
-                                id,
-                                expected,
-                                before.requirements()
-                            )
-                        )
-                );
-                claimRevision = task().revision();
-            }
-            if (task().status() == Consultations.Status.WAITING_CHILD) {
-                if (
-                    !ConsultationPolicy.childrenComplete(state.consultations(), task())
-                ) return AgentGraphRunner.END;
-                String key = "children-wake:" + id + ":" + expected;
-                state = store.update(
-                    root,
-                    state.revision(),
-                    key,
-                    SkillRegistry.digest(key),
-                    (before, now) ->
-                        new CollaborationStore.State(
-                            before.revision() + 1,
-                            before.requirements(),
-                            policy.wake(before.consultations(), id, expected)
-                        )
-                );
-                claimRevision = task().revision();
-            }
-            if (task().status() == Consultations.Status.WAITING_DATA) {
-                var task = task();
-                if (
-                    task.revision() != expected || task.exchanges() >= 2
-                ) return AgentGraphRunner.END;
-                contracts.response(
-                    task,
-                    task.result(),
-                    state.requirements(),
-                    evidence.references()
-                );
-                if (!loadData(task)) return AgentGraphRunner.END;
-                String key = "data-wake:" + id + ":" + expected;
-                state = store.update(
-                    root,
-                    state.revision(),
-                    key,
-                    SkillRegistry.digest(key),
-                    (before, now) ->
-                        new CollaborationStore.State(
-                            before.revision() + 1,
-                            before.requirements(),
-                            policy.wake(before.consultations(), id, expected)
-                        )
-                );
-                claimRevision = task().revision();
-            }
+            if (
+                task().status() == Consultations.Status.WAITING_USER && !wakeAfterAnswer()
+            ) return AgentGraphRunner.END;
+            if (
+                task().status() == Consultations.Status.WAITING_CHILD && !wakeAfterChildren()
+            ) return AgentGraphRunner.END;
+            if (
+                task().status() == Consultations.Status.WAITING_DATA && !wakeWithData()
+            ) return AgentGraphRunner.END;
             if (
                 task().status() == Consultations.Status.QUEUED &&
                 task().result() != null &&
-                "NEED_DATA".equals(task().result().path("outcome").asText()) &&
+                ConsultationOutcome.NEED_DATA.isOutcomeOf(task().result()) &&
                 loaded.isEmpty() &&
                 !loadData(task())
             ) return AgentGraphRunner.END;
@@ -340,47 +298,112 @@ public final class ConsultationWorker {
                 task().status() == Consultations.Status.RUNNING &&
                 !root.requestId().equals(task().assignment().originatingTurnId())
             ) {
-                String key = "expire:" + root.requestId() + ":" + id + ":" + state.revision();
-                state = store.update(
-                    root,
-                    state.revision(),
-                    key,
-                    SkillRegistry.digest(key),
-                    (before, now) -> {
-                        var next = policy.expireAssignments(before.consultations(), now);
-                        if (next.tasks().get(id).status() == Consultations.Status.RUNNING) {
-                            throw Requirements.conflict("CONSULTATION_ALREADY_RUNNING");
-                        }
-                        return new CollaborationStore.State(
-                            before.revision() + 1,
-                            before.requirements(),
-                            next
-                        );
-                    }
-                );
+                expireEarlierAssignment();
                 return AgentGraphRunner.END;
             }
             ledger.open(turn, validator.read("routingPolicy", route.policy(), RoutingPolicy.class));
             prefix = "worker:" + root.requestId() + ":" + id + ":" + claimRevision;
-            return "specialist";
+            return Node.SPECIALIST.id();
+        }
+
+        /** False while the user has not answered the question of this task. */
+        private boolean wakeAfterAnswer() {
+            var current = state;
+            if (
+                policy
+                    .wakeAfterAnswer(current.consultations(), id, expected, current.requirements())
+                    .equals(current.consultations())
+            ) {
+                return false;
+            }
+            String key = "answer-wake:" + id + ":" + expected;
+            state = store.update(
+                root,
+                current.revision(),
+                key,
+                SkillRegistry.digest(key),
+                (before, now) ->
+                    new CollaborationStore.State(
+                        before.revision() + 1,
+                        before.requirements(),
+                        policy.wakeAfterAnswer(
+                            before.consultations(),
+                            id,
+                            expected,
+                            before.requirements()
+                        )
+                    )
+            );
+            claimRevision = task().revision();
+            return true;
+        }
+
+        private boolean wakeAfterChildren() {
+            if (!ConsultationPolicy.childrenComplete(state.consultations(), task())) return false;
+            String key = "children-wake:" + id + ":" + expected;
+            wake(key);
+            return true;
+        }
+
+        private boolean wakeWithData() {
+            var task = task();
+            if (task.revision() != expected || task.exchanges() >= MAX_EXCHANGES) return false;
+            exchange.requireResponse(task, state.requirements(), evidence.references());
+            if (!loadData(task)) return false;
+            String key = "data-wake:" + id + ":" + expected;
+            wake(key);
+            return true;
+        }
+
+        private void wake(String key) {
+            state = store.update(
+                root,
+                state.revision(),
+                key,
+                SkillRegistry.digest(key),
+                (before, now) ->
+                    new CollaborationStore.State(
+                        before.revision() + 1,
+                        before.requirements(),
+                        policy.wake(before.consultations(), id, expected)
+                    )
+            );
+            claimRevision = task().revision();
+        }
+
+        /** An assignment of an earlier turn blocks this one until its deadline has passed. */
+        private void expireEarlierAssignment() {
+            String key = "expire:" + root.requestId() + ":" + id + ":" + state.revision();
+            state = store.update(
+                root,
+                state.revision(),
+                key,
+                SkillRegistry.digest(key),
+                (before, now) -> {
+                    var next = policy.expireAssignments(before.consultations(), now);
+                    if (next.tasks().get(id).status() == Consultations.Status.RUNNING) {
+                        throw Requirements.conflict("CONSULTATION_ALREADY_RUNNING");
+                    }
+                    return new CollaborationStore.State(
+                        before.revision() + 1,
+                        before.requirements(),
+                        next
+                    );
+                }
+            );
         }
 
         private boolean loadData(Consultations.Task task) {
-            var results = new java.util.ArrayList<JsonNode>();
-            for (var request : task.result().path("requests")) {
-                var value = reader.read(task, request.deepCopy());
-                if (value == null) return false;
-                results.add(value.deepCopy());
-            }
-            loaded = List.copyOf(results);
-            validator.parse(mapper.valueToTree(loaded).toString());
+            var results = exchange.load(task, reader);
+            if (results.isEmpty()) return false;
+            loaded = results.get();
             evidence = authority.current(root, task);
             return true;
         }
 
         private String claim() {
             long remaining = ledger.remainingTimeMillis(turn);
-            var deadline = java.time.Instant.now().plusMillis(remaining);
+            var deadline = clock.instant().plusMillis(remaining);
             state = store.update(
                 root,
                 state.revision(),
@@ -400,11 +423,13 @@ public final class ConsultationWorker {
                             evidence.authorityEpoch(),
                             now,
                             deadline,
-                            Duration.ofSeconds(120)
+                            ASSIGNMENT_LEASE
                         )
                     )
             );
-            return task().status() == Consultations.Status.RUNNING ? "guard" : AgentGraphRunner.END;
+            return task().status() == Consultations.Status.RUNNING
+                ? Node.GUARD.id()
+                : AgentGraphRunner.END;
         }
 
         private String guard() {
@@ -419,7 +444,7 @@ public final class ConsultationWorker {
                         ":guard:" +
                         evidence.authorityEpoch() +
                         ":" +
-                        new java.util.TreeMap<>(evidence.versions())
+                        new TreeMap<>(evidence.versions())
                 ),
                 (before, now) ->
                     new CollaborationStore.State(
@@ -437,50 +462,15 @@ public final class ConsultationWorker {
                     )
             );
             return task().status() == Consultations.Status.RUNNING
-                ? "exchange"
+                ? Node.EXCHANGE.id()
                 : AgentGraphRunner.END;
         }
 
         private String exchange() {
-            try {
-                var childResults = policy.childResults(
-                    state.consultations(),
-                    task(),
-                    state.requirements(),
-                    evidence.versions(),
-                    evidence.authorityEpoch()
-                );
-                response = calls.consult(
-                    turn,
-                    route.policy(),
-                    route.selection(),
-                    contracts,
-                    task(),
-                    state.requirements(),
-                    evidence.inputs(),
-                    childResults,
-                    loaded,
-                    evidence.references(),
-                    route.availability(),
-                    route.correlation(),
-                    route.adapter()
-                );
-            } catch (ModelRouting.Stop stopped) {
-                // A concurrent duplicate has no authority to finish somebody else's in-flight reservation.
-                if (
-                    stopped.getMessage().startsWith("CALL_ALREADY_RESERVED:")
-                ) return AgentGraphRunner.END;
-                if (
-                    Set.of("CALL_ID_CONFLICT", "POLICY_CONFLICT").contains(stopped.getMessage())
-                ) throw stopped;
-                response = failure(
-                    stopped.getMessage(),
-                    stopped.getMessage().equals("PROVIDER_UNCERTAIN") ? "UNKNOWN_OUTCOME" : "NEVER"
-                );
-            } catch (IllegalArgumentException rejected) {
-                response = failure("CONSULTATION_PROPOSAL_INVALID", "NEVER");
-            }
-            return "accept";
+            var answer = exchange.consult(turn, route, state, task(), evidence, loaded);
+            if (answer.isEmpty()) return AgentGraphRunner.END;
+            response = answer.get();
+            return Node.ACCEPT.id();
         }
 
         private String accept() {
@@ -518,7 +508,11 @@ public final class ConsultationWorker {
                             before.consultations(),
                             id,
                             attempt,
-                            failure(rejected.getMessage(), "NEVER"),
+                            exchange.failure(
+                                task(),
+                                rejected.getMessage(),
+                                ConsultationRetry.NEVER
+                            ),
                             before.requirements(),
                             evidence.versions(),
                             evidence.authorityEpoch(),
@@ -534,19 +528,6 @@ public final class ConsultationWorker {
                 }
             );
             return AgentGraphRunner.END;
-        }
-
-        private JsonNode failure(String code, String retryClass) {
-            var assignment = task().assignment();
-            return mapper
-                .createObjectNode()
-                .put("taskId", id.toString())
-                .put("attemptId", assignment.attemptId().toString())
-                .put("requirementsRevision", assignment.requirementsRevision())
-                .put("readSetDigest", assignment.reads().digest())
-                .put("outcome", "FAILURE")
-                .put("code", code)
-                .put("retryClass", retryClass);
         }
     }
 }

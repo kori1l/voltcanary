@@ -1,3 +1,10 @@
+import {
+  DashboardTimeMode,
+  DashboardTimePreset,
+  calendarTimePresets,
+  observedTimePresets,
+  timePresetNames,
+} from "../../../dashboards/dashboardTimeContract";
 import { DashboardScopeMode } from "../../../dashboards/dashboardScopeContract";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
@@ -13,6 +20,10 @@ import {
 } from "../model/dashboardEntityOptions";
 export function runtimeFromUrl(params: URLSearchParams, defaults: RuntimeContext): RuntimeContext {
   const preset = params.get("period") as DashboardTime["preset"];
+  const deviceId = params.get("deviceId"),
+    locationId = params.get("locationId"),
+    from = params.get("from"),
+    to = params.get("to");
   const collaboration = defaults.scope?.workspaceId
     ? { workspaceId: defaults.scope.workspaceId, accountId: defaults.scope.accountId }
     : {};
@@ -20,33 +31,33 @@ export function runtimeFromUrl(params: URLSearchParams, defaults: RuntimeContext
     scope:
       params.get("scopeMode") === DashboardScopeMode.ALL
         ? { ...collaboration, mode: DashboardScopeMode.ALL }
-        : params.get("deviceId")
+        : deviceId
           ? {
               ...collaboration,
               mode: DashboardScopeMode.DYNAMIC,
-              deviceIds: [params.get("deviceId")!],
+              deviceIds: [deviceId],
             }
-          : params.get("locationId")
+          : locationId
             ? {
                 ...collaboration,
                 mode: DashboardScopeMode.DYNAMIC,
-                locationIds: [params.get("locationId")!],
+                locationIds: [locationId],
                 includeSubtree: true,
               }
             : defaults.scope,
     time:
-      params.has("from") && params.has("to")
+      from !== null && to !== null
         ? {
-            mode: "FIXED",
-            from: params.get("from")!,
-            to: params.get("to")!,
+            mode: DashboardTimeMode.FIXED,
+            from,
+            to,
             timezone: params.get("timezone") ?? defaults.time?.timezone ?? "UTC",
           }
         : preset
           ? {
-              mode: ["TODAY", "WEEK_TO_DATE", "MONTH_TO_DATE"].includes(preset)
-                ? "CALENDAR"
-                : "RELATIVE",
+              mode: calendarTimePresets.includes(preset)
+                ? DashboardTimeMode.CALENDAR
+                : DashboardTimeMode.RELATIVE,
               preset,
               timezone: params.get("timezone") ?? defaults.time?.timezone ?? "UTC",
             }
@@ -78,11 +89,13 @@ export function DashboardRuntimeControls({
     [context.scope?.workspaceId, context.scope?.accountId],
   );
   const query = useConsoleQuery();
-  const [preset, setPreset] = useState(context.time?.preset ?? "LAST_24_HOURS");
+  const [preset, setPreset] = useState<DashboardTimePreset>(
+    context.time?.preset ?? DashboardTimePreset.LAST_24_HOURS,
+  );
   const [timezone, setTimezone] = useState(context.time?.timezone ?? "UTC");
   const [from, setFrom] = useState(context.time?.from?.slice(0, 16) ?? "");
   const [to, setTo] = useState(context.time?.to?.slice(0, 16) ?? "");
-  const [fixed, setFixed] = useState(context.time?.mode === "FIXED");
+  const [fixed, setFixed] = useState(context.time?.mode === DashboardTimeMode.FIXED);
   const [error, setError] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(context.scope?.deviceIds?.[0] ?? "");
   const [locationId, setLocationId] = useState(context.scope?.locationIds?.[0] ?? "");
@@ -99,15 +112,15 @@ export function DashboardRuntimeControls({
         throw new Error(t("features.chooseAPositiveIntervalOfAtMost31Days"));
       const time: DashboardTime = fixed
         ? {
-            mode: "FIXED",
+            mode: DashboardTimeMode.FIXED,
             from: new Date(`${from}Z`).toISOString(),
             to: new Date(`${to}Z`).toISOString(),
             timezone,
           }
         : {
-            mode: ["TODAY", "WEEK_TO_DATE", "MONTH_TO_DATE"].includes(preset)
-              ? "CALENDAR"
-              : "RELATIVE",
+            mode: calendarTimePresets.includes(preset)
+              ? DashboardTimeMode.CALENDAR
+              : DashboardTimeMode.RELATIVE,
             preset,
             timezone,
           };
@@ -199,17 +212,10 @@ export function DashboardRuntimeControls({
             value={preset}
             onChange={(event) => setPreset(event.target.value as typeof preset)}
           >
-            {[
-              "LAST_1_HOUR",
-              "LAST_6_HOURS",
-              "LAST_24_HOURS",
-              "LAST_7_DAYS",
-              "LAST_30_DAYS",
-              "TODAY",
-              "WEEK_TO_DATE",
-              "MONTH_TO_DATE",
-            ].map((value) => (
-              <option key={value}>{value}</option>
+            {observedTimePresets.map((value) => (
+              <option key={value} value={value}>
+                {t(timePresetNames[value])}
+              </option>
             ))}
           </select>
         </label>

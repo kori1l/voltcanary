@@ -46,7 +46,7 @@ class DeviceIntentFixtureTest {
                 )
             )
         );
-        var sanitizer = new LlmPlanSanitizer();
+        var sanitizer = new LlmPlanSanitizer(java.time.Clock.systemUTC());
         var compiler = new DeviceCreationCompiler();
         for (var row : fixture.path("cases")) {
             String message = row.path("message").asText();

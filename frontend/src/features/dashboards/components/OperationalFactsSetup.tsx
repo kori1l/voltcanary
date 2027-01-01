@@ -1,4 +1,6 @@
+import { OperationalFactCompleteness, OperationalFactKind } from "../model/operationalFactContract";
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { listDataSources, type DataSource } from "../../../devices/devicesApi";
 import {
@@ -10,6 +12,7 @@ import {
   type OperationalFact,
   type OperatingSchedule,
 } from "../model/dashboardBusinessApi";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 export function OperationalFactsSetup({
   deviceId,
   accountId,
@@ -23,8 +26,8 @@ export function OperationalFactsSetup({
   const [sources, setSources] = useState<DataSource[]>([]),
     [source, setSource] = useState(""),
     [sourceEvent, setSourceEvent] = useState("");
-  const [kind, setKind] = useState("CYCLE"),
-    [completeness, setCompleteness] = useState("COMPLETED"),
+  const [kind, setKind] = useState<string>(OperationalFactKind.CYCLE),
+    [completeness, setCompleteness] = useState<string>(OperationalFactCompleteness.COMPLETED),
     [start, setStart] = useState(""),
     [end, setEnd] = useState("");
   const [reason, setReason] = useState(""),
@@ -47,7 +50,7 @@ export function OperationalFactsSetup({
   const lock = useRef(false);
   const contextVersion = useRef(0);
   const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  useEffect(() => {
+  useTriggeredEffect([deviceId, accountId, workspaceId], [], () => {
     contextVersion.current++;
     setFacts([]);
     setSchedules([]);
@@ -64,7 +67,7 @@ export function OperationalFactsSetup({
     return () => {
       contextVersion.current++;
     };
-  }, [deviceId, accountId, workspaceId]);
+  });
   async function loadHistory() {
     const version = contextVersion.current,
       now = new Date().toISOString();
@@ -97,7 +100,8 @@ export function OperationalFactsSetup({
         if (active) setSources(s);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : t("features.sourcesUnavailable"));
+        if (active)
+          setError(e instanceof Error ? e.message : translate("features.sourcesUnavailable"));
       });
     return () => {
       active = false;
@@ -190,7 +194,7 @@ export function OperationalFactsSetup({
           >
             <option value="">{t("features.newFact")}</option>
             {facts.map((f) => (
-              <option key={f.eventId} value={f.eventId!}>
+              <option key={f.eventId} value={f.eventId ?? ""}>
                 <Trans
                   i18nKey="features.v5"
                   values={{ value0: f.kind, value1: f.startAt, value2: f.version }}
@@ -222,7 +226,7 @@ export function OperationalFactsSetup({
         <label>
           {t("features.fact")}{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            {["CYCLE", "DOWNTIME", "PLANNED_DOWNTIME", "OBSERVATION"].map((k) => (
+            {Object.values(OperationalFactKind).map((k) => (
               <option key={k}>{k}</option>
             ))}
           </select>
@@ -230,7 +234,7 @@ export function OperationalFactsSetup({
         <label>
           {t("features.completeness")}{" "}
           <select value={completeness} onChange={(e) => setCompleteness(e.target.value)}>
-            {["COMPLETED", "ABORTED", "INCOMPLETE"].map((k) => (
+            {Object.values(OperationalFactCompleteness).map((k) => (
               <option key={k}>{k}</option>
             ))}
           </select>
@@ -264,7 +268,7 @@ export function OperationalFactsSetup({
             !sourceEvent ||
             !start ||
             !reason.trim() ||
-            (completeness === "COMPLETED" && !end)
+            (completeness === OperationalFactCompleteness.COMPLETED && !end)
           }
           onClick={() => void save()}
         >
@@ -298,8 +302,8 @@ export function OperationalFactsSetup({
               }}
             >
               <option value="">{t("features.newSchedule")}</option>
-              {[...new Set(schedules.map((s) => s.scheduleId))].map((id) => (
-                <option key={id} value={id!}>
+              {[...new Set(schedules.flatMap((s) => s.scheduleId ?? []))].map((id) => (
+                <option key={id} value={id}>
                   {id}
                 </option>
               ))}
@@ -308,13 +312,19 @@ export function OperationalFactsSetup({
           <label>
             {t("features.weekday")}{" "}
             <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-                (d, i) => (
-                  <option key={d} value={i + 1}>
-                    {d}
-                  </option>
-                ),
-              )}
+              {[
+                t("features.monday"),
+                t("features.tuesday"),
+                t("features.wednesday"),
+                t("features.thursday"),
+                t("features.friday"),
+                t("features.saturday"),
+                t("features.sunday"),
+              ].map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d}
+                </option>
+              ))}
             </select>
           </label>
           <label>

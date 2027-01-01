@@ -5,6 +5,7 @@ import com.voltcanary.analytics.dto.RuleEvaluationRequest;
 import com.voltcanary.analytics.dto.RuleEvaluationResponse;
 import com.voltcanary.common.events.alert.RuleEvaluationStatus;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,10 +22,11 @@ public class VariableRuleDryRun {
 
     private final VariableRuleTelemetry telemetry;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public RuleEvaluationResponse evaluate(RuleEvaluationRequest request) {
         var selector = mapper.convertValue(
-            request.config().get("variable"),
+            request.config().get(VariableRuleEvaluation.VARIABLE_CONFIG_KEY),
             VariableRuleSelector.class
         );
         if (
@@ -40,7 +42,7 @@ public class VariableRuleDryRun {
         ) {
             throw new IllegalArgumentException("Invalid variable threshold test");
         }
-        Instant to = request.to() == null ? Instant.now() : request.to();
+        Instant to = request.to() == null ? clock.instant() : request.to();
         Instant from = request.from() == null ? to.minus(DEFAULT_RANGE) : request.from();
         if (!from.isBefore(to) || Duration.between(from, to).compareTo(MAX_RANGE) > 0) {
             throw new IllegalArgumentException("Invalid variable test period");

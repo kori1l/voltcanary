@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.config.ToolExecutorFixture;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentTool;
-import com.voltcanary.aiagent.service.ToolExecutor;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -31,13 +31,9 @@ class DeviceExecutorBoundaryTest {
             builder.clone(),
             properties
         );
-        var executor = new ToolExecutor(
+        var executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            org.mockito.Mockito.mock(
-                com.voltcanary.aiagent.service.DashboardCreationExecutor.class
-            ),
-            new com.voltcanary.aiagent.service.ActionExecutionBoundary(),
             new com.voltcanary.aiagent.service.DeviceSetupExecutor(
                 builder,
                 properties,
@@ -131,13 +127,9 @@ class DeviceExecutorBoundaryTest {
         var server = MockRestServiceServer.bindTo(builder).build();
         var properties = new AiAgentProperties();
         properties.getServices().setDeviceBaseUrl("http://devices");
-        var executor = new ToolExecutor(
+        var executor = ToolExecutorFixture.executor(
             builder,
             properties,
-            org.mockito.Mockito.mock(
-                com.voltcanary.aiagent.service.DashboardCreationExecutor.class
-            ),
-            new com.voltcanary.aiagent.service.ActionExecutionBoundary(),
             new com.voltcanary.aiagent.service.DeviceSetupExecutor(
                 builder,
                 properties,

@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import com.voltcanary.aiagent.adapter.springai.SpringAiCapabilityEmbeddings;
-import com.voltcanary.aiagent.config.WidgetEmbeddingProperties;
+import com.voltcanary.aiagent.llm.springai.SpringAiCapabilityEmbeddings;
+import com.voltcanary.aiagent.settings.WidgetEmbeddingProperties;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;

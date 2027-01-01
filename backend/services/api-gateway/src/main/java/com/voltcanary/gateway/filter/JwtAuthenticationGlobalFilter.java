@@ -2,9 +2,11 @@ package com.voltcanary.gateway.filter;
 
 import com.voltcanary.common.security.JwtAccessTokenClaims;
 import com.voltcanary.common.security.JwtAccessTokenService;
-import com.voltcanary.gateway.config.GatewayJwtProperties;
+import com.voltcanary.gateway.config.GatewayHeaders;
 import com.voltcanary.gateway.error.GatewayErrorResponseWriter;
+import java.util.Locale;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -16,6 +18,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 @Component
+@RequiredArgsConstructor
 @Slf4j
 public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
 
@@ -45,15 +48,6 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
 
     private final JwtAccessTokenService accessTokenService;
 
-    public JwtAuthenticationGlobalFilter(GatewayJwtProperties properties) {
-        this.accessTokenService = new JwtAccessTokenService(
-            properties.getKeyId(),
-            properties.getPublicKeys(),
-            properties.getIssuer(),
-            properties.getAudience()
-        );
-    }
-
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         if (isPublic(exchange)) {
@@ -68,37 +62,36 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
             return unauthorized(exchange, "malformed_authorization_header");
         }
 
+        JwtAccessTokenClaims claims;
         try {
-            JwtAccessTokenClaims claims = accessTokenService.validate(
-                authorization.substring("Bearer ".length())
-            );
-            String userId = claims.subject();
-            String userEmail = claims.email();
-            var userRole = claims.role();
-            ServerWebExchange authenticatedExchange = exchange
-                .mutate()
-                .request(request ->
-                    request.headers(headers -> {
-                        headers.remove(USER_ID_HEADER);
-                        headers.remove(USER_EMAIL_HEADER);
-                        headers.remove(USER_ROLE_HEADER);
-                        headers.remove("X-Organization-Agent-Proof");
-                        headers.remove("X-Organization-Agent-Request");
-                        headers.remove("X-Workspace-Id");
-                        headers.remove("X-Account-Id");
-                        headers.remove("X-Resource-Capabilities");
-                        headers.remove("X-Authorization-Fingerprint");
-                        headers.set(USER_ID_HEADER, userId);
-                        headers.set(USER_EMAIL_HEADER, userEmail);
-                        headers.set(USER_ROLE_HEADER, userRole.name());
-                    })
-                )
-                .build();
-            authenticatedExchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, claims);
-            return chain.filter(authenticatedExchange);
-        } catch (Exception exception) {
-            return unauthorized(exchange, authFailureReason(exception));
+            claims = accessTokenService.validate(authorization.substring("Bearer ".length()));
+        } catch (IllegalArgumentException rejected) {
+            return unauthorized(exchange, authFailureReason(rejected));
         }
+        String userId = claims.subject();
+        String userEmail = claims.email();
+        var userRole = claims.role();
+        ServerWebExchange authenticatedExchange = exchange
+            .mutate()
+            .request(request ->
+                request.headers(headers -> {
+                    headers.remove(USER_ID_HEADER);
+                    headers.remove(USER_EMAIL_HEADER);
+                    headers.remove(USER_ROLE_HEADER);
+                    headers.remove("X-Organization-Agent-Proof");
+                    headers.remove("X-Organization-Agent-Request");
+                    headers.remove("X-Workspace-Id");
+                    headers.remove("X-Account-Id");
+                    headers.remove("X-Resource-Capabilities");
+                    headers.remove("X-Authorization-Fingerprint");
+                    headers.set(USER_ID_HEADER, userId);
+                    headers.set(USER_EMAIL_HEADER, userEmail);
+                    headers.set(USER_ROLE_HEADER, userRole.name());
+                })
+            )
+            .build();
+        authenticatedExchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, claims);
+        return chain.filter(authenticatedExchange);
     }
 
     @Override
@@ -121,7 +114,7 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
         String correlationId = exchange
             .getRequest()
             .getHeaders()
-            .getFirst(CorrelationIdGlobalFilter.CORRELATION_ID_HEADER);
+            .getFirst(GatewayHeaders.CORRELATION_ID);
         log.warn(
             "securityEvent=authentication_rejected correlationId={} reason={} path={}",
             correlationId,
@@ -136,12 +129,12 @@ public class JwtAuthenticationGlobalFilter implements GlobalFilter, Ordered {
         );
     }
 
-    private String authFailureReason(Exception exception) {
+    private String authFailureReason(IllegalArgumentException exception) {
         String message = exception.getMessage();
         if (message == null || message.isBlank()) {
             return "invalid_token";
         }
-        String normalized = message.toLowerCase();
+        String normalized = message.toLowerCase(Locale.ROOT);
         if (normalized.contains("expired")) {
             return "expired_token";
         }

@@ -1,3 +1,4 @@
+import { WidgetType } from "../../dashboards/dashboardQueriesApi";
 import { useTranslation } from "react-i18next";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -35,7 +36,7 @@ export function NativeDashboardDraft({ dataset }: { dataset: Dataset }) {
     const { key, widgetId } = command.current;
     const widget: DashboardWidget = {
       id: widgetId,
-      type: "configured-records",
+      type: WidgetType.CONFIGURED_RECORDS,
       typeVersion: 1,
       title: dataset.definition.label.slice(0, 120),
       ...configured,

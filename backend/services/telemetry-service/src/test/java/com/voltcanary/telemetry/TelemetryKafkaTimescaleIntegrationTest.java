@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry;
 
+import com.voltcanary.common.business.EnergyMeterDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
@@ -17,6 +18,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -34,6 +36,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.redpanda.RedpandaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+@Tag("docker")
 @Testcontainers
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
@@ -99,7 +102,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private com.voltcanary.telemetry.repository.DashboardTelemetryRepository dashboardReads;
+    private com.voltcanary.telemetry.service.DashboardTelemetryReads dashboardReads;
 
     @Autowired
     private com.voltcanary.telemetry.service.EnergyPeriodReadService energyReads;
@@ -243,7 +246,7 @@ class TelemetryKafkaTimescaleIntegrationTest extends SignedUserTest {
                 UUID.randomUUID(),
                 null,
                 "source",
-                id.equals(counter) ? "COUNTER_DELTA" : "POWER_INTEGRAL",
+                id.equals(counter) ? EnergyMeterDefinition.Method.COUNTER_DELTA : EnergyMeterDefinition.Method.POWER_INTEGRAL,
                 7200,
                 from,
                 null,

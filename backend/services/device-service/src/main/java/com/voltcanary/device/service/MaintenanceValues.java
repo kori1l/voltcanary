@@ -1,9 +1,11 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.device.MaintenanceStatus;
+import com.voltcanary.device.domain.InvalidRequestException;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenancePolicy;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import com.voltcanary.device.i18n.DeviceMessages;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -42,23 +44,23 @@ final class MaintenanceValues {
 
     static void validateRange(Instant startAt, Instant endAt) {
         if (startAt == null || endAt == null) {
-            throw new IllegalArgumentException("startAt and endAt are required");
+            throw new InvalidRequestException(DeviceMessages.START_AND_END_REQUIRED);
         }
         if (!endAt.isAfter(startAt)) {
-            throw new IllegalArgumentException("endAt must be after startAt");
+            throw new InvalidRequestException(DeviceMessages.END_NOT_AFTER_START);
         }
     }
 
     static void validateQueryRange(Instant from, Instant to) {
         if (from != null && to != null && !to.isAfter(from)) {
-            throw new IllegalArgumentException("to must be after from");
+            throw new InvalidRequestException(DeviceMessages.TO_NOT_AFTER_FROM);
         }
     }
 
     static String normalizeRequired(String value, int maxLength, String field) {
         String normalized = normalizeOptional(value, maxLength, field);
         if (normalized == null) {
-            throw new IllegalArgumentException(field + " is required");
+            throw new InvalidRequestException(DeviceMessages.FIELD_REQUIRED, field);
         }
         return normalized;
     }
@@ -69,9 +71,7 @@ final class MaintenanceValues {
         }
         String normalized = value.trim();
         if (normalized.length() > maxLength) {
-            throw new IllegalArgumentException(
-                field + " must be at most " + maxLength + " characters"
-            );
+            throw new InvalidRequestException(DeviceMessages.FIELD_TOO_LONG, field, maxLength);
         }
         return normalized;
     }
@@ -81,8 +81,9 @@ final class MaintenanceValues {
             return MaintenancePolicy.DEFAULT_LIST_ROWS;
         }
         if (limit < MaintenancePolicy.MIN_LIST_ROWS || limit > MaintenancePolicy.MAX_LIST_ROWS) {
-            throw new IllegalArgumentException(
-                "limit must be between 1 and " + MaintenancePolicy.MAX_LIST_ROWS
+            throw new InvalidRequestException(
+                DeviceMessages.LIMIT_OUT_OF_RANGE,
+                MaintenancePolicy.MAX_LIST_ROWS
             );
         }
         return limit;
@@ -93,7 +94,7 @@ final class MaintenanceValues {
             return MaintenancePolicy.FIRST_OFFSET;
         }
         if (offset < MaintenancePolicy.FIRST_OFFSET) {
-            throw new IllegalArgumentException("offset must be greater than or equal to 0");
+            throw new InvalidRequestException(DeviceMessages.OFFSET_NEGATIVE);
         }
         return offset;
     }

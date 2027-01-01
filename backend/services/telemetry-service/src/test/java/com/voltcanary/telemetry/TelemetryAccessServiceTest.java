@@ -3,12 +3,12 @@ package com.voltcanary.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.telemetry.config.TelemetryAuthorizationProperties;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class TelemetryAccessServiceTest {
 
@@ -25,8 +25,8 @@ class TelemetryAccessServiceTest {
 
         assertThatThrownBy(() ->
             accessService.requireReadAccess(UUID.randomUUID(), null, null, "corr-1", null)
-        ).isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, exception ->
+            assertThat(exception.code()).isEqualTo(TelemetryFailure.USER_REQUIRED)
         );
     }
 

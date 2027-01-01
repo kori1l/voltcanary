@@ -49,6 +49,7 @@ class AnalyticsPerformanceTest {
 
     @org.junit.jupiter.api.BeforeEach
     void provideAnAvailableEmptyRuleSnapshot() {
+        TelemetryClientStubs.answerBatches(telemetryClient);
         when(telemetryClient.metrics(any(), any(), any())).thenReturn(
             List.of(
                 new com.voltcanary.analytics.telemetry.TelemetryMetricResponse(

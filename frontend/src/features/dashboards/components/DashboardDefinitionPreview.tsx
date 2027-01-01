@@ -1,6 +1,6 @@
-import i18n from "../../../i18n";
+import i18n, { t as translate } from "../../../i18n";
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { sessionIdentityRevision } from "../../../api/client";
 import {
   listWidgetTypes,
@@ -8,9 +8,10 @@ import {
   type DashboardQueryBatch,
 } from "../../../dashboards/dashboardQueriesApi";
 import type { Breakpoint, DashboardDefinition } from "../../../dashboards/dashboardsApi";
-import { registerManifestSizes } from "../model/dashboardLayout";
+import { registerManifestSizes } from "../model/widgetSizes";
 import { dashboardScreens, screenDefinition } from "../model/dashboardScreens";
 import { DashboardCanvas } from "./DashboardCanvas";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 /** The reviewed definition is never transformed into a second preview-only dashboard. */
 export function DashboardDefinitionPreview({ definition }: { definition: DashboardDefinition }) {
@@ -22,14 +23,16 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
   const [retry, setRetry] = useState(0);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>("desktop");
   const [selected, setSelected] = useState("");
-  useEffect(() => {
+  useTriggeredEffect([retry], [encoded, stable], () => {
     const controller = new AbortController(),
       identity = sessionIdentityRevision();
     setFailure(null);
     setResult(null);
     void listWidgetTypes(controller.signal)
       .then(registerManifestSizes)
-      .catch(() => {});
+      .catch(() => {
+        // Only the smallest panel sizes come from here; built-in sizes are used without them.
+      });
     void previewDashboardDefinition(stable, controller.signal)
       .then((batch) => {
         if (!controller.signal.aborted && identity === sessionIdentityRevision())
@@ -39,11 +42,12 @@ export function DashboardDefinitionPreview({ definition }: { definition: Dashboa
         if (!controller.signal.aborted && identity === sessionIdentityRevision())
           setFailure({
             key: encoded,
-            message: error instanceof Error ? error.message : t("features.previewUnavailable"),
+            message:
+              error instanceof Error ? error.message : translate("features.previewUnavailable"),
           });
       });
     return () => controller.abort();
-  }, [encoded, stable, retry]);
+  });
   const screens = dashboardScreens(stable),
     active = screens.find((screen) => screen.id === selected) ?? screens[0];
   const batch = result?.key === encoded ? result.batch : null,

@@ -113,42 +113,52 @@ public final class DashboardSkillContract {
             var variant = originalVariant.<ObjectNode>deepCopy();
             String op = variant.at("/properties/op/enum/0").asText();
             if (!CREATION_OPERATIONS.contains(op)) continue;
-            var properties = (ObjectNode) variant.path("properties");
-            if (op.startsWith("show_")) {
-                properties.remove("widgetKey");
-                removeRequired(variant, "widgetKey");
-            } else if (op.equals("rename_widget")) {
-                properties.remove("widgetKey");
-                removeRequired(variant, "widgetKey");
-                properties.set("target", localReference(mapper));
-                variant.withArray("required").add("target");
-            }
-            if (properties.has("targets")) properties
-                .putObject("targets")
-                .put("type", "array")
-                .put("minItems", 1)
-                .put("maxItems", 12)
-                .set("items", localReference(mapper));
-            // set_period uses an empty target list for the whole new dashboard.
-            if (op.equals("set_period")) properties
-                .putObject("targets")
-                .putArray("anyOf")
-                .add(mapper.createObjectNode().put("type", "null"))
-                .add(
-                    mapper
-                        .createObjectNode()
-                        .put("type", "array")
-                        .put("maxItems", 12)
-                        .set("items", localReference(mapper))
-                );
-            if (
-                properties.has("anchor") &&
-                !properties.path("anchor").path("type").asText().equals("null")
-            ) properties.set("anchor", localReference(mapper));
+            restrictToCreation(mapper, op, variant);
             variants.add(variant);
         }
         ((ObjectNode) schema.at("/properties/operations/items")).set("anyOf", variants);
         var operations = (ObjectNode) schema.at("/properties/operations");
+        requireNamedDashboard(operations);
+        return schema;
+    }
+
+    /** A new dashboard has no stored widgets: every reference is one made in the same request. */
+    private static void restrictToCreation(ObjectMapper mapper, String op, ObjectNode variant) {
+        var properties = (ObjectNode) variant.path("properties");
+        if (op.startsWith("show_")) {
+            properties.remove("widgetKey");
+            removeRequired(variant, "widgetKey");
+        } else if (op.equals("rename_widget")) {
+            properties.remove("widgetKey");
+            removeRequired(variant, "widgetKey");
+            properties.set("target", localReference(mapper));
+            variant.withArray("required").add("target");
+        }
+        if (properties.has("targets")) properties
+            .putObject("targets")
+            .put("type", "array")
+            .put("minItems", 1)
+            .put("maxItems", 12)
+            .set("items", localReference(mapper));
+        // set_period uses an empty target list for the whole new dashboard.
+        if (op.equals("set_period")) properties
+            .putObject("targets")
+            .putArray("anyOf")
+            .add(mapper.createObjectNode().put("type", "null"))
+            .add(
+                mapper
+                    .createObjectNode()
+                    .put("type", "array")
+                    .put("maxItems", 12)
+                    .set("items", localReference(mapper))
+            );
+        if (
+            properties.has("anchor") &&
+            !properties.path("anchor").path("type").asText().equals("null")
+        ) properties.set("anchor", localReference(mapper));
+    }
+
+    private static void requireNamedDashboard(ObjectNode operations) {
         operations.put(
             "description",
             "For PREPARED creation, start with exactly one rename_dashboard operation. " +
@@ -180,7 +190,6 @@ public final class DashboardSkillContract {
             .add("show_history")
             .add("add_note")
             .add(DashboardOperation.LEAVE_EMPTY);
-        return schema;
     }
 
     private static ObjectNode localReference(ObjectMapper mapper) {

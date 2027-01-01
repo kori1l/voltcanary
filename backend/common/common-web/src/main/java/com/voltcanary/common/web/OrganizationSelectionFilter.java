@@ -8,14 +8,12 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.server.ResponseStatusException;
 
 /** A selected company must never silently fall back to a personal-only handler. */
 public final class OrganizationSelectionFilter extends OncePerRequestFilter {
-
-    @org.springframework.beans.factory.annotation.Value("${INTERNAL_SERVICE_TOKEN:dev-internal-token}")
-    private String serviceToken;
 
     private static final String ID = "[0-9a-fA-F-]{36}";
     private static final Pattern SCOPED = Pattern.compile(
@@ -32,6 +30,12 @@ public final class OrganizationSelectionFilter extends OncePerRequestFilter {
         "ai-agent/(?:conversations|plans|orchestrations|orchestration|dashboard-tasks|device-setups|tools)(?:/.*)?)"
     );
 
+    private final String serviceToken;
+
+    public OrganizationSelectionFilter(@Value("${INTERNAL_SERVICE_TOKEN}") String serviceToken) {
+        this.serviceToken = serviceToken;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws IOException, ServletException {
@@ -45,9 +49,7 @@ public final class OrganizationSelectionFilter extends OncePerRequestFilter {
         if (selected != null) {
             String proof = request.getHeader(OrganizationSelection.AGENT_PROOF);
             if (proof != null) {
-                if (serviceToken == null || serviceToken.isBlank() || !java.security.MessageDigest.isEqual(
-                    serviceToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                    proof.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                if (!InternalServiceToken.matches(serviceToken, proof)) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return;
                 }

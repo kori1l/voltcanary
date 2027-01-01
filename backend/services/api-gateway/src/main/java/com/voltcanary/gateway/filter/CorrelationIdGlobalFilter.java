@@ -1,5 +1,6 @@
 package com.voltcanary.gateway.filter;
 
+import com.voltcanary.gateway.config.GatewayHeaders;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -16,8 +17,6 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
 
-    public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
-
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String correlationId = getOrCreateCorrelationId(exchange);
@@ -26,12 +25,17 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
         ServerWebExchange mutatedExchange = exchange
             .mutate()
             .request(request ->
-                request.headers(headers -> headers.set(CORRELATION_ID_HEADER, correlationId))
+                request.headers(headers ->
+                    headers.set(GatewayHeaders.CORRELATION_ID, correlationId)
+                )
             )
             .build();
 
         mutatedExchange.getResponse().beforeCommit(() -> {
-            mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
+            mutatedExchange
+                .getResponse()
+                .getHeaders()
+                .set(GatewayHeaders.CORRELATION_ID, correlationId);
             return Mono.empty();
         });
 
@@ -49,7 +53,7 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
         String existingCorrelationId = exchange
             .getRequest()
             .getHeaders()
-            .getFirst(CORRELATION_ID_HEADER);
+            .getFirst(GatewayHeaders.CORRELATION_ID);
         if (existingCorrelationId == null || existingCorrelationId.isBlank()) {
             return UUID.randomUUID().toString();
         }

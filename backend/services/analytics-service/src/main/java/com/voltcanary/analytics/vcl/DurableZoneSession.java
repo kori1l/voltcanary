@@ -224,7 +224,7 @@ public final class DurableZoneSession {
             null,
             0,
             null,
-            "PAUSED"
+            RuleDeploymentState.PAUSED.name()
         );
         return encode(new Stored(paused, before.openedAt(), before.geometry()));
     }

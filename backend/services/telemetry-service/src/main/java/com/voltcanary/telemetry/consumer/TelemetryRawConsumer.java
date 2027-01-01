@@ -1,7 +1,7 @@
 package com.voltcanary.telemetry.consumer;
 
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
-import com.voltcanary.telemetry.variable.ConfiguredTelemetryHandler;
+import com.voltcanary.telemetry.service.ConfiguredTelemetryHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

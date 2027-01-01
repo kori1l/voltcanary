@@ -1,5 +1,6 @@
 package com.voltcanary.dashboard.controller;
 
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.templates.DashboardTaskTemplates;
 import java.util.List;
@@ -52,7 +53,7 @@ public class DashboardTemplateController {
             );
         } catch (java.io.IOException invalid) {
             throw new com.voltcanary.dashboard.domain.DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Unsupported template intent fields or values"
             );
         }

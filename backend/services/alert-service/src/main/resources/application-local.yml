@@ -1,16 +1,9 @@
+# Values for a developer machine only. Everything an installation shares is in application.yml.
 spring:
-  config:
-    activate:
-      on-profile: local
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${ALERT_POSTGRES_DB:voltcanary_alerts}
-    username: ${POSTGRES_USER:voltcanary}
     password: ${POSTGRES_PASSWORD:voltcanary}
-  jpa:
-    hibernate:
-      ddl-auto: none
-  flyway:
-    enabled: true
+
+INTERNAL_SERVICE_TOKEN: dev-internal-token
 
 app:
   kafka:

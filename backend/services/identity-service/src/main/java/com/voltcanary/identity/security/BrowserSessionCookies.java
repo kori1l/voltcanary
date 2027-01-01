@@ -2,6 +2,8 @@ package com.voltcanary.identity.security;
 
 import com.voltcanary.identity.config.BrowserSessionProperties;
 import com.voltcanary.identity.config.IdentityJwtProperties;
+import com.voltcanary.identity.exception.RejectedRequestException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -11,7 +13,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Browser refresh credentials are host-only, HttpOnly and isolated by public session path. */
 @Component
@@ -25,9 +26,9 @@ public class BrowserSessionCookies {
     public void requireTrustedOrigin(HttpServletRequest request) {
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         if (origin == null || properties.getAllowedOrigins().stream().noneMatch(origin::equals)) {
-            throw new ResponseStatusException(
+            throw new RejectedRequestException(
                 HttpStatus.FORBIDDEN,
-                "Browser session origin is not allowed"
+                IdentityMessages.BROWSER_ORIGIN_NOT_ALLOWED
             );
         }
     }
@@ -37,18 +38,18 @@ public class BrowserSessionCookies {
             String token = null;
             for (var cookie : request.getCookies()) {
                 if (NAME.equals(cookie.getName())) {
-                    if (token != null) throw new ResponseStatusException(
+                    if (token != null) throw new RejectedRequestException(
                         HttpStatus.UNAUTHORIZED,
-                        "Ambiguous browser session"
+                        IdentityMessages.AMBIGUOUS_BROWSER_SESSION
                     );
                     token = cookie.getValue();
                 }
             }
             if (token != null && !token.isBlank()) return token;
         }
-        throw new ResponseStatusException(
+        throw new RejectedRequestException(
             HttpStatus.UNAUTHORIZED,
-            "Browser session is unavailable"
+            IdentityMessages.BROWSER_SESSION_UNAVAILABLE
         );
     }
 

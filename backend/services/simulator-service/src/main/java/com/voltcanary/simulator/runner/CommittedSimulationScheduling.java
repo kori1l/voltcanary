@@ -4,19 +4,18 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Starts runtime work only after the run is durable, and publishes ownership before its first tick. */
-final class CommittedSimulationScheduling {
+@Component
+@RequiredArgsConstructor
+class CommittedSimulationScheduling {
 
     private final SimulationRunner runner;
     private final RunningSimulationRegistry registry;
-
-    CommittedSimulationScheduling(SimulationRunner runner, RunningSimulationRegistry registry) {
-        this.runner = runner;
-        this.registry = registry;
-    }
 
     void afterCommit(
         UUID device,

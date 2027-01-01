@@ -8,6 +8,7 @@ import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerRe
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.RefinementOutcome;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
+import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
 import java.util.List;
@@ -47,6 +48,11 @@ public final class OrchestrationPorts {
             Session session,
             boolean nameRequested
         );
+    }
+
+    /** Counts an accepted turn before any model call; it may refuse the turn. */
+    public interface Admissions {
+        void accepted(AttemptLedger.Turn turn, String requestDigest);
     }
 
     /**

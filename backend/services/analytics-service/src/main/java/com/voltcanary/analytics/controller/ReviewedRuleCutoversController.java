@@ -4,9 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.analytics.vcl.adapter.JdbcRuleDeployments;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers;
-import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshots;
+import com.voltcanary.analytics.vcl.RuleCutovers;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.Map;
@@ -29,11 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ReviewedRuleCutoversController {
 
-    private static final ObjectMapper APPLY_JSON = new ObjectMapper()
+    /** A confirmed review is applied exactly: an unknown field is an error, not extra input. */
+    private static final ObjectMapper STRICT_JSON = new ObjectMapper()
         .findAndRegisterModules()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     private static final VclParser PARSER = new VclParser();
-    private final ReviewedRuleCutovers cutovers;
+    private final RuleCutovers cutovers;
 
     @GetMapping("/configurable-rules/circles/{id}/dependencies")
     public JsonNode circleDependencies(
@@ -46,7 +48,7 @@ public class ReviewedRuleCutoversController {
     }
 
     @PostMapping("/configurable-rules/compilations")
-    public ReviewedRuleCutovers.CompilationReceipt compile(
+    public RuleCutovers.CompilationReceipt compile(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @RequestBody byte[] body
@@ -55,79 +57,79 @@ public class ReviewedRuleCutoversController {
     }
 
     @PostMapping("/configurable/rule-cutovers/checkpoint")
-    public RuleCompilationSnapshots.StartCheckpoint checkpoint(
+    public RuleStartCheckpoint checkpoint(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.Preview preview
+        @RequestBody RuleCutovers.Preview preview
     ) {
         return cutovers.preview(authorization, actor, preview);
     }
 
     @PostMapping("/configurable/rule-cutovers/window-comparison")
-    public ReviewedRuleCutovers.WindowComparison compareWindows(
+    public RuleCutovers.WindowComparison compareWindows(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.WindowComparisonRequest request
+        @RequestBody RuleCutovers.WindowComparisonRequest request
     ) {
         return cutovers.compareWindows(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/session-preview")
-    public ReviewedRuleCutovers.SessionPreview previewSession(
+    public RuleCutovers.SessionPreview previewSession(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.SessionPreviewRequest request
+        @RequestBody RuleCutovers.SessionPreviewRequest request
     ) {
         return cutovers.previewSession(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/window-preview")
-    public ReviewedRuleCutovers.WindowPreview previewWindow(
+    public RuleCutovers.WindowPreview previewWindow(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.WindowPreviewRequest request
+        @RequestBody RuleCutovers.WindowPreviewRequest request
     ) {
         return cutovers.previewWindow(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/historical-window-comparison")
-    public ReviewedRuleCutovers.HistoricalWindowComparison compareHistoricalWindow(
+    public RuleCutovers.HistoricalWindowComparison compareHistoricalWindow(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.HistoricalWindowComparisonRequest request
+        @RequestBody RuleCutovers.HistoricalWindowComparisonRequest request
     ) {
         return cutovers.compareHistoricalWindow(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/historical-measure")
-    public ReviewedRuleCutovers.HistoricalMeasure historicalMeasure(
+    public RuleCutovers.HistoricalMeasure historicalMeasure(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.HistoricalMeasureRequest request
+        @RequestBody RuleCutovers.HistoricalMeasureRequest request
     ) {
         return cutovers.readHistoricalMeasure(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/historical-measure-list")
-    public ReviewedRuleCutovers.HistoricalMeasurePage historicalMeasures(
+    public RuleCutovers.HistoricalMeasurePage historicalMeasures(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.HistoricalMeasurePageRequest request
+        @RequestBody RuleCutovers.HistoricalMeasurePageRequest request
     ) {
         return cutovers.listHistoricalMeasures(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/deployed-checkpoint")
-    public ReviewedRuleCutovers.DeployedRuleCheckpoint deployedCheckpoint(
+    public RuleCutovers.DeployedRuleCheckpoint deployedCheckpoint(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
-        @RequestBody ReviewedRuleCutovers.DeployedRuleRequest request
+        @RequestBody RuleCutovers.DeployedRuleRequest request
     ) {
         return cutovers.deployedRuleCheckpoint(authorization, actor, request);
     }
 
     @PostMapping("/configurable/rule-cutovers/historical-window-corrections")
-    public ReviewedRuleCutovers.WindowCorrection publishHistoricalWindow(
+    public RuleCutovers.WindowCorrection publishHistoricalWindow(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @RequestBody byte[] body
@@ -135,12 +137,12 @@ public class ReviewedRuleCutoversController {
         return cutovers.publishHistoricalWindow(
             authorization,
             actor,
-            applyBody(body, ReviewedRuleCutovers.WindowCorrectionRequest.class)
+            applyBody(body, RuleCutovers.WindowCorrectionRequest.class)
         );
     }
 
     @PostMapping("/configurable/rule-cutovers/{reviewId}/apply")
-    public ResponseEntity<JdbcRuleDeployments.Deployment> apply(
+    public ResponseEntity<RuleDeployment> apply(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @PathVariable UUID reviewId,
@@ -150,16 +152,16 @@ public class ReviewedRuleCutoversController {
             authorization,
             actor,
             reviewId,
-            applyBody(body, RuleCompilationSnapshots.StartCheckpoint.class)
+            applyBody(body, RuleStartCheckpoint.class)
         );
-        if (deployment.state() == JdbcRuleDeployments.State.ACTIVATING) {
+        if (deployment.state() == RuleDeploymentState.ACTIVATING) {
             return ResponseEntity.accepted().header("Retry-After", "2").body(deployment);
         }
         return ResponseEntity.ok(deployment);
     }
 
     @PostMapping("/configurable/rule-cutovers/pause/{reviewId}/apply")
-    public JdbcRuleDeployments.Deployment pause(
+    public RuleDeployment pause(
         @RequestHeader("X-User-Id") UUID actor,
         @RequestHeader("Authorization") String authorization,
         @PathVariable UUID reviewId
@@ -169,7 +171,7 @@ public class ReviewedRuleCutoversController {
 
     private static <T> T applyBody(byte[] body, Class<T> type) {
         try {
-            return APPLY_JSON.treeToValue(PARSER.readJson(body), type);
+            return STRICT_JSON.treeToValue(PARSER.readJson(body), type);
         } catch (JsonProcessingException | VclException invalid) {
             throw new VclException("RULE_APPLY_REQUEST_INVALID", "");
         }

@@ -1,6 +1,8 @@
 package com.voltcanary.aiagent.trace;
 
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.TraceStatus;
 import java.util.Map;
 import java.util.UUID;
 
@@ -44,7 +46,7 @@ public final class AssistantTrace {
 
     public static void event(
         String stage,
-        String status,
+        TraceStatus status,
         String code,
         Map<String, Object> details
     ) {
@@ -79,7 +81,7 @@ public final class AssistantTrace {
         private record Deferred(
             UUID attempt,
             String stage,
-            String status,
+            TraceStatus status,
             String code,
             Long duration,
             Map<String, Object> details
@@ -98,7 +100,7 @@ public final class AssistantTrace {
         private void write(
             UUID id,
             String stage,
-            String status,
+            TraceStatus status,
             String code,
             Long duration,
             Map<String, Object> details,
@@ -111,7 +113,7 @@ public final class AssistantTrace {
                         correlation,
                         id,
                         "CAPTURE",
-                        "UNKNOWN",
+                        TraceStatus.UNKNOWN,
                         "DETAIL_LOSS",
                         null,
                         Map.of()
@@ -129,17 +131,10 @@ public final class AssistantTrace {
                         "EXECUTION",
                         "RECONCILIATION"
                     ).contains(stage) &&
-                    java.util.Set.of("SUCCEEDED", "FAILED", "UNKNOWN").contains(status)
+                    status.terminal()
                 ) {
                     deferred.add(
-                        new Deferred(
-                            id,
-                            stage,
-                            status,
-                            code,
-                            duration,
-                            new java.util.LinkedHashMap<>(details)
-                        )
+                        new Deferred(id, stage, status, code, duration, StableOrder.copy(details))
                     );
                 } else if (!required) detailLoss = true;
                 if (required) throw unavailable;
@@ -176,7 +171,7 @@ public final class AssistantTrace {
                         correlation,
                         attempt,
                         "CAPTURE",
-                        "UNKNOWN",
+                        TraceStatus.UNKNOWN,
                         "DETAIL_LOSS",
                         null,
                         Map.of()
@@ -203,30 +198,30 @@ public final class AssistantTrace {
         private Step(Session session, String stage, Map<String, Object> details) {
             this.session = session;
             this.stage = stage;
-            this.references = new java.util.LinkedHashMap<>(details);
+            this.references = StableOrder.copy(details);
             previousAttempt = session == null ? null : session.attempt;
             if (session != null) {
                 references.put("parentAttemptId", previousAttempt);
-                session.write(id, stage, "STARTED", null, null, references, true);
+                session.write(id, stage, TraceStatus.STARTED, null, null, references, true);
                 session.attempt = id;
                 if ("MODEL_CALL".equals(stage)) session.lastModelAttempt = id;
             }
         }
 
         public void success(Map<String, Object> details) {
-            finish("SUCCEEDED", null, details);
+            finish(TraceStatus.SUCCEEDED, null, details);
         }
 
         public void failure(String code, Map<String, Object> details) {
-            finish("FAILED", code, details);
+            finish(TraceStatus.FAILED, code, details);
         }
 
-        private void finish(String status, String code, Map<String, Object> details) {
+        private void finish(TraceStatus status, String code, Map<String, Object> details) {
             if (finished) return;
             finished = true;
             if (session != null) {
-                var merged = new java.util.LinkedHashMap<>(references);
-                merged.putAll(details);
+                var merged = StableOrder.copy(references);
+                merged.putAll(StableOrder.of(details));
                 session.write(
                     id,
                     stage,
@@ -241,7 +236,7 @@ public final class AssistantTrace {
 
         @Override
         public void close() {
-            if (!finished) finish("FAILED", "STAGE_INTERRUPTED", Map.of());
+            if (!finished) finish(TraceStatus.FAILED, "STAGE_INTERRUPTED", Map.of());
             if (session != null) session.attempt = previousAttempt;
         }
     }

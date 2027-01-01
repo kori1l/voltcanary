@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.orchestration.collaboration.CollaborationStore;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationContracts;
+import com.voltcanary.aiagent.orchestration.collaboration.ConsultationExchange;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationPolicy;
 import com.voltcanary.aiagent.orchestration.collaboration.ConsultationWorker;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations;
@@ -194,12 +195,11 @@ class ConsultationWorkerTest {
         var worker = new ConsultationWorker(
             fixture.store(),
             policy,
-            contracts,
-            calls,
+            new ConsultationExchange(policy, contracts, calls, f.mapper, f.validator),
             ledger,
             new LangGraphAgentRunner(),
-            f.mapper,
-            f.validator
+            f.validator,
+            Clock.systemUTC()
         );
         var limits = new AssistantProtocol.Limits(
             2L,
@@ -356,12 +356,11 @@ class ConsultationWorkerTest {
         var restarted = new ConsultationWorker(
             fixture.store(),
             policy,
-            contracts,
-            calls,
+            new ConsultationExchange(policy, contracts, calls, f.mapper, f.validator),
             ledger,
             new LangGraphAgentRunner(),
-            f.mapper,
-            f.validator
+            f.validator,
+            Clock.systemUTC()
         );
         assertThat(restarted.run(fixture.turn(), taskId, 0, authority, route)).isEqualTo(result);
         assertThat(count).hasValue(1);

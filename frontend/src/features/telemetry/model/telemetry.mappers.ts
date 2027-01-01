@@ -1,3 +1,16 @@
+import {
+  MetricStatus,
+  EventSeverity,
+  MetricDetailResponse,
+  TelemetryEvent,
+  TelemetryOverviewResponse,
+  TelemetrySample,
+} from "./telemetry.types";
+import { isOneOf } from "../../../shared/valueMembership";
+import {
+  TelemetryAggregationMode,
+  ReadingQuality,
+} from "../../../telemetry/telemetryEvidenceContract";
 import { t } from "../../../i18n";
 import { AnomalyResponse, BaselineResponse } from "../../../analytics/analyticsApi";
 import { TelemetryChart } from "../../../telemetry/telemetryApi";
@@ -10,12 +23,6 @@ import {
   metricConclusion,
   thresholdFor,
 } from "./telemetry.analytics";
-import {
-  MetricDetailResponse,
-  TelemetryEvent,
-  TelemetryOverviewResponse,
-  TelemetrySample,
-} from "./telemetry.types";
 import { getMetricDefinition } from "./telemetry.utils";
 
 export function mapTelemetryOverview({
@@ -87,7 +94,8 @@ export function mapTelemetryOverview({
             p99: chart.summary.p99,
             samplesCount: chart.summary.count,
             anomaliesCount: analyticsEvents.length,
-            alertsCount: analyticsEvents.filter((event) => event.severity !== "info").length,
+            alertsCount: analyticsEvents.filter((event) => event.severity !== EventSeverity.INFO)
+              .length,
           }
         : calculateStatistics(series, events);
       const status = determineMetricStatus(
@@ -118,14 +126,22 @@ export function mapTelemetryOverview({
     selectedMetrics.length > 0 ? selectedMetrics : metrics,
     latestTimestamp,
   );
-  if (metrics.some((metric) => metric.evidence?.aggregationMode === "MIN_MAX_ENVELOPE"))
+  if (
+    metrics.some(
+      (metric) => metric.evidence?.aggregationMode === TelemetryAggregationMode.MIN_MAX_ENVELOPE,
+    )
+  )
     health.reason = t("features.thresholdComparisonUsesHistoricalIntervalEvidenceItDoesNot");
   const qualityCounts = metrics.flatMap((metric) =>
     Object.entries(metric.evidence?.qualityCounts ?? {}),
   );
   if (metrics.length && !metrics.every((metric) => metric.evidence?.qualityCounts))
     health.dataQuality = "unknown";
-  else if (qualityCounts.some(([flag, count]) => count > 0 && !["OK", "BACKFILL"].includes(flag)))
+  else if (
+    qualityCounts.some(
+      ([flag, count]) => count > 0 && !isOneOf(flag, [ReadingQuality.OK, ReadingQuality.BACKFILL]),
+    )
+  )
     health.dataQuality = "partial";
   return {
     deviceId,
@@ -151,7 +167,7 @@ export function mapTelemetryOverview({
       ...metrics.flatMap((metric) =>
         metric.evidence?.aggregationMode
           ? []
-          : metric.statistics.alertsCount > 0 || metric.status !== "normal"
+          : metric.statistics.alertsCount > 0 || metric.status !== MetricStatus.NORMAL
             ? detectTelemetryEvents(metric.definition, metric.series, metric.threshold)
             : detectTelemetryEvents(metric.definition, metric.series, metric.threshold).slice(0, 2),
       ),
@@ -194,9 +210,11 @@ export function mapMetricDetail(
 
 function normalizeSeverity(value: string): TelemetryEvent["severity"] {
   const normalized = value.toLowerCase();
-  if (normalized.includes("critical") || normalized.includes("high")) return "critical";
-  if (normalized.includes("warning") || normalized.includes("medium")) return "warning";
-  return "info";
+  if (normalized.includes(EventSeverity.CRITICAL) || normalized.includes("high"))
+    return EventSeverity.CRITICAL;
+  if (normalized.includes(EventSeverity.WARNING) || normalized.includes("medium"))
+    return EventSeverity.WARNING;
+  return EventSeverity.INFO;
 }
 
 function mergeEvents(events: TelemetryEvent[]) {

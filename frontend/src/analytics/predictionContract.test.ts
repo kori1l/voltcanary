@@ -4,7 +4,7 @@ import i18n, { Language } from "../i18n";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { getLatestPrediction, type PredictionResponse } from "./analyticsApi";
-import { resolveDeploymentPolicy } from "./mlModuleApi";
+import { resolveDeploymentPolicy } from "./mlDeploymentPoliciesApi";
 import { MlDeploymentMode, MlPolicyFallbackReason } from "./mlDeploymentContract";
 import {
   PredictionFallbackReason,

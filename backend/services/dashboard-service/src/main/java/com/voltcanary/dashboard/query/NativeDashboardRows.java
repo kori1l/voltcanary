@@ -3,28 +3,23 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.UUID;
 
 /** Dashboard profile for one bounded, owner-authorized VCL table page. */
 public final class NativeDashboardRows {
 
-    public static final String TYPE = "configured-records";
-
     private NativeDashboardRows() {}
 
     public static UUID validate(JsonNode document) {
-        if (
-            document == null ||
-            !"VCL/1".equals(document.path("language").asText()) ||
-            !"QUERY".equals(document.path("kind").asText())
-        ) throw invalid();
+        if (document == null || !NativeQueryDocument.isQuery(document)) throw invalid();
         var spec = document.path("spec");
         var target = spec.path("target");
         var limit = spec.path("limit");
         var selection = spec.path("select");
         var revision = target.path("schemaRevision");
         if (
-            !"LIVE".equals(spec.at("/read/mode").asText()) ||
+            !NativeQueryDocument.readsLiveData(spec) ||
             spec.hasNonNull("cursor") ||
             !limit.isIntegralNumber() ||
             !limit.canConvertToInt() ||
@@ -63,7 +58,7 @@ public final class NativeDashboardRows {
                 spec.at("/target/schemaRevision").longValue()
         ) {
             throw new DashboardFailure(
-                "INVALID_READ_RESPONSE",
+                DashboardFailureCode.INVALID_READ_RESPONSE,
                 "Table response does not match the saved widget query"
             );
         }
@@ -77,7 +72,7 @@ public final class NativeDashboardRows {
 
     private static DashboardFailure invalid() {
         return new DashboardFailure(
-            "VALIDATION_ERROR",
+            DashboardFailureCode.VALIDATION_ERROR,
             "Select up to 16 fields from one table in a bounded live query"
         );
     }

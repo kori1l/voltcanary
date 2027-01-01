@@ -1,6 +1,12 @@
 package com.voltcanary.identity.exception;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.ApplicationFailureHandler;
+import com.voltcanary.identity.i18n.IdentityMessages;
+import com.voltcanary.identity.i18n.UserFacing;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Clock;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,13 +18,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
+@RequiredArgsConstructor
 @Slf4j
 public class IdentityExceptionHandler {
+
+    private final Clock clock;
 
     @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
     ResponseEntity<ApiErrorResponse> handleConcurrentUpdate(HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(
-            error("concurrent_update", "User changed concurrently; reload before retrying", request)
+            error("concurrent_update", IdentityMessages.USER_CHANGED.text(), request)
         );
     }
 
@@ -28,7 +37,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(
-            error("duplicate_email", "Email is already registered", request)
+            error("duplicate_email", IdentityMessages.EMAIL_ALREADY_REGISTERED.text(), request)
         );
     }
 
@@ -38,7 +47,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-            error("authentication_failed", exception.getMessage(), request)
+            error("authentication_failed", userText(exception), request)
         );
     }
 
@@ -48,7 +57,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-            error("authorization_failed", exception.getMessage(), request)
+            error("authorization_failed", userText(exception), request)
         );
     }
 
@@ -63,7 +72,7 @@ public class IdentityExceptionHandler {
             .stream()
             .findFirst()
             .map(error -> error.getField() + ": " + error.getDefaultMessage())
-            .orElse("request validation failed");
+            .orElseGet(IdentityMessages.REQUEST_VALIDATION_FAILED::text);
 
         return ResponseEntity.badRequest().body(error("validation_failed", message, request));
     }
@@ -74,7 +83,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.badRequest().body(
-            error("bad_request", "Request body is invalid", request)
+            error("bad_request", IdentityMessages.REQUEST_BODY_INVALID.text(), request)
         );
     }
 
@@ -84,7 +93,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(
-            error("method_not_allowed", "HTTP method is not supported for this path", request)
+            error("method_not_allowed", IdentityMessages.METHOD_NOT_SUPPORTED.text(), request)
         );
     }
 
@@ -94,7 +103,17 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-            error("not_found", "Resource not found", request)
+            error("not_found", IdentityMessages.RESOURCE_NOT_FOUND.text(), request)
+        );
+    }
+
+    @ExceptionHandler(ApplicationFailure.class)
+    ResponseEntity<ApiErrorResponse> handleApplicationFailure(
+        ApplicationFailure failure,
+        HttpServletRequest request
+    ) {
+        return ResponseEntity.status(ApplicationFailureHandler.status(failure.kind())).body(
+            error("downstream_unavailable", userText(failure), request)
         );
     }
 
@@ -104,11 +123,7 @@ public class IdentityExceptionHandler {
         HttpServletRequest request
     ) {
         return ResponseEntity.status(exception.getStatusCode()).body(
-            error(
-                "downstream_unavailable",
-                exception.getReason() == null ? "Request failed" : exception.getReason(),
-                request
-            )
+            error("downstream_unavailable", userText(exception), request)
         );
     }
 
@@ -119,8 +134,15 @@ public class IdentityExceptionHandler {
     ) {
         log.error("Unhandled identity-service exception", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
-            error("internal_error", "Internal server error", request)
+            error("internal_error", IdentityMessages.INTERNAL_SERVER_ERROR.text(), request)
         );
+    }
+
+    /** Only a reason of this service is shown; a text of a library may be technical. */
+    private static String userText(Exception exception) {
+        if (exception instanceof UserFacing reason) return reason.userMessage().text();
+        log.warn("Request refused without a text for the user: {}", exception.toString());
+        return IdentityMessages.REQUEST_FAILED.text();
     }
 
     private ApiErrorResponse error(String code, String message, HttpServletRequest request) {
@@ -129,7 +151,7 @@ public class IdentityExceptionHandler {
             message,
             request.getRequestURI(),
             correlationId(request),
-            java.time.Instant.now()
+            clock.instant()
         );
     }
 

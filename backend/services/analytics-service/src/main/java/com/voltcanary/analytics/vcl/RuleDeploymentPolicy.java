@@ -9,21 +9,16 @@ public final class RuleDeploymentPolicy {
 
     private RuleDeploymentPolicy() {}
 
-    public static void requireActivation(String state) {
+    public static void requireActivation(RuleDeploymentState state) {
         switch (state) {
-            case "STAGED", "ACTIVE" -> {
+            case STAGED, ACTIVE -> {
             }
-            case "REVOKED", "PAUSED", "DRAINING", "ACTIVATING" -> throw new VclException(
+            case REVOKED, PAUSED, DRAINING, ACTIVATING -> throw new VclException(
                 "DEPLOYMENT_" + state,
                 ""
             );
-            default -> throw new VclException("DEPLOYMENT_CHANGED", "");
         }
     }
-
-    public record Start(UUID predecessor, Instant boundary, String checkpointDigest) {}
-
-    public record Head(UUID rule, String state, Start start) {}
 
     public enum CutoverMode {
         REPLAY,
@@ -33,8 +28,8 @@ public final class RuleDeploymentPolicy {
 
     public static CutoverMode cutover(
         UUID previousRule,
-        Head next,
-        Start requested,
+        RuleDeployment next,
+        RuleDeployment.CutoverStart requested,
         String requestedDocument,
         String compiledDocument,
         boolean recipeMatches,
@@ -45,13 +40,17 @@ public final class RuleDeploymentPolicy {
             "DEPLOYMENT_CUTOVER_SCOPE_CHANGED"
         );
         require(requestedDocument.equals(compiledDocument), "DEPLOYMENT_BUNDLE_CHANGED");
-        if (next.state().equals("ACTIVATING") || next.state().equals("ACTIVE")) {
+        if (
+            next.state() == RuleDeploymentState.ACTIVATING ||
+            next.state() == RuleDeploymentState.ACTIVE
+        ) {
             require(requested.equals(next.start()), "START_CHECKPOINT_CHANGED");
             require(recipeMatches, "START_CHECKPOINT_CHANGED");
         }
-        if (next.state().equals("ACTIVE")) return CutoverMode.REPLAY;
+        if (next.state() == RuleDeploymentState.ACTIVE) return CutoverMode.REPLAY;
         require(
-            next.state().equals("ACTIVATING") || (!finish && next.state().equals("STAGED")),
+            next.state() == RuleDeploymentState.ACTIVATING ||
+                (!finish && next.state() == RuleDeploymentState.STAGED),
             "DEPLOYMENT_CHANGED"
         );
         return finish ? CutoverMode.ACTIVATE : CutoverMode.PREPARE;
@@ -69,8 +68,8 @@ public final class RuleDeploymentPolicy {
         );
     }
 
-    public static void requirePredecessor(Head previous, Instant boundary) {
-        require(previous.state().equals("ACTIVE"), "DEPLOYMENT_CHANGED");
+    public static void requirePredecessor(RuleDeployment previous, Instant boundary) {
+        require(previous.state() == RuleDeploymentState.ACTIVE, "DEPLOYMENT_CHANGED");
         require(
             previous.start() == null || boundary.isAfter(previous.start().boundary()),
             "DEPLOYMENT_BOUNDARY_INVALID"

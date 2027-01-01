@@ -1,16 +1,17 @@
-import { DisplayMode, displayModeLabel } from "../model/displaySampling";
+import { formatShortTime } from "../../../shared/shortTime";
+import { timeRangeTicks, timeTickLabel } from "../../../telemetry/chartTimeAxis";
+import { DisplayMode, displayModeLabel, sampleDisplayEvidence } from "../model/displaySampling";
 
 import { Trans, useTranslation } from "react-i18next";
 import { type PointerEvent, useId, useState, useRef, useLayoutEffect } from "react";
 import type { TelemetryChart as ChartEvidence } from "../../../telemetry/telemetryApi";
-import { sampleDisplayEvidence } from "../model/displaySampling";
 import {
   MetricThreshold,
   TelemetryEvent,
   TelemetryOverviewResponse,
   TelemetrySample,
 } from "../model/telemetry.types";
-import { formatCompactNumber, formatMetricValue, formatShortTime } from "../model/telemetry.utils";
+import { formatCompactNumber, formatMetricValue } from "../model/telemetry.utils";
 import { splitSampleSegments } from "../model/chartSegments";
 
 type RenderSample = TelemetrySample & { synthetic?: boolean };
@@ -220,7 +221,7 @@ export function TelemetryChart({
           (coordinate === maxPoint && isAboveThreshold(coordinate.sample.value, threshold)),
       );
   const yTicks = stateSeries ? [0, 1] : [minValue, minValue + valueRange / 2, maxValue];
-  const xTicks = rangeTicks(range, padding.left, width - padding.right);
+  const xTicks = timeRangeTicks(range, padding.left, width - padding.right);
 
   return (
     <div className={`chart-wrap annotated-chart chart-${mode === "detailed" ? "large" : "normal"}`}>
@@ -235,8 +236,12 @@ export function TelemetryChart({
             value4: display.gapCount,
             value5:
               display.mode === DisplayMode.Envelope
-                ? `Bucket ranges preserve extrema; intermediate order and exact threshold transitions require raw values.${display.crossingCount !== null ? ` ${display.crossingCount} crossings in source points.` : ""}`
-                : `${display.crossingCount} ${stateSeries ? "state changes" : "threshold crossings"} preserved.`,
+                ? `${t("features.bucketRangesPreserveExtremaIntermediateOrderAndExactThreshold")}${display.crossingCount !== null ? ` ${t("features.valueCrossingsInSourcePoints", { value0: display.crossingCount })}` : ""}`
+                : stateSeries
+                  ? t("features.valueStateChangesPreserved", { value0: display.crossingCount })
+                  : t("features.valueThresholdCrossingsPreserved", {
+                      value0: display.crossingCount,
+                    }),
           }}
         />
       </p>
@@ -245,7 +250,7 @@ export function TelemetryChart({
         className={canSelectRange ? "chart-range-selectable" : undefined}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${label} chart`}
+        aria-label={t("devices.valueChart", { value0: label })}
         aria-describedby={summaryId}
         onPointerDown={startRangeSelection}
         onPointerMove={updateRangeSelection}
@@ -343,7 +348,7 @@ export function TelemetryChart({
             value6: bucket.gapCount,
           });
           return (
-            <g key={index} tabIndex={0} role="img" aria-label={description}>
+            <g key={bucket.from} tabIndex={0} role="img" aria-label={description}>
               <title>{description}</title>
               <line
                 className="telemetry-envelope-line"
@@ -364,10 +369,10 @@ export function TelemetryChart({
               .flatMap((sample, i) =>
                 stateSeries && i > 0
                   ? [
-                      `${xForTime(sample.timestamp)},${yForValue(segment[i - 1].value!)}`,
-                      `${xForTime(sample.timestamp)},${yForValue(sample.value!)}`,
+                      `${xForTime(sample.timestamp)},${yForValue(segment[i - 1].value)}`,
+                      `${xForTime(sample.timestamp)},${yForValue(sample.value)}`,
                     ]
-                  : [`${xForTime(sample.timestamp)},${yForValue(sample.value!)}`],
+                  : [`${xForTime(sample.timestamp)},${yForValue(sample.value)}`],
               )
               .join(" ")}
           />
@@ -435,7 +440,7 @@ export function TelemetryChart({
 
         {showAxes &&
           xTicks.map((tick) => {
-            const lines = formatChartTimeLabel(range, tick.timestamp);
+            const lines = timeTickLabel(range, tick.timestamp);
             return (
               <text
                 key={tick.timestamp}
@@ -482,36 +487,6 @@ function xForTimestamp(
   const current = new Date(timestamp).getTime();
   if (last === first) return left;
   return left + ((current - first) / (last - first)) * (right - left);
-}
-
-function rangeTicks(range: TelemetryOverviewResponse["range"], left: number, right: number) {
-  const fromMs = new Date(range.from).getTime();
-  const toMs = new Date(range.to).getTime();
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs >= toMs) {
-    return [];
-  }
-  return [
-    { timestamp: new Date(fromMs).toISOString(), x: left },
-    {
-      timestamp: new Date(fromMs + (toMs - fromMs) / 2).toISOString(),
-      x: left + (right - left) / 2,
-    },
-    { timestamp: new Date(toMs).toISOString(), x: right },
-  ];
-}
-
-function formatChartTimeLabel(range: TelemetryOverviewResponse["range"], timestamp: string) {
-  const fromMs = new Date(range.from).getTime();
-  const toMs = new Date(range.to).getTime();
-  const value = new Date(timestamp);
-  const rangeSpanMs = toMs - fromMs;
-  if (Number.isFinite(rangeSpanMs) && rangeSpanMs >= 24 * 60 * 60 * 1000) {
-    return [
-      value.toLocaleDateString([], { month: "short", day: "numeric" }),
-      value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    ];
-  }
-  return [formatShortTime(timestamp)];
 }
 
 function isAboveThreshold(value: number | null, threshold?: MetricThreshold) {

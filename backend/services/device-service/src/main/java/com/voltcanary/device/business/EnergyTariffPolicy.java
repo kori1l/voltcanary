@@ -1,18 +1,21 @@
 package com.voltcanary.device.business;
 
 import com.voltcanary.common.business.EnergyTariff;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.ResourceAction;
+import com.voltcanary.device.audit.AuditedAction;
 import com.voltcanary.device.audit.DeviceAuditService;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.security.AuthenticatedUser;
+import com.voltcanary.device.service.BusinessResourceAuthorization;
+import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -47,7 +50,7 @@ public class EnergyTariffPolicy {
         try {
             Currency.getInstance(request.currency());
             ZoneId.of(request.timezone());
-        } catch (Exception bad) {
+        } catch (IllegalArgumentException | NullPointerException | DateTimeException invalidCode) {
             throw invalid();
         }
         UUID account = access.account(
@@ -67,10 +70,7 @@ public class EnergyTariffPolicy {
         if (
             request.version() != (previous == null ? 0 : previous.version()) ||
             (previous != null && previous.archived())
-        ) throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Tariff revision changed or archived"
-        );
+        ) throw DeviceFailure.ENERGY_TARIFF_CHANGED.because("Tariff revision changed or archived");
         if (history.size() >= 1000) throw invalid();
         var current = new java.util.HashMap<UUID, EnergyTariff>();
         history.forEach(t -> current.put(t.tariffId(), t));
@@ -96,7 +96,7 @@ public class EnergyTariffPolicy {
             false
         );
         tariffs.append(saved, actor.id());
-        audit.record(actor, account, "TARIFF_REVISION", "tariff", id);
+        audit.record(actor, account, AuditedAction.TARIFF_REVISION, id);
         return saved;
     }
 
@@ -109,14 +109,13 @@ public class EnergyTariffPolicy {
                 .list(account, workspace)
                 .stream()
                 .noneMatch(t -> t.tariffId().equals(id))
-        ) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tariff unavailable");
+        ) throw DeviceFailure.ENERGY_TARIFF_NOT_FOUND.because("Tariff unavailable");
         tariffs.archive(id, actor.id());
-        audit.record(actor, account, "TARIFF_ARCHIVED", "tariff", id);
+        audit.record(actor, account, AuditedAction.TARIFF_ARCHIVED, id);
     }
 
-    private ResponseStatusException invalid() {
-        return new ResponseStatusException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
+    private ApplicationFailure invalid() {
+        return DeviceFailure.ENERGY_TARIFF_INVALID.because(
             "Review a valid non-overlapping flat tariff interval, decimal rate, currency and timezone"
         );
     }

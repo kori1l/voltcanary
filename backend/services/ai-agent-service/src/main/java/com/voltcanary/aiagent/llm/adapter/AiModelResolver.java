@@ -1,10 +1,12 @@
 package com.voltcanary.aiagent.llm.adapter;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.AiModelAuthType;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderStatus;
 import com.voltcanary.aiagent.domain.AiModelSecretType;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.repository.AiModelProviderRepository;
 import com.voltcanary.aiagent.repository.AiModelProviderSecretRepository;
@@ -39,8 +41,7 @@ public class AiModelResolver {
         ) {
             if (
                 providerId != null || modelConfigId != null
-            ) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.NOT_FOUND,
+            ) throw AiAgentFailure.SELECTED_PROVIDER_UNAVAILABLE.because(
                 "Selected provider unavailable"
             );
             return Optional.empty();
@@ -51,10 +52,7 @@ public class AiModelResolver {
                 ? modelRepository.findByProviderIdAndDefaultModelTrue(provider.getId())
                 : modelRepository.findByIdAndProviderId(modelConfigId, provider.getId());
         if (modelOptional.isEmpty() || !modelOptional.get().isEnabled()) {
-            if (
-                modelConfigId != null
-            ) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.NOT_FOUND,
+            if (modelConfigId != null) throw AiAgentFailure.SELECTED_MODEL_UNAVAILABLE.because(
                 "Selected model unavailable"
             );
             return Optional.empty();

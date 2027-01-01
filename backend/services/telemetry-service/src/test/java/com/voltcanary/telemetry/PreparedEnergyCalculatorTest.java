@@ -3,8 +3,9 @@ package com.voltcanary.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.EnergyMeterDefinition;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Policy;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
 import com.voltcanary.telemetry.reference.LegacyEnergyPeriodCalculator;
@@ -129,12 +130,12 @@ class PreparedEnergyCalculatorTest {
             var events = List.of(
                 new EnergyPeriodCalculator.CounterEvent(
                     base.plusSeconds(7200),
-                    EnergyPeriodCalculator.EventKind.RESET,
+                    EnergyMeterDefinition.EventKind.RESET,
                     null
                 ),
                 new EnergyPeriodCalculator.CounterEvent(
                     base.plusSeconds(14400),
-                    EnergyPeriodCalculator.EventKind.ROLLOVER,
+                    EnergyMeterDefinition.EventKind.ROLLOVER,
                     6000.0
                 )
             );

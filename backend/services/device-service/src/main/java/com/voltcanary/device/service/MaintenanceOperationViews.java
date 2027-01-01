@@ -8,10 +8,12 @@ import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.dto.MaintenanceOperationDeviceResponse;
 import com.voltcanary.device.dto.MaintenanceOperationResponse;
 import com.voltcanary.device.exception.NotFoundException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.DeviceRepository;
 import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.LocationRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,6 +36,7 @@ public class MaintenanceOperationViews {
     private final DeviceRepository devices;
     private final DeviceTypeRepository types;
     private final LocationRepository locations;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public Map<UUID, List<MaintenanceOperationDeviceResponse>> devices(
@@ -72,10 +75,12 @@ public class MaintenanceOperationViews {
             .stream()
             .collect(Collectors.toMap(Location::getId, Function.identity()));
         Map<UUID, List<MaintenanceOperationDeviceResponse>> result = new HashMap<>();
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         for (var window : allWindows) {
             var device = deviceMap.get(window.getDeviceId());
-            if (device == null) throw new NotFoundException("Maintenance device not found");
+            if (device == null) throw new NotFoundException(
+                DeviceMessages.MAINTENANCE_DEVICE_NOT_FOUND
+            );
             var type = typeMap.get(device.getDeviceTypeId());
             var location = locationMap.get(device.getLocationId());
             MaintenanceStatus status = MaintenanceValues.status(window, now);
@@ -112,7 +117,7 @@ public class MaintenanceOperationViews {
             operation.getDescription(),
             operation.getStartAt(),
             operation.getEndAt(),
-            MaintenanceValues.status(operation, Instant.now()),
+            MaintenanceValues.status(operation, clock.instant()),
             operation.isSuppressAlerts(),
             operation.isExcludeFromAnalytics(),
             operation.isExcludeFromMl(),

@@ -1,9 +1,9 @@
 package com.voltcanary.device.service;
 
 import com.voltcanary.device.config.InternalServiceAuth;
-import com.voltcanary.device.dto.ProcessingBundleViews.Entry;
+import com.voltcanary.device.domain.SourceVariable;
+import com.voltcanary.device.domain.StoredProcessingBundle;
 import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeRequest;
-import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeTarget;
 import com.voltcanary.device.repository.ProcessingBundleRepository;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +19,13 @@ public class ProcessingBundleReads {
     private final InternalServiceAuth auth;
     private final ProcessingBundleRepository repository;
 
-    public List<Entry> list(String token, long after, int limit, UUID sourceId, Long generation) {
+    public List<StoredProcessingBundle> list(
+        String token,
+        long after,
+        int limit,
+        UUID sourceId,
+        Long generation
+    ) {
         auth.require(token);
         if (
             after < 0 ||
@@ -37,7 +43,7 @@ public class ProcessingBundleReads {
         return Map.of("enabled", repository.active(device, source, variable));
     }
 
-    public List<RuntimeTarget> activeBatch(String token, RuntimeRequest request) {
+    public List<SourceVariable> activeBatch(String token, RuntimeRequest request) {
         auth.require(token);
         if (
             request == null ||

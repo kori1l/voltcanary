@@ -1,13 +1,16 @@
 package com.voltcanary.dashboard.application;
 
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCapability;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.port.DashboardStorage;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,11 +21,24 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DashboardDrafts {
 
+    /**
+     * The new content of a draft: a definition, or the revision to take it from.
+     *
+     * @param ifMatch version of the draft that the client changed
+     */
+    public record Change(
+        String ifMatch,
+        int baseRevision,
+        DashboardDefinition definition,
+        Integer sourceRevision
+    ) {}
+
     private final DashboardStorage storage;
     private final DashboardAccess access;
     private final DefinitionValidation validation;
     private final DefinitionBindings bindings;
     private final DashboardIdempotency idempotency;
+    private final Clock clock;
 
     @Transactional
     public Draft get(DashboardActor actor, UUID id) {
@@ -45,45 +61,41 @@ public class DashboardDrafts {
     }
 
     @Transactional
-    public Draft save(
-        DashboardActor actor,
-        String authorization,
-        UUID id,
-        String ifMatch,
-        int baseRevision,
-        DashboardDefinition definition,
-        Integer sourceRevision
-    ) {
+    public Draft save(DashboardActor actor, String authorization, UUID id, Change change) {
         storage.lockActor(actor);
         var dashboard = access.editable(actor, id);
         Draft current = storage.draft(id, actor.userId());
-        access.match(ifMatch, current.etag());
-        if (baseRevision != dashboard.publishedRevision()) {
+        access.match(change.ifMatch(), current.etag());
+        if (change.baseRevision() != dashboard.publishedRevision()) {
             throw new DashboardFailure(
-                "CONFLICT",
+                DashboardFailureCode.CONFLICT,
                 "Published revision changed; compare before saving"
             );
         }
         DashboardDefinition chosen = access.context(
             id,
-            sourceRevision == null ? definition : revision(actor, id, sourceRevision).definition()
+            change.sourceRevision() == null
+                ? change.definition()
+                : revision(actor, id, change.sourceRevision()).definition()
         );
         validation.validate(chosen);
         bindings.requireAuthorized(authorization, actor, chosen);
         Draft saved = new Draft(
             id,
             actor.userId(),
-            baseRevision,
+            change.baseRevision(),
             UUID.randomUUID(),
             chosen,
-            Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+            clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)
         );
         storage.saveDraft(saved);
         storage.audit(
             actor,
             id,
-            baseRevision,
-            sourceRevision == null ? "DRAFT_SAVED" : "ROLLBACK_DRAFT",
+            change.baseRevision(),
+            change.sourceRevision() == null
+                ? DashboardLifecycleAction.DRAFT_SAVED
+                : DashboardLifecycleAction.ROLLBACK_DRAFT,
             saved.updatedAt()
         );
         return saved;
@@ -95,10 +107,7 @@ public class DashboardDrafts {
         DashboardActor actor,
         String authorization,
         UUID id,
-        String ifMatch,
-        int baseRevision,
-        DashboardDefinition definition,
-        Integer sourceRevision,
+        Change change,
         String key,
         com.fasterxml.jackson.databind.JsonNode request
     ) {
@@ -113,7 +122,7 @@ public class DashboardDrafts {
                 access.capability(actor, saved.dashboardId(), DashboardCapability.EDIT);
                 bindings.requireAuthorized(authorization, actor, saved.definition());
             },
-            () -> save(actor, authorization, id, ifMatch, baseRevision, definition, sourceRevision)
+            () -> save(actor, authorization, id, change)
         );
     }
 
@@ -125,7 +134,12 @@ public class DashboardDrafts {
                 access.capability(actor, saved.dashboardId(), DashboardCapability.EDIT);
                 bindings.requireAuthorized(authorization, actor, saved.definition());
             })
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Draft update receipt not found"));
+            .orElseThrow(() ->
+                new DashboardFailure(
+                    DashboardFailureCode.NOT_FOUND,
+                    "Draft update receipt not found"
+                )
+            );
     }
 
     @Transactional(readOnly = true)
@@ -133,7 +147,9 @@ public class DashboardDrafts {
         access.capability(actor, id, DashboardCapability.HISTORY);
         return storage
             .revision(id, revision)
-            .orElseThrow(() -> new DashboardFailure("NOT_FOUND", "Dashboard revision not found"));
+            .orElseThrow(() ->
+                new DashboardFailure(DashboardFailureCode.NOT_FOUND, "Dashboard revision not found")
+            );
     }
 
     @Transactional(readOnly = true)
@@ -141,7 +157,7 @@ public class DashboardDrafts {
         access.capability(actor, id, DashboardCapability.HISTORY);
         if (before < 1 || limit < 1 || limit > 100) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Invalid revision cursor or limit",
                 "limit"
             );

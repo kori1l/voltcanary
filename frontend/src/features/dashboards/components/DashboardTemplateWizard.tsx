@@ -1,10 +1,18 @@
+import {
+  SpecialTemplate,
+  instantiateTemplate,
+  listDashboardTemplates,
+  type DashboardTemplate,
+} from "../model/dashboardTemplates";
 import { Trans, useTranslation } from "react-i18next";
+import { t as translate } from "../../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../../components/Dialog";
 import { EntitySelector } from "../../../components/EntitySelector";
-import { listDevices, type Device } from "../../../devices/devicesApi";
-import { getTelemetryMetrics } from "../../../telemetry/telemetryApi";
+import type { Device } from "../../../devices/devicesApi";
+import { resolveTemplateBinding } from "../model/dashboardTemplateBinding";
+import { DashboardTemplateCatalog } from "./DashboardTemplateCatalog";
 import {
   commandKey,
   createDashboard,
@@ -17,21 +25,19 @@ import {
   dashboardLocationOptions,
   refrigerationDeviceOptions,
 } from "../model/dashboardEntityOptions";
-import {
-  instantiateTemplate,
-  listDashboardTemplates,
-  type DashboardTemplate,
-} from "../model/dashboardTemplates";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
+
+const emptySlots = ["", "", ""];
+const MAX_EQUIPMENT_SLOTS = 6;
 
 export function DashboardTemplateWizard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<DashboardTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<DashboardTemplate | null>(null);
   const [name, setName] = useState("");
-  const [ids, setIds] = useState<string[]>(["", "", ""]);
+  const [ids, setIds] = useState<string[]>(emptySlots);
   const [locationId, setLocationId] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
@@ -42,6 +48,7 @@ export function DashboardTemplateWizard() {
   const key = useRef<{ input: string; definition: DashboardDefinition; key: string } | null>(null);
   const lock = useRef(false);
   const bindingKey = JSON.stringify([selected?.id, ids, locationId]);
+  const hasDemoDevices = devices.some((device) => /^Demo\b/i.test(device.name));
   const [independentMetersConfirmed, setIndependentMetersConfirmed] = useState(false);
   const currentBinding = useRef(bindingKey);
   currentBinding.current = bindingKey;
@@ -52,17 +59,19 @@ export function DashboardTemplateWizard() {
       .catch((error) => {
         if (!controller.signal.aborted)
           setError(
-            error instanceof Error ? error.message : t("features.templateCatalogUnavailable"),
+            error instanceof Error
+              ? error.message
+              : translate("features.templateCatalogUnavailable"),
           );
       });
     return () => controller.abort();
   }, []);
-  useEffect(() => {
+  useTriggeredEffect([bindingKey], [], () => {
     setChecked(false);
     setMissing([]);
     setDevices([]);
     setIndependentMetersConfirmed(false);
-  }, [bindingKey]);
+  });
   async function inspect() {
     if (!selected || checking) return;
     setChecking(true);
@@ -71,73 +80,14 @@ export function DashboardTemplateWizard() {
     const identity = sessionIdentityRevision();
     const expected = bindingKey;
     try {
-      if (selected.id === "energy" && !independentMetersConfirmed)
+      if (selected.id === SpecialTemplate.ENERGY && !independentMetersConfirmed)
         throw new Error(
           t("features.reviewAndConfirmIndependentPhysicalMetersBeforeCheckingThisEnergy"),
         );
-      let offset = 0;
-      const permitted: Device[] = [];
-      while (true) {
-        const page = await listDevices({
-          locationId: locationId || undefined,
-          type: selected.id === "refrigeration" ? "FRIDGE" : undefined,
-          limit: 100,
-          offset,
-        });
-        permitted.push(...page);
-        if (page.length < 100) break;
-        offset += 100;
-        if (offset >= 500)
-          throw new Error(t("features.scopeExceeds500DevicesSelectANarrowerLocation"));
-      }
-      const chosen = ids.filter(Boolean);
-      if (new Set(chosen).size !== chosen.length)
-        throw new Error(t("features.chooseEachDeviceOnlyOnce"));
-      if (chosen.some((id) => !permitted.some((device) => device.id === id)))
-        throw new Error(t("features.aBindingIsNoLongerAuthorizedInThisScopeRebind"));
-      const scoped = chosen.length
-        ? permitted.filter((device) => chosen.includes(device.id))
-        : permitted;
-      if (!scoped.length) throw new Error(t("features.noAuthorizedEquipmentInThisScope"));
-      const primary = chosen[0];
-      const gaps: string[] = [];
-      if (selected.panels.some((panel) => panel.metric)) {
-        if (!primary)
-          gaps.push(...selected.panels.filter((panel) => panel.metric).map((panel) => panel.key));
-        else {
-          const now = Date.now();
-          const metricSets = await Promise.all(
-            (selected.id === "my-devices" ? chosen : [primary]).map((id) =>
-              getTelemetryMetrics(
-                id,
-                new Date(now - 30 * 86400000).toISOString(),
-                new Date(now).toISOString(),
-              ),
-            ),
-          );
-          for (const panel of selected.panels)
-            if (panel.metric) {
-              if (selected.id === "my-devices" && panel.type === "latest-value")
-                metricSets.forEach((metrics, index) => {
-                  if (
-                    !metrics.some(
-                      (metric) => metric.name === panel.metric && metric.unit === panel.unit,
-                    )
-                  )
-                    gaps.push(`${panel.key}:${chosen[index]}`);
-                });
-              else if (
-                !metricSets[0].some(
-                  (metric) => metric.name === panel.metric && metric.unit === panel.unit,
-                )
-              )
-                gaps.push(panel.key);
-            }
-        }
-      }
+      const resolved = await resolveTemplateBinding(selected, ids.filter(Boolean), locationId);
       if (identity === sessionIdentityRevision() && expected === currentBinding.current) {
-        setDevices(scoped);
-        setMissing(gaps);
+        setDevices(resolved.devices);
+        setMissing(resolved.missing);
         setChecked(true);
       }
     } catch (error) {
@@ -160,7 +110,7 @@ export function DashboardTemplateWizard() {
         locationId,
         missingKeys: missing,
         keepMissing,
-        demo: devices.some((device) => /^Demo\b/i.test(device.name)),
+        demo: hasDemoDevices,
         independentMetersConfirmed,
       };
       const input = JSON.stringify([selected, name, binding]);
@@ -186,65 +136,18 @@ export function DashboardTemplateWizard() {
   }
   return (
     <section className="panel">
-      <h2>{t("features.startFromABusinessTask")}</h2>
-      <p>{t("features.optionalTaskGuidanceCafStoreLaundryPropertyWorkshopItService")}</p>
-      <label>
-        {t("features.searchTaskTemplates")}{" "}
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          maxLength={100}
-        />
-      </label>
-      {error ? <p role="alert">{error}</p> : null}
-      <div className="dashboard-template-catalog">
-        {templates
-          .filter((template) =>
-            `${template.title} ${template.task} ${template.persona} ${template.segments.join(" ")}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-          )
-          .map((template) => (
-            <article key={`${template.id}-${template.version}`}>
-              <h3>
-                <Trans
-                  i18nKey="features.v3"
-                  values={{ value0: template.title, value1: template.version }}
-                />
-              </h3>
-              <div
-                className="dashboard-template-thumbnail"
-                aria-label={t("features.valueLayoutPreview", { value0: template.title })}
-              >
-                {template.panels.map((panel) => (
-                  <span key={panel.key}>{panel.title}</span>
-                ))}
-              </div>
-              <p>
-                {template.task} · {template.persona} · {template.period}
-              </p>
-              <p>{template.explanation}</p>
-              <button
-                className="ghost-button"
-                disabled={!template.available || template.version !== 1}
-                onClick={() => {
-                  setSelected(template);
-                  setName(template.title);
-                  setIds(["", "", ""]);
-                  setLocationId("");
-                  setError(null);
-                  key.current = null;
-                }}
-              >
-                <Trans i18nKey="features.bind2" values={{ value0: template.title }} />
-              </button>
-              {template.version !== 1 ? (
-                <p>{t("features.thisVersionIsUnsupportedUseAnAvailableVersion1Snapshot")}</p>
-              ) : null}
-            </article>
-          ))}
-      </div>
+      <DashboardTemplateCatalog
+        templates={templates}
+        error={error}
+        onBind={(template) => {
+          setSelected(template);
+          setName(template.title);
+          setIds(emptySlots);
+          setLocationId("");
+          setError(null);
+          key.current = null;
+        }}
+      />
       {selected ? (
         <Dialog
           title={t("features.bindValue", { value0: selected.title })}
@@ -289,7 +192,7 @@ export function DashboardTemplateWizard() {
                 options={[]}
                 value={id}
                 loadOptions={
-                  selected.id === "refrigeration"
+                  selected.id === SpecialTemplate.REFRIGERATION
                     ? refrigerationDeviceOptions
                     : dashboardDeviceOptions
                 }
@@ -299,12 +202,12 @@ export function DashboardTemplateWizard() {
                 }}
               />
             ))}
-            {selected.id === "my-devices" && ids.length < 6 ? (
+            {selected.id === SpecialTemplate.MY_DEVICES && ids.length < MAX_EQUIPMENT_SLOTS ? (
               <button type="button" className="ghost-button" onClick={() => setIds([...ids, ""])}>
                 {t("features.addEquipmentSlot")}
               </button>
             ) : null}
-            {selected.id === "energy" ? (
+            {selected.id === SpecialTemplate.ENERGY ? (
               <>
                 <label>
                   <input
@@ -338,8 +241,8 @@ export function DashboardTemplateWizard() {
                     values={{
                       value0: devices.length,
                       value1: selected.period,
-                      value2: devices.some((device) => /^Demo\b/i.test(device.name))
-                        ? "DEMO equipment selected; recorded values remain labeled."
+                      value2: hasDemoDevices
+                        ? t("features.demoEquipmentSelectedRecordedValuesRemainLabeled")
                         : "",
                     }}
                   />

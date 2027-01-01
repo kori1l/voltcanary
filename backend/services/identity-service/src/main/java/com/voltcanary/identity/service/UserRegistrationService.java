@@ -7,6 +7,7 @@ import com.voltcanary.identity.dto.RegisterRequest;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.exception.DuplicateEmailException;
 import com.voltcanary.identity.repository.UserRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -26,6 +27,7 @@ public class UserRegistrationService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserRegistrationWrites writes;
+    private final Clock clock;
 
     @Transactional(
         propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED
@@ -36,7 +38,7 @@ public class UserRegistrationService {
             throw new DuplicateEmailException(email);
         }
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         User user = new User();
         user.setId(UUID.randomUUID());
         user.setEmail(email);

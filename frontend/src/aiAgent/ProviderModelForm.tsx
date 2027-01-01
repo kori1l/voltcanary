@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
-import { ModelProviderCapability } from "./aiAgentApi";
+import { ModelProviderCapability } from "./modelProvidersApi";
 
 export type ModelForm = {
   displayName: string;

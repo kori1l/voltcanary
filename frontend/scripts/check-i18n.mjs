@@ -72,6 +72,44 @@ for (const line of catalogueText
   assert.equal(typeof ru[key], "string", `${key}: catalogue key requires a Russian translation`);
 }
 
+const textAttributes = new Set([
+  "title",
+  "label",
+  "description",
+  "placeholder",
+  "aria-label",
+  "data-label",
+  "alt",
+  "hint",
+  "emptyTitle",
+  "emptyMessage",
+]);
+/** Fields of confirmation dialogs, options and message values that are shown to a person. */
+const textProperties = /^(?:label|title|description|impact|value\d)$/;
+const messageSetters = /^set(?:\w*Error|\w*Message|Announcement)$/;
+/** One letter is a unit or a separator, for example `${value} V`. */
+const word = /[A-Za-z]{2}/;
+
+/** Whether an expression can give text that is written in the code, not in a message file. */
+function literalText(node) {
+  switch (node?.type) {
+    case "StringLiteral":
+      return word.test(node.value) && !(node.value in en);
+    case "TemplateLiteral":
+      return (
+        node.quasis.some((part) => word.test(part.value.raw)) || node.expressions.some(literalText)
+      );
+    case "ConditionalExpression":
+      return literalText(node.consequent) || literalText(node.alternate);
+    case "LogicalExpression":
+      return (node.operator !== "&&" && literalText(node.left)) || literalText(node.right);
+    case "BinaryExpression":
+      return node.operator === "+" && (literalText(node.left) || literalText(node.right));
+    default:
+      return false;
+  }
+}
+
 const problems = [];
 for (const file of files(root).filter((name) => /\.tsx?$/.test(name))) {
   const source = fs.readFileSync(file, "utf8");
@@ -86,27 +124,50 @@ for (const file of files(root).filter((name) => /\.tsx?$/.test(name))) {
     if (node.type === "JSXText" && /[A-Za-z]/.test(node.value)) {
       problems.push(`${file}:${node.loc.start.line}: extract visible text into a translation`);
     }
-    if (
-      node.type === "JSXAttribute" &&
-      [
-        "title",
-        "label",
-        "description",
-        "placeholder",
-        "aria-label",
-        "alt",
-        "hint",
-        "emptyTitle",
-        "emptyMessage",
-      ].includes(node.name.name) &&
-      node.value?.type === "StringLiteral" &&
-      /[A-Za-z]/.test(node.value.value)
-    ) {
-      problems.push(`${file}:${node.loc.start.line}: extract ${node.name.name} into a translation`);
+    if (node.type === "JSXAttribute" && textAttributes.has(node.name.name)) {
+      const value =
+        node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value;
+      if (literalText(value))
+        problems.push(
+          `${file}:${node.loc.start.line}: extract ${node.name.name} into a translation`,
+        );
     }
     if (
+      (node.type === "JSXElement" || node.type === "JSXFragment") &&
+      node.children.some(
+        (child) => child.type === "JSXExpressionContainer" && literalText(child.expression),
+      )
+    )
+      problems.push(`${file}:${node.loc.start.line}: extract visible text into a translation`);
+    if (
+      node.type === "JSXElement" &&
+      node.openingElement.name.name === "option" &&
+      !node.openingElement.attributes.some((attribute) => attribute.name?.name === "value") &&
+      node.children.some(
+        (child) =>
+          child.type === "JSXExpressionContainer" &&
+          child.expression.type === "CallExpression" &&
+          ["t", "translate"].includes(child.expression.callee.name),
+      )
+    )
+      problems.push(
+        `${file}:${node.loc.start.line}: give the option a value, or the translated text is sent instead`,
+      );
+    if (
+      node.type === "ObjectProperty" &&
+      textProperties.test(node.key.name ?? "") &&
+      literalText(node.value)
+    )
+      problems.push(`${file}:${node.loc.start.line}: extract ${node.key.name} into a translation`);
+    if (
       node.type === "CallExpression" &&
-      node.callee.name === "t" &&
+      messageSetters.test(node.callee.name ?? "") &&
+      node.arguments.some(literalText)
+    )
+      problems.push(`${file}:${node.loc.start.line}: extract the message into a translation`);
+    if (
+      node.type === "CallExpression" &&
+      ["t", "translate"].includes(node.callee.name) &&
       node.arguments[0]?.type === "StringLiteral"
     ) {
       const key = node.arguments[0].value;

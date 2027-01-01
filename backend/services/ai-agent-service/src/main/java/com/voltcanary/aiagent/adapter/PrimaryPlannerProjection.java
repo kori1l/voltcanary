@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
+import com.voltcanary.aiagent.service.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummary;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlanSummaryStepsItem;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;

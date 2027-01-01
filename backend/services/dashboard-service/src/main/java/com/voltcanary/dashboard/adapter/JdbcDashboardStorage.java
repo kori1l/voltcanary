@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardCatalogLimits;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.domain.DashboardLifecycleAction;
 import com.voltcanary.dashboard.domain.DashboardRecords.Cursor;
 import com.voltcanary.dashboard.domain.DashboardRecords.Dashboard;
 import com.voltcanary.dashboard.domain.DashboardRecords.Draft;
@@ -14,10 +16,12 @@ import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
 import com.voltcanary.dashboard.domain.DashboardRecords.Revision;
 import com.voltcanary.dashboard.domain.DashboardStatus;
 import com.voltcanary.dashboard.domain.DashboardStatusFilter;
+import com.voltcanary.dashboard.domain.DefaultDashboardFallback;
 import com.voltcanary.dashboard.port.DashboardStorage;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +40,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @Override
     public void lockActor(DashboardActor actor) {
@@ -132,7 +137,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             dashboard.publishedRevision() == UNPUBLISHED_REVISION &&
             !author.equals(dashboard.ownerUserId())
         ) throw new com.voltcanary.dashboard.domain.DashboardFailure(
-            "CONFLICT",
+            DashboardFailureCode.CONFLICT,
             "Initial publication is required before another author's draft"
         );
         DashboardDefinition definition =
@@ -145,7 +150,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             dashboard.publishedRevision(),
             UUID.randomUUID(),
             definition,
-            Instant.now()
+            clock.instant()
         );
         saveDraft(created);
         return created;
@@ -344,7 +349,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
                         decode(row.getString("default_context"), JsonNode.class),
                         row.getObject("etag", UUID.class),
                         instant(row, "updated_at"),
-                        row.getString("fallback_reason")
+                        fallback(row.getString("fallback_reason"))
                     );
                 },
                 actor.userId(),
@@ -352,6 +357,10 @@ public class JdbcDashboardStorage implements DashboardStorage {
             )
             .stream()
             .findFirst();
+    }
+
+    private static DefaultDashboardFallback fallback(String stored) {
+        return stored == null ? null : DefaultDashboardFallback.valueOf(stored);
     }
 
     @Override
@@ -370,7 +379,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             encode(preferences.defaultContext()),
             preferences.etag(),
             Timestamp.from(preferences.updatedAt()),
-            preferences.fallbackReason()
+            preferences.fallbackReason() == null ? null : preferences.fallbackReason().name()
         );
     }
 
@@ -439,7 +448,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
     }
 
     @Override
-    public void audit(DashboardActor actor, UUID id, int revision, String action, Instant at) {
+    public void audit(DashboardActor actor, UUID id, int revision, DashboardLifecycleAction action, Instant at) {
         jdbc.update(
             """
             INSERT INTO dashboard_lifecycle_audit(id,dashboard_id,actor_user_id,account_id,revision,action,occurred_at)
@@ -450,7 +459,7 @@ public class JdbcDashboardStorage implements DashboardStorage {
             actor.userId(),
             actor.accountId(),
             revision,
-            action,
+            action.name(),
             Timestamp.from(at)
         );
     }

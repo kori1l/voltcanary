@@ -1,6 +1,8 @@
 package com.voltcanary.ingestion.normalization;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.vcl.VclSourceNormalization;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -20,8 +22,8 @@ public class PayloadNormalizer {
         try {
             metrics = VclSourceNormalization.normalize(message.metrics(), mapping);
         } catch (IllegalArgumentException invalid) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                IngestionFailure.INVALID_READING,
                 "Invalid configured telemetry field value",
                 invalid
             );

@@ -6,24 +6,26 @@ import com.voltcanary.telemetry.variable.domain.PendingVariableEventStatus;
 import com.voltcanary.telemetry.variable.domain.VariableParkingReason;
 import com.voltcanary.telemetry.variable.domain.VariablePendingPolicy;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /** Joins the handler transaction; the guard makes pending capacity atomic across partitions. */
 @Repository
+@RequiredArgsConstructor
 public class ConfiguredTelemetryStore {
+
+    public record ParkedEvent(String payload, int attempts, PendingVariableEventStatus status) {}
 
     private final JdbcTemplate jdbc;
     private final JdbcDeviceFence fence;
     private final VariableProcessingProperties properties;
-
-    public ConfiguredTelemetryStore(JdbcTemplate jdbc, VariableProcessingProperties properties) {
-        this.jdbc = jdbc;
-        this.fence = new JdbcDeviceFence(jdbc);
-        this.properties = properties;
-    }
+    private final Clock clock;
 
     public boolean writable(UUID device) {
         return device == null || fence.writable(device);
@@ -45,12 +47,53 @@ public class ConfiguredTelemetryStore {
     }
 
     public void processed(UUID event) {
+        finish(event, PendingVariableEventStatus.PROCESSED);
+    }
+
+    public void deadLettered(UUID event) {
+        finish(event, PendingVariableEventStatus.DLQ);
+    }
+
+    private void finish(UUID event, PendingVariableEventStatus status) {
         jdbc.update(
             "update variable_pending_events set status=?,updated_at=? where event_id=?",
-            PendingVariableEventStatus.PROCESSED.name(),
-            Timestamp.from(Instant.now()),
+            status.name(),
+            Timestamp.from(clock.instant()),
             event
         );
+    }
+
+    public void attempted(UUID event) {
+        jdbc.update(
+            "update variable_pending_events set attempts=attempts+1,updated_at=? where event_id=?",
+            Timestamp.from(clock.instant()),
+            event
+        );
+    }
+
+    public List<UUID> pending(int limit) {
+        return jdbc.query(
+            "select event_id from variable_pending_events where status=? order by updated_at,event_id limit ?",
+            (row, index) -> row.getObject(1, UUID.class),
+            PendingVariableEventStatus.PENDING.name(),
+            limit
+        );
+    }
+
+    public Optional<ParkedEvent> lockParked(UUID event) {
+        return jdbc
+            .query(
+                "select payload_json,attempts,status from variable_pending_events where event_id=? for update",
+                (row, index) ->
+                    new ParkedEvent(
+                        row.getString("payload_json"),
+                        row.getInt("attempts"),
+                        PendingVariableEventStatus.valueOf(row.getString("status"))
+                    ),
+                event
+            )
+            .stream()
+            .findFirst();
     }
 
     public void park(UUID event, String payload, VariableParkingReason reason) {
@@ -79,7 +122,7 @@ public class ConfiguredTelemetryStore {
                 "Variable pending event capacity exceeded; retry required"
             );
         }
-        Timestamp now = Timestamp.from(Instant.now());
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update(
             """
             insert into variable_pending_events(event_id,payload_json,attempts,status,diagnostic,created_at,updated_at)

@@ -173,8 +173,8 @@ class Provisioning:
 
     def delete_binding(self, device_id, supplied_token):
         device_id = str(UUID(device_id))
-        token = os.environ.get("INTERNAL_SERVICE_TOKEN", "dev-internal-token")
-        if not supplied_token or not hmac.compare_digest(token, supplied_token):
+        token = os.environ.get("INTERNAL_SERVICE_TOKEN")
+        if not token or not supplied_token or not hmac.compare_digest(token, supplied_token):
             raise SetupError(401)
         request = Request(self.device_url + "/internal/device-deletions/" + device_id,
                           headers={"X-Internal-Service-Token": token})

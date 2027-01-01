@@ -4,11 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
+import com.voltcanary.common.web.InternalServiceToken;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -17,6 +18,24 @@ public class VariableRuleTelemetry {
 
     public record Sample(Instant timestamp, double value, int revision) {}
 
+    public record Variable(UUID variableId, UUID dataSourceId, String unit, boolean enabled) {}
+
+    public record Variables(List<Variable> items) {
+        /** True when the rule still watches an enabled variable in the unit of its threshold. */
+        public boolean active(VariableRuleSelector selector) {
+            return items
+                .stream()
+                .filter(
+                    item ->
+                        selector.variableId().equals(item.variableId()) &&
+                        selector.dataSourceId().equals(item.dataSourceId())
+                )
+                .findFirst()
+                .filter(item -> item.enabled() && selector.unit().equals(item.unit()))
+                .isPresent();
+        }
+    }
+
     private static final int MAX_READ_PAGES = 10;
     private static final int OBSERVATION_PAGE_ROWS = 2000;
 
@@ -24,46 +43,24 @@ public class VariableRuleTelemetry {
     private final String token;
 
     public VariableRuleTelemetry(
-        RestClient.Builder builder,
+        @Qualifier("telemetryRestClientBuilder") RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         AnalyticsInternalProperties internal
     ) {
-        var factory = new JdkClientHttpRequestFactory(
-            java.net.http.HttpClient.newBuilder()
-                .connectTimeout(properties.getTelemetryService().getTimeout())
-                .build()
-        );
-        factory.setReadTimeout(properties.getTelemetryService().getTimeout());
-        telemetry = builder
-            .baseUrl(properties.getTelemetryService().getBaseUrl())
-            .requestFactory(factory)
-            .build();
+        telemetry = builder.baseUrl(properties.getTelemetryService().getBaseUrl()).build();
         token = internal.getServiceToken();
     }
 
-    /** Fresh metadata, without permission-stale cache entries. */
-    public boolean active(UUID device, VariableRuleSelector selector) {
-        JsonNode descriptors = telemetry
+    /** Fresh metadata of all variables of a device, without permission-stale cache entries. */
+    public Variables variables(UUID device) {
+        Variable[] variables = telemetry
             .get()
             .uri("/internal/telemetry/devices/{id}/variables", device)
-            .header("X-Internal-Service-Token", token)
+            .header(InternalServiceToken.HEADER, token)
             .retrieve()
-            .body(JsonNode.class);
-        if (descriptors == null || !descriptors.isArray()) throw new IllegalStateException(
-            "Variable metadata unavailable"
-        );
-        for (JsonNode descriptor : descriptors) {
-            if (
-                selector.variableId().toString().equals(descriptor.path("variableId").asText()) &&
-                selector.dataSourceId().toString().equals(descriptor.path("dataSourceId").asText())
-            ) {
-                return (
-                    descriptor.path("enabled").asBoolean() &&
-                    selector.unit().equals(descriptor.path("unit").asText())
-                );
-            }
-        }
-        return false;
+            .body(Variable[].class);
+        if (variables == null) throw new IllegalStateException("Variable metadata unavailable");
+        return new Variables(List.of(variables));
     }
 
     public List<Sample> samples(
@@ -88,7 +85,7 @@ public class VariableRuleTelemetry {
                     if (next != null) uri.queryParam("cursor", next);
                     return uri.build(device);
                 })
-                .header("X-Internal-Service-Token", token)
+                .header(InternalServiceToken.HEADER, token)
                 .retrieve()
                 .body(JsonNode.class);
             if (response == null || !selector.unit().equals(response.path("unit").asText())) {

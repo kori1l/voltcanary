@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.UUID;
@@ -64,7 +65,11 @@ class OpenAiLongResponseTest {
                 new AiResolvedModel(provider, model, "local-test")
             );
             var failure = assertThrows(IncompleteModelResponseException.class, () ->
-                new OpenAiAdapter(mapper, new JsonPlanParser(mapper)).plan(request)
+                new OpenAiAdapter(
+                    mapper,
+                    new JsonPlanParser(mapper),
+                    java.time.Clock.systemUTC()
+                ).plan(request)
             );
             assertEquals("MODEL_OUTPUT_LIMIT", failure.getMessage());
         } finally {
@@ -136,7 +141,11 @@ class OpenAiLongResponseTest {
                 new AiResolvedModel(provider, model, "local-test")
             );
             assertThrows(com.openai.errors.OpenAIIoException.class, () ->
-                new OpenAiAdapter(mapper, new JsonPlanParser(mapper)).plan(request)
+                new OpenAiAdapter(
+                    mapper,
+                    new JsonPlanParser(mapper),
+                    java.time.Clock.systemUTC()
+                ).plan(request)
             );
             assertEquals(1, exchanges.get());
         } finally {

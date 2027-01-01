@@ -1,22 +1,24 @@
 package com.voltcanary.alert.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.access.AlertAccessService;
 import com.voltcanary.alert.config.AlertInternalProperties;
 import com.voltcanary.alert.config.VariableRuleProperties;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.domain.AlertRulePolicy;
 import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class VariableRuleValidation {
@@ -59,6 +61,13 @@ public class VariableRuleValidation {
         Map<String, Object> config = config(rule);
         if (!applies(rule.getMetric(), config)) return;
         var selector = mapper.convertValue(config.get("variable"), VariableRuleSelector.class);
+        requireSelector(rule, selector);
+        if (expectedVersion != null) requireVersion(config, expectedVersion);
+        requireOwnedDevice(rule, userId);
+        requireAvailableSource(rule, selector);
+    }
+
+    private static void requireSelector(AlertRule rule, VariableRuleSelector selector) {
         if (
             selector == null ||
             selector.variableId() == null ||
@@ -81,21 +90,25 @@ public class VariableRuleValidation {
             rule.getThreshold() == null ||
             !Double.isFinite(rule.getThreshold().doubleValue())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.VARIABLE_RULE_INVALID,
                 "Invalid source-bound variable rule"
             );
         }
-        if (expectedVersion != null) {
-            Object value = config.get("expectedVersion");
-            if (!(value instanceof Number number) || number.intValue() != expectedVersion) {
-                throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Variable rule changed; reload"
-                );
-            }
+    }
+
+    private static void requireVersion(Map<String, Object> config, int expectedVersion) {
+        Object value = config.get("expectedVersion");
+        if (!(value instanceof Number number) || number.intValue() != expectedVersion) {
+            throw new ApplicationFailure(
+                AlertFailure.ALERT_RULE_CHANGED,
+                "Variable rule changed; reload"
+            );
         }
-        UUID account = com.voltcanary.alert.service.ConfigurationAccount.resolve(
+    }
+
+    private void requireOwnedDevice(AlertRule rule, String userId) {
+        UUID account = com.voltcanary.alert.access.ConfigurationAccount.resolve(
                 access, userId, com.voltcanary.common.security.OrganizationCapability.RULES
             );
         var device = access.resolveDeviceRuleContext(rule.getScopeId(), null);
@@ -104,11 +117,14 @@ public class VariableRuleValidation {
             device == null ||
             !account.equals(device.accountId())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
+            throw new ApplicationFailure(
+                AlertFailure.VARIABLE_NOT_OWNED,
                 "Owned variable resource required"
             );
         }
+    }
+
+    private void requireAvailableSource(AlertRule rule, VariableRuleSelector selector) {
         try {
             JsonNode descriptors = telemetry
                 .get()
@@ -132,15 +148,13 @@ public class VariableRuleValidation {
                     ) return;
                 }
             }
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.VARIABLE_SOURCE_NOT_AVAILABLE,
                 "Variable source/unit is unavailable"
             );
-        } catch (ResponseStatusException failure) {
-            throw failure;
-        } catch (RuntimeException failure) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+        } catch (RestClientException failure) {
+            throw new ApplicationFailure(
+                AlertFailure.VARIABLE_METADATA_UNAVAILABLE,
                 "Variable metadata unavailable"
             );
         }
@@ -152,7 +166,7 @@ public class VariableRuleValidation {
                 rule.getConfigJson() == null ? "{}" : rule.getConfigJson(),
                 new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
             );
-        } catch (Exception failure) {
+        } catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Invalid rule configuration", failure);
         }
     }

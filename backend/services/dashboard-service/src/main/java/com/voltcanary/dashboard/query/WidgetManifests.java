@@ -6,6 +6,7 @@ import com.voltcanary.dashboard.contract.QueryTypes;
 import com.voltcanary.dashboard.contract.QueryTypes.Manifest;
 import com.voltcanary.dashboard.contract.QueryTypes.Reducer;
 import com.voltcanary.dashboard.domain.WidgetEvidenceKind;
+import com.voltcanary.dashboard.domain.WidgetType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -50,7 +51,7 @@ public class WidgetManifests {
     );
     private final List<Manifest> catalog = List.of(
         manifest(
-            NativeDashboardRows.TYPE,
+            WidgetType.CONFIGURED_RECORDS,
             "Configured table records",
             WidgetEvidenceKind.CONFIGURED_RECORDS,
             List.of(),
@@ -59,7 +60,7 @@ public class WidgetManifests {
             ManifestTimeBasis.LIVE
         ),
         manifest(
-            DashboardRuleMeasure.TYPE,
+            WidgetType.RULE_WINDOW_RESULT,
             "Saved rule window result",
             WidgetEvidenceKind.RULE_WINDOW_RESULT,
             List.of(),
@@ -68,7 +69,7 @@ public class WidgetManifests {
             ManifestTimeBasis.WINDOW
         ),
         manifest(
-            "vehicle-value",
+            WidgetType.VEHICLE_VALUE,
             "Vehicle field value",
             WidgetEvidenceKind.POSITIONS,
             List.of(),
@@ -77,7 +78,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT
         ),
         manifest(
-            "vehicle-timeline",
+            WidgetType.VEHICLE_TIMELINE,
             "Recorded vehicle state history",
             WidgetEvidenceKind.POSITIONS,
             List.of(),
@@ -86,7 +87,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT_AND_INTERVAL
         ),
         manifest(
-            "vehicle-map",
+            WidgetType.VEHICLE_MAP,
             "Vehicle movement map",
             WidgetEvidenceKind.POSITIONS,
             List.of(),
@@ -95,7 +96,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT_AND_INTERVAL
         ),
         manifest(
-            "fleet-count",
+            WidgetType.FLEET_COUNT,
             "Fleet registration and freshness",
             WidgetEvidenceKind.COUNT,
             List.of(),
@@ -104,7 +105,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT
         ),
         manifest(
-            "latest-value",
+            WidgetType.LATEST_VALUE,
             "Latest measured value",
             WidgetEvidenceKind.VALUE,
             List.of(Reducer.RAW),
@@ -113,7 +114,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT
         ),
         manifest(
-            "time-series",
+            WidgetType.TIME_SERIES,
             "Measured time series",
             WidgetEvidenceKind.SERIES,
             List.of(Reducer.RAW, Reducer.AVG, Reducer.MIN, Reducer.MAX),
@@ -122,7 +123,7 @@ public class WidgetManifests {
             ManifestTimeBasis.INTERVAL
         ),
         manifest(
-            "metric-summary",
+            WidgetType.METRIC_SUMMARY,
             "Full measurement summary",
             WidgetEvidenceKind.SUMMARY,
             List.of(Reducer.MIN, Reducer.MAX, Reducer.MEAN, Reducer.P95),
@@ -131,7 +132,7 @@ public class WidgetManifests {
             ManifestTimeBasis.INTERVAL
         ),
         manifest(
-            "incident-list",
+            WidgetType.INCIDENT_LIST,
             "Incident facts",
             WidgetEvidenceKind.INCIDENTS,
             List.of(),
@@ -140,7 +141,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT_OR_CREATED_INTERVAL
         ),
         manifest(
-            "maintenance-agenda",
+            WidgetType.MAINTENANCE_AGENDA,
             "Scheduled maintenance",
             WidgetEvidenceKind.MAINTENANCE,
             List.of(),
@@ -149,7 +150,7 @@ public class WidgetManifests {
             ManifestTimeBasis.EXPLICIT_INTERVAL
         ),
         manifest(
-            "risk-list",
+            WidgetType.RISK_LIST,
             "Recorded risk evidence",
             WidgetEvidenceKind.RISK,
             List.of(),
@@ -158,7 +159,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT
         ),
         manifest(
-            "quality-and-freshness",
+            WidgetType.QUALITY_AND_FRESHNESS,
             "Measurement quality and age",
             WidgetEvidenceKind.QUALITY,
             List.of(),
@@ -167,7 +168,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT_AND_INTERVAL
         ),
         manifest(
-            "location-matrix",
+            WidgetType.LOCATION_MATRIX,
             "Single-account location evidence",
             WidgetEvidenceKind.MATRIX,
             List.of(),
@@ -176,7 +177,7 @@ public class WidgetManifests {
             ManifestTimeBasis.COLUMN_TIME_BASIS
         ),
         manifest(
-            "prediction-evidence",
+            WidgetType.PREDICTION_EVIDENCE,
             "Recorded prediction evidence",
             WidgetEvidenceKind.PREDICTION,
             List.of(),
@@ -185,7 +186,7 @@ public class WidgetManifests {
             ManifestTimeBasis.SNAPSHOT
         ),
         manifest(
-            "context-note",
+            WidgetType.CONTEXT_NOTE,
             "Operator context note",
             WidgetEvidenceKind.NOTE,
             List.of(),
@@ -194,7 +195,7 @@ public class WidgetManifests {
             ManifestTimeBasis.NONE
         ),
         manifest(
-            "energy-period",
+            WidgetType.ENERGY_PERIOD,
             "Energy consumption and coverage",
             WidgetEvidenceKind.ENERGY,
             List.of(),
@@ -203,7 +204,7 @@ public class WidgetManifests {
             ManifestTimeBasis.INTERVAL
         ),
         manifest(
-            "peak-and-ranking",
+            WidgetType.PEAK_AND_RANKING,
             "Energy and recorded equipment peak ranking",
             WidgetEvidenceKind.ENERGY_RANKING,
             List.of(),
@@ -212,7 +213,7 @@ public class WidgetManifests {
             ManifestTimeBasis.INTERVAL
         ),
         manifest(
-            "estimated-cost",
+            WidgetType.ESTIMATED_COST,
             "Estimated energy cost",
             WidgetEvidenceKind.COST,
             List.of(),
@@ -221,7 +222,7 @@ public class WidgetManifests {
             ManifestTimeBasis.INTERVAL
         ),
         manifest(
-            "uptime-or-cycle",
+            WidgetType.UPTIME_OR_CYCLE,
             "Confirmed operational periods",
             WidgetEvidenceKind.OPERATIONS,
             List.of(),
@@ -235,10 +236,6 @@ public class WidgetManifests {
         return catalog;
     }
 
-    public static boolean configuredEvidence(String type) {
-        return NativeDashboardRows.TYPE.equals(type) || DashboardRuleMeasure.TYPE.equals(type);
-    }
-
     public Optional<Manifest> find(String type, int version) {
         return catalog
             .stream()
@@ -247,7 +244,7 @@ public class WidgetManifests {
     }
 
     private Manifest manifest(
-        String type,
+        WidgetType type,
         String title,
         WidgetEvidenceKind resultType,
         List<Reducer> reducers,
@@ -256,7 +253,7 @@ public class WidgetManifests {
         ManifestTimeBasis basis
     ) {
         return new Manifest(
-            type,
+            type.wireValue(),
             MANIFEST_VERSION,
             title,
             resultType,
@@ -268,11 +265,11 @@ public class WidgetManifests {
             detail,
             DashboardReadPolicy.MAX_ROWS,
             basis,
-            size(type)
+            size()
         );
     }
 
-    private QueryTypes.SizeConstraints size(String type) {
+    private QueryTypes.SizeConstraints size() {
         return new QueryTypes.SizeConstraints(
             MIN_GRID_COLUMNS,
             MIN_GRID_COLUMNS,

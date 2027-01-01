@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -204,7 +205,7 @@ public final class DashboardSkillGuide {
                 .putObject("response")
                 .put("version", AssistantProtocol.VERSION)
                 .put("kind", "step.response")
-                .put("outcome", "PREPARED")
+                .put("outcome", StepOutcome.PREPARED.name())
                 .put(
                     "explanation",
                     AssistantMessages.A_VERSION_HAS_BEEN_PREPARED_FOR_REVIEW.text()

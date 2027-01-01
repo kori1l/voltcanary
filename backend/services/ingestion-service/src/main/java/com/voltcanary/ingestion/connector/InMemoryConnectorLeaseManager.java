@@ -15,10 +15,6 @@ public class InMemoryConnectorLeaseManager implements ConnectorLeaseManager {
     private final Clock clock;
     private final AtomicLong fencingSequence = new AtomicLong();
 
-    public InMemoryConnectorLeaseManager(ConnectorRuntimeProperties properties) {
-        this(properties, Clock.systemUTC());
-    }
-
     public InMemoryConnectorLeaseManager(ConnectorRuntimeProperties properties, Clock clock) {
         this.properties = properties;
         this.clock = clock;

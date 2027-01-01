@@ -2,53 +2,62 @@ import { t } from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Tabs, type TabItem } from "../../../components/Tabs";
-export type MlSection =
-  "settings" | "datasets" | "import" | "labels" | "training" | "models" | "policies" | "monitoring";
+export const MlSection = {
+  SETTINGS: "settings",
+  DATASETS: "datasets",
+  IMPORT: "import",
+  LABELS: "labels",
+  TRAINING: "training",
+  MODELS: "models",
+  POLICIES: "policies",
+  MONITORING: "monitoring",
+} as const;
+export type MlSection = (typeof MlSection)[keyof typeof MlSection];
 const items: TabItem<MlSection>[] = [
   {
-    value: "settings",
+    value: MlSection.SETTINGS,
     get label() {
       return t("features.predictionPolicy");
     },
   },
   {
-    value: "datasets",
+    value: MlSection.DATASETS,
     get label() {
       return t("features.datasets");
     },
   },
   {
-    value: "import",
+    value: MlSection.IMPORT,
     get label() {
       return t("features.import");
     },
   },
   {
-    value: "labels",
+    value: MlSection.LABELS,
     get label() {
       return t("features.labels");
     },
   },
   {
-    value: "training",
+    value: MlSection.TRAINING,
     get label() {
       return t("features.training");
     },
   },
   {
-    value: "models",
+    value: MlSection.MODELS,
     get label() {
       return t("features.models");
     },
   },
   {
-    value: "policies",
+    value: MlSection.POLICIES,
     get label() {
       return t("features.policies");
     },
   },
   {
-    value: "monitoring",
+    value: MlSection.MONITORING,
     get label() {
       return t("features.monitoring");
     },

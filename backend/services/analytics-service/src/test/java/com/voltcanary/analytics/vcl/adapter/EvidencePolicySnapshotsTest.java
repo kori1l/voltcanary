@@ -14,6 +14,7 @@ import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -108,14 +109,16 @@ class EvidencePolicySnapshotsTest {
             .getAlertService()
             .setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getAlertService().setTimeout(Duration.ofSeconds(1));
-        snapshots = new EvidencePolicySnapshots(JacksonRestClients.builder(), properties);
-        grant = new AutomationGrantSnapshots(JacksonRestClients.builder(), properties).capture(
-            AUTH,
-            ACTOR,
-            ACCOUNT,
-            RULE,
-            GRANT
+        snapshots = new EvidencePolicySnapshots(
+            JacksonRestClients.builder(),
+            properties,
+            Clock.systemUTC()
         );
+        grant = new AutomationGrantSnapshots(
+            JacksonRestClients.builder(),
+            properties,
+            Clock.systemUTC()
+        ).capture(AUTH, ACTOR, ACCOUNT, RULE, GRANT);
     }
 
     @AfterEach

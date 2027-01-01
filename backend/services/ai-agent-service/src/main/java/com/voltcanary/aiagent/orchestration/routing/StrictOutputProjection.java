@@ -56,16 +56,7 @@ public final class StrictOutputProjection {
             if (schema.has(key)) result.set(key, schema.get(key).deepCopy());
         if (schema.has("const")) {
             var constant = schema.get("const");
-            result.put(
-                "type",
-                constant.isTextual()
-                    ? "string"
-                    : constant.isBoolean()
-                      ? "boolean"
-                      : constant.isNull()
-                        ? "null"
-                        : "number"
-            );
+            result.put("type", schemaType(constant));
             result.putArray("enum").add(constant);
         }
         for (String key : List.of("oneOf", "anyOf"))
@@ -231,5 +222,14 @@ public final class StrictOutputProjection {
     private static boolean required(JsonNode schema, String name) {
         for (var field : schema.path("required")) if (field.asText().equals(name)) return true;
         return false;
+    }
+
+    private static String schemaType(JsonNode constant) {
+        return switch (constant.getNodeType()) {
+            case STRING -> "string";
+            case BOOLEAN -> "boolean";
+            case NULL -> "null";
+            default -> "number";
+        };
     }
 }

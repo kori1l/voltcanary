@@ -7,6 +7,7 @@ import com.voltcanary.analytics.vcl.KeyedStateStore.Key;
 import com.voltcanary.analytics.vcl.KeyedStateStore.Lease;
 import com.voltcanary.analytics.vcl.KeyedStateStore.OutputStatus;
 import com.voltcanary.analytics.vcl.KeyedStateStore.TimerKind;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.adapter.JdbcKeyedStateStore.SessionCandidate;
 import com.voltcanary.vcl.VclException;
 import java.sql.SQLException;
@@ -37,7 +38,7 @@ final class JdbcKeyedDiscovery {
                 JdbcKeyedStateStore.now(connection)
             );
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -85,7 +86,7 @@ final class JdbcKeyedDiscovery {
                 JdbcKeyedStateStore.now(connection)
             );
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -102,8 +103,8 @@ final class JdbcKeyedDiscovery {
     }
 
     java.util.List<SessionCandidate> sessionCandidates(
-        JdbcRuleDeployments.Deployment deployment,
-        RuleCompilationSnapshot.UnresolvedSessionInput input
+        RuleDeployment deployment,
+        RuleSessionPreparation.UnresolvedSessionInput input
     ) {
         var earliest = input.at().minus(input.maximumAgeUs(), java.time.temporal.ChronoUnit.MICROS);
         try (
@@ -154,7 +155,7 @@ final class JdbcKeyedDiscovery {
                 return java.util.List.copyOf(result);
             }
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -171,7 +172,7 @@ final class JdbcKeyedDiscovery {
             if ("KEY_UNAVAILABLE".equals(missing.code())) return java.util.Optional.empty();
             throw missing;
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 
@@ -182,7 +183,7 @@ final class JdbcKeyedDiscovery {
             if ("KEY_UNAVAILABLE".equals(missing.code())) return false;
             throw missing;
         } catch (SQLException error) {
-            throw JdbcKeyedStateStore.unavailable();
+            throw JdbcKeyedStateStore.unavailable(error);
         }
     }
 }

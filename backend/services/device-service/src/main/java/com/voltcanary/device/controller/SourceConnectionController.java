@@ -3,7 +3,7 @@ package com.voltcanary.device.controller;
 import com.voltcanary.common.events.device.DataSourceProtocol;
 import com.voltcanary.device.dto.SourceConnectionMatch;
 import com.voltcanary.device.security.AuthenticatedUserResolver;
-import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.SourceConnections;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class SourceConnectionController {
-    private final DataSourceService sources;
+    private final SourceConnections sources;
     private final AuthenticatedUserResolver userResolver;
 
     public record Lookup(@NotNull DataSourceProtocol protocol, Map<String, Object> adapterConfig) {}

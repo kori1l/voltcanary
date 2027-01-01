@@ -1,13 +1,13 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.voltcanary.analytics.vcl.RuleCutovers.ComparedWindow;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowComparison;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowComparisonRequest;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreview;
+import com.voltcanary.analytics.vcl.RuleCutovers.WindowPreviewRequest;
 import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.VclWindowSessionKernel;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.ComparedWindow;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowComparison;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowComparisonRequest;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreview;
-import com.voltcanary.analytics.vcl.adapter.ReviewedRuleCutovers.WindowPreviewRequest;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
@@ -15,8 +15,10 @@ import com.voltcanary.vcl.VclParser;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.stereotype.Component;
 
 /** Compares reviewed window evaluations against exact compilation pins. */
+@Component
 final class ReviewedWindowComparisons {
 
     private final RuleCompilationSnapshots snapshots;
@@ -75,7 +77,7 @@ final class ReviewedWindowComparisons {
                 window
             );
             snapshot.verifyBundleOwners(bundle);
-            return new WindowPreview(snapshot.sourceCutDigest(), result);
+            return new WindowPreview(snapshot.intervals().sourceCutDigest(), result);
         }
         var lookups = snapshots.prepareLookups(
             snapshot,
@@ -101,14 +103,9 @@ final class ReviewedWindowComparisons {
         var operator = windowOperator(snapshot.compile(compiler), node, subject);
         long budget = RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES;
         if (operator.method() == VclGraphMethod.SUSTAINED) {
-            var preview = snapshot.previewDirectSustained(
-                compiler,
-                node,
-                bundle,
-                subject,
-                window,
-                budget
-            );
+            var preview = snapshot
+                .sustained()
+                .previewDirectSustained(compiler, node, bundle, subject, window, budget);
             var result = preview.result();
             var value = result.value();
             var evidence =
@@ -131,20 +128,23 @@ final class ReviewedWindowComparisons {
         }
         var preview = switch (operator.method()) {
             case WINDOW_AGGREGATE -> snapshot
+                .windows()
                 .prepareJournalWindowBatch(
                     compiler,
                     node,
-                    64L * com.voltcanary.analytics.vcl.VclWindowAggregateKernel.MAX_INPUTS,
+                    RuleJournalWindowBatch.MEMBERSHIP_BUDGET,
                     true
                 )
                 .preview(subject, window, budget);
-            case INTERVAL_UNION_WINDOW -> snapshot.previewDirectIntervalUnion(
-                compiler,
-                node,
-                VclWindowSessionKernel.identity(subject),
-                window,
-                budget
-            );
+            case INTERVAL_UNION_WINDOW -> snapshot
+                .intervals()
+                .previewDirectIntervalUnion(
+                    compiler,
+                    node,
+                    VclWindowSessionKernel.identity(subject),
+                    window,
+                    budget
+                );
             default -> throw new VclException("WINDOW_OPERATOR_REQUIRED", "");
         };
         return comparedWindow(preview, Map.of());

@@ -13,7 +13,7 @@ import com.voltcanary.device.repository.DeviceTypeRepository;
 import com.voltcanary.device.repository.MaintenanceWindowRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
-import com.voltcanary.device.service.DeviceService;
+import com.voltcanary.device.service.DeviceReads;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,7 +30,7 @@ import org.springframework.data.domain.PageRequest;
         "app.kafka.consume-enabled=false",
         "spring.datasource.url=jdbc:h2:mem:registry-query-boundaries;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
         "spring.jpa.properties.hibernate.generate_statistics=true",
-        "spring.jpa.open-in-view=false",
+        "spring.jpa.hibernate.ddl-auto=none",
     }
 )
 class RegistryQueryRegressionTest {
@@ -48,7 +48,7 @@ class RegistryQueryRegressionTest {
     private MaintenanceWindowRepository windows;
 
     @Autowired
-    private DeviceService service;
+    private DeviceReads service;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;

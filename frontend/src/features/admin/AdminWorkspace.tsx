@@ -1,8 +1,9 @@
-import { UserStatus } from "../../auth/identityStates";
+import { ResourceStatus, useSectionResource } from "../../components/useSectionResource";
+import { UserStatus, UserRole } from "../../auth/identityStates";
 import { Trans, useTranslation } from "react-i18next";
 import { PageNavigation } from "../../components/PageNavigation";
 import { useDebouncedValue } from "../../components/useDebouncedValue";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   listAdminUsers,
@@ -12,18 +13,18 @@ import {
   type AdminUserResponse,
   type MeResponse,
 } from "../../auth/authApi";
-import { useSectionResource } from "../../components/useSectionResource";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import { PageHeader } from "../../components/PageHeader";
 import { useActionConfirmation } from "../../components/useActionConfirmation";
 import { AdminSessions } from "./AdminSessions";
 
-const roles: AdminUserResponse["role"][] = ["USER", "SUPPORT", "ADMIN"];
+const roles = [UserRole.USER, UserRole.SUPPORT, UserRole.ADMIN];
+/** Deletion has its own flow, so it is not offered here. */
 const statuses: AdminUserResponse["status"][] = [
-  "ACTIVE",
-  "DISABLED",
-  "LOCKED",
-  "PENDING_VERIFICATION",
+  UserStatus.ACTIVE,
+  UserStatus.DISABLED,
+  UserStatus.LOCKED,
+  UserStatus.PENDING_VERIFICATION,
 ];
 
 export function AdminWorkspace() {
@@ -31,7 +32,7 @@ export function AdminWorkspace() {
   const profile = useSectionResource<MeResponse>();
   useEffect(() => {
     void profile.load(me);
-  }, []);
+  }, [profile.load]);
   return (
     <>
       <PageHeader
@@ -48,7 +49,7 @@ export function AdminWorkspace() {
         label={t("features.administratorProfile")}
         onRetry={() => void profile.load(me)}
       />
-      {profile.data?.role === "ADMIN" ? (
+      {profile.data?.role === UserRole.ADMIN ? (
         <AdminUsers currentUserId={profile.data.id} onCurrentUserChanged={() => profile.load(me)} />
       ) : profile.data ? (
         <section className="panel">
@@ -82,25 +83,29 @@ function AdminUsers({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = () =>
-    users.load(
-      () => listAdminUsers(page, appliedSearch),
-      (data) => !data.length,
-    );
+  const { load: loadUsers } = users;
+  const load = useCallback(
+    () =>
+      loadUsers(
+        () => listAdminUsers(page, appliedSearch),
+        (data) => !data.length,
+      ),
+    [loadUsers, page, appliedSearch],
+  );
   useEffect(() => {
     void load();
-  }, [page, appliedSearch]);
+  }, [load]);
   async function apply(user: AdminUserResponse, kind: "role" | "status", value: string) {
     if (busy) return;
     const accepted = await confirmation.confirm({
-      title: t("features.applyValueChange", { value0: kind }),
+      title: kind === "role" ? t("features.applyRoleChange") : t("features.applyStatusChange"),
       object: user.email,
       impact: t("features.valueWillChangeFromValueToValueValue", {
         value0: kind === "role" ? t("features.role") : t("pages.status"),
         value1: user[kind],
         value2: value,
         value3:
-          kind === "status" && value !== "ACTIVE"
+          kind === "status" && value !== UserStatus.ACTIVE
             ? t("features.loginAndRefreshWillBeBlockedExistingAccessTokens")
             : t("features.futureAuthorizedActionsWillUseTheResultingAccessundefined"),
       }),
@@ -118,7 +123,7 @@ function AdminUsers({
       setMessage(
         t("features.valueValueChangedToValue", {
           value0: user.email,
-          value1: kind,
+          value1: kind === "role" ? t("features.role2") : t("features.status"),
           value2: updated[kind],
         }),
       );
@@ -177,7 +182,7 @@ function AdminUsers({
           size={100}
           loaded={visible.length}
           hasMore={visible.length === 100}
-          loading={busy || users.status === "loading" || users.refreshing}
+          loading={busy || users.status === ResourceStatus.LOADING || users.refreshing}
           onChange={(offset) => setPage(offset / 100)}
         />
         <div className="admin-user-list">

@@ -1,5 +1,7 @@
 package com.voltcanary.telemetry.domain;
 
+import com.voltcanary.common.business.EnergyMeterDefinition.EventKind;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -13,16 +15,8 @@ import java.util.TreeMap;
 /** Consumes qualified recorded samples, never display bins or maintenance-filtered data. */
 public final class EnergyPeriodCalculator {
 
-    public enum Method {
-        COUNTER_DELTA,
-        POWER_INTEGRAL,
-    }
-
-    public enum EventKind {
-        RESET,
-        ROLLOVER,
-        REPLACEMENT,
-    }
+    private static final double WATT_HOURS_PER_KILOWATT_HOUR = 1000;
+    private static final double SECONDS_PER_HOUR = 3600;
 
     public record Reading(
         Instant measuredAt,
@@ -175,7 +169,7 @@ public final class EnergyPeriodCalculator {
             }
             int[] count = counts.computeIfAbsent(reading.measuredAt(), ignored -> new int[2]);
             Double value = canonical(reading, method);
-            boolean qualified = value != null && "OK".equals(reading.quality());
+            boolean qualified = value != null && QualityFlag.OK.name().equals(reading.quality());
             if (!qualified) count[0]++;
             Point previous = normalized.get(reading.measuredAt());
             Point current = new Point(reading.measuredAt(), qualified ? value : 0, qualified);
@@ -229,105 +223,135 @@ public final class EnergyPeriodCalculator {
         int first = Math.max(readings.first, bound(readings.points, from, false) - 1);
         int last = Math.min(readings.last, bound(readings.points, to, true) + 1);
         List<Point> points = readings.points.subList(first, Math.max(first, last));
-        double energyWh = 0;
-        double covered = 0;
-        boolean interpolatedBoundary = false;
-        int gaps = 0;
-        int resets = 0;
-        int rollovers = 0;
-        int accepted = 0;
-        Double minimum = null;
-        Double maximum = null;
-        Instant maximumAt = null;
-        Instant measuredAt = null;
+        var samples = new Samples();
         for (Point point : points) {
             if (point.valid() && !point.at().isBefore(from) && point.at().isBefore(to)) {
-                accepted++;
-                measuredAt = point.at();
-                if (policy.method() == Method.POWER_INTEGRAL) {
-                    if (minimum == null || point.value() < minimum) minimum = point.value();
-                    if (maximum == null || point.value() > maximum) {
-                        maximum = point.value();
-                        maximumAt = point.at();
-                    }
-                }
+                samples.accept(point, policy.method());
             }
         }
+        var energy = new Energy(from, to, policy);
         for (int index = 1; index < points.size(); index++) {
-            Point left = points.get(index - 1);
-            Point right = points.get(index);
+            energy.add(points.get(index - 1), points.get(index));
+        }
+        double interval = seconds(from, to);
+        return new Result(
+            energy.covered == 0 ? null : energy.wattHours / WATT_HOURS_PER_KILOWATT_HOUR,
+            EnergyCoverage.of(energy.covered, interval).name(),
+            energy.covered,
+            interval,
+            Math.min(1, energy.covered / interval),
+            samples.accepted,
+            readings.total(0) + readings.extraExcluded,
+            readings.total(1),
+            readings.total(2),
+            energy.gaps,
+            energy.resets,
+            energy.rollovers,
+            samples.minimum,
+            samples.maximum,
+            samples.maximumAt,
+            samples.measuredAt,
+            policy.method() == Method.POWER_INTEGRAL || energy.interpolatedBoundary,
+            "LINEAR_BRACKETING_WITHIN_MAX_GAP_HALF_OPEN_UTC",
+            "OK_ONLY_CONFLICTS_ARE_BARRIERS",
+            "RAW_CONSUMPTION_INCLUDES_MAINTENANCE"
+        );
+    }
+
+    /** Statistics of the accepted samples inside the interval. */
+    private static final class Samples {
+
+        private int accepted;
+        private Double minimum;
+        private Double maximum;
+        private Instant maximumAt;
+        private Instant measuredAt;
+
+        private void accept(Point point, Method method) {
+            accepted++;
+            measuredAt = point.at();
+            if (method != Method.POWER_INTEGRAL) return;
+            if (minimum == null || point.value() < minimum) minimum = point.value();
+            if (maximum == null || point.value() > maximum) {
+                maximum = point.value();
+                maximumAt = point.at();
+            }
+        }
+    }
+
+    /** Energy between neighbouring samples, cut to the interval. */
+    private static final class Energy {
+
+        private final Instant from;
+        private final Instant to;
+        private final Policy policy;
+        private double wattHours;
+        private double covered;
+        private boolean interpolatedBoundary;
+        private int gaps;
+        private int resets;
+        private int rollovers;
+
+        private Energy(Instant from, Instant to, Policy policy) {
+            this.from = from;
+            this.to = to;
+            this.policy = policy;
+        }
+
+        private void add(Point left, Point right) {
             Instant start = left.at().isBefore(from) ? from : left.at();
             Instant end = right.at().isAfter(to) ? to : right.at();
-            if (!start.isBefore(end) || !left.valid() || !right.valid()) continue;
+            if (!start.isBefore(end) || !left.valid() || !right.valid()) return;
             double span = seconds(left.at(), right.at());
             if (span > policy.maxGapSeconds()) {
                 gaps++;
-                continue;
+                return;
             }
             double duration = seconds(start, end);
             double startFraction = seconds(left.at(), start) / span;
             double endFraction = seconds(left.at(), end) / span;
             double amount;
             if (policy.method() == Method.COUNTER_DELTA) {
-                List<CounterEvent> events = policy
-                    .events()
-                    .stream()
-                    .filter(
-                        event -> event.at().isAfter(left.at()) && !event.at().isAfter(right.at())
-                    )
-                    .toList();
-                double delta = right.value() - left.value();
-                if (
-                    events.size() == 1 &&
-                    events.getFirst().kind() == EventKind.ROLLOVER &&
-                    delta < 0 &&
-                    left.value() < events.getFirst().rolloverWh() &&
-                    right.value() < events.getFirst().rolloverWh()
-                ) {
-                    delta += events.getFirst().rolloverWh();
-                    rollovers++;
-                } else if (!events.isEmpty() || delta < 0) {
-                    resets++;
-                    continue;
-                }
+                Double delta = counterDelta(left, right);
+                if (delta == null) return;
                 amount = delta * (endFraction - startFraction);
             } else {
                 double startPower = left.value() + (right.value() - left.value()) * startFraction;
                 double endPower = left.value() + (right.value() - left.value()) * endFraction;
-                amount = ((startPower / 2 + endPower / 2) * duration) / 3600;
+                amount = ((startPower / 2 + endPower / 2) * duration) / SECONDS_PER_HOUR;
             }
-            if (!Double.isFinite(amount) || !Double.isFinite(energyWh + amount)) {
+            if (!Double.isFinite(amount) || !Double.isFinite(wattHours + amount)) {
                 throw new IllegalArgumentException("Energy calculation exceeds its numeric bounds");
             }
-            energyWh += amount;
+            wattHours += amount;
             covered += duration;
             interpolatedBoundary |= startFraction > 0 || endFraction < 1;
         }
-        double interval = seconds(from, to);
-        String coverage =
-            covered == 0 ? "UNKNOWN" : covered >= interval - 0.000001 ? "COMPLETE" : "PARTIAL";
-        return new Result(
-            covered == 0 ? null : energyWh / 1000,
-            coverage,
-            covered,
-            interval,
-            Math.min(1, covered / interval),
-            accepted,
-            readings.total(0) + readings.extraExcluded,
-            readings.total(1),
-            readings.total(2),
-            gaps,
-            resets,
-            rollovers,
-            minimum,
-            maximum,
-            maximumAt,
-            measuredAt,
-            policy.method() == Method.POWER_INTEGRAL || interpolatedBoundary,
-            "LINEAR_BRACKETING_WITHIN_MAX_GAP_HALF_OPEN_UTC",
-            "OK_ONLY_CONFLICTS_ARE_BARRIERS",
-            "RAW_CONSUMPTION_INCLUDES_MAINTENANCE"
-        );
+
+        /** Null means that a reset makes the difference unusable. */
+        private Double counterDelta(Point left, Point right) {
+            List<CounterEvent> events = policy
+                .events()
+                .stream()
+                .filter(event -> event.at().isAfter(left.at()) && !event.at().isAfter(right.at()))
+                .toList();
+            double delta = right.value() - left.value();
+            if (
+                events.size() == 1 &&
+                events.getFirst().kind() == EventKind.ROLLOVER &&
+                delta < 0 &&
+                left.value() < events.getFirst().rolloverWh() &&
+                right.value() < events.getFirst().rolloverWh()
+            ) {
+                rollovers++;
+                return delta + events.getFirst().rolloverWh();
+            }
+            if (!events.isEmpty() || delta < 0) {
+                resets++;
+                return null;
+            }
+            return delta;
+        }
     }
 
     private static int bound(List<Point> points, Instant time, boolean afterEqual) {
@@ -355,7 +379,7 @@ public final class EnergyPeriodCalculator {
         return scale > 0 && Double.isFinite(value) ? value : null;
     }
 
-    private double seconds(Instant from, Instant to) {
+    private static double seconds(Instant from, Instant to) {
         return Duration.between(from, to).toNanos() / 1_000_000_000d;
     }
 }

@@ -1,4 +1,6 @@
+import { DataSourceProtocol } from "../devices/deviceContract";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "../i18n";
 import { useEffect, useState } from "react";
 import { listDataSources, type DataSource } from "../devices/devicesApi";
 
@@ -21,11 +23,11 @@ export function VehicleSourceSelector({
     if (deviceId)
       void listDataSources(deviceId)
         .then((items) => {
-          if (active) setSources(items.filter((item) => item.protocol === "REST"));
+          if (active) setSources(items.filter((item) => item.protocol === DataSourceProtocol.REST));
         })
         .catch((err) => {
           if (active)
-            setError(err instanceof Error ? err.message : t("features.sourcesUnavailable"));
+            setError(err instanceof Error ? err.message : translate("features.sourcesUnavailable"));
         });
     return () => {
       active = false;

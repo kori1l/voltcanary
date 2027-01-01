@@ -1,10 +1,10 @@
+import { Visualization, diagramEvidence } from "../model/dashboardVisualization";
 import i18n from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import { useChartViewport } from "../hooks/useChartViewport";
 import { useState } from "react";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import type { WidgetQueryPanel } from "../../../dashboards/dashboardQueriesApi";
-import { diagramEvidence } from "../model/dashboardVisualization";
 
 const colors = [
   "#2563eb",
@@ -41,19 +41,24 @@ export function DashboardSeriesDiagram({
     ? (panel.data.devices as Record<string, unknown>[])
     : [];
   const deviceName = (row: Record<string, unknown>) =>
-    String(devices.find((d) => d.id === row.deviceId)?.name ?? "Equipment");
+    String(devices.find((d) => d.id === row.deviceId)?.name ?? t("features.equipment"));
   const recorded = rows.filter((row) => !isSilent(row));
   // A device without readings must not hide the others, and its absence must be visible.
   const silent = recorded.length ? rows.filter(isSilent) : [];
-  const series = (recorded.length ? recorded : rows).map((row) => ({
-    color: colors[rows.indexOf(row) % colors.length],
-    label: deviceName(row) + " · " + String(row.metric),
-    evidence: diagramEvidence(widget, { ...panel, data: { ...panel.data, series: [row] } }),
-  }));
-  const points = series.flatMap((s) => s.evidence.values);
+  const series = (recorded.length ? recorded : rows).map((row) => {
+    const evidence = diagramEvidence(widget, { ...panel, data: { ...panel.data, series: [row] } });
+    return {
+      color: colors[rows.indexOf(row) % colors.length],
+      label: deviceName(row) + " · " + String(row.metric),
+      evidence,
+      samples: evidence.values.flatMap((value) => (value.at ? [{ ...value, at: value.at }] : [])),
+    };
+  });
+  const points = series.flatMap((s) => s.samples);
+  const period = panel.time;
   if (
     series.some((s) => s.evidence.reason) ||
-    !panel.time ||
+    !period ||
     new Set(points.map((p) => p.unit)).size !== 1
   )
     return (
@@ -69,8 +74,8 @@ export function DashboardSeriesDiagram({
     max = rangeAxis ? upper + padding : Math.max(1, upper);
   const x = (at: string) =>
     left +
-    ((Date.parse(at) - Date.parse(panel.time!.from)) /
-      Math.max(1, Date.parse(panel.time!.to) - Date.parse(panel.time!.from))) *
+    ((Date.parse(at) - Date.parse(period.from)) /
+      Math.max(1, Date.parse(period.to) - Date.parse(period.from))) *
       (right - left);
   const y = (value: number) => bottom - ((value - min) / (max - min)) * (bottom - top);
   const format = (at: string) =>
@@ -101,10 +106,10 @@ export function DashboardSeriesDiagram({
               );
             })}
             <text x={left} y={height - 8}>
-              {format(panel.time.from)}
+              {format(period.from)}
             </text>
             <text x={right} y={height - 8} textAnchor="end">
-              {format(panel.time.to)}
+              {format(period.to)}
             </text>
             <text x={left} y="12">
               {points[0]?.unit}
@@ -113,14 +118,14 @@ export function DashboardSeriesDiagram({
         ) : null}
         {series.map((s) => (
           <g key={s.label}>
-            {s.evidence.values.map((point, index) => {
-              const previous = s.evidence.values[index - 1],
+            {s.samples.map((point, index) => {
+              const previous = s.samples[index - 1],
                 disconnected =
                   !previous ||
                   point.gap ||
                   previous.gap ||
-                  Date.parse(point.at!) - Date.parse(previous.at!) > 900000;
-              const label = `${s.label}: ${point.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })} ${point.unit} · ${format(point.at!)}`;
+                  Date.parse(point.at) - Date.parse(previous.at) > 900000;
+              const label = `${s.label}: ${point.value.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })} ${point.unit} · ${format(point.at)}`;
               return (
                 <g
                   key={index}
@@ -132,25 +137,25 @@ export function DashboardSeriesDiagram({
                   onMouseEnter={() => setFocused(label)}
                   onMouseLeave={() => setFocused("")}
                 >
-                  {!disconnected && widget.presentation.visualization === "area" ? (
+                  {!disconnected && widget.presentation.visualization === Visualization.AREA ? (
                     <path
-                      d={`M${x(previous.at!)} ${y(Math.max(min, Math.min(0, max)))} L${x(previous.at!)} ${y(previous.value)} L${x(point.at!)} ${y(point.value)} L${x(point.at!)} ${y(Math.max(min, Math.min(0, max)))} Z`}
+                      d={`M${x(previous.at)} ${y(Math.max(min, Math.min(0, max)))} L${x(previous.at)} ${y(previous.value)} L${x(point.at)} ${y(point.value)} L${x(point.at)} ${y(Math.max(min, Math.min(0, max)))} Z`}
                       fill={s.color}
                       opacity=".09"
                     />
                   ) : null}
                   {!disconnected ? (
                     <line
-                      x1={x(previous.at!)}
+                      x1={x(previous.at)}
                       y1={y(previous.value)}
-                      x2={x(point.at!)}
+                      x2={x(point.at)}
                       y2={y(point.value)}
                       stroke={s.color}
                       strokeWidth="2"
                       vectorEffect="non-scaling-stroke"
                     />
                   ) : null}
-                  <circle cx={x(point.at!)} cy={y(point.value)} r="3" fill={s.color} />
+                  <circle cx={x(point.at)} cy={y(point.value)} r="3" fill={s.color} />
                   <title>{label}</title>
                 </g>
               );

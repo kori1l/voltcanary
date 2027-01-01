@@ -3,11 +3,13 @@ package com.voltcanary.alert.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.domain.AlertRulePolicy;
 import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.alert.dto.CreateAlertRuleRequest;
 import com.voltcanary.alert.dto.UpdateAlertRuleRequest;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.List;
@@ -15,9 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -30,10 +30,7 @@ class AlertRuleDefinition {
 
     void applyCreate(AlertRule rule, CreateAlertRuleRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Alert rule request is required"
-            );
+            throw invalid("Alert rule request is required");
         }
         rule.setName(nonBlank(request.name(), "name", AlertRulePolicy.MAX_NAME_LENGTH));
         rule.setDescription(
@@ -84,10 +81,7 @@ class AlertRuleDefinition {
 
     void applyUpdate(AlertRule rule, UpdateAlertRuleRequest request) {
         if (request == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Alert rule request is required"
-            );
+            throw invalid("Alert rule request is required");
         }
         if (request.name() != null) {
             rule.setName(nonBlank(request.name(), "name", AlertRulePolicy.MAX_NAME_LENGTH));
@@ -168,7 +162,7 @@ class AlertRuleDefinition {
         var config = readConfig(rule.getConfigJson());
         var recovery = config.get(com.voltcanary.common.events.analytics.ThresholdWindowEvent.AUTO_RECOVERY);
         if (recovery != null && !(recovery instanceof Boolean)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            throw invalid("autoRecovery must be a boolean");
         }
         if (Boolean.TRUE.equals(recovery) && (
             rule.getScopeType() != AlertRuleScopeType.DEVICE ||
@@ -176,15 +170,14 @@ class AlertRuleDefinition {
             config.containsKey("variable") ||
             (rule.getConditionType() != AlertRuleConditionType.ABOVE_THRESHOLD &&
                 rule.getConditionType() != AlertRuleConditionType.BELOW_THRESHOLD)
-        )) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        )) throw invalid("autoRecovery requires a device threshold rule");
         requireOpeningDelay(config, Boolean.TRUE.equals(recovery));
         if (
             (rule.getScopeType() == AlertRuleScopeType.DEVICE ||
                 rule.getScopeType() == AlertRuleScopeType.LOCATION) &&
             rule.getScopeId() == null
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw invalid(
                 rule.getScopeType().name().toLowerCase(Locale.ROOT) + " scope requires scopeId"
             );
         }
@@ -192,10 +185,7 @@ class AlertRuleDefinition {
             rule.getScopeType() == AlertRuleScopeType.DEVICE_TYPE &&
             (rule.getDeviceType() == null || rule.getDeviceType().isBlank())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "device type scope requires deviceType"
-            );
+            throw invalid("device type scope requires deviceType");
         }
         if (
             java.util.EnumSet.of(
@@ -204,19 +194,13 @@ class AlertRuleDefinition {
             ).contains(rule.getConditionType()) &&
             rule.getThreshold() == null
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "threshold is required for " + rule.getConditionType()
-            );
+            throw invalid("threshold is required for " + rule.getConditionType());
         }
         if (
             rule.getConditionType() == AlertRuleConditionType.BASELINE_MULTIPLIER &&
             rule.getBaselineMultiplier() == null
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "baselineMultiplier is required for baseline multiplier rules"
-            );
+            throw invalid("baselineMultiplier is required for baseline multiplier rules");
         }
         if (
             java.util.EnumSet.of(
@@ -225,10 +209,7 @@ class AlertRuleDefinition {
             ).contains(rule.getConditionType()) &&
             rule.getMinPoints() == null
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "minPoints is required for " + rule.getConditionType()
-            );
+            throw invalid("minPoints is required for " + rule.getConditionType());
         }
     }
 
@@ -241,16 +222,20 @@ class AlertRuleDefinition {
             seconds < 0 ||
             seconds > ThresholdWindowEvent.MAX_OPENING_DELAY_SECONDS ||
             (seconds > 0 && !recovers)
-        ) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "openingDelaySeconds is invalid");
+        ) throw invalid("openingDelaySeconds is invalid");
+    }
+
+    private static ApplicationFailure invalid(String diagnostic) {
+        return new ApplicationFailure(AlertFailure.ALERT_RULE_INVALID, diagnostic);
     }
 
     String nonBlank(String value, String field, int maxLength) {
         String trimmed = value == null ? "" : value.trim();
         if (trimmed.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
+            throw invalid(field + " is required");
         }
         if (trimmed.length() > maxLength) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is too long");
+            throw invalid(field + " is too long");
         }
         return trimmed;
     }
@@ -264,23 +249,20 @@ class AlertRuleDefinition {
             return null;
         }
         if (trimmed.length() > maxLength) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "value is too long");
+            throw invalid("value is too long");
         }
         return trimmed;
     }
 
     private <T> T required(T value, String field) {
-        if (value == null) throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            field + " is required"
-        );
+        if (value == null) throw invalid(field + " is required");
         return value;
     }
 
     int normalizedPositive(Integer value, int defaultValue, String field) {
         int normalized = value == null ? defaultValue : value;
         if (normalized < AlertRulePolicy.MIN_INTERVAL_SECONDS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be positive");
+            throw invalid(field + " must be positive");
         }
         return normalized;
     }
@@ -289,23 +271,9 @@ class AlertRuleDefinition {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.ALERT_RULE_INVALID,
                 "Invalid alert rule JSON field",
-                exception
-            );
-        }
-    }
-
-    List<UUID> readNotificationChannelIds(String value) {
-        try {
-            return objectMapper.readValue(
-                value == null || value.isBlank() ? "[]" : value,
-                UUID_LIST_TYPE
-            );
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException(
-                "Stored notification channel ids are invalid",
                 exception
             );
         }

@@ -1,32 +1,43 @@
-import { t } from "../../../i18n";
+import {
+  ResourceStatus,
+  useSectionResource,
+  initialResource,
+} from "../../../components/useSectionResource";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
+import { t as translate, t } from "../../../i18n";
 import { useTranslation } from "react-i18next";
 import { useMlScopeSettings } from "./useMlScopeSettings";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import {
   getMlDatasetVersion,
-  listDeploymentPolicies,
-  listFeatureSnapshots,
   listMlDatasets,
+  datasetPageSize,
+} from "../../../analytics/mlDatasetsApi";
+import {
+  listDeploymentPolicies,
+  type MlDeploymentPolicy,
+} from "../../../analytics/mlDeploymentPoliciesApi";
+import {
+  listFeatureSnapshots,
+  type MlFeatureSnapshotResponse,
+} from "../../../analytics/mlFeatureSnapshotsApi";
+import {
   listMlLabels,
-  listMlModels,
+  type MlLabel,
+  type MlLabelAudit,
+  getMlLabelAudit,
+} from "../../../analytics/mlLabelsApi";
+import { listMlModels } from "../../../analytics/mlModelsApi";
+import {
   listTrainingRuns,
   getTrainingRun,
   trainingPageSize,
-  datasetPageSize,
-  MlDatasetDetail,
-  MlDatasetSummary,
-  MlDeploymentPolicy,
-  MlFeatureSnapshotResponse,
-  MlLabel,
-  MlLabelAudit,
-  MlLifecycleStatusFilter,
-  MlModelVersion,
-  MlTrainingRun,
-  getMlLabelAudit,
-} from "../../../analytics/mlModuleApi";
+  type MlTrainingRun,
+} from "../../../analytics/mlTrainingApi";
+import type { MlDatasetDetail, MlDatasetSummary } from "../../../analytics/mlDatasetContract";
+import { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
+import type { MlModelVersion } from "../../../analytics/mlModelContract";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
-import { useSectionResource } from "../../../components/useSectionResource";
-import { initialResource } from "../../../components/useSectionResource";
 import { useEntityResources } from "../../../components/useEntityResources";
 
 function isEmptyList(data: unknown): boolean {
@@ -104,13 +115,13 @@ export function useMlWorkspaceData({
     if (
       !selectedDatasetVersionId ||
       datasetSection.data === null ||
-      datasetPageRecords.some((item) => item.datasetVersionId === selectedDatasetVersionId)
+      datasetSection.data.some((item) => item.datasetVersionId === selectedDatasetVersionId)
     )
       return;
     void selectedDataset.load(async () => {
       const detail = await getMlDatasetVersion(selectedDatasetVersionId);
       if (detail.dataset.datasetVersionId !== selectedDatasetVersionId)
-        throw new Error(t("features.selectedDatasetVersionUnavailable"));
+        throw new Error(translate("features.selectedDatasetVersionUnavailable"));
       return detail.dataset;
     });
   }, [selectedDatasetVersionId, datasetSection.data, selectedDataset.load]);
@@ -135,16 +146,16 @@ export function useMlWorkspaceData({
     if (
       trainingSection.data === null ||
       !selectedTrainingRunId ||
-      trainingPageRuns.some((run) => run.id === selectedTrainingRunId)
+      trainingSection.data.some((run) => run.id === selectedTrainingRunId)
     )
       return;
     void selectedRun.load(async () => {
       const run = await getTrainingRun(selectedTrainingRunId);
       if (run.id !== selectedTrainingRunId)
-        throw new Error(t("features.selectedTrainingRunUnavailable"));
+        throw new Error(translate("features.selectedTrainingRunUnavailable"));
       return run;
     });
-  }, [selectedTrainingRunId, trainingSection.data]);
+  }, [selectedTrainingRunId, trainingSection.data, selectedRun.load]);
   const setTrainingRuns = trainingSection.setData;
   const modelSection = useSectionResource<MlModelVersion[]>(modelStatusFilter);
   const models = modelSection.data ?? [];
@@ -163,16 +174,19 @@ export function useMlWorkspaceData({
   const setLabels = (data: MlLabel[]) => labelResources.setData(labelsDatasetVersionId, data);
   const [labelAudit, setLabelAudit] = useState<MlLabelAudit[]>([]);
 
-  useEffect(() => {
-    void refreshMlWorkspace();
-  }, [
-    datasetStatusFilter,
-    trainingStatusFilter,
-    modelStatusFilter,
-    policyStatusFilter,
-    trainingPage,
-    datasetPage,
-  ]);
+  const loadWorkspace = useEffectEvent(refreshMlWorkspace);
+  useTriggeredEffect(
+    [
+      datasetStatusFilter,
+      trainingStatusFilter,
+      modelStatusFilter,
+      policyStatusFilter,
+      trainingPage,
+      datasetPage,
+    ],
+    [],
+    () => void loadWorkspace(),
+  );
 
   async function refreshMlWorkspace() {
     const results = await Promise.allSettled([
@@ -232,6 +246,7 @@ export function useMlWorkspaceData({
   return {
     labelResource,
     labelsDatasetVersionId,
+    selectorSections: scope.selectorSections,
     sections: [
       {
         label: t("features.datasets2"),
@@ -295,7 +310,7 @@ export function useMlWorkspaceData({
     datasetPage,
     setDatasetPage,
     datasetHasMore: datasetPageRecords.length === datasetPageSize,
-    datasetLoading: datasetSection.status === "loading" || datasetSection.refreshing,
+    datasetLoading: datasetSection.status === ResourceStatus.LOADING || datasetSection.refreshing,
     setDatasets,
     datasetDetail,
     setDatasetDetail,
@@ -304,7 +319,8 @@ export function useMlWorkspaceData({
     trainingPage,
     setTrainingPage,
     trainingHasMore: trainingPageRuns.length === trainingPageSize,
-    trainingLoading: trainingSection.status === "loading" || trainingSection.refreshing,
+    trainingLoading:
+      trainingSection.status === ResourceStatus.LOADING || trainingSection.refreshing,
     setTrainingRuns,
     models,
     setModels,

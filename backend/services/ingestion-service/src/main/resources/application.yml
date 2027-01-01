@@ -4,7 +4,7 @@ spring:
   application:
     name: ingestion-service
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       acks: all
       retries: 2147483647
@@ -53,7 +53,7 @@ app:
     enabled: ${VARIABLE_PROCESSING_ENABLED:false}
     consume-enabled: ${VARIABLE_PROCESSING_ENABLED:false}
     device-service-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-    internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN}
   kafka:
     publish-enabled: true
   ingestion:
@@ -108,7 +108,7 @@ app:
   device-service:
     base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
   internal:
-    service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+    service-token: ${INTERNAL_SERVICE_TOKEN}
   mqtt:
     enabled: ${INGESTION_MQTT_ENABLED:false}
     broker-url: ${INGESTION_MQTT_BROKER_URL:tcp://localhost:1883}

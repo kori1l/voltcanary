@@ -3,12 +3,16 @@ package com.voltcanary.ingestion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.InternalDataSourceResponse;
 import com.voltcanary.ingestion.source.SourceRegistryCache;
+import com.voltcanary.ingestion.source.SourceRegistryLookup;
 import com.voltcanary.ingestion.source.SourceResolver;
 import com.voltcanary.ingestion.source.SourceTokenValidator;
 import java.nio.charset.StandardCharsets;
@@ -17,13 +21,15 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class SourceResolverTest {
 
     private final SourceRegistryCache cache = new SourceRegistryCache();
-    private final SourceResolver resolver = new SourceResolver(cache, new SourceTokenValidator());
+    private final SourceResolver resolver = new SourceResolver(
+        cache,
+        new SourceTokenValidator(),
+        org.mockito.Mockito.mock(SourceRegistryLookup.class)
+    );
 
     @Test
     void coldCacheRecoversAuthenticatedPolicyAndCachesItWithoutRotatingCredentials() {
@@ -65,14 +71,17 @@ class SourceResolverTest {
         );
         org.mockito.Mockito.when(
             outage.tokenPrefix(org.mockito.ArgumentMatchers.anyString())
-        ).thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+        ).thenThrow(new ApplicationFailure(
+                IngestionFailure.SOURCE_REGISTRY_UNAVAILABLE,
+                "Source registry unavailable"
+            ));
         assertThatThrownBy(() ->
             new SourceResolver(
                 new SourceRegistryCache(),
                 new SourceTokenValidator(),
                 outage
             ).resolve(message("another-token"))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -89,15 +98,17 @@ class SourceResolverTest {
         cache.put(source("different-token", UUID.randomUUID(), "ACTIVE", "REST"), 1L);
 
         assertThatThrownBy(() -> resolver.resolve(message("vc_src_live_test_token")))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("401");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
+            );
     }
 
     @Test
     void rejectsUnknownTokenPrefixFromLocalReadModel() {
         assertThatThrownBy(() -> resolver.resolve(message("vc_src_live_test_token")))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("401")
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.UNAUTHENTICATED)
+            )
             .hasMessageContaining("Invalid source token");
     }
 
@@ -107,8 +118,9 @@ class SourceResolverTest {
         cache.put(source(token, UUID.randomUUID(), "REVOKED", "REST"), 1L);
 
         assertThatThrownBy(() -> resolver.resolve(message(token)))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("403");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+            );
     }
 
     @Test
@@ -130,8 +142,9 @@ class SourceResolverTest {
         );
 
         assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("403");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+            );
     }
 
     @Test
@@ -152,8 +165,9 @@ class SourceResolverTest {
         );
 
         assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("403");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+            );
     }
 
     @Test
@@ -165,7 +179,9 @@ class SourceResolverTest {
             Map.of("activePowerW", 120), TelemetryOrigin.mqtt("voltcanary/sources/sim-fridge-001/telemetry"),
             IngestionContext.empty(), false);
         assertThatThrownBy(() -> resolver.resolve(message))
-            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN)
+            );
     }
 
     @Test

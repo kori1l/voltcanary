@@ -1,14 +1,14 @@
 package com.voltcanary.analytics.service;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlLabelType;
 import com.voltcanary.analytics.dto.MlCsvSchemaMapping;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 final class MlImportSchema {
 
@@ -20,8 +20,8 @@ final class MlImportSchema {
         }
         try {
             return MlLabelType.valueOf(value.trim().toUpperCase(Locale.ROOT));
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("INVALID_LABEL");
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("INVALID_LABEL", exception);
         }
     }
 
@@ -53,8 +53,8 @@ final class MlImportSchema {
 
     static void validateMapping(MlCsvSchemaMapping mapping) {
         if (mapping == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.IMPORT_FILE_INVALID,
                 "CSV schema mapping is required"
             );
         }
@@ -83,8 +83,8 @@ final class MlImportSchema {
             mapping.metricValueColumn()
         )) {
             if (!indexes.containsKey(column)) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    AnalyticsFailure.IMPORT_FILE_INVALID,
                     "CSV column is missing: " + column
                 );
             }
@@ -104,8 +104,8 @@ final class MlImportSchema {
                 normalized.contains("credential") ||
                 normalized.contains("api_key")
             ) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    AnalyticsFailure.IMPORT_FILE_INVALID,
                     "CSV mapping rejects credential-like fields"
                 );
             }

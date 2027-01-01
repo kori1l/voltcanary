@@ -2,11 +2,15 @@ package com.voltcanary.device.service;
 
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.domain.Account;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.AccountResponse;
 import com.voltcanary.device.exception.AccountInactiveException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import com.voltcanary.device.repository.AccountRepository;
 import com.voltcanary.device.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +26,7 @@ public class AccountService {
     private final AccountProvisioning provisioning;
     private final AccountDeletionCleanupService accountDeletionCleanupService;
     private final SourceRuntimeLifecycle sourceRuntimeLifecycle;
-    private final jakarta.persistence.EntityManager entities;
+    private final Clock clock;
 
     @Transactional
     public Account currentAccount(AuthenticatedUser user) {
@@ -30,19 +34,27 @@ public class AccountService {
             var binding = organizationPermissions.require(user.id(), user.workspaceId(), user.capability());
             return accountRepository.findById(binding.accountId())
                 .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN
+                .orElseThrow(() -> DeviceFailure.ACTIVE_ACCOUNT_REQUIRED.because(
+                    "Active account required"
                 ));
         }
         Account account = accountRepository
             .findByUserId(user.id())
             .orElseGet(() -> createAccount(user));
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException(
-                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
+        requireActive(account);
+        return account;
+    }
+
+    private static void requireActive(Account account) {
+        switch (account.getStatus()) {
+            case ACTIVE -> {}
+            case DISABLED -> throw new AccountInactiveException(
+                DeviceMessages.DEVICE_ACCOUNT_DISABLED
+            );
+            case DELETED -> throw new AccountInactiveException(
+                DeviceMessages.DEVICE_ACCOUNT_DELETED
             );
         }
-        return account;
     }
 
     public AccountResponse toResponse(Account account) {
@@ -59,12 +71,8 @@ public class AccountService {
         Account selected = currentAccount(user);
         Account account = accountRepository.lockById(selected.getId()).orElseThrow();
         // The lookup may reuse an entity read before a concurrent status change.
-        entities.refresh(account);
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new AccountInactiveException(
-                "Device account is " + account.getStatus().name().toLowerCase(java.util.Locale.ROOT)
-            );
-        }
+        accountRepository.reload(account);
+        requireActive(account);
         return account;
     }
 
@@ -73,7 +81,7 @@ public class AccountService {
         Account account = accountRepository
             .lockByUserId(userId)
             .orElseGet(() -> createAccount(userId, email));
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         AccountStatus previousStatus = account.getStatus();
         account.setStatus(status);
         account.setUpdatedAt(now);
@@ -95,6 +103,11 @@ public class AccountService {
     @Transactional(readOnly = true)
     public Optional<Account> findByUserId(UUID userId) {
         return accountRepository.findByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Account> findByUserIds(List<UUID> userIds) {
+        return accountRepository.findByUserIdIn(userIds);
     }
 
     private Account createAccount(AuthenticatedUser user) {

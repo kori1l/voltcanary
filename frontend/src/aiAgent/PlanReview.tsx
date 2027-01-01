@@ -1,21 +1,40 @@
-import { ReviewedPlanStatus, ActionExecutionStatus } from "./aiAgentApi";
-import { DashboardTaskSummaryStatus } from "./aiAgentApi";
-import i18n from "../i18n";
-import { Trans, useTranslation } from "react-i18next";
+import { PlanDetails } from "./PlanDetails";
+import { PlanExecutionResult } from "./PlanExecutionResult";
+import { isOneOf } from "../shared/valueMembership";
+import { AgentTool, TransportFeedProvider } from "./agentToolContract";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
+import {
+  ReviewedPlanStatus,
+  AgentPlanPlanningStatus,
+  DashboardTaskSummaryStatus,
+  AgentPlan,
+  ExecutePlanResponse,
+  executeAgentPlan,
+  getAgentPlan,
+} from "./aiAgentApi";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router-dom";
 import { useActionConfirmation } from "../components/useActionConfirmation";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
-import { AgentPlan, ExecutePlanResponse, executeAgentPlan, getAgentPlan } from "./aiAgentApi";
 import { redactAssistantDetails } from "./assistantContext";
 import { DashboardCreationPreview } from "./DashboardCreationPreview";
 import { PlanClarificationForm } from "./PlanClarificationForm";
-import { DeviceSetupResult } from "./DeviceSetupResult";
-import { SOURCE_SETUP_TEXT, isDeviceGroup, isSourceSetupStatus } from "./deviceGroup";
+import { isDeviceGroup } from "./deviceGroup";
 import { NativeTableCreationPreview, nativeTableDefinition } from "./NativeTableCreationPreview";
 import { SourceMappingPreview, sourceMappingExample } from "./SourceMappingPreview";
 import { VehicleMonitoringPreview, monitoringReview } from "./VehicleMonitoringPreview";
-import { planMutates } from "./planPolicy";
+import { planMutates, startedPlanStatuses } from "./planPolicy";
+
+const dashboardTools = [AgentTool.CREATE_DASHBOARD, AgentTool.UPDATE_DASHBOARD_DRAFT] as const;
+/** Creation and update commands whose uncertain result can be checked again without a second write. */
+const reconcilableTools = [
+  AgentTool.UPDATE_VEHICLE_MONITORING,
+  AgentTool.CREATE_DEVICE,
+  AgentTool.CREATE_NATIVE_TABLE,
+  ...dashboardTools,
+  AgentTool.APPLY_SOURCE_MAPPING,
+] as const;
+const recordedStatuses = [ReviewedPlanStatus.FAILED, ...startedPlanStatuses];
 
 export function PlanReview({
   plan,
@@ -62,48 +81,45 @@ export function PlanReview({
   const pending = useRef(false);
   const mutating = planMutates(plan);
   const dashboardCreation =
-    plan.actions.length === 1 &&
-    ["CREATE_DASHBOARD", "UPDATE_DASHBOARD_DRAFT"].includes(plan.actions[0].tool);
+    plan.actions.length === 1 && isOneOf(plan.actions[0].tool, dashboardTools);
   const nativeCreation =
-    plan.actions.length === 1 && plan.actions[0].tool === "CREATE_NATIVE_TABLE";
+    plan.actions.length === 1 && plan.actions[0].tool === AgentTool.CREATE_NATIVE_TABLE;
   const monitoring =
-    plan.actions.length === 1 && plan.actions[0].tool === "UPDATE_VEHICLE_MONITORING";
+    plan.actions.length === 1 && plan.actions[0].tool === AgentTool.UPDATE_VEHICLE_MONITORING;
   const nativePreviewReady = plan.actions.every((action) => {
-    if (action.tool === "UPDATE_VEHICLE_MONITORING") return monitoringReview(action) !== null;
-    if (action.tool === "CREATE_NATIVE_TABLE") return nativeTableDefinition(action) !== null;
-    if (action.tool === "APPLY_SOURCE_MAPPING") return sourceMappingExample(action) !== null;
+    if (action.tool === AgentTool.UPDATE_VEHICLE_MONITORING)
+      return monitoringReview(action) !== null;
+    if (action.tool === AgentTool.CREATE_NATIVE_TABLE)
+      return nativeTableDefinition(action) !== null;
+    if (action.tool === AgentTool.APPLY_SOURCE_MAPPING)
+      return sourceMappingExample(action) !== null;
     return true;
   });
   const needsInput =
-    plan.planningStatus === "NEEDS_INPUT" ||
+    plan.planningStatus === AgentPlanPlanningStatus.NEEDS_INPUT ||
     plan.actions.length === 0 ||
     Boolean(plan.task && plan.task.status !== DashboardTaskSummaryStatus.READY);
   const expired =
-    taskStatus === "EXPIRED" || Boolean(plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now());
+    taskStatus === ReviewedPlanStatus.EXPIRED ||
+    Boolean(plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now());
   const recorded =
     (execution?.planId === plan.planId && execution.status !== ReviewedPlanStatus.READY) ||
-    ["RUNNING", "UNKNOWN", "SUCCESS", "FAILED", "PARTIAL_SUCCESS"].includes(taskStatus ?? "");
+    isOneOf(taskStatus, recordedStatuses);
   const deviceGroup = isDeviceGroup(plan.actions);
   const canReconcile =
     (execution?.status ?? taskStatus) === ReviewedPlanStatus.UNKNOWN &&
     plan.actions.length === 1 &&
     !deviceGroup &&
-    ([
-      "UPDATE_VEHICLE_MONITORING",
-      "CREATE_DEVICE",
-      "CREATE_NATIVE_TABLE",
-      "CREATE_DASHBOARD",
-      "UPDATE_DASHBOARD_DRAFT",
-      "APPLY_SOURCE_MAPPING",
-    ].includes(plan.actions[0].tool) ||
-      (plan.actions[0].tool === "CREATE_DATA_SOURCE" &&
-        plan.actions[0].parameters.provider === "HSL_HFP"));
+    (isOneOf(plan.actions[0].tool, reconcilableTools) ||
+      (plan.actions[0].tool === AgentTool.CREATE_DATA_SOURCE &&
+        plan.actions[0].parameters.provider === TransportFeedProvider.HSL_HFP));
 
-  useEffect(() => {
+  // The same reviewed plan can arrive again with a newer recorded execution.
+  useTriggeredEffect([fingerprint], [plan.execution, plan.executionStatus], () => {
     setExecution(plan.execution ?? null);
     setTaskStatus(plan.executionStatus);
-    setError(null);
-  }, [fingerprint]);
+  });
+  useTriggeredEffect([fingerprint], [], () => setError(null));
   useEffect(() => {
     current.current = fingerprint;
     return () => {
@@ -234,17 +250,17 @@ export function PlanReview({
                 {index + 1}. {action.title}
               </strong>
             ) : null}
-            {["CREATE_DASHBOARD", "UPDATE_DASHBOARD_DRAFT"].includes(action.tool) ? (
+            {isOneOf(action.tool, dashboardTools) ? (
               <DashboardCreationPreview action={action} compact={conversational} />
-            ) : action.tool === "CREATE_NATIVE_TABLE" ? (
+            ) : action.tool === AgentTool.CREATE_NATIVE_TABLE ? (
               <NativeTableCreationPreview action={action} />
             ) : (
               <p className="assistant-review-lines">{action.description}</p>
             )}
-            {action.tool === "UPDATE_VEHICLE_MONITORING" ? (
+            {action.tool === AgentTool.UPDATE_VEHICLE_MONITORING ? (
               <VehicleMonitoringPreview action={action} />
             ) : null}
-            {action.tool === "APPLY_SOURCE_MAPPING" ? (
+            {action.tool === AgentTool.APPLY_SOURCE_MAPPING ? (
               <SourceMappingPreview action={action} />
             ) : null}
             {!conversational ? (
@@ -263,7 +279,10 @@ export function PlanReview({
           </div>
         </article>
       ))}
-      {onClarify && plan.planningStatus !== "FAILED" && !recorded && !expired ? (
+      {onClarify &&
+      plan.planningStatus !== AgentPlanPlanningStatus.FAILED &&
+      !recorded &&
+      !expired ? (
         <PlanClarificationForm
           required={needsInput}
           busy={busy || clarifying}
@@ -287,7 +306,7 @@ export function PlanReview({
                 : conversational && nativeCreation
                   ? t("aiAgent.createThisTable")
                   : conversational && dashboardCreation
-                    ? plan.actions[0].tool === "UPDATE_DASHBOARD_DRAFT"
+                    ? plan.actions[0].tool === AgentTool.UPDATE_DASHBOARD_DRAFT
                       ? t("aiAgent.updateThisDashboard")
                       : t("aiAgent.createThisDashboard")
                     : mutating
@@ -306,7 +325,7 @@ export function PlanReview({
           disabled={busy || !nativePreviewReady || (expired && !nativeCreation && !monitoring)}
           onClick={() => void execute(true)}
         >
-          {plan.actions[0].tool === "APPLY_SOURCE_MAPPING"
+          {plan.actions[0].tool === AgentTool.APPLY_SOURCE_MAPPING
             ? t("aiAgent.checkMappingReceipt")
             : monitoring
               ? t("aiAgent.inspectMonitoringReceipt")
@@ -321,111 +340,14 @@ export function PlanReview({
         </p>
       ) : null}
       {execution ? (
-        <section aria-label={t("aiAgent.planExecution")}>
-          <h3>
-            <Trans i18nKey="aiAgent.result2" values={{ value0: execution.status }} />
-          </h3>
-          {execution.status === ReviewedPlanStatus.UNKNOWN ? (
-            <p>{t("aiAgent.theResponseIsUncertainCheckTaskStatusBeforeAnyFurther")}</p>
-          ) : null}
-          {execution.actions.map((action) => (
-            <article className="registry-row" key={action.actionId}>
-              <div>
-                <strong>
-                  {plan.actions.find((step) => step.id === action.actionId)?.title ?? action.tool} ·{" "}
-                  {action.status}
-                </strong>
-                {typeof action.result?.summary === "string" && !conversational ? (
-                  <p className="assistant-result-text">{action.result.summary}</p>
-                ) : null}
-                {action.error ? <p>{action.error}</p> : null}
-                {action.result?.setupStatus === "SOURCE_NOT_CONNECTED" ? (
-                  <p>{t("aiAgent.deviceCreatedADataSourceHasNotBeenConnectedYet")}</p>
-                ) : null}
-                {isSourceSetupStatus(action.result?.setupStatus) ? (
-                  <p>{t(SOURCE_SETUP_TEXT[action.result.setupStatus])}</p>
-                ) : null}
-                {typeof action.result?.deviceId === "string" &&
-                ["WAITING_FOR_DATA", "TELEMETRY_READY"].includes(
-                  String(action.result?.setupStatus),
-                ) ? (
-                  <DeviceSetupResult
-                    key={action.result.deviceId}
-                    deviceId={action.result.deviceId}
-                    initialStatus={String(action.result.setupStatus)}
-                  />
-                ) : null}
-                {action.result?.setupStatus === "PRIVATE_DRAFT" ? (
-                  <p>{t("aiAgent.privateDraftSavedCheckTheDataInTheStandardEditor")}</p>
-                ) : null}
-                {typeof action.result?.route === "string" &&
-                action.result.route.startsWith("/") &&
-                !action.result.route.startsWith("//") ? (
-                  <Link to={action.result.route} onClick={onOpen}>
-                    {t("aiAgent.openResult")}
-                  </Link>
-                ) : null}
-                {action.status === ActionExecutionStatus.SUCCESS &&
-                action.tool === "CREATE_DEVICE" &&
-                typeof action.result?.deviceId === "string" &&
-                /^[0-9a-f-]{36}$/i.test(action.result.deviceId) ? (
-                  <p>
-                    <Link
-                      to={`/ai-agent?deviceId=${encodeURIComponent(action.result.deviceId)}&workflow=dashboard`}
-                      onClick={onOpen}
-                    >
-                      {t("aiAgent.prepareASeparateDashboard")}
-                    </Link>
-                  </p>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </section>
+        <PlanExecutionResult
+          plan={plan}
+          execution={execution}
+          conversational={conversational}
+          onOpen={onOpen}
+        />
       ) : null}
-      <details>
-        <summary>
-          {conversational ? t("aiAgent.taskDetails") : t("aiAgent.advancedDiagnostics")}
-        </summary>
-        {plan.safetyNotes.map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-        {conversational
-          ? plan.actions.map((action) => (
-              <details key={action.id}>
-                <summary>{action.title}</summary>
-                <pre>{JSON.stringify(redactAssistantDetails(action.parameters), null, 2)}</pre>
-              </details>
-            ))
-          : null}
-        <p>
-          <Trans
-            i18nKey="aiAgent.providerFallback"
-            values={{
-              value0: plan.providerName ?? plan.providerType ?? t("aiAgent.unavailable"),
-              value1:
-                plan.fallbackUsed === undefined
-                  ? t("aiAgent.unknown")
-                  : plan.fallbackUsed
-                    ? t("aiAgent.used")
-                    : t("aiAgent.notUsed"),
-            }}
-          />
-        </p>
-        {plan.version !== undefined ? (
-          <p>
-            <Trans
-              i18nKey="aiAgent.versionExpires"
-              values={{
-                value0: plan.version,
-                value1: plan.expiresAt
-                  ? new Date(plan.expiresAt).toLocaleString(i18n.resolvedLanguage)
-                  : t("aiAgent.unknown"),
-              }}
-            />
-          </p>
-        ) : null}
-      </details>
+      <PlanDetails plan={plan} conversational={conversational} />
     </section>
   );
 }

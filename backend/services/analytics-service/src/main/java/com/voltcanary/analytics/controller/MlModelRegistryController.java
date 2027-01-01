@@ -11,13 +11,13 @@ import com.voltcanary.analytics.dto.MlModelStatusRequest;
 import com.voltcanary.analytics.dto.MlModelVersionDto;
 import com.voltcanary.analytics.dto.MlResolvedDeploymentPolicyResponse;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
+import com.voltcanary.analytics.service.AuthenticatedUser;
 import com.voltcanary.analytics.service.MlModelRegistryService;
 import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/analytics/ml")
@@ -71,7 +70,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.approve(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             modelVersionId,
             request
         );
@@ -89,7 +88,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.reject(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             modelVersionId,
             request
         );
@@ -107,7 +106,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.archive(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             modelVersionId,
             request
         );
@@ -143,7 +142,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.deleteModel(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             modelVersionId,
             request
         );
@@ -176,7 +175,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.upsertPolicy(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             request
         );
     }
@@ -195,7 +194,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.rollbackPolicy(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             scope,
             deviceId,
             deviceType,
@@ -215,7 +214,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.disablePolicy(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             policyId,
             request
         );
@@ -251,7 +250,7 @@ public class MlModelRegistryController {
         requireWrite(role);
         return service.deletePolicy(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             policyId,
             request
         );
@@ -280,16 +279,5 @@ public class MlModelRegistryController {
 
     private void requireWrite(UserRole role) {
         MlWriteAccess.require(role, "ML registry write access denied");
-    }
-
-    private UUID parseUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
-            );
-        }
     }
 }

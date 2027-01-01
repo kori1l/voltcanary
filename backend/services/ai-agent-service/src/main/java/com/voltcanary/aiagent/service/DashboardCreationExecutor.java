@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.model.AgentAction;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -39,7 +39,7 @@ public class DashboardCreationExecutor {
             .body(Map.class);
         if (
             fresh == null ||
-            !"READY".equals(fresh.get("status")) ||
+            !DashboardPreparationStatus.READY.isStatus(fresh.get("status")) ||
             !values.get("prepareDigest").equals(fresh.get("digest"))
         ) {
             throw new IllegalArgumentException(

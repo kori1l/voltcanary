@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../components/LoadFailure";
 import {
   NativeAccessAction,
   NativeAccessReviewStatus,
@@ -29,6 +30,7 @@ import {
   type SharingGrant,
   type SharingReview,
 } from "./nativeDataApi";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 
 const SHARING_REVIEW_PARAMETER = "sharingReview";
 const INITIAL_REFRESH_REVISION = 0;
@@ -48,6 +50,8 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
   const [review, setReview] = useState<SharingReview | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspacesFailed, setWorkspacesFailed] = useState(false);
+  const [workspacesAttempt, setWorkspacesAttempt] = useState(0);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [directoryLoading, setDirectoryLoading] = useState(false);
@@ -66,15 +70,18 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
   const [refresh, setRefresh] = useState(INITIAL_REFRESH_REVISION);
   const visible = review?.reviewId === savedId ? review : null;
 
-  useEffect(() => {
+  useTriggeredEffect([workspacesAttempt], [], () => {
     const controller = new AbortController();
+    setWorkspacesFailed(false);
     void listWorkspaces(controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setWorkspaces(result);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setWorkspacesFailed(true);
+      });
     return () => controller.abort();
-  }, []);
+  });
 
   useEffect(() => {
     setMembers(null);
@@ -103,7 +110,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
       ? members?.map((member) => ({ id: member.userId, label: member.userId }))
       : teams?.map((team) => ({ id: team.id, label: team.name }));
 
-  useEffect(() => {
+  useTriggeredEffect([refresh], [dataset.id], () => {
     const controller = new AbortController();
     void nativeDataApi
       .grants(dataset.id, controller.signal)
@@ -114,7 +121,7 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
         if (!controller.signal.aborted) setError(failure.message);
       });
     return () => controller.abort();
-  }, [dataset.id, refresh]);
+  });
 
   useEffect(() => {
     if (!savedId || busy) return;
@@ -259,6 +266,12 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
               ))}
             </select>
           </label>
+          {workspacesFailed ? (
+            <LoadFailure
+              message={t("features.workspaceListUnavailable")}
+              onRetry={() => setWorkspacesAttempt((value) => value + 1)}
+            />
+          ) : null}
           <label>
             {t("features.recipientType")}{" "}
             <select

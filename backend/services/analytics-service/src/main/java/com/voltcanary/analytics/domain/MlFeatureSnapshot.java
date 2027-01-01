@@ -2,6 +2,8 @@ package com.voltcanary.analytics.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -69,8 +71,9 @@ public class MlFeatureSnapshot {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "lifecycle_status", nullable = false)
-    private String lifecycleStatus = "ACTIVE";
+    private MlFeatureSnapshotStatus lifecycleStatus = MlFeatureSnapshotStatus.ACTIVE;
 
     @Column(name = "lifecycle_reason", columnDefinition = "text")
     private String lifecycleReason;

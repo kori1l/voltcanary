@@ -1,13 +1,13 @@
 package com.voltcanary.simulator.service;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.simulator.config.SimulationTargetProperties;
+import com.voltcanary.simulator.domain.SimulationFailure;
 import com.voltcanary.simulator.repository.SimulationRunRepository;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SimulationUserAccess {
@@ -34,18 +34,18 @@ public class SimulationUserAccess {
                 .toBodilessEntity();
         } catch (RestClientResponseException exception) {
             if (exception.getStatusCode().is4xxClientError()) {
-                throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
+                throw new ApplicationFailure(
+                    SimulationFailure.DEVICE_NOT_FOUND,
                     "Simulation device not found"
                 );
             }
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                SimulationFailure.DEVICE_AUTHORITY_UNAVAILABLE,
                 "Device authorization unavailable"
             );
         } catch (org.springframework.web.client.RestClientException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                SimulationFailure.DEVICE_AUTHORITY_UNAVAILABLE,
                 "Device authorization unavailable"
             );
         }
@@ -55,7 +55,7 @@ public class SimulationUserAccess {
         var saved = runs
             .findById(run)
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Simulation run not found")
+                new ApplicationFailure(SimulationFailure.RUN_NOT_FOUND, "Simulation run not found")
             );
         requireDevice(authorization, saved.getDeviceId());
     }

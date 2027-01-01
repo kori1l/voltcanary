@@ -1,3 +1,4 @@
+import { AgentPlanPlanningStatus } from "./aiAgentApi";
 import { t } from "../i18n";
 import type { AgentPlan } from "./aiAgentApi";
 import { PlanningFailureSchema } from "./assistantStates";
@@ -9,7 +10,7 @@ export interface AssistantDefaultReply {
 
 export function assistantDefaultReply(plan: AgentPlan | null): AssistantDefaultReply | null {
   if (
-    plan?.planningStatus !== "NEEDS_INPUT" ||
+    plan?.planningStatus !== AgentPlanPlanningStatus.NEEDS_INPUT ||
     plan.execution ||
     (plan.expiresAt && Date.parse(plan.expiresAt) <= Date.now())
   )

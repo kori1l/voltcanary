@@ -1,3 +1,4 @@
+import { type TelemetryAggregationMode } from "./telemetryEvidenceContract";
 import { apiRequest } from "../api/client";
 
 export interface LatestTelemetry {
@@ -19,7 +20,7 @@ export interface TelemetryChart {
   points: ChartPoint[];
   unit?: string;
   rawPointCount?: number;
-  aggregationMode?: "MIN_MAX_ENVELOPE" | "MEASURED_STATES";
+  aggregationMode?: TelemetryAggregationMode;
   buckets?: TelemetryEnvelopeBucket[] | null;
   summary?: TelemetryRangeSummary;
   qualityCounts?: Record<string, number>;

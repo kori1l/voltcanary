@@ -1,10 +1,12 @@
 package com.voltcanary.telemetry.controller;
 
 import com.voltcanary.common.events.telemetry.VariableContract;
-import com.voltcanary.telemetry.adapter.VariableSourceAccess;
 import com.voltcanary.telemetry.service.TelemetryAccessService;
+import com.voltcanary.telemetry.service.VariableCatalogue;
+import com.voltcanary.telemetry.service.VariableSources;
 import com.voltcanary.telemetry.variable.VariableSeriesQueries;
 import com.voltcanary.telemetry.variable.domain.VariableEvaluator;
+import com.voltcanary.telemetry.variable.domain.VariableSeriesData;
 import com.voltcanary.telemetry.variable.domain.VariableSeriesReducer;
 import java.time.Instant;
 import java.util.List;
@@ -38,9 +40,10 @@ public class VariableTelemetryController {
     ) {}
 
     private final TelemetryAccessService access;
-    private final VariableSourceAccess sources;
+    private final VariableSources sources;
+    private final VariableCatalogue catalogue;
     private final VariableSeriesQueries queries;
-    private final VariableEvaluator evaluator = new VariableEvaluator();
+    private final VariableEvaluator evaluator;
 
     @PostMapping("/telemetry/variables/preview")
     public VariableEvaluator.Result preview(
@@ -55,32 +58,12 @@ public class VariableTelemetryController {
         "/telemetry/devices/{deviceId}/variables",
         "/internal/telemetry/devices/{deviceId}/variables",
     })
-    public List<VariableSeriesQueries.Descriptor> descriptors(
+    public List<VariableSeriesData.Descriptor> descriptors(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device
     ) {
         authorizeDevice(headers, device);
-        var descriptors = queries.descriptors(device);
-        var active = sources.activeBatch(device, descriptors);
-        return descriptors
-            .stream()
-            .map(item ->
-                new VariableSeriesQueries.Descriptor(
-                    item.variableId(),
-                    item.dataSourceId(),
-                    item.sourceId(),
-                    item.key(),
-                    item.label(),
-                    item.origin(),
-                    item.unit(),
-                    item.revision(),
-                    item.generation(),
-                    item.enabled() &&
-                        active.contains(item.dataSourceId() + ":" + item.variableId()),
-                    item.metricToken()
-                )
-            )
-            .toList();
+        return catalogue.descriptors(device);
     }
 
     @GetMapping(
@@ -92,7 +75,7 @@ public class VariableTelemetryController {
         },
         params = "variableId"
     )
-    public VariableSeriesQueries.Series readings(
+    public VariableSeriesData.Series readings(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("variableId") UUID variable,
@@ -129,7 +112,7 @@ public class VariableTelemetryController {
     }
 
     @GetMapping("/telemetry/devices/{deviceId}/variables/evaluations")
-    public List<VariableSeriesQueries.LineageOutcome> outcomes(
+    public List<VariableSeriesData.LineageOutcome> outcomes(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("sourceId") UUID source
@@ -139,7 +122,7 @@ public class VariableTelemetryController {
     }
 
     @GetMapping(value = "/telemetry/devices/{deviceId}/latest", params = "variableId")
-    public VariableSeriesQueries.Series latest(
+    public VariableSeriesData.Series latest(
         @RequestHeader HttpHeaders headers,
         @PathVariable("deviceId") UUID device,
         @RequestParam("variableId") UUID variable,

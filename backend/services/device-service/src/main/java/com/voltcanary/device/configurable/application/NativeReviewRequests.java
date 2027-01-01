@@ -2,6 +2,7 @@ package com.voltcanary.device.configurable.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.nativeops.NativeFieldReservationLimits;
+import com.voltcanary.device.configurable.domain.NativeReviewKind;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclParser;
 import java.util.ArrayList;
@@ -22,7 +23,10 @@ public final class NativeReviewRequests {
 
     public static Reservation reservation(byte[] body) {
         var json = closed(body, Set.of("kind", "fieldKeys", "idempotencyKey"));
-        require(json.path("kind").asText().equals("COLLECTION"), "RESERVATION_KIND_UNSUPPORTED");
+        require(
+            NativeReviewKind.COLLECTION.name().equals(json.path("kind").asText()),
+            "RESERVATION_KIND_UNSUPPORTED"
+        );
         var values = json.path("fieldKeys");
         require(
             values.isArray() &&

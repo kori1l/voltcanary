@@ -3,6 +3,7 @@ package com.voltcanary.analytics.anomaly;
 import com.voltcanary.analytics.anomaly.ConfiguredRulePolicy;
 import com.voltcanary.analytics.baseline.BaselineStats;
 import com.voltcanary.analytics.domain.Anomaly;
+import com.voltcanary.analytics.domain.FindingStatus;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import com.voltcanary.common.events.alert.AlertSeverity;
@@ -143,7 +144,7 @@ public class UserRuleAnomalyDetector {
         anomaly.setWindowStart(windowStart);
         anomaly.setWindowEnd(windowEnd);
         anomaly.setInputHash(inputHash);
-        anomaly.setStatus("ACTIVE");
+        anomaly.setStatus(FindingStatus.ACTIVE);
         anomaly.setDetectedAt(now);
         return anomaly;
     }

@@ -10,7 +10,7 @@ public record EnergyMeterDefinition(
     UUID physicalMeterId,
     UUID parentPhysicalMeterId,
     String sourceId,
-    String authoritativeMethod,
+    Method authoritativeMethod,
     long maxGapSeconds,
     Instant effectiveFrom,
     Instant effectiveTo,
@@ -18,6 +18,18 @@ public record EnergyMeterDefinition(
     List<UUID> ancestorPhysicalMeterIds,
     boolean topologyComplete
 ) {
+    /** How the energy of the meter is measured. */
+    public enum Method {
+        COUNTER_DELTA,
+        POWER_INTEGRAL,
+    }
+
+    public enum EventKind {
+        RESET,
+        ROLLOVER,
+        REPLACEMENT,
+    }
+
     public EnergyMeterDefinition {
         counterEvents = counterEvents == null ? List.of() : List.copyOf(counterEvents);
         ancestorPhysicalMeterIds =
@@ -29,7 +41,7 @@ public record EnergyMeterDefinition(
         UUID physicalMeterId,
         UUID parentPhysicalMeterId,
         String sourceId,
-        String authoritativeMethod,
+        Method authoritativeMethod,
         long maxGapSeconds,
         Instant effectiveFrom,
         Instant effectiveTo,
@@ -50,5 +62,5 @@ public record EnergyMeterDefinition(
         );
     }
 
-    public record CounterEvent(Instant at, String kind, Double rolloverWh) {}
+    public record CounterEvent(Instant at, EventKind kind, Double rolloverWh) {}
 }

@@ -8,9 +8,10 @@ export function buildAssistantContext(
 ) {
   const params = consoleQuery(pathname, search);
   const searchParams = Object.fromEntries(params);
-  for (const key of ["from", "to"] as const)
-    if (evidence.interval?.[key] && Number.isFinite(Date.parse(evidence.interval[key]!)))
-      searchParams[key] = evidence.interval[key]!;
+  for (const key of ["from", "to"] as const) {
+    const bound = evidence.interval?.[key];
+    if (bound && Number.isFinite(Date.parse(bound))) searchParams[key] = bound;
+  }
   const deviceMatch = pathname.match(/^\/devices\/([^/]+)/);
   const deviceId =
     deviceMatch && /^[a-zA-Z0-9_-]{1,128}$/.test(deviceMatch[1])
@@ -19,18 +20,18 @@ export function buildAssistantContext(
   const page = deviceMatch
     ? t("devices.deviceDetails")
     : pathname === "/vehicles"
-      ? "Vehicles"
+      ? t("app.vehicles2")
       : pathname === "/settings/ml"
-        ? "ML workspace"
+        ? t("aiAgent.mlWorkspace")
         : pathname === "/maintenance"
-          ? "Maintenance"
+          ? t("app.maintenance2")
           : pathname.startsWith("/alerts")
-            ? "Alerts"
+            ? t("app.alerts2")
             : pathname.startsWith("/devices")
-              ? "Devices"
+              ? t("aiAgent.devices")
               : pathname.startsWith("/settings")
-                ? "Settings"
-                : "Console";
+                ? t("app.settings2")
+                : t("aiAgent.console");
   const names = Object.fromEntries(
     ["device", "dataset", "operation", "incident", "location"].flatMap((key) => {
       const name = evidence.names?.[key as keyof NonNullable<TaskEvidence["names"]>];

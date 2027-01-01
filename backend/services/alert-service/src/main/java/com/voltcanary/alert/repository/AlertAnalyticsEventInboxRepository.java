@@ -13,13 +13,27 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AlertAnalyticsEventInboxRepository
-    extends JpaRepository<AlertAnalyticsEventInboxEntry, UUID>
+    extends JpaRepository<AlertAnalyticsEventInboxEntry, UUID>, ManagedRows
 {
     @org.springframework.data.jpa.repository.Lock(
         jakarta.persistence.LockModeType.PESSIMISTIC_WRITE
     )
     @Query("select entry from AlertAnalyticsEventInboxEntry entry where entry.id=:id")
     Optional<AlertAnalyticsEventInboxEntry> lockById(@Param("id") UUID id);
+
+    default Optional<AlertAnalyticsEventInboxEntry> lockCurrent(UUID id) {
+        Optional<AlertAnalyticsEventInboxEntry> entry = lockById(id);
+        entry.ifPresent(this::refresh);
+        return entry;
+    }
+
+    /** Stores the entry and returns it with the values exactly as the database keeps them. */
+    default AlertAnalyticsEventInboxEntry saveAsSnapshot(AlertAnalyticsEventInboxEntry entry) {
+        saveAndFlush(entry);
+        refresh(entry);
+        detach(entry);
+        return entry;
+    }
 
     Optional<AlertAnalyticsEventInboxEntry> findBySourceNameAndEventId(
         String sourceName,

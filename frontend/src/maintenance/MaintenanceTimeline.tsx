@@ -2,7 +2,14 @@ import { formatMaintenanceStatus } from "./calendarPresentation";
 import { MaintenanceOperationStatus } from "./maintenanceApi";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { KeyboardEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from "react";
+import {
+  KeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  useEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+} from "react";
 import { Link } from "react-router-dom";
 import { Device } from "../devices/devicesApi";
 import { MaintenanceOperation } from "./maintenanceApi";
@@ -55,16 +62,17 @@ export function MaintenanceTimelineGrid({
     });
   });
 
-  useEffect(() => {
-    function finishWindowSelection() {
-      const current = selectionRef.current;
-      if (current) {
-        completeSelection(current.deviceId, current.startIndex, current.endIndex);
-      }
+  const finishWindowSelection = useEffectEvent(() => {
+    const current = selectionRef.current;
+    if (current) {
+      completeSelection(current.deviceId, current.startIndex, current.endIndex);
     }
-    window.addEventListener("mouseup", finishWindowSelection);
-    return () => window.removeEventListener("mouseup", finishWindowSelection);
-  }, [slots]);
+  });
+  useEffect(() => {
+    const finish = () => finishWindowSelection();
+    window.addEventListener("mouseup", finish);
+    return () => window.removeEventListener("mouseup", finish);
+  }, []);
 
   if (devices.length === 0) {
     return (

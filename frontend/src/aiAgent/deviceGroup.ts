@@ -1,3 +1,4 @@
+import { AgentTool } from "./agentToolContract";
 import type { MessageKey } from "../i18n";
 import type { AgentAction } from "./aiAgentApi";
 
@@ -23,7 +24,7 @@ export function isSourceSetupStatus(value: unknown): value is SourceSetupStatus 
 /** Several devices or a device with its own source, reviewed and confirmed together. */
 export function isDeviceGroup(actions: AgentAction[]) {
   return (
-    actions.every((action) => action.tool === "CREATE_DEVICE") &&
+    actions.every((action) => action.tool === AgentTool.CREATE_DEVICE) &&
     (actions.length > 1 || actions.some((action) => "source" in action.parameters))
   );
 }

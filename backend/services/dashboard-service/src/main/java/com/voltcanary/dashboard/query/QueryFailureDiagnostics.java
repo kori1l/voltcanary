@@ -1,5 +1,7 @@
 package com.voltcanary.dashboard.query;
 
+import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import java.util.Arrays;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -11,6 +13,15 @@ final class QueryFailureDiagnostics {
     private static final Logger LOG = LoggerFactory.getLogger(QueryFailureDiagnostics.class);
 
     private QueryFailureDiagnostics() {}
+
+    /** The caller gave up or the service stops: no further panel is worth waiting for. */
+    static DashboardFailure interrupted() {
+        Thread.currentThread().interrupt();
+        return new DashboardFailure(
+            DashboardFailureCode.DEPENDENCY_UNAVAILABLE,
+            "Query was interrupted"
+        );
+    }
 
     static void unexpected(UUID dashboardId, String widgetId, String phase, Exception failure) {
         Throwable cause = failure;

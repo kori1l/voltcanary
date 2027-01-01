@@ -1,24 +1,24 @@
 package com.voltcanary.aiagent.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.domain.DashboardTurn;
 import com.voltcanary.aiagent.port.DashboardTasks;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Repository
 public class JdbcDashboardTasks implements DashboardTasks {
@@ -32,13 +32,16 @@ public class JdbcDashboardTasks implements DashboardTasks {
     private final ObjectMapper mapper;
     private final Duration retention;
     private final TransactionTemplate transactions;
+    private final Clock clock;
 
     public JdbcDashboardTasks(
         JdbcTemplate jdbc,
         ObjectMapper mapper,
         AiTaskProperties properties,
-        PlatformTransactionManager transactionManager
+        PlatformTransactionManager transactionManager,
+        Clock clock
     ) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.retention =
@@ -75,11 +78,12 @@ public class JdbcDashboardTasks implements DashboardTasks {
             )
             .stream()
             .findFirst()
-            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Dashboard task not found"));
-        if (!state.expiresAt().isAfter(Instant.now())) throw error(
-            HttpStatus.GONE,
-            "Dashboard task expired"
-        );
+            .orElseThrow(() ->
+                AiAgentFailure.DASHBOARD_TASK_NOT_FOUND.because("Dashboard task not found")
+            );
+        if (
+            !state.expiresAt().isAfter(clock.instant())
+        ) throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
         return state;
     }
 
@@ -106,21 +110,21 @@ public class JdbcDashboardTasks implements DashboardTasks {
         boolean newBranch
     ) {
         if (expectedRevision != null && expectedRevision != state.revision()) {
-            throw error(HttpStatus.CONFLICT, "Dashboard task revision changed");
+            throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because("Dashboard task revision changed");
         }
-        if (!state.expiresAt().isAfter(Instant.now())) throw error(
-            HttpStatus.GONE,
-            "Dashboard task expired"
-        );
-        if (state.activeTurnId() != null) throw error(
-            HttpStatus.CONFLICT,
+        if (
+            !state.expiresAt().isAfter(clock.instant())
+        ) throw AiAgentFailure.DASHBOARD_TASK_EXPIRED.because("Dashboard task expired");
+        if (state.activeTurnId() != null) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
             "Dashboard turn in progress"
         );
         DashboardTaskState accepted;
         try {
             accepted = state.begin(turn.turnId(), turn.message());
         } catch (IllegalArgumentException failure) {
-            throw error(HttpStatus.UNPROCESSABLE_CONTENT, "Split work after thirty continuations");
+            throw AiAgentFailure.DASHBOARD_TASK_TOO_LONG.because(
+                "Split work after thirty continuations"
+            );
         }
         try {
             if (newBranch) {
@@ -137,7 +141,7 @@ public class JdbcDashboardTasks implements DashboardTasks {
                     json(state),
                     time(state.expiresAt()),
                     time(state.expiresAt().plus(retention)),
-                    time(Instant.now())
+                    time(clock.instant())
                 );
             }
             int changed = jdbc.update(
@@ -148,14 +152,13 @@ public class JdbcDashboardTasks implements DashboardTasks {
                 accepted.revision(),
                 json(accepted),
                 turn.turnId(),
-                time(Instant.now()),
+                time(clock.instant()),
                 state.branchId(),
                 state.userId(),
                 state.accountId(),
                 state.revision()
             );
-            if (changed != MATCHED_TASK_COUNT) throw error(
-                HttpStatus.CONFLICT,
+            if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
                 "Dashboard task revision changed"
             );
             jdbc.update(
@@ -176,7 +179,9 @@ public class JdbcDashboardTasks implements DashboardTasks {
             );
             return accepted;
         } catch (DuplicateKeyException duplicate) {
-            throw error(HttpStatus.CONFLICT, "Dashboard request already accepted");
+            throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
+                "Dashboard request already accepted"
+            );
         }
     }
 
@@ -189,15 +194,14 @@ public class JdbcDashboardTasks implements DashboardTasks {
             and account_id=? and revision=? and active_turn_id=?
             """,
             json(state),
-            time(Instant.now()),
+            time(clock.instant()),
             state.branchId(),
             state.userId(),
             state.accountId(),
             state.revision(),
             state.activeTurnId()
         );
-        if (changed != MATCHED_TASK_COUNT) throw error(
-            HttpStatus.CONFLICT,
+        if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
             "Dashboard turn is no longer active"
         );
     }
@@ -211,15 +215,14 @@ public class JdbcDashboardTasks implements DashboardTasks {
             where branch_id=? and user_id=? and account_id=? and revision=? and active_turn_id=?
             """,
             json(state),
-            time(Instant.now()),
+            time(clock.instant()),
             state.branchId(),
             state.userId(),
             state.accountId(),
             state.revision(),
             turn.turnId()
         );
-        if (changed != MATCHED_TASK_COUNT) throw error(
-            HttpStatus.CONFLICT,
+        if (changed != MATCHED_TASK_COUNT) throw AiAgentFailure.DASHBOARD_TASK_CONFLICT.because(
             "Dashboard turn is no longer active"
         );
         jdbc.update(
@@ -238,7 +241,7 @@ public class JdbcDashboardTasks implements DashboardTasks {
             "select turn_json from ai_dashboard_turns where status=? and lease_until<?",
             (row, index) -> read(row.getString(1), DashboardTurn.class),
             DashboardTurn.Status.PENDING.name(),
-            time(Instant.now())
+            time(clock.instant())
         );
         for (var turn : turns) {
             transactions.executeWithoutResult(transaction -> {
@@ -272,7 +275,7 @@ public class JdbcDashboardTasks implements DashboardTasks {
                 );
             });
         }
-        jdbc.update("delete from ai_dashboard_tasks where retain_until<?", time(Instant.now()));
+        jdbc.update("delete from ai_dashboard_tasks where retain_until<?", time(clock.instant()));
     }
 
     private String json(Object value) {
@@ -293,9 +296,5 @@ public class JdbcDashboardTasks implements DashboardTasks {
 
     private Timestamp time(Instant value) {
         return Timestamp.from(value);
-    }
-
-    private ResponseStatusException error(HttpStatus status, String message) {
-        return new ResponseStatusException(status, message);
     }
 }

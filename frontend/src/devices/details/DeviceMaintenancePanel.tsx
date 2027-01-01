@@ -1,3 +1,5 @@
+import { isOneOf } from "../../shared/valueMembership";
+import { MaintenanceStatus } from "../../maintenance/maintenanceContract";
 import { MaintenanceWindowStatus } from "../devicesApi";
 import { Trans, useTranslation } from "react-i18next";
 import { useDeviceMaintenanceActions } from "./useDeviceMaintenanceActions";
@@ -80,9 +82,11 @@ export function DeviceMaintenancePanel({
                 <Trans
                   i18nKey="devices.alertsAnalyticsMl"
                   values={{
-                    value0: window.suppressAlerts ? "suppressed" : "enabled",
-                    value1: window.excludeFromAnalytics ? "excluded" : "included",
-                    value2: window.excludeFromMl ? "excluded" : "included",
+                    value0: window.suppressAlerts ? t("devices.suppressed") : t("devices.enabled2"),
+                    value1: window.excludeFromAnalytics
+                      ? t("devices.excluded")
+                      : t("devices.included"),
+                    value2: window.excludeFromMl ? t("devices.excluded") : t("devices.included"),
                   }}
                 />
               </p>
@@ -97,7 +101,7 @@ export function DeviceMaintenancePanel({
                   {t("devices.finishNow")}
                 </button>
               ) : null}
-              {["ACTIVE", "SCHEDULED"].includes(window.status) ? (
+              {isOneOf(window.status, [MaintenanceStatus.ACTIVE, MaintenanceStatus.SCHEDULED]) ? (
                 <button
                   className="ghost-button"
                   disabled={workspace.isMaintenanceBusy}

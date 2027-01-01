@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.PrimaryAssistantProperties;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
 import com.voltcanary.aiagent.conversation.ConversationStore;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -24,7 +23,10 @@ import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import com.voltcanary.aiagent.service.PrimaryRuntime;
+import com.voltcanary.aiagent.settings.PrimaryAssistantProperties;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.security.UserRole;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -54,11 +56,7 @@ class PlanningSessionLifetimeTest {
         );
         var model = new com.voltcanary.aiagent.domain.AiModelConfig();
         model.setId(UUID.randomUUID());
-        var selected = new com.voltcanary.aiagent.llm.adapter.AiResolvedModel(
-            null,
-            model,
-            "unused"
-        );
+        var selected = new com.voltcanary.aiagent.llm.AiResolvedModel(null, model, "unused");
         when(models.resolve(user, null, null)).thenReturn(Optional.of(selected));
         when(runtime.engine(any(), eq(selected))).thenReturn(
             new PrimaryRuntime.Engine(turns, null, skills, "policy", "1")
@@ -68,19 +66,18 @@ class PlanningSessionLifetimeTest {
         var mapper = new ObjectMapper();
         var assistant = spy(
             new PrimaryAssistant(
-                new PrimaryAssistant.Ports(
-                    runtime,
-                    journal,
-                    null,
-                    null,
-                    null,
-                    models,
-                    null,
-                    authority,
-                    mapper,
-                    properties,
-                    null
-                )
+                runtime,
+                journal,
+                null,
+                null,
+                null,
+                models,
+                null,
+                authority,
+                mapper,
+                properties,
+                null,
+                Clock.systemUTC()
             )
         );
         var conversation = UUID.randomUUID();
@@ -177,19 +174,18 @@ class PlanningSessionLifetimeTest {
         var properties = new PrimaryAssistantProperties();
         properties.setEnabled(false);
         var assistant = new PrimaryAssistant(
-            new PrimaryAssistant.Ports(
-                runtime,
-                journal,
-                plans,
-                conversations,
-                reviews,
-                models,
-                null,
-                authority,
-                new ObjectMapper(),
-                properties,
-                null
-            )
+            runtime,
+            journal,
+            plans,
+            conversations,
+            reviews,
+            models,
+            null,
+            authority,
+            new ObjectMapper(),
+            properties,
+            null,
+            Clock.systemUTC()
         );
         UUID conversation = UUID.randomUUID(),
             plan = UUID.randomUUID(),
@@ -206,7 +202,7 @@ class PlanningSessionLifetimeTest {
         );
         when(plans.read(owner, plan)).thenReturn(state);
         when(plans.request(eq(owner), eq(plan), any())).thenThrow(
-            new IntentPlans.Rejected(404, "missing")
+            new IntentPlans.Rejected(FailureKind.NOT_FOUND, "missing")
         );
         var saved = mock(PlanResponse.class);
         when(saved.planId()).thenReturn(review);
@@ -260,19 +256,18 @@ class PlanningSessionLifetimeTest {
         var properties = new PrimaryAssistantProperties();
         properties.setEnabled(true);
         var assistant = new PrimaryAssistant(
-            new PrimaryAssistant.Ports(
-                runtime,
-                journal,
-                null,
-                null,
-                null,
-                models,
-                null,
-                authority,
-                new ObjectMapper(),
-                properties,
-                null
-            )
+            runtime,
+            journal,
+            null,
+            null,
+            null,
+            models,
+            null,
+            authority,
+            new ObjectMapper(),
+            properties,
+            null,
+            Clock.systemUTC()
         );
         var request = new ConversationContracts.Submit(
             UUID.randomUUID(),
@@ -289,7 +284,7 @@ class PlanningSessionLifetimeTest {
         var failure = assertThrows(IntentPlans.Rejected.class, () ->
             assistant.submit(user, UUID.randomUUID(), request, "Bearer fixture")
         );
-        assertEquals(401, failure.status());
+        assertEquals(FailureKind.UNAUTHENTICATED, failure.kind());
         assertEquals("ASSISTANT_SESSION_REFRESH_REQUIRED", failure.getMessage());
         verifyNoInteractions(models, runtime);
     }

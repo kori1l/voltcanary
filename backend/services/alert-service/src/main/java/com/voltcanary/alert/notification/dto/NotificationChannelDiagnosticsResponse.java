@@ -1,13 +1,14 @@
 package com.voltcanary.alert.notification.dto;
 
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import java.time.Instant;
 import java.util.UUID;
 
 public record NotificationChannelDiagnosticsResponse(
     UUID channelId,
     UUID accountId,
-    String channelType,
+    NotificationChannelType channelType,
     boolean enabled,
     boolean adapterRegistered,
     Instant lastSuccessfulDeliveryAt,

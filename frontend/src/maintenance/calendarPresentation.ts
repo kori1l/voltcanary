@@ -231,7 +231,7 @@ export function locationLabel(location: Location) {
   return [
     location.name,
     location.building,
-    location.floor ? `Floor ${location.floor}` : null,
+    location.floor ? t("devices.floorValue", { value0: location.floor }) : null,
     location.room,
   ]
     .filter(Boolean)

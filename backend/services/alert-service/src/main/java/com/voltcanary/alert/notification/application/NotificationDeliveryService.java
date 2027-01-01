@@ -4,7 +4,6 @@ import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
-import com.voltcanary.alert.service.RuleDestinations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -18,6 +17,7 @@ public class NotificationDeliveryService implements AlertNotificationPort {
     private final RuleDestinations destinations;
     private final NotificationAttemptService attemptService;
     private final NotificationDeliveryWorker worker;
+    private final NotificationEligibility eligibility;
 
     @Override
     public void alertCreated(AlertNotificationRequest request) {
@@ -43,7 +43,7 @@ public class NotificationDeliveryService implements AlertNotificationPort {
             .filter(
                 channel ->
                     !AlertTypeNames.CONFIGURABLE_RULE.equals(request.alertType()) ||
-                    worker.allowsRecipient(channel, request)
+                    eligibility.allowsRecipient(channel, request)
             )
             .forEach(channel -> attemptService.createPendingAttempt(request, channel));
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

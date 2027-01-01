@@ -1,6 +1,5 @@
 package com.voltcanary.vcl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,7 +14,6 @@ public record VclCoverageSearch(
     long minimumCheckpoint
 ) {
     private static final VclParser PARSER = new VclParser();
-    private static final ObjectMapper MAPPER = new ObjectMapper();
     public static final Duration MAX_INTERVAL = Duration.ofDays(34);
 
     public VclCoverageSearch {
@@ -44,12 +42,12 @@ public record VclCoverageSearch(
     }
 
     public byte[] bytes() {
-        var body = MAPPER.createObjectNode()
+        var body = VclJson.PLAIN.createObjectNode()
             .put("generation", generation.toString())
             .put("from", from.toString())
             .put("until", until.toString())
             .put("minimumCheckpoint", Long.toString(minimumCheckpoint));
-        body.set("pin", MAPPER.valueToTree(pin));
+        body.set("pin", VclJson.PLAIN.valueToTree(pin));
         return VclCanonical.encode(body).getBytes(StandardCharsets.UTF_8);
     }
 

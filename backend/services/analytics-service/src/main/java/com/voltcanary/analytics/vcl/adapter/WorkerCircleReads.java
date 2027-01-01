@@ -1,19 +1,20 @@
 package com.voltcanary.analytics.vcl.adapter;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
+import com.voltcanary.analytics.vcl.RuleDeployment;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCircleRevision;
 import com.voltcanary.vcl.VclException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -25,38 +26,31 @@ final class WorkerCircleReads {
         20
     );
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final WorkerGrantReads grants;
     private final ConfigurableOwnerReads owner;
     private final VclWorkerAssertion signer;
 
     WorkerCircleReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerGrantReads grants,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         VclWorkerIdentityProperties identity
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         this.grants = grants;
         var target = properties.getDeviceService();
         owner = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("device-service");
     }
 
-    SpatialFeatureSnapshot read(
-        JdbcRuleDeployments.Deployment deployment,
-        UUID zone,
-        long revision,
-        String scope
-    ) {
+    SpatialFeatureSnapshot read(RuleDeployment deployment, UUID zone, long revision, String scope) {
         return read(deployment, zone, revision, scope, false);
     }
 
     SpatialFeatureSnapshot current(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID zone,
         long revision,
         String scope
@@ -71,7 +65,7 @@ final class WorkerCircleReads {
     }
 
     private SpatialFeatureSnapshot read(
-        JdbcRuleDeployments.Deployment deployment,
+        RuleDeployment deployment,
         UUID zone,
         long revision,
         String scope,
@@ -80,19 +74,13 @@ final class WorkerCircleReads {
         if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
         if (!deployment.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
         renew(deployment);
-        var bundle = bundles
-            .find(deployment.account(), deployment.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(deployment.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(deployment);
         var pins = bundle.json().at("/ownerValidation/execution/resourceRevisions");
         String expected = null;
         long selected = 0;
         for (var pin : pins) {
             if (
-                "SPATIAL_FEATURE".equals(pin.path("kind").textValue()) &&
+                ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind")) &&
                 zone.toString().equals(pin.path("id").textValue()) &&
                 (revision == 0 || revision == pin.path("revision").longValue())
             ) {
@@ -161,7 +149,7 @@ final class WorkerCircleReads {
         }
     }
 
-    private void renew(JdbcRuleDeployments.Deployment expected) {
+    private void renew(RuleDeployment expected) {
         grants.read(expected.account(), expected.epoch());
         if (
             deployments

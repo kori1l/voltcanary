@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MlFeatureSnapshotResponse } from "../../../analytics/mlModuleApi";
+import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
 import { trainingBlockReason } from "./useTrainingDraft";
 
 const failureSnapshot: MlFeatureSnapshotResponse = {

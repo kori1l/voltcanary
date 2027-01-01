@@ -4,14 +4,17 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.common.web.InternalServiceToken;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,12 +25,19 @@ import org.springframework.web.client.RestClientResponseException;
 @Slf4j
 public class MlClient {
 
+    /** The ML service receives times as epoch seconds; the application mapper writes text. */
+    private static final ObjectMapper EPOCH_TIME_JSON = new ObjectMapper().findAndRegisterModules();
+
+    private static final String TRAINING_DURATION = "analytics.ml.training.worker.request.duration";
+    private static final String TRAINING_FAILURES = "analytics.ml.training.worker.request.failures";
+    private static final String INFERENCE_DURATION = "analytics.ml.inference.duration";
+    private static final String INFERENCE_FAILURES = "analytics.ml.inference.failures";
+
     private final RestClient restClient;
     private final RestClient trainingClient;
     private final MeterRegistry meterRegistry;
     private final String internalServiceToken;
     private final String internalServiceName;
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     public MlClient(
         @Qualifier("mlRestClientBuilder") RestClient.Builder restClientBuilder,
@@ -64,44 +74,18 @@ public class MlClient {
         Timer.Sample sample = Timer.start(meterRegistry);
         String correlationId = UUID.randomUUID().toString();
         try {
-            String body = objectMapper.writeValueAsString(request);
-            MlTrainingResponse response = trainingClient
-                .post()
-                .uri("/train")
-                .contentType(MediaType.APPLICATION_JSON)
-                .headers(headers -> {
-                    headers.set("X-Correlation-Id", correlationId);
-                    headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
-                })
-                .body(body)
-                .retrieve()
-                .body(MlTrainingResponse.class);
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.worker.request.duration",
-                    "status",
-                    "success"
-                )
+            String body = EPOCH_TIME_JSON.writeValueAsString(request);
+            MlTrainingResponse response = post(
+                trainingClient,
+                "/train",
+                body,
+                identity(correlationId),
+                MlTrainingResponse.class
             );
+            sample.stop(meterRegistry.timer(TRAINING_DURATION, "status", "success"));
             return response;
         } catch (JsonProcessingException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.training.worker.request.failures",
-                    "reason",
-                    exception.getClass().getSimpleName()
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.worker.request.duration",
-                    "status",
-                    "failure"
-                )
-            );
+            trainingFailed(sample, exception);
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} reason={} phase=serialize runId={} correlationId={}",
                 request.datasetVersionId(),
@@ -109,22 +93,8 @@ public class MlClient {
                 request.trainingRunId(),
                 correlationId
             );
-            return null;
         } catch (RestClientResponseException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.training.worker.request.failures",
-                    "reason",
-                    exception.getClass().getSimpleName()
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.worker.request.duration",
-                    "status",
-                    "failure"
-                )
-            );
+            trainingFailed(sample, exception);
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} status={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
@@ -132,22 +102,8 @@ public class MlClient {
                 request.trainingRunId(),
                 correlationId
             );
-            return null;
         } catch (RestClientException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.training.worker.request.failures",
-                    "reason",
-                    exception.getClass().getSimpleName()
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.training.worker.request.duration",
-                    "status",
-                    "failure"
-                )
-            );
+            trainingFailed(sample, exception);
             log.warn(
                 "mlTrainingRequestFailed datasetVersionId={} reason={} phase=request runId={} correlationId={}",
                 request.datasetVersionId(),
@@ -155,8 +111,15 @@ public class MlClient {
                 request.trainingRunId(),
                 correlationId
             );
-            return null;
         }
+        return null;
+    }
+
+    private void trainingFailed(Timer.Sample sample, Exception exception) {
+        meterRegistry
+            .counter(TRAINING_FAILURES, "reason", exception.getClass().getSimpleName())
+            .increment();
+        sample.stop(meterRegistry.timer(TRAINING_DURATION, "status", "failure"));
     }
 
     public MlInferenceResponse requestPrediction(
@@ -180,7 +143,7 @@ public class MlClient {
         Timer.Sample sample = Timer.start(meterRegistry);
         String correlationId = UUID.randomUUID().toString();
         try {
-            String body = objectMapper.writeValueAsString(
+            String body = EPOCH_TIME_JSON.writeValueAsString(
                 new MlInferenceRequest(
                     deviceId,
                     timestamp,
@@ -191,20 +154,13 @@ public class MlClient {
                     modelPreference
                 )
             );
-            MlInferenceResponse response = restClient
-                .post()
-                .uri("/inference")
-                .contentType(MediaType.APPLICATION_JSON)
-                .headers(headers -> {
-                    headers.set("X-Correlation-Id", correlationId);
-                    headers.set("X-Source-Service", internalServiceName);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
-                })
-                .body(body)
-                .retrieve()
-                .body(MlInferenceResponse.class);
+            MlInferenceResponse response = post(
+                restClient,
+                "/inference",
+                body,
+                identity(correlationId),
+                MlInferenceResponse.class
+            );
             if (response != null && !deviceId.equals(response.deviceId())) {
                 throw new RestClientException(
                     "ML inference response device does not match request"
@@ -212,7 +168,7 @@ public class MlClient {
             }
             sample.stop(
                 meterRegistry.timer(
-                    "analytics.ml.inference.duration",
+                    INFERENCE_DURATION,
                     "status",
                     response == null || response.predictionStatus() == null
                         ? "success"
@@ -223,84 +179,83 @@ public class MlClient {
             );
             return response;
         } catch (JsonProcessingException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.inference.failures",
-                    "reason",
-                    exception.getClass().getSimpleName(),
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.inference.duration",
-                    "status",
-                    "failure",
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-            );
+            inferenceFailed(sample, exception, modelPreference);
             log.warn(
                 "mlInferenceFailed deviceId={} reason={} phase=serialize correlationId={}",
                 deviceId,
                 MlRequestDiagnostics.causes(exception),
                 correlationId
             );
-            return null;
         } catch (RestClientResponseException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.inference.failures",
-                    "reason",
-                    exception.getClass().getSimpleName(),
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.inference.duration",
-                    "status",
-                    "failure",
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-            );
+            inferenceFailed(sample, exception, modelPreference);
             log.warn(
                 "mlInferenceFailed deviceId={} status={} phase=request correlationId={}",
                 deviceId,
                 exception.getStatusCode(),
                 correlationId
             );
-            return null;
         } catch (RestClientException exception) {
-            meterRegistry
-                .counter(
-                    "analytics.ml.inference.failures",
-                    "reason",
-                    exception.getClass().getSimpleName(),
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-                .increment();
-            sample.stop(
-                meterRegistry.timer(
-                    "analytics.ml.inference.duration",
-                    "status",
-                    "failure",
-                    "modelVersionId",
-                    modelVersionId(modelPreference, null)
-                )
-            );
+            inferenceFailed(sample, exception, modelPreference);
             log.warn(
                 "mlInferenceFailed deviceId={} reason={} phase=request correlationId={}",
                 deviceId,
                 MlRequestDiagnostics.causes(exception),
                 correlationId
             );
-            return null;
         }
+        return null;
+    }
+
+    private void inferenceFailed(
+        Timer.Sample sample,
+        Exception exception,
+        MlInferenceModelPreference modelPreference
+    ) {
+        String modelVersion = modelVersionId(modelPreference, null);
+        meterRegistry
+            .counter(
+                INFERENCE_FAILURES,
+                "reason",
+                exception.getClass().getSimpleName(),
+                "modelVersionId",
+                modelVersion
+            )
+            .increment();
+        sample.stop(
+            meterRegistry.timer(
+                INFERENCE_DURATION,
+                "status",
+                "failure",
+                "modelVersionId",
+                modelVersion
+            )
+        );
+    }
+
+    /** Sends one body with the identity of this service. */
+    private static <T> T post(
+        RestClient client,
+        String path,
+        String body,
+        Consumer<HttpHeaders> headers,
+        Class<T> response
+    ) {
+        return client
+            .post()
+            .uri(path)
+            .contentType(MediaType.APPLICATION_JSON)
+            .headers(headers)
+            .body(body)
+            .retrieve()
+            .body(response);
+    }
+
+    private Consumer<HttpHeaders> identity(String correlationId) {
+        return headers -> {
+            headers.set("X-Correlation-Id", correlationId);
+            headers.set("X-Source-Service", internalServiceName);
+            headers.set(InternalServiceToken.HEADER, internalServiceToken);
+        };
     }
 
     private String modelVersionId(

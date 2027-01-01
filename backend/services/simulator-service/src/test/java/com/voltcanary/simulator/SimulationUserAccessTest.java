@@ -1,5 +1,6 @@
 package com.voltcanary.simulator;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.simulator.config.SimulationTargetProperties;
 import com.voltcanary.simulator.domain.SimulationRun;
 import com.voltcanary.simulator.repository.SimulationRunRepository;
@@ -18,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.server.ResponseStatusException;
 
 class SimulationUserAccessTest {
 
@@ -48,18 +50,13 @@ class SimulationUserAccessTest {
             .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         access.requireRun("Bearer current", runId);
         assertThatThrownBy(() -> access.requireRun("Bearer revoked", runId)).isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            failure ->
-                org.assertj.core.api.Assertions.assertThat(failure.getStatusCode()).isEqualTo(
-                    HttpStatus.NOT_FOUND
-                )
+            ApplicationFailure.class,
+            failure -> assertThat(failure.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         assertThatThrownBy(() ->
             access.requireDevice("Bearer current", device)
-        ).isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-            org.assertj.core.api.Assertions.assertThat(failure.getStatusCode()).isEqualTo(
-                HttpStatus.SERVICE_UNAVAILABLE
-            )
+        ).isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+            assertThat(failure.kind()).isEqualTo(FailureKind.UNAVAILABLE)
         );
         server.verify();
     }

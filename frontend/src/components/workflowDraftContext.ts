@@ -12,16 +12,14 @@ export function markWorkflowDraftSaved(id: string) {
 }
 export function useWorkflowDraft(dirty: boolean, discard: () => void, resetWhenClean = true) {
   const guard = useContext(WorkflowDraftContext);
+  const register = guard?.register;
+  const registerReset = guard?.registerReset;
   const id = useId();
   const callback = useRef(discard);
   callback.current = discard;
   useEffect(
-    () =>
-      dirty || resetWhenClean ? guard?.registerReset(id, () => callback.current()) : undefined,
-    [dirty, resetWhenClean, guard?.registerReset, id],
+    () => (dirty || resetWhenClean ? registerReset?.(id, () => callback.current()) : undefined),
+    [dirty, resetWhenClean, registerReset, id],
   );
-  useEffect(
-    () => (dirty && guard ? guard.register(id, () => {}) : undefined),
-    [dirty, guard?.register, id],
-  );
+  useEffect(() => (dirty ? register?.(id, () => {}) : undefined), [dirty, register, id]);
 }

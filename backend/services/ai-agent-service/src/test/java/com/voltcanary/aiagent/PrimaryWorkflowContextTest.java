@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
@@ -13,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardPlanningContext;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.UUID;
@@ -39,7 +39,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         var deviceIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
         when(dashboards.enrich(any(), any(), eq(f.session.authorization()))).thenAnswer(call -> {
@@ -116,7 +117,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         String reference = UUID.randomUUID().toString();
         String device = UUID.randomUUID().toString();
@@ -210,7 +212,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         var oldAction = new com.voltcanary.aiagent.model.AgentAction(
             UUID.randomUUID(),
@@ -398,7 +401,8 @@ class PrimaryWorkflowContextTest {
             new AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
             mock(PrimaryOrchestrationJournal.class),
-            f.jdbc
+            f.jdbc,
+            f.clock
         );
         String device = UUID.randomUUID().toString();
         var models = new OrchestrationPorts.Models() {

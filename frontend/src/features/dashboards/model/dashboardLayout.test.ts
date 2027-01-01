@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blankDashboard, moveWidget, normalizeLayouts, resizeWidget } from "./dashboardLayout";
+import { blankDashboard, normalizeLayouts } from "./dashboardLayout";
+import { moveWidget, resizeWidget } from "./dashboardLayoutCommands";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 import { safeDefinition, readRecovery, writeRecovery } from "./dashboardRecovery";
 import { clearTokens, setSession } from "../../../api/client";

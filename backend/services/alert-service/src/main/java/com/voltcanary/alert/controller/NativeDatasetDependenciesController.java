@@ -2,7 +2,7 @@ package com.voltcanary.alert.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.alert.config.AlertInternalServiceAuth;
-import com.voltcanary.alert.configurable.adapter.NativeDatasetDependencies;
+import com.voltcanary.alert.configurable.port.DatasetDependencies;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class NativeDatasetDependenciesController {
 
-    private final NativeDatasetDependencies dependencies;
+    private final DatasetDependencies dependencies;
     private final AlertInternalServiceAuth auth;
 
     @GetMapping("/internal/native-datasets/{dataset}/dependencies")

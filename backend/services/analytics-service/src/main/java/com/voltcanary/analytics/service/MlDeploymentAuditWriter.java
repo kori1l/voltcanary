@@ -2,15 +2,16 @@ package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlDeploymentAuditEvent;
 import com.voltcanary.analytics.repository.MlDeploymentAuditEventRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -18,6 +19,7 @@ public class MlDeploymentAuditWriter {
 
     private final MlDeploymentAuditEventRepository auditRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public void audit(
         UUID accountId,
@@ -35,7 +37,7 @@ public class MlDeploymentAuditWriter {
         event.setAction(action);
         event.setDetailsJson(writeJson(details));
         event.setActorId(actorId);
-        event.setCreatedAt(Instant.now());
+        event.setCreatedAt(clock.instant());
         auditRepository.save(event);
     }
 
@@ -43,8 +45,8 @@ public class MlDeploymentAuditWriter {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
+            throw new ApplicationFailure(
+                AnalyticsFailure.METADATA_NOT_SERIALIZABLE,
                 "Could not serialize ML registry audit details"
             );
         }

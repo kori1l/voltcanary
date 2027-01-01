@@ -3,6 +3,7 @@ package com.voltcanary.analytics.anomaly;
 import com.voltcanary.analytics.baseline.BaselineStats;
 import com.voltcanary.analytics.config.AnalyticsRuleProperties;
 import com.voltcanary.analytics.domain.Anomaly;
+import com.voltcanary.analytics.domain.FindingStatus;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -16,10 +17,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class AnomalyDetector {
-
-    public static final String POWER_SPIKE_RULE = "POWER_SPIKE";
-    public static final String CONSUMPTION_GROWTH_RULE = "CONSUMPTION_GROWTH";
-    public static final String LONG_CYCLE_RULE = "LONG_CYCLE";
 
     private final AnalyticsRuleProperties rules;
 
@@ -87,7 +84,7 @@ public class AnomalyDetector {
             anomalies.add(
                 anomaly(
                     deviceId,
-                    POWER_SPIKE_RULE,
+                    BuiltInAnomalyRule.POWER_SPIKE,
                     rule.getSeverity(),
                     rule.getScore(),
                     "A power spike was detected above the normal range. Check device load and power conditions.",
@@ -120,7 +117,7 @@ public class AnomalyDetector {
             anomalies.add(
                 anomaly(
                     deviceId,
-                    CONSUMPTION_GROWTH_RULE,
+                    BuiltInAnomalyRule.CONSUMPTION_GROWTH,
                     rule.getSeverity(),
                     rule.getScore(),
                     "Average consumption increased compared to baseline. Check operating mode and external conditions. If the anomaly repeats, maintenance is recommended.",
@@ -155,7 +152,7 @@ public class AnomalyDetector {
             anomalies.add(
                 anomaly(
                     deviceId,
-                    LONG_CYCLE_RULE,
+                    BuiltInAnomalyRule.LONG_CYCLE,
                     rule.getSeverity(),
                     rule.getScore(),
                     "Power stayed above the normal range for an extended portion of the window.",
@@ -174,7 +171,7 @@ public class AnomalyDetector {
 
     private Anomaly anomaly(
         UUID deviceId,
-        String ruleId,
+        BuiltInAnomalyRule rule,
         String severity,
         double score,
         String description,
@@ -183,6 +180,7 @@ public class AnomalyDetector {
         String inputHash,
         Instant now
     ) {
+        String ruleId = rule.name();
         Anomaly anomaly = new Anomaly();
         anomaly.setId(
             UUID.nameUUIDFromBytes(
@@ -209,7 +207,7 @@ public class AnomalyDetector {
         anomaly.setWindowStart(windowStart);
         anomaly.setWindowEnd(windowEnd);
         anomaly.setInputHash(inputHash);
-        anomaly.setStatus("ACTIVE");
+        anomaly.setStatus(FindingStatus.ACTIVE);
         anomaly.setDetectedAt(now);
         return anomaly;
     }

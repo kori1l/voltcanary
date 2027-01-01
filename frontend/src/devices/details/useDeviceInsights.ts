@@ -27,6 +27,7 @@ export function useDeviceInsights(
   const { baseline, risk, anomalies, recommendations, prediction } = analytics;
   const riskInsight = getRiskInsight(risk, anomalies, recommendations);
   const latestAnomaly = anomalies[0] ?? null;
+  const latestTimestamp = latest?.timestamp ?? null;
   const telemetryOverview = useMemo(() => {
     if (!deviceId || !chartTimeWindow) {
       return null;
@@ -34,7 +35,7 @@ export function useDeviceInsights(
     return mapTelemetryOverview({
       deviceId,
       charts,
-      latestTimestamp: latest?.timestamp ?? null,
+      latestTimestamp,
       selectedMetricKeys: selectedChartMetricKeys,
       range: {
         from: chartTimeWindow.from,
@@ -47,11 +48,10 @@ export function useDeviceInsights(
   }, [
     deviceId,
     charts,
-    latest?.timestamp,
+    latestTimestamp,
     selectedChartMetricKeys,
     chartTimeRange,
-    chartTimeWindow?.from,
-    chartTimeWindow?.to,
+    chartTimeWindow,
     baseline,
     anomalies,
   ]);

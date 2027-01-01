@@ -1,5 +1,12 @@
+import { DeviceStatus, listDevices, type Device } from "../devices/devicesApi";
+import { AssistantContextPicker } from "./AssistantContextPicker";
+import { AssistantHistoryMenu, AssistantLayoutMenu } from "./AssistantWindowMenus";
+import { isOneOf } from "../shared/valueMembership";
+import { startedPlanStatuses } from "./planPolicy";
+import { DashboardTaskSummaryStatus, ConversationResourceStatus } from "./aiAgentApi";
+import { ConversationRequestStatus } from "./conversationProtocol";
 import { UsageAllowance } from "../shared/UsageAllowance";
-import { t } from "../i18n";
+import { t as translate, t } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { AssistantReviewHistory } from "./AssistantReviewHistory";
 import { AssistantPlanProgress } from "./AssistantPlanProgress";
@@ -10,21 +17,16 @@ import { AssistantTurnTrace, AssistantTraceProgress } from "./AssistantTurnTrace
 import { DashboardCreationPreview } from "./DashboardCreationPreview";
 import {
   ArrowUp,
-  Check,
   ChevronDown,
-  History,
-  Maximize2,
   Minus,
   PanelRight,
-  PictureInPicture2,
   Plus,
   Sparkles,
   SquarePen,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { useLocation } from "react-router-dom";
-import { listDevices, type Device } from "../devices/devicesApi";
 import { PlanReview } from "./PlanReview";
 import { useAssistantConversation } from "./useAssistantConversation";
 import { assistantDefaultReply } from "./assistantDefaultReply";
@@ -32,11 +34,15 @@ import { useAssistantAutoReply } from "./useAssistantAutoReply";
 import {
   readAssistantWindow,
   saveAssistantWindow,
-  type AssistantWindowMode,
-  type AssistantWindowPosition,
+  AssistantWindowMode,
+  AssistantWindowPosition,
 } from "./assistantWindowState";
 import "./assistant.css";
 import { buildAssistantContext } from "./assistantContext";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
+
+const AssistantMenu = { LAYOUT: "layout", HISTORY: "history", CONTEXT: "context" } as const;
+type AssistantMenu = (typeof AssistantMenu)[keyof typeof AssistantMenu];
 
 const suggestions = () => [
   t("aiAgent.whichDevicesNeedAttention"),
@@ -48,21 +54,22 @@ export function AssistantDrawer() {
   const location = useLocation();
   const [open, setOpen] = useState(location.pathname === "/ai-agent");
   const [preferences, setPreferences] = useState(readAssistantWindow);
-  const [menu, setMenu] = useState<"layout" | "history" | "context" | null>(null);
+  const [menu, setMenu] = useState<AssistantMenu | null>(null);
   const [devices, setDevices] = useState<Device[]>([]),
     [deviceError, setDeviceError] = useState<string | null>(null);
   const [executing, setExecuting] = useState(false);
   const assistant = useAssistantConversation(),
     { conversation, busy } = assistant;
-  const locked = busy || executing || conversation.pendingStatus === "PENDING";
+  const locked =
+    busy || executing || conversation.pendingStatus === ConversationRequestStatus.PENDING;
   const repeatsDefault = conversation.plan?.clarification?.missingFields.some((field) =>
     conversation.autoAnsweredFields?.includes(field),
   );
   const defaultReply =
     !conversation.allowAutoReply ||
     repeatsDefault ||
-    conversation.task?.status === "FAILED" ||
-    conversation.task?.status === "PENDING"
+    conversation.task?.status === DashboardTaskSummaryStatus.FAILED ||
+    conversation.task?.status === ConversationRequestStatus.PENDING
       ? null
       : assistantDefaultReply(conversation.plan);
   const autoReply = useAssistantAutoReply(
@@ -84,19 +91,20 @@ export function AssistantDrawer() {
     window.addEventListener("voltcanary:open-assistant", show);
     return () => window.removeEventListener("voltcanary:open-assistant", show);
   }, []);
+  const startConversation = useEffectEvent(assistant.newConversation);
   useEffect(() => {
     if (location.pathname !== "/ai-agent") return;
     setOpen(true);
     const { searchParams, deviceId } = buildAssistantContext(location.pathname, location.search);
     if (searchParams.workflow === "dashboard" && deviceId)
-      assistant.newConversation(
+      startConversation(
         { deviceId },
-        t("aiAgent.createAPersonalDashboardForTheSelectedDeviceSuggestA"),
+        translate("aiAgent.createAPersonalDashboardForTheSelectedDeviceSuggestA"),
       );
     if (searchParams.workflow === "source-mapping" && searchParams.sourceBinding)
-      assistant.newConversation(
+      startConversation(
         { sourceBinding: searchParams.sourceBinding },
-        t("aiAgent.prepareAMappingOfTheSelectedSourceToABoolean"),
+        translate("aiAgent.prepareAMappingOfTheSelectedSourceToABoolean"),
       );
   }, [location.pathname, location.search]);
   useEffect(() => {
@@ -104,9 +112,9 @@ export function AssistantDrawer() {
     else if (wasOpen.current) launcher.current?.focus();
     wasOpen.current = open;
   }, [open]);
-  useEffect(() => {
+  useTriggeredEffect([conversation.turns.length], [], () => {
     if (content.current) content.current.scrollTop = content.current.scrollHeight;
-  }, [conversation.turns.length]);
+  });
   useEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => {
@@ -131,15 +139,15 @@ export function AssistantDrawer() {
     return () => document.removeEventListener("pointerdown", outside);
   }, [menu]);
   useEffect(() => {
-    if (menu !== "context") return;
+    if (menu !== AssistantMenu.CONTEXT) return;
     const controller = new AbortController();
     setDeviceError(null);
-    void listDevices({ status: "ACTIVE", limit: 100 }, controller.signal)
+    void listDevices({ status: DeviceStatus.ACTIVE, limit: 100 }, controller.signal)
       .then(setDevices)
       .catch((error) => {
         if (!controller.signal.aborted)
           setDeviceError(
-            error instanceof Error ? error.message : t("aiAgent.deviceListUnavailable"),
+            error instanceof Error ? error.message : translate("aiAgent.deviceListUnavailable"),
           );
       });
     return () => controller.abort();
@@ -150,7 +158,10 @@ export function AssistantDrawer() {
   ) {
     const next = {
       mode,
-      position: mode === "sidebar" && position === "center" ? ("right" as const) : position,
+      position:
+        mode === AssistantWindowMode.SIDEBAR && position === AssistantWindowPosition.CENTER
+          ? AssistantWindowPosition.RIGHT
+          : position,
     };
     setPreferences(next);
     saveAssistantWindow(next);
@@ -183,8 +194,8 @@ export function AssistantDrawer() {
               type="button"
               id={headingId}
               aria-label={t("aiAgent.conversationHistory")}
-              onClick={() => setMenu(menu === "history" ? null : "history")}
-              aria-expanded={menu === "history"}
+              onClick={() => setMenu(menu === AssistantMenu.HISTORY ? null : AssistantMenu.HISTORY)}
+              aria-expanded={menu === AssistantMenu.HISTORY}
             >
               <span>{conversation.title}</span>
               <ChevronDown size={14} />
@@ -208,9 +219,9 @@ export function AssistantDrawer() {
               type="button"
               className="ghost-button"
               aria-label={t("aiAgent.viewAndPosition")}
-              aria-expanded={menu === "layout"}
+              aria-expanded={menu === AssistantMenu.LAYOUT}
               title={t("aiAgent.viewAndPosition")}
-              onClick={() => setMenu(menu === "layout" ? null : "layout")}
+              onClick={() => setMenu(menu === AssistantMenu.LAYOUT ? null : AssistantMenu.LAYOUT)}
             >
               <PanelRight size={17} />
             </button>
@@ -227,92 +238,20 @@ export function AssistantDrawer() {
               <Minus size={18} />
             </button>
           </div>
-          {menu === "layout" ? (
-            <div className="assistant-window-menu" aria-label={t("aiAgent.assistantView")}>
-              <small>{t("aiAgent.assistantView")}</small>
-              {(
-                [
-                  ["sidebar", t("aiAgent.sidebar"), PanelRight],
-                  ["floating", t("aiAgent.floatingWindow"), PictureInPicture2],
-                  ["expanded", t("aiAgent.expand"), Maximize2],
-                ] as const
-              ).map(([mode, label, Icon]) => (
-                <button
-                  type="button"
-                  key={mode}
-                  aria-pressed={preferences.mode === mode}
-                  onClick={() => {
-                    presentation(mode);
-                    setMenu(null);
-                  }}
-                >
-                  <Icon size={16} />
-                  {label}
-                  {preferences.mode === mode ? <Check size={14} /> : null}
-                </button>
-              ))}
-              <hr />
-              <small>{t("aiAgent.position")}</small>
-              <div className="assistant-position-options">
-                {(
-                  [
-                    ["left", t("aiAgent.left")],
-                    ["center", t("aiAgent.center")],
-                    ["right", t("aiAgent.right")],
-                  ] as const
-                ).map(([position, label]) => (
-                  <button
-                    type="button"
-                    key={position}
-                    aria-pressed={preferences.position === position}
-                    disabled={
-                      preferences.mode === "expanded" ||
-                      (preferences.mode === "sidebar" && position === "center")
-                    }
-                    onClick={() => presentation(preferences.mode, position)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {menu === AssistantMenu.LAYOUT ? (
+            <AssistantLayoutMenu
+              preferences={preferences}
+              onChange={presentation}
+              onClose={() => setMenu(null)}
+            />
           ) : null}
-          {menu === "history" ? (
-            <div className="assistant-window-menu assistant-history-menu">
-              <small>{t("aiAgent.conversations")}</small>
-              {assistant.history.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  disabled={busy || executing}
-                  onClick={() => {
-                    void assistant.select(item.id);
-                    setMenu(null);
-                  }}
-                >
-                  <History size={15} />
-                  {item.title}
-                </button>
-              ))}
-              {assistant.hasMoreHistory ? (
-                <button type="button" disabled={busy} onClick={() => void assistant.moreHistory()}>
-                  {t("aiAgent.loadMore")}
-                </button>
-              ) : null}
-              {!assistant.history.length ? <p>{t("aiAgent.noPreviousConversationsYet")}</p> : null}
-              {assistant.canRecover ? (
-                <button
-                  type="button"
-                  disabled={locked}
-                  onClick={() => {
-                    void assistant.recover();
-                    setMenu(null);
-                  }}
-                >
-                  {t("aiAgent.restoreLastTask")}
-                </button>
-              ) : null}
-            </div>
+          {menu === AssistantMenu.HISTORY ? (
+            <AssistantHistoryMenu
+              assistant={assistant}
+              selectionDisabled={busy || executing}
+              locked={locked}
+              onClose={() => setMenu(null)}
+            />
           ) : null}
         </header>
         <div ref={content} className="assistant-window-content">
@@ -358,13 +297,13 @@ export function AssistantDrawer() {
                     <AssistantTurnTrace
                       conversationId={conversation.id}
                       turnId={turn.turnId}
-                      pending={conversation.pendingStatus === "PENDING"}
+                      pending={conversation.pendingStatus === ConversationRequestStatus.PENDING}
                     />
                   ) : null}
                   {turn.role === "assistant" &&
                   index === conversation.turns.length - 1 &&
                   conversation.plan &&
-                  conversation.resourceStatus !== "UNAVAILABLE" ? (
+                  conversation.resourceStatus !== ConversationResourceStatus.UNAVAILABLE ? (
                     <>
                       <AssistantReviewHistory
                         ids={conversation.reviewIds ?? []}
@@ -374,9 +313,7 @@ export function AssistantDrawer() {
                         disabled={
                           locked ||
                           !!conversation.plan.execution ||
-                          ["SUCCESS", "RUNNING", "UNKNOWN", "PARTIAL_SUCCESS"].includes(
-                            conversation.plan.executionStatus ?? "",
-                          )
+                          isOneOf(conversation.plan.executionStatus, startedPlanStatuses)
                         }
                         onSelect={(index) => {
                           autoReply.cancel();
@@ -458,11 +395,11 @@ export function AssistantDrawer() {
                 : t("aiAgent.retryLoadingHistory")}
             </button>
           ) : null}
-          {conversation.pendingStatus === "PENDING" ? (
+          {conversation.pendingStatus === ConversationRequestStatus.PENDING ? (
             <p role="status">{t("aiAgent.messageSavedWaitingForTheRequestToFinish")}</p>
           ) : null}
-          {conversation.resourceStatus === "UNAVAILABLE" ||
-          conversation.resourceStatus === "EXPIRED" ? (
+          {conversation.resourceStatus === ConversationResourceStatus.UNAVAILABLE ||
+          conversation.resourceStatus === ConversationResourceStatus.EXPIRED ? (
             <p role="status">{t("aiAgent.theLinkedTaskIsUnavailableOrExpiredHistoryHasBeen")}</p>
           ) : null}
           {!assistant.draftSaved && conversation.draft ? (
@@ -490,44 +427,16 @@ export function AssistantDrawer() {
             </button>
           </div>
         ) : null}
-        {menu === "context" ? (
-          <div className="assistant-context-picker">
-            <strong>{t("aiAgent.newConversationContext")}</strong>
-            {conversation.turns.length ? (
-              <p>{t("aiAgent.startANewConversationToChangeTheDevice")}</p>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const page = buildAssistantContext(location.pathname, location.search);
-                    assistant.patch({
-                      context: {
-                        ...page.searchParams,
-                        ...(page.deviceId ? { deviceId: page.deviceId } : {}),
-                      },
-                    });
-                    setMenu(null);
-                  }}
-                >
-                  {t("aiAgent.addCurrentPageContext")}
-                </button>
-                {deviceError ? <p role="alert">{deviceError}</p> : null}
-                {devices.map((device) => (
-                  <button
-                    type="button"
-                    key={device.id}
-                    onClick={() => {
-                      assistant.patch({ context: { deviceId: device.id } });
-                      setMenu(null);
-                    }}
-                  >
-                    {device.name}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
+        {menu === AssistantMenu.CONTEXT ? (
+          <AssistantContextPicker
+            started={conversation.turns.length > 0}
+            devices={devices}
+            error={deviceError}
+            onSelect={(context) => {
+              assistant.patch({ context });
+              setMenu(null);
+            }}
+          />
         ) : null}
         <form
           className="assistant-window-compose"
@@ -575,7 +484,7 @@ export function AssistantDrawer() {
               type="button"
               className="ghost-button"
               disabled={locked || conversation.turns.length > 0}
-              onClick={() => setMenu(menu === "context" ? null : "context")}
+              onClick={() => setMenu(menu === AssistantMenu.CONTEXT ? null : AssistantMenu.CONTEXT)}
             >
               <Plus size={16} /> {t("aiAgent.addContext")}
             </button>

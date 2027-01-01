@@ -2,7 +2,6 @@ package com.voltcanary.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,6 +17,7 @@ import com.voltcanary.dashboard.port.DashboardOwnership;
 import com.voltcanary.dashboard.port.TemplateDeviceCatalogue;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import com.voltcanary.dashboard.query.WidgetQueryDecoder;
+import com.voltcanary.dashboard.templates.CompositionPanelCompiler;
 import com.voltcanary.dashboard.templates.DashboardCompositionPreparation;
 import com.voltcanary.dashboard.templates.DashboardTemplateAssembler;
 import com.voltcanary.dashboard.templates.TemplateDefinitionChecks;
@@ -69,17 +69,18 @@ class CompositionContractTest {
 
     private DashboardCompositionPreparation service(JsonNode devices) throws IOException {
         var ownership = mock(DashboardOwnership.class);
-        when(ownership.canReadDevice(anyString(), any(), any())).thenReturn(true);
+        when(ownership.readableDevices(eq(OWNER), any(), any())).thenAnswer(call -> call.getArgument(1));
         var catalogue = mock(TemplateDeviceCatalogue.class);
         for (var item : devices) {
             var device = mapper.treeToValue(item, TemplateDeviceCatalogue.Device.class);
             when(catalogue.read(eq(OWNER), eq(device.id()))).thenReturn(device);
         }
         var manifests = new WidgetManifests();
+        // Data identities are resolved from live evidence and have their own tests.
+        var capabilities = mock(DashboardCapabilityResolution.class);
         return new DashboardCompositionPreparation(
             ownership,
             catalogue,
-            manifests,
             new TemplateDefinitionChecks(
                 new DefinitionValidation(mapper),
                 new DefinitionBindings(ownership, mapper, mock(DashboardEvidenceReads.class)),
@@ -88,8 +89,8 @@ class CompositionContractTest {
             ),
             new DashboardTemplateAssembler(mapper),
             mapper,
-            // Data identities are resolved from live evidence and have their own tests.
-            mock(DashboardCapabilityResolution.class)
+            capabilities,
+            new CompositionPanelCompiler(manifests, capabilities, mapper)
         );
     }
 }

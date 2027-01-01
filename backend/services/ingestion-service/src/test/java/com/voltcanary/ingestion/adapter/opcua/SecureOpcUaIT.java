@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.voltcanary.common.business.source.OpcUaAuthenticationMode;
 import com.voltcanary.common.business.source.SourceStatus;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.adapter.http.ConnectorCredentialGrants;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
-import com.voltcanary.ingestion.config.ConnectorCredentialGrants;
+import com.voltcanary.ingestion.canonical.AdapterType;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;

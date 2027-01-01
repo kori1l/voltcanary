@@ -4,6 +4,7 @@ import com.voltcanary.common.events.device.MaintenanceStatus;
 import com.voltcanary.device.domain.Device;
 import com.voltcanary.device.domain.MaintenanceOperation;
 import com.voltcanary.device.domain.MaintenanceWindow;
+import com.voltcanary.device.repository.MaintenanceStatusCriteria;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,9 +24,9 @@ final class MaintenanceOperationFilters {
         MaintenanceStatus status,
         boolean includeCancelled,
         List<UUID> deviceIds,
-        UUID locationId
+        UUID locationId,
+        Instant now
     ) {
-        Instant now = Instant.now();
         return Specification.allOf(
             MaintenanceStatusCriteria.matching(status, now),
             (root, query, builder) -> {

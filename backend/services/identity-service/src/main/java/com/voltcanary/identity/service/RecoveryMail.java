@@ -1,20 +1,20 @@
 package com.voltcanary.identity.service;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
-import java.time.Instant;
+import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.i18n.IdentityMessages;
+import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Persists encrypted delivery in the same transaction as the recovery token. */
 @Service
@@ -37,6 +37,7 @@ public class RecoveryMail {
     private final RecoveryMailCipher cipher;
     private final RecoveryMailDelivery delivery;
     private final IdentityAuthProperties properties;
+    private final Clock clock;
 
     public RecoveryMail(
         ObjectProvider<JavaMailSender> senders,
@@ -45,7 +46,8 @@ public class RecoveryMail {
         RecoveryMailQueue queue,
         RecoveryMailCipher cipher,
         RecoveryMailDelivery delivery,
-        IdentityAuthProperties properties
+        IdentityAuthProperties properties,
+        Clock clock
     ) {
         this.senders = senders;
         this.events = events;
@@ -54,6 +56,7 @@ public class RecoveryMail {
         this.cipher = cipher;
         this.delivery = delivery;
         this.properties = properties;
+        this.clock = clock;
     }
 
     public void requireConfigured() {
@@ -63,9 +66,8 @@ public class RecoveryMail {
             (sender instanceof JavaMailSenderImpl configured &&
                 (configured.getHost() == null || configured.getHost().isBlank()))
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Account recovery email delivery is unavailable"
+            throw IdentityFailure.RECOVERY_MAIL_UNAVAILABLE.because(
+                IdentityMessages.RECOVERY_MAIL_UNAVAILABLE
             );
         }
         cipher.requireConfigured();
@@ -77,7 +79,10 @@ public class RecoveryMail {
             case "email verification" -> properties.getEmailVerificationTokenTtlSeconds();
             default -> throw new IllegalArgumentException("Unsupported recovery purpose");
         };
-        UUID id = queue.enqueue(new Message(email, purpose, code), Instant.now().plusSeconds(ttl));
+        UUID id = queue.enqueue(
+            new Message(email, purpose, code),
+            clock.instant().plusSeconds(ttl)
+        );
         events.publishEvent(new Queued(id));
     }
 

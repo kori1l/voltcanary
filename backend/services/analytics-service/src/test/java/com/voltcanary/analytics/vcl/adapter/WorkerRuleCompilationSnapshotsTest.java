@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.CompilationBundle;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclException;
@@ -28,7 +30,7 @@ class WorkerRuleCompilationSnapshotsTest {
     private final UUID binding = UUID.randomUUID(),
         policy = UUID.randomUUID();
     private final String digest = "a".repeat(64);
-    private final JdbcRuleDeployments.Deployment active = new JdbcRuleDeployments.Deployment(
+    private final RuleDeployment active = new RuleDeployment(
         actor,
         account,
         rule,
@@ -36,10 +38,9 @@ class WorkerRuleCompilationSnapshotsTest {
         bundleId,
         digest,
         grant,
-        JdbcRuleDeployments.State.ACTIVE,
+        RuleDeploymentState.ACTIVE,
         1
     );
-    private final JdbcCompilationBundleStore bundles = mock(JdbcCompilationBundleStore.class);
     private final JdbcRuleDeployments deployments = mock(JdbcRuleDeployments.class);
     private final WorkerSourceCaptureSnapshots captures = mock(WorkerSourceCaptureSnapshots.class);
     private final WorkerGrantReads grants = mock(WorkerGrantReads.class);
@@ -56,13 +57,7 @@ class WorkerRuleCompilationSnapshotsTest {
 
     @Test
     void rejectsWrongDeploymentScopeBeforeReadingState() {
-        var worker = new WorkerRuleCompilationSnapshots(
-            bundles,
-            deployments,
-            captures,
-            grants,
-            policies
-        );
+        var worker = new WorkerRuleCompilationSnapshots(deployments, captures, grants, policies);
         var foreign = new KeyedStateStore.Key(
             UUID.randomUUID(),
             rule,
@@ -76,19 +71,13 @@ class WorkerRuleCompilationSnapshotsTest {
                 worker.restoreWindow(active, store, foreign, digest, compiler)
             ).code()
         );
-        verifyNoInteractions(store, deployments, bundles, captures, grants, policies);
+        verifyNoInteractions(store, deployments, captures, grants, policies);
     }
 
     @Test
     void rejectsChangedDeploymentAndUnpreparedLookupBeforeOwnerReads() {
-        var worker = new WorkerRuleCompilationSnapshots(
-            bundles,
-            deployments,
-            captures,
-            grants,
-            policies
-        );
-        var revoked = new JdbcRuleDeployments.Deployment(
+        var worker = new WorkerRuleCompilationSnapshots(deployments, captures, grants, policies);
+        var revoked = new RuleDeployment(
             actor,
             account,
             rule,
@@ -96,7 +85,7 @@ class WorkerRuleCompilationSnapshotsTest {
             bundleId,
             digest,
             grant,
-            JdbcRuleDeployments.State.REVOKED,
+            RuleDeploymentState.REVOKED,
             2
         );
         when(deployments.find(account, epoch)).thenReturn(Optional.of(revoked));
@@ -151,7 +140,7 @@ class WorkerRuleCompilationSnapshotsTest {
         var compiled = payload.putObject("compilation").put("canonicalDocument", canonical);
         compiled.putArray("graph").addObject().put("method", "lookup_asof");
         when(bundle.json()).thenReturn(payload);
-        when(bundles.find(account, bundleId)).thenReturn(Optional.of(bundle));
+        when(deployments.bundle(active)).thenReturn(bundle);
         assertEquals(
             "ASOF_SNAPSHOT_REQUIRED",
             assertThrows(VclException.class, () ->

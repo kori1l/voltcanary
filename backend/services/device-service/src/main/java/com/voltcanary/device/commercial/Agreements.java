@@ -1,8 +1,5 @@
 package com.voltcanary.device.commercial;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.voltcanary.common.web.Commercial.AccountRef;
@@ -13,7 +10,8 @@ import com.voltcanary.common.web.Commercial.Period;
 import com.voltcanary.common.web.Commercial.Plan;
 import com.voltcanary.common.web.Commercial.PlanRevision;
 import com.voltcanary.common.web.Commercial.State;
-import com.voltcanary.device.repository.CommercialAgreementRepository;
+import com.voltcanary.device.commercial.CommercialAgreementRepository.AuditEntry;
+import com.voltcanary.device.domain.DeviceFailure;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,11 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -79,9 +74,7 @@ public class Agreements {
         }
     }
 
-    private final JdbcTemplate jdbc;
     private final CommercialAgreementRepository history;
-    private final ObjectMapper mapper;
     private final CommercialPolicy policy;
     private final Clock clock;
     private static final int MAX_PAYMENT_REFERENCE = 180;
@@ -93,18 +86,13 @@ public class Agreements {
     }
 
     public boolean lock() {
-        return Boolean.TRUE.equals(
-            jdbc.queryForObject(
-                "select stopped from usage_guard where id=1 for update",
-                Boolean.class
-            )
-        );
+        return history.lockGuard();
     }
 
     @Transactional
     public void trial(UUID account) {
         lock();
-        if (count("select count(*) from usage_allocation where account_id=?", account) > 0) return;
+        if (history.hasAllocation(account)) return;
         // SQL timestamps are stored at microsecond precision. Rounding up could make
         // a just-created trial invisible to a second read in the same clock tick.
         Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
@@ -144,59 +132,44 @@ public class Agreements {
                 !a.accounts().isEmpty() &&
                 request.replaces() != null
         );
-        var overlaps = new java.util.HashSet<UUID>();
-        for (var account : a.accounts()) {
-            check(
-                account != null &&
-                    count("select count(*) from accounts where id=?", account.id()) == 1
-            );
-            overlaps.addAll(
-                jdbc.queryForList(
-                    """
-                    select r.id from usage_revision r join usage_allocation a on r.id=a.revision_id
-                    where a.account_id=? and r.starts_at<? and r.ends_at>?
-                    """,
-                    UUID.class,
-                    account.id(),
-                    Timestamp.from(a.endsAt()),
-                    Timestamp.from(a.startsAt())
-                )
-            );
-        }
-        if (!overlaps.equals(request.replaces())) conflict();
-        for (var revision : overlaps) {
-            var entitled = jdbc.queryForList(
-                "select account_id from usage_allocation where revision_id=?",
-                UUID.class,
-                revision
-            );
-            if (
-                !entitled.stream().allMatch(id -> a.accounts().contains(new AccountRef(id)))
-            ) conflict();
-            var priorEnd = jdbc.queryForObject(
-                "select ends_at from usage_revision where id=?",
-                Timestamp.class,
-                revision
-            );
-            if (
-                jdbc.update(
-                    "update usage_revision set ends_at=? where id=? and starts_at<?",
-                    Timestamp.from(a.startsAt()),
-                    revision,
-                    Timestamp.from(a.startsAt())
-                ) != 1
-            ) conflict();
-            audit(actor, Change.SUPERSEDED, revision, priorEnd);
-        }
+        check(
+            a
+                .accounts()
+                .stream()
+                .allMatch(account -> account != null && account.id() != null)
+        );
+        List<UUID> accounts = a.accounts().stream().map(AccountRef::id).toList();
+        check(history.countAccounts(accounts) == accounts.size());
+        Map<UUID, Timestamp> overlaps = history.overlapping(accounts, a.startsAt(), a.endsAt());
+        if (!overlaps.keySet().equals(request.replaces())) conflict();
+        if (!overlaps.isEmpty()) supersede(actor, overlaps, accounts, a.startsAt());
         if (
-            count(
-                "select count(*) from usage_revision where agreement_id=? and (payer_id<>? or ends_at>?)",
-                a.id(),
-                a.payer() == null ? null : a.payer().id(),
-                Timestamp.from(a.startsAt())
-            ) > 0
+            history.contradicts(a.id(), a.payer() == null ? null : a.payer().id(), a.startsAt())
         ) conflict();
         insert(actor, a, Change.PROVISIONED);
+    }
+
+    /** Ends the earlier revisions at the start of the new one. */
+    private void supersede(
+        UUID actor,
+        Map<UUID, Timestamp> priorEnds,
+        List<UUID> accounts,
+        Instant start
+    ) {
+        var entitled = history.entitledAccounts(priorEnds.keySet());
+        if (!accounts.containsAll(entitled)) conflict();
+        int ended = history.endRevisions(priorEnds.keySet(), start);
+        if (ended != priorEnds.size()) conflict();
+        Timestamp now = Timestamp.from(clock.instant());
+        history.audit(
+            priorEnds
+                .entrySet()
+                .stream()
+                .map(prior ->
+                    new AuditEntry(actor, Change.SUPERSEDED, prior.getKey(), now, prior.getValue())
+                )
+                .toList()
+        );
     }
 
     private void insert(UUID actor, Agreement a, Change action) {
@@ -220,56 +193,32 @@ public class Agreements {
                     m -> p.ceilings().get(m) != null && p.ceilings().get(m) >= 0
                 )
         );
-        if (count("select count(*) from usage_revision where id=?", p.id()) != 0) conflict();
-        jdbc.update(
-            "insert into usage_revision values (?,?,?,?,?,?,?,?,?,?,?)",
-            p.id(),
-            a.id(),
-            a.payer().id(),
-            a.payer().paymentReference(),
-            p.kind().name(),
-            a.state().name(),
-            Timestamp.from(a.startsAt()),
-            Timestamp.from(a.endsAt()),
-            p.periodDays(),
-            p.priceMicros(),
-            encode(p.ceilings())
-        );
-        for (var account : a.accounts())
-            jdbc.update("insert into usage_allocation values (?,?)", account.id(), p.id());
+        if (history.hasRevision(p.id())) conflict();
+        history.insert(a);
         audit(actor, action, p.id(), null);
     }
 
     public Allocation at(UUID account, Instant now) {
-        return jdbc
-            .query(
-                """
-                select r.* from usage_revision r join usage_allocation a on a.revision_id=r.id
-                where a.account_id=? and r.starts_at<=? order by r.starts_at desc limit 1
-                """,
-                (r, i) ->
-                    new Allocation(
-                        r.getObject("agreement_id", UUID.class),
-                        r.getObject("id", UUID.class),
-                        Plan.valueOf(r.getString("plan_kind")),
-                        State.valueOf(r.getString("state")),
-                        r.getTimestamp("starts_at").toInstant(),
-                        r.getTimestamp("ends_at").toInstant(),
-                        r.getInt("period_days"),
-                        decode(r.getString("limits_json"))
-                    ),
-                account,
-                Timestamp.from(now)
-            )
-            .stream()
-            .findFirst()
-            .orElse(null);
+        return history.at(account, now);
+    }
+
+    /** The newest allocation that has started, for every account that has one. */
+    public Map<UUID, Allocation> at(Set<UUID> accounts, Instant now) {
+        return history.at(accounts, now);
+    }
+
+    Set<UUID> activeAccounts(Set<UUID> accounts) {
+        return history.activeAccounts(accounts);
+    }
+
+    boolean isActive(UUID account) {
+        return history.isActive(account);
     }
 
     @Transactional
     public void stop(UUID actor, boolean stopped) {
         lock();
-        jdbc.update("update usage_guard set stopped=? where id=1", stopped);
+        history.setStopped(stopped);
         audit(actor, stopped ? Change.STOPPED : Change.RESUMED, SYSTEM, null);
     }
 
@@ -278,42 +227,18 @@ public class Agreements {
     }
 
     void audit(UUID actor, Change action, UUID subject, Timestamp prior) {
-        jdbc.update(
-            "insert into usage_audit values (?,?,?,?,?,?)",
-            UUID.randomUUID(),
-            actor,
-            action.name(),
-            subject,
-            Timestamp.from(clock.instant()),
-            prior
+        history.audit(
+            List.of(new AuditEntry(actor, action, subject, Timestamp.from(clock.instant()), prior))
         );
     }
 
-    long count(String sql, Object... args) {
-        return jdbc.queryForObject(sql, Long.class, args);
-    }
-
-    private String encode(Map<Meter, Long> caps) {
-        try {
-            return mapper.writeValueAsString(caps);
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(e);
-        }
-    }
-
-    private Map<Meter, Long> decode(String json) {
-        try {
-            return mapper.readValue(json, new TypeReference<Map<Meter, Long>>() {});
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     static void conflict() {
-        throw new ResponseStatusException(HttpStatus.CONFLICT);
+        throw DeviceFailure.USAGE_CONFLICT.because(
+            "Usage state changed or does not allow this operation"
+        );
     }
 
     static void check(boolean valid) {
-        if (!valid) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+        if (!valid) throw DeviceFailure.USAGE_REQUEST_INVALID.because("Invalid commercial request");
     }
 }

@@ -1,21 +1,23 @@
+import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
+import { type MessageKey } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
-import { useEntityCommands } from "../../../components/useEntityCommands";
 import { markWorkflowDraftSaved } from "../../../components/workflowDraftContext";
-import { importMlDataset, type MlDatasetSummary } from "../../../analytics/mlModuleApi";
+import { importMlDataset } from "../../../analytics/mlDatasetsApi";
+import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import { readPreviewRows } from "../model/importPreview";
-const mappingFields = [
-  ["timestampColumn", "Timestamp", true],
-  ["deviceKeyColumn", "External device key", true],
-  ["metricNameColumn", "Metric name", true],
-  ["metricValueColumn", "Metric value", true],
-  ["unitColumn", "Unit", false],
-  ["labelColumn", "Label", false],
-  ["existingDeviceIdColumn", "Existing device ID", false],
-  ["deviceTypeColumn", "Device type", false],
-] as const;
+const mappingFields: readonly (readonly [string, MessageKey, boolean])[] = [
+  ["timestampColumn", "features.timestamp", true],
+  ["deviceKeyColumn", "features.externalDeviceKey", true],
+  ["metricNameColumn", "features.metricName", true],
+  ["metricValueColumn", "features.metricValue", true],
+  ["unitColumn", "features.unit", false],
+  ["labelColumn", "features.label2", false],
+  ["existingDeviceIdColumn", "features.existingDeviceId", false],
+  ["deviceTypeColumn", "devices.deviceType", false],
+];
 export function MlImportTab({
   onImported,
   setError,
@@ -108,9 +110,16 @@ export function MlImportTab({
           await commands.run("import:create", {
             label: t("features.importDataset"),
             nonIdempotent: true,
-            mutate: () => importMlDataset(kind, file, mapping!, name, description),
+            mutate: () => importMlDataset(kind, file, mapping, name, description),
             onCommitted: (response) => {
-              summary.current = `Imported ${response.acceptedRows} rows; ${response.rejectedRows} rejected. Review rejected-row details before importing again. ${(response.validationMessages ?? []).join("; ")}`;
+              summary.current = t(
+                "features.importedValueRowsValueRejectedReviewRejectedRowDetails",
+                {
+                  value0: response.acceptedRows,
+                  value1: response.rejectedRows,
+                  value2: (response.validationMessages ?? []).join("; "),
+                },
+              );
               markWorkflowDraftSaved("ml-import");
             },
             refresh: async () =>
@@ -127,7 +136,7 @@ export function MlImportTab({
       }}
     >
       <CommandFeedback outcomes={commands.outcomes} onRetryRead={commands.retryRead} />
-      {commands.outcomes["import:create"]?.phase === "unknown-result" ? (
+      {commands.outcomes["import:create"]?.phase === CommandPhase.UNKNOWN_RESULT ? (
         <div>
           <p>{t("features.reviewDatasetVersionsBeforeImportingAgainMatchingNamesDoNot")}</p>
           {existingDatasets
@@ -199,7 +208,7 @@ export function MlImportTab({
         <div className="form-grid-two">
           {mappingFields.map(([key, label, required]) => (
             <label key={key}>
-              {label}
+              {t(label)}
               {required ? " *" : ""}
               <select
                 value={typeof mapping?.[key] === "string" ? (mapping[key] as string) : ""}

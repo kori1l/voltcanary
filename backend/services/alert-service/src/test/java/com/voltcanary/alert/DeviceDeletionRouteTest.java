@@ -6,9 +6,9 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.voltcanary.alert.controller.DeviceHistoryDeletionController;
 import com.voltcanary.alert.service.DeviceHistoryDeletion;
 import com.voltcanary.common.web.DeviceDeletionAuthorization;
+import com.voltcanary.common.web.DeviceHistoryDeletionController;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

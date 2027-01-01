@@ -51,10 +51,10 @@ export const clearDeviceMlSettings = (deviceId: string) =>
 
 export function safeMlError(error: unknown) {
   const message = normalizeApiError(
-    error instanceof Error ? error.message : "ML settings request failed",
+    error instanceof Error ? error.message : t("analytics.mlSettingsRequestFailed"),
   );
   return /https?:|stack|exception|localhost/i.test(message)
-    ? "ML settings are temporarily unavailable. Try again later."
+    ? t("features.mlSettingsAreTemporarilyUnavailableTryAgainLater")
     : message;
 }
 

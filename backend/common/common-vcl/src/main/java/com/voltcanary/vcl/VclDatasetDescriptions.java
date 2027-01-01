@@ -1,6 +1,5 @@
 package com.voltcanary.vcl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Set;
@@ -9,7 +8,6 @@ import java.util.Set;
 public final class VclDatasetDescriptions {
 
     private static final VclParser PARSER = new VclParser();
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private VclDatasetDescriptions() {}
 
@@ -42,7 +40,7 @@ public final class VclDatasetDescriptions {
                 !json.path("liveQueryReady").isBoolean() ||
                 !json.path("historyReady").isBoolean()
             ) throw new IllegalArgumentException();
-            var value = MAPPER.treeToValue(json, VclDatasetDescription.class);
+            var value = VclJson.PLAIN.treeToValue(json, VclDatasetDescription.class);
             var definition = (ObjectNode) value.definition();
             if (
                 !value.id().toString().equals(definition.path("id").asText()) ||
@@ -74,7 +72,7 @@ public final class VclDatasetDescriptions {
                 json.path("readyIndexedFields").size() != value.readyIndexedFields().size()
             ) throw new IllegalArgumentException();
             definition.remove(List.of("generation", "dataVersion", "systemFields"));
-            var collection = MAPPER.createObjectNode()
+            var collection = VclJson.PLAIN.createObjectNode()
                 .put("language", "VCL/1")
                 .put("kind", "COLLECTION");
             collection.set("spec", definition);

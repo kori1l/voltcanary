@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.voltcanary.analytics.vcl.CompilationBundle;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclObservationReadiness;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
@@ -27,7 +29,7 @@ class WorkerDeploymentAdmissionTest {
     private final UUID binding = UUID.randomUUID();
     private final UUID policy = UUID.randomUUID();
     private final String digest = "a".repeat(64);
-    private final JdbcRuleDeployments.Deployment active = new JdbcRuleDeployments.Deployment(
+    private final RuleDeployment active = new RuleDeployment(
         actor,
         account,
         rule,
@@ -35,10 +37,9 @@ class WorkerDeploymentAdmissionTest {
         bundleId,
         digest,
         grant,
-        JdbcRuleDeployments.State.ACTIVE,
+        RuleDeploymentState.ACTIVE,
         1
     );
-    private final JdbcCompilationBundleStore bundles = mock(JdbcCompilationBundleStore.class);
     private final JdbcRuleDeployments deployments = mock(JdbcRuleDeployments.class);
     private final WorkerGrantReads grants = mock(WorkerGrantReads.class);
     private final WorkerPolicyReads policies = mock(WorkerPolicyReads.class);
@@ -47,13 +48,7 @@ class WorkerDeploymentAdmissionTest {
     @Test
     void readsCurrentMachineOwnersAndKeepsUnqualifiedCoverageUnknown() {
         fixture();
-        var admission = new WorkerDeploymentAdmission(
-            bundles,
-            deployments,
-            grants,
-            policies,
-            owners
-        );
+        var admission = new WorkerDeploymentAdmission(deployments, grants, policies, owners);
         var result = admission.inspect(active);
         assertEquals(active, result.deployment());
         assertEquals(1, result.sources().size());
@@ -66,7 +61,7 @@ class WorkerDeploymentAdmissionTest {
     @Test
     void refusesDeploymentRevokedDuringOwnerReads() {
         fixture();
-        var revoked = new JdbcRuleDeployments.Deployment(
+        var revoked = new RuleDeployment(
             actor,
             account,
             rule,
@@ -74,20 +69,14 @@ class WorkerDeploymentAdmissionTest {
             bundleId,
             digest,
             grant,
-            JdbcRuleDeployments.State.REVOKED,
+            RuleDeploymentState.REVOKED,
             2
         );
         when(deployments.find(account, epoch)).thenReturn(
             Optional.of(active),
             Optional.of(revoked)
         );
-        var admission = new WorkerDeploymentAdmission(
-            bundles,
-            deployments,
-            grants,
-            policies,
-            owners
-        );
+        var admission = new WorkerDeploymentAdmission(deployments, grants, policies, owners);
         assertEquals(
             "DEPLOYMENT_CHANGED",
             assertThrows(VclException.class, () -> admission.inspect(active)).code()
@@ -111,7 +100,7 @@ class WorkerDeploymentAdmissionTest {
                 ).getBytes(java.nio.charset.StandardCharsets.UTF_8)
             )
         );
-        when(bundles.find(account, bundleId)).thenReturn(Optional.of(bundle));
+        when(deployments.bundle(active)).thenReturn(bundle);
         var source = mock(VclSourceCaptureDescription.class);
         var readiness = mock(VclObservationReadiness.class);
         when(source.capture()).thenReturn(readiness);

@@ -2,6 +2,7 @@ package com.voltcanary.common.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -13,7 +14,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 class OrganizationSelectionFilterTest {
 
-    private final OrganizationSelectionFilter filter = new OrganizationSelectionFilter();
+    private final OrganizationSelectionFilter filter = new OrganizationSelectionFilter(
+        IsolatedTestEnvironment.INTERNAL_TOKEN
+    );
     private final UUID workspace = UUID.randomUUID();
     private final UUID correlation = UUID.randomUUID();
     private final String proof = UUID.randomUUID().toString();

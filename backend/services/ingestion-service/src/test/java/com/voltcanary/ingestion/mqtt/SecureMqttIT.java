@@ -58,7 +58,7 @@ class SecureMqttIT {
     private final AtomicBoolean transientFailure = new AtomicBoolean(true);
 
     private MqttConnections connections() {
-        var adapter = new MqttTelemetryAdapter(new MqttTopicResolver(), new MqttPayloadMapper(new ObjectMapper()));
+        var adapter = new MqttTelemetryAdapter(new MqttTopicResolver(), new MqttPayloadMapper(new ObjectMapper(), java.time.Clock.systemUTC()));
         var dispatcher = new RegistryBackedTelemetryIngressDispatcher(new DefaultIngestionAdapterRegistry(List.of(adapter)));
         var orchestrator = new IngressOrchestrator(message -> {
             if (EAST.equals(message.sourceId()) && transientFailure.getAndSet(false)) {

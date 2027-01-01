@@ -3,6 +3,7 @@ package com.voltcanary.alert;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
+import com.voltcanary.alert.domain.AlertEventType;
 import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertActionResponse;
 import com.voltcanary.alert.dto.AlertPageResponse;
@@ -105,6 +106,54 @@ class AlertServiceApiTest extends SignedUserTest {
     }
 
     @Test
+    void parallelEventsWithOneDeduplicationKeyGiveOneAlert() throws Exception {
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int iteration = 0; iteration < 5; iteration++) {
+                var device = UUID.randomUUID();
+                var anomaly = UUID.randomUUID();
+                var detectedAt = Instant.now();
+                var start = new CountDownLatch(1);
+                List<Future<UUID>> attempts = new ArrayList<>();
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    attempts.add(
+                        executor.submit(() -> {
+                            start.await();
+                            return alertService
+                                .handleAnomaly(
+                                    new AnomalyDetectedEvent(
+                                        UUID.randomUUID(),
+                                        device,
+                                        anomaly,
+                                        "POWER_SPIKE",
+                                        "HIGH",
+                                        80,
+                                        "Parallel deduplication regression",
+                                        detectedAt
+                                    )
+                                )
+                                .getId();
+                        })
+                    );
+                }
+                start.countDown();
+                assertThat(attempts.get(0).get(10, TimeUnit.SECONDS)).isEqualTo(
+                    attempts.get(1).get(10, TimeUnit.SECONDS)
+                );
+                assertThat(
+                    jdbc.queryForObject(
+                        "select count(*) from alerts where device_id=?",
+                        Integer.class,
+                        device
+                    )
+                ).isOne();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void concurrentAcknowledgeAndResolveCannotReopenAnIncidentOrLoseItsHistory() throws Exception {
         var executor = Executors.newFixedThreadPool(2);
         try {
@@ -146,7 +195,7 @@ class AlertServiceApiTest extends SignedUserTest {
                     finalAlert.getAcknowledgedAt()
                 ).isBeforeOrEqualTo(finalAlert.getResolvedAt());
                 assertThat(alertEventRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId()))
-                    .filteredOn(event -> "RESOLVED".equals(event.getEventType()))
+                    .filteredOn(event -> event.getEventType() == AlertEventType.RESOLVED)
                     .hasSize(1);
             }
         } finally {
@@ -214,6 +263,74 @@ class AlertServiceApiTest extends SignedUserTest {
 
         assertThat(summaryResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(summaryResponse.getBody()).isNotNull();
+    }
+
+    @Test
+    void everyAlertListReadsItsFiltersFromSeparateParameters() {
+        for (String path : List.of("/alerts", "/alerts/summary", "/alerts/page")) {
+            assertStatus(path + "?deviceId=&status=&severity=&from=&to=", HttpStatus.OK);
+            for (String broken : List.of(
+                "deviceId=x",
+                "status=WRONG",
+                "severity=WRONG",
+                "from=yesterday",
+                "to=tomorrow"
+            ))
+                assertStatus(path + "?" + broken, HttpStatus.BAD_REQUEST);
+        }
+        assertStatus("/alerts?limit=x", HttpStatus.BAD_REQUEST);
+        assertStatus("/alerts/page?limit=x", HttpStatus.OK);
+        assertStatus("/alerts/page?page=x", HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void theContractListsEveryAlertFilterAsAnOptionalQueryParameter() {
+        var paths = restTemplate
+            .getForObject("/v3/api-docs", com.fasterxml.jackson.databind.JsonNode.class)
+            .path("paths");
+        var filters = List.of(
+            "deviceId",
+            "status",
+            "severity",
+            "alertType",
+            "ruleId",
+            "from",
+            "to"
+        );
+        assertFilters(paths, "/alerts", filters, List.of("limit"));
+        assertFilters(paths, "/alerts/summary", filters, List.of());
+        assertFilters(paths, "/alerts/page", filters, List.of("page", "size"));
+        assertFilters(
+            paths,
+            "/alerts/support/search",
+            filters,
+            List.of("accountId", "page", "size")
+        );
+    }
+
+    private void assertStatus(String path, HttpStatus expected) {
+        assertThat(restTemplate.getForEntity(path, String.class).getStatusCode())
+            .as(path)
+            .isEqualTo(expected);
+    }
+
+    private static void assertFilters(
+        com.fasterxml.jackson.databind.JsonNode paths,
+        String path,
+        List<String> filters,
+        List<String> others
+    ) {
+        var names = new java.util.ArrayList<String>();
+        for (var parameter : paths.path(path).path("get").path("parameters")) {
+            if (!"query".equals(parameter.path("in").asText())) continue;
+            assertThat(parameter.path("required").asBoolean()).isFalse();
+            names.add(parameter.path("name").asText());
+        }
+        assertThat(names)
+            .as(path)
+            .containsExactlyInAnyOrderElementsOf(
+                java.util.stream.Stream.concat(filters.stream(), others.stream()).toList()
+            );
     }
 
     @Test
@@ -507,7 +624,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(
             alertEventRepository.findByAlertIdOrderByCreatedAtDesc(alert.getId())
         ).anySatisfy(event ->
-            assertThat(event.getEventType()).isEqualTo("AUTO_RESOLVED_BY_MAINTENANCE")
+            assertThat(event.getEventType()).isEqualTo(AlertEventType.AUTO_RESOLVED_BY_MAINTENANCE)
         );
     }
 
@@ -840,7 +957,7 @@ class AlertServiceApiTest extends SignedUserTest {
         assertThat(escalated).isPositive();
         assertThat(repeated).isZero();
         assertThat(alertEventRepository.findByAlertIdOrderByCreatedAtDesc(due.getId()))
-            .filteredOn(event -> "ESCALATED".equals(event.getEventType()))
+            .filteredOn(event -> event.getEventType() == AlertEventType.ESCALATED)
             .hasSize(1)
             .allSatisfy(event ->
                 assertThat(event.getPayloadJson())
@@ -848,7 +965,7 @@ class AlertServiceApiTest extends SignedUserTest {
                     .contains("\"thresholdSeconds\":1800")
             );
         assertThat(alertEventRepository.findByAlertIdOrderByCreatedAtDesc(acknowledged.getId()))
-            .filteredOn(event -> "ESCALATED".equals(event.getEventType()))
+            .filteredOn(event -> event.getEventType() == AlertEventType.ESCALATED)
             .isEmpty();
     }
 

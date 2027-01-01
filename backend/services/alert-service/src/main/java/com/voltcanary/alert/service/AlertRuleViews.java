@@ -3,6 +3,7 @@ package com.voltcanary.alert.service;
 import com.voltcanary.alert.domain.AlertRule;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.dto.AlertRuleSnapshotResponse;
+import com.voltcanary.alert.notification.application.RuleDestinations;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 class AlertRuleViews {
 
     private final AlertRuleDefinition definition;
+    private final RuleDestinations destinations;
 
     AlertRuleResponse toResponse(AlertRule rule) {
         return new AlertRuleResponse(
@@ -33,7 +35,7 @@ class AlertRuleViews {
             rule.getSeverity(),
             rule.getCooldownSeconds(),
             rule.getDeduplicationWindowSeconds(),
-            definition.readNotificationChannelIds(rule.getNotificationChannelIdsJson()),
+            destinations.selectedChannelIds(rule),
             definition.readConfig(rule.getConfigJson()),
             rule.getVersion(),
             rule.getCreatedAt(),

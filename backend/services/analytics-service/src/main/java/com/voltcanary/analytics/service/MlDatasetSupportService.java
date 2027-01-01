@@ -2,6 +2,7 @@ package com.voltcanary.analytics.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MaintenanceOutcomeReadModel;
 import com.voltcanary.analytics.domain.MaintenanceWindowReadModel;
 import com.voltcanary.analytics.domain.MlLabelType;
@@ -11,6 +12,7 @@ import com.voltcanary.analytics.dto.MlCandidateWindowKind;
 import com.voltcanary.analytics.dto.MlDatasetLabelReadinessDto;
 import com.voltcanary.analytics.dto.MlMetricSelectionMode;
 import com.voltcanary.analytics.telemetry.TelemetryChartResponse;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,9 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @RequiredArgsConstructor
@@ -322,8 +322,8 @@ public class MlDatasetSupportService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
+            throw new ApplicationFailure(
+                AnalyticsFailure.METADATA_NOT_SERIALIZABLE,
                 "Could not serialize ML dataset metadata"
             );
         }

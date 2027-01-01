@@ -95,10 +95,9 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("latitude", a[0] + fraction * (b[0] - a[0]));
         double longitude = a[1] + fraction * lonDelta;
-        metrics.put(
-            "longitude",
-            longitude > 180 ? longitude - 360 : longitude < -180 ? longitude + 360 : longitude
-        );
+        if (longitude > 180) longitude -= 360;
+        else if (longitude < -180) longitude += 360;
+        metrics.put("longitude", longitude);
         metrics.put("speedKmh", stopped ? 0.0 : gps.speedKmh());
         metrics.put("headingDeg", heading(a, b));
         if (gps.vehicleMetrics()) {
@@ -145,6 +144,7 @@ public class VehicleGpsGenerator implements TelemetryGenerator {
         return new RouteRun(now, points, lengths, sum, seconds);
     }
 
+    @Override
     public void release(UUID runId) {
         runs.remove(runId);
     }

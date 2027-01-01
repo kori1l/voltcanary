@@ -31,6 +31,7 @@ class ApprovalGateEvaluator:
         metrics: dict[str, float],
         feature_schema_hash: str,
         evaluation_metadata: dict[str, Any],
+        artifact_loadable: bool,
     ) -> dict[str, Any]:
         profile = self._approval_gate_profile(request)
         criteria = [
@@ -111,10 +112,10 @@ class ApprovalGateEvaluator:
             ),
             self._approval_gate(
                 name="artifact_load_test",
-                observed=1.0,
+                observed=1.0 if artifact_loadable else 0.0,
                 threshold=1.0,
-                passed=profile.require_artifact_load_test,
-                reason="Model bundle is saved with a loadable manifest and verified after persistence.",
+                passed=artifact_loadable or not profile.require_artifact_load_test,
+                reason="Requires the saved model to load and repeat the fitted model's prediction.",
             ),
             self._approval_gate(
                 name="feature_schema_compatibility",

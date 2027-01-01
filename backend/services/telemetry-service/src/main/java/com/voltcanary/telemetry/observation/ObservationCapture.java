@@ -1,7 +1,10 @@
 package com.voltcanary.telemetry.observation;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.common.events.EventEnvelope;
+import com.voltcanary.common.events.telemetry.SourceBindingSchemaPin;
 import com.voltcanary.common.events.telemetry.TelemetryFieldConstraints;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
 import com.voltcanary.common.web.JdbcDeviceFence;
@@ -13,6 +16,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jdbc.DatabaseDriver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Dense immutable event journal, independent of latest measurements and timestamp coalescing. */
 @Service
+@RequiredArgsConstructor
 public class ObservationCapture {
 
     private static final int MAX_INPUT_BYTES = 1_048_576;
@@ -51,23 +56,6 @@ public class ObservationCapture {
     private final JdbcDeviceFence fence;
     private final ObservationGenerations generations;
 
-    public ObservationCapture(
-        JdbcTemplate jdbc,
-        ObjectMapper mapper,
-        ObservationSchemas schemas,
-        ObservationCaptureProperties properties,
-        TelemetryOutboxService outbox,
-        ObservationGenerations generations
-    ) {
-        this.jdbc = jdbc;
-        this.mapper = mapper;
-        this.schemas = schemas;
-        this.properties = properties;
-        this.outbox = outbox;
-        this.generations = generations;
-        fence = new JdbcDeviceFence(jdbc);
-    }
-
     @Transactional
     public Outcome capture(TelemetryReceivedEvent event) {
         if (
@@ -81,7 +69,8 @@ public class ObservationCapture {
             throw failure;
         } catch (RuntimeException | java.io.IOException failure) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE
+                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
+                failure
             );
         }
     }
@@ -104,7 +93,8 @@ public class ObservationCapture {
             throw failure;
         } catch (RuntimeException | java.io.IOException failure) {
             throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE
+                ObservationFailureCode.OBSERVATION_STORAGE_UNAVAILABLE,
+                failure
             );
         }
     }
@@ -112,22 +102,7 @@ public class ObservationCapture {
     private Outcome capture(TelemetryReceivedEvent event, String wire) {
         var pin = event.bindingSchemaPin();
         if (pin == null || !properties.captures(pin.bindingId())) return Outcome.SKIPPED;
-        if (
-            event.eventId() == null ||
-            !pin.accountId().equals(event.accountId()) ||
-            !pin.deviceId().equals(event.deviceId()) ||
-            !pin.externalSourceId().equals(event.sourceId()) ||
-            event.timestamp() == null ||
-            event.receivedAt() == null ||
-            !event.timestamp().equals(event.occurredAt()) ||
-            !EXPECTED_INPUT_PRODUCER.equals(event.producer()) ||
-            wire.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_INPUT_BYTES ||
-            event.timestamp().getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0
-        ) {
-            throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_INPUT_INVALID
-            );
-        }
+        requireInput(event, pin, wire);
         if (!fence.writable(event.deviceId())) return Outcome.DELETED;
         String inputDigest = VclCanonical.sha256(wire);
         var existing = jdbc.query(
@@ -152,19 +127,7 @@ public class ObservationCapture {
         var schema = schemas.find(pin);
         if (schema.isEmpty()) {
             if (!existing.isEmpty()) return Outcome.PENDING;
-            // Device fences serialize a source's count; the limit is deliberately per binding.
-            if (
-                jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM cfg_observation_input WHERE binding_id=? AND status=?",
-                    Integer.class,
-                    pin.bindingId(),
-                    ObservationInputStatus.PENDING.name()
-                ) >= properties.getPendingLimit()
-            ) {
-                throw new ObservationCaptureUnavailable(
-                    ObservationFailureCode.OBSERVATION_PENDING_QUOTA
-                );
-            }
+            requirePendingCapacity(pin);
             insertInput(event, inputDigest, ObservationInputStatus.PENDING, wire);
             return Outcome.PENDING;
         }
@@ -180,28 +143,7 @@ public class ObservationCapture {
         long checkpoint = Math.addExact(head, CHECKPOINT_INCREMENT);
         var recordedAt = now();
         var generation = generations.begin(pin, head, recordedAt);
-        var value = mapper
-            .createObjectNode()
-            .put("profile", com.voltcanary.vcl.VclObservationProfile.VERSION)
-            .put("inputEventId", event.eventId().toString())
-            .put("inputGeneration", generation.id().toString())
-            .put("eventTime", event.timestamp().toString())
-            .put("receivedAt", event.receivedAt().toString())
-            .put("recordedAt", recordedAt.toString())
-            .put("checkpoint", Long.toString(checkpoint))
-            .put("upstreamCoverage", VclJournalCoverage.UNKNOWN.name())
-            .put("eventTimeProvenance", VclJournalTimeProvenance.UNQUALIFIED.name())
-            .put("negativeEvidenceReady", false)
-            .put("ruleExecutionReady", false);
-        value.set("bindingSchemaPin", mapper.valueToTree(pin));
-        value.set("fields", fields);
-        try {
-            new com.voltcanary.vcl.VclParser().readJson(mapper.writeValueAsBytes(value));
-        } catch (java.io.IOException | RuntimeException invalid) {
-            throw new ObservationCaptureUnavailable(
-                ObservationFailureCode.OBSERVATION_VALUE_INVALID
-            );
-        }
+        var value = observation(event, fields, generation.id(), recordedAt, checkpoint);
         // Values retain pinned source types; legacy numeric-to-exact conversion is never inferred.
         String canonical = VclCanonical.encode(value);
         if (existing.isEmpty()) insertInput(
@@ -215,38 +157,7 @@ public class ObservationCapture {
             ObservationInputStatus.ACCEPTED.name(),
             event.eventId()
         );
-        var position = event.sourcePosition();
-        if (position != null) SourcePositionProgress.record(
-            jdbc,
-            pin.bindingId(),
-            generation.id(),
-            pin.snapshotId(),
-            position
-        );
-        jdbc.update(
-            """
-            INSERT INTO cfg_observation(event_id,binding_id,checkpoint,schema_revision,snapshot_id,occurred_at,recorded_at,
-                canonical_observation,input_generation,canonical_digest,producer_epoch,producer_sequence)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            event.eventId(),
-            pin.bindingId(),
-            checkpoint,
-            pin.schemaRevision(),
-            pin.snapshotId(),
-            Timestamp.from(event.timestamp()),
-            Timestamp.from(recordedAt),
-            canonical,
-            generation.id(),
-            VclCanonical.sha256(canonical),
-            position == null ? null : position.epoch(),
-            position == null ? null : position.ordinal()
-        );
-        jdbc.update(
-            "UPDATE cfg_observation_stream SET head_checkpoint=? WHERE binding_id=?",
-            checkpoint,
-            pin.bindingId()
-        );
+        append(event, generation.id(), checkpoint, recordedAt, canonical);
         var envelope = new EventEnvelope<>(
             event.eventId(),
             ACCEPTED_EVENT_TYPE,
@@ -264,6 +175,121 @@ public class ObservationCapture {
             envelope
         );
         return Outcome.ACCEPTED;
+    }
+
+    private void requireInput(
+        TelemetryReceivedEvent event,
+        SourceBindingSchemaPin pin,
+        String wire
+    ) {
+        if (
+            event.eventId() == null ||
+            !pin.accountId().equals(event.accountId()) ||
+            !pin.deviceId().equals(event.deviceId()) ||
+            !pin.externalSourceId().equals(event.sourceId()) ||
+            event.timestamp() == null ||
+            event.receivedAt() == null ||
+            !event.timestamp().equals(event.occurredAt()) ||
+            !EXPECTED_INPUT_PRODUCER.equals(event.producer()) ||
+            wire.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_INPUT_BYTES ||
+            event.timestamp().getNano() % TelemetryFieldConstraints.NANOSECONDS_PER_MICROSECOND != 0
+        ) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_INPUT_INVALID
+            );
+        }
+    }
+
+    /** Device fences serialize a source's count; the limit is deliberately per binding. */
+    private void requirePendingCapacity(SourceBindingSchemaPin pin) {
+        if (
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cfg_observation_input WHERE binding_id=? AND status=?",
+                Integer.class,
+                pin.bindingId(),
+                ObservationInputStatus.PENDING.name()
+            ) >= properties.getPendingLimit()
+        ) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_PENDING_QUOTA
+            );
+        }
+    }
+
+    private ObjectNode observation(
+        TelemetryReceivedEvent event,
+        JsonNode fields,
+        UUID generation,
+        Instant recordedAt,
+        long checkpoint
+    ) {
+        var value = mapper
+            .createObjectNode()
+            .put("profile", com.voltcanary.vcl.VclObservationProfile.VERSION)
+            .put("inputEventId", event.eventId().toString())
+            .put("inputGeneration", generation.toString())
+            .put("eventTime", event.timestamp().toString())
+            .put("receivedAt", event.receivedAt().toString())
+            .put("recordedAt", recordedAt.toString())
+            .put("checkpoint", Long.toString(checkpoint))
+            .put("upstreamCoverage", VclJournalCoverage.UNKNOWN.name())
+            .put("eventTimeProvenance", VclJournalTimeProvenance.UNQUALIFIED.name())
+            .put("negativeEvidenceReady", false)
+            .put("ruleExecutionReady", false);
+        value.set("bindingSchemaPin", mapper.valueToTree(event.bindingSchemaPin()));
+        value.set("fields", fields);
+        try {
+            new com.voltcanary.vcl.VclParser().readJson(mapper.writeValueAsBytes(value));
+        } catch (java.io.IOException | RuntimeException invalid) {
+            throw new ObservationCaptureUnavailable(
+                ObservationFailureCode.OBSERVATION_VALUE_INVALID,
+                invalid
+            );
+        }
+        return value;
+    }
+
+    /** Writes the journal row and moves the head that the caller has locked. */
+    private void append(
+        TelemetryReceivedEvent event,
+        UUID generation,
+        long checkpoint,
+        Instant recordedAt,
+        String canonical
+    ) {
+        var pin = event.bindingSchemaPin();
+        var position = event.sourcePosition();
+        if (position != null) SourcePositionProgress.record(
+            jdbc,
+            pin.bindingId(),
+            generation,
+            pin.snapshotId(),
+            position
+        );
+        jdbc.update(
+            """
+            INSERT INTO cfg_observation(event_id,binding_id,checkpoint,schema_revision,snapshot_id,occurred_at,recorded_at,
+                canonical_observation,input_generation,canonical_digest,producer_epoch,producer_sequence)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            event.eventId(),
+            pin.bindingId(),
+            checkpoint,
+            pin.schemaRevision(),
+            pin.snapshotId(),
+            Timestamp.from(event.timestamp()),
+            Timestamp.from(recordedAt),
+            canonical,
+            generation,
+            VclCanonical.sha256(canonical),
+            position == null ? null : position.epoch(),
+            position == null ? null : position.ordinal()
+        );
+        jdbc.update(
+            "UPDATE cfg_observation_stream SET head_checkpoint=? WHERE binding_id=?",
+            checkpoint,
+            pin.bindingId()
+        );
     }
 
     private void insertInput(

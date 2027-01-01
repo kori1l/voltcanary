@@ -1,14 +1,17 @@
 package com.voltcanary.aiagent.trace;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.conversation.ConversationRedaction;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
+import com.voltcanary.aiagent.json.StableOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 
@@ -61,6 +64,7 @@ public final class TracePayload {
             }
             return new Bounded(json, json.getBytes(StandardCharsets.UTF_8).length, truncated);
         } catch (Exception unsupported) {
+            // The marker is stored instead: a trace must not fail the work that it describes.
             String marker = "{\"truncated\":true,\"captureCode\":\"UNSUPPORTED_PAYLOAD\"}";
             return new Bounded(marker, marker.getBytes(StandardCharsets.UTF_8).length, true);
         }
@@ -69,7 +73,7 @@ public final class TracePayload {
     public Map<String, Object> decode(String json) {
         try {
             return mapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception invalid) {
+        } catch (JsonProcessingException | IllegalArgumentException invalid) {
             return Map.of("captureCode", "UNAVAILABLE_PAYLOAD");
         }
     }
@@ -78,7 +82,8 @@ public final class TracePayload {
         if (depth > 8) return "[truncated]";
         if (value instanceof Map<?, ?> map) {
             var result = new LinkedHashMap<String, Object>();
-            map.entrySet()
+            StableOrder.of(map)
+                .entrySet()
                 .stream()
                 .limit(80)
                 .forEach(entry -> {
@@ -97,7 +102,7 @@ public final class TracePayload {
         }
         if (value instanceof Collection<?> list) {
             var result = new java.util.ArrayList<>(
-                list
+                (list instanceof Set<?> set ? StableOrder.of(set) : list)
                     .stream()
                     .limit(40)
                     .map(item -> clean(item, depth + 1))

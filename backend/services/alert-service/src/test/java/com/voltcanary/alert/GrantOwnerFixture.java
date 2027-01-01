@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.voltcanary.common.security.BearerUserIdentity;
 import com.voltcanary.common.security.JwtAccessTokenService;
+import com.voltcanary.common.test.IsolatedTestEnvironment;
 import com.voltcanary.common.test.SignedUserTokens;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclDatasetDescription;
@@ -52,7 +53,7 @@ final class GrantOwnerFixture {
                 try {
                     if (path.startsWith("/internal/accounts/users/")) {
                         if (
-                            !"dev-internal-token".equals(
+                            !IsolatedTestEnvironment.INTERNAL_TOKEN.equals(
                                 exchange.getRequestHeaders().getFirst("X-Internal-Service-Token")
                             )
                         ) throw new Denied(401);

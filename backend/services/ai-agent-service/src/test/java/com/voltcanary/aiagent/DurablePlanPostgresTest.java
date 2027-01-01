@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.adapter.JdbcPlanStore;
 import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
@@ -13,10 +14,14 @@ import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.port.PlanStore;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,17 +29,18 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @SpringBootTest(
     properties = {
@@ -57,7 +63,7 @@ class DurablePlanPostgresTest {
     }
 
     @Autowired
-    PlanStore store;
+    JdbcPlanStore store;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -69,7 +75,7 @@ class DurablePlanPostgresTest {
     com.voltcanary.aiagent.conversation.ConversationStore conversations;
 
     @Autowired
-    com.voltcanary.aiagent.port.AssistantTraces traces;
+    com.voltcanary.aiagent.conversation.AssistantTraces traces;
 
     @Test
     void conversationMigrationAndPostgresRevisionLocksSurviveReplicaReads() throws Exception {
@@ -114,8 +120,9 @@ class DurablePlanPostgresTest {
                     jdbc.getDataSource()
                 )
             ),
-            new com.voltcanary.aiagent.config.ConversationProperties(),
-            mapper
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            mapper,
+            Clock.systemUTC()
         );
         assertThat(replica.messages(user, id, 0, 100).items()).isEqualTo(before);
         assertThat(replica.selected(user)).isEqualTo(id);
@@ -126,7 +133,7 @@ class DurablePlanPostgresTest {
             correlation,
             attempt,
             "MODEL_CALL",
-            "STARTED",
+            TraceStatus.STARTED,
             null,
             null,
             Map.of("model", "postgres-fixture")
@@ -135,7 +142,7 @@ class DurablePlanPostgresTest {
             correlation,
             attempt,
             "MODEL_CALL",
-            "FAILED",
+            TraceStatus.FAILED,
             "FIXTURE_FAILURE",
             1L,
             Map.of("fieldPaths", List.of("dataRefs"))
@@ -151,10 +158,11 @@ class DurablePlanPostgresTest {
             plan,
             new AuthorizedPlanningContext.Prepared(scope, Map.of(), List.of())
         );
-        var replica = new PlanStore(
+        var replica = new JdbcPlanStore(
             jdbc,
             mapper,
-            new com.voltcanary.aiagent.config.AiTaskProperties()
+            new com.voltcanary.aiagent.settings.AiTaskProperties(),
+            Clock.systemUTC()
         );
         List<Callable<Boolean>> calls = new ArrayList<>();
         for (int index = 0; index < 12; index++) {
@@ -230,14 +238,14 @@ class DurablePlanPostgresTest {
                 plan.id(),
                 new AuthorizedPlanningContext.Scope(UUID.randomUUID(), scope.accountId())
             )
-        ).isInstanceOfSatisfying(ResponseStatusException.class, error ->
-            assertThat(error.getStatusCode().value()).isEqualTo(404)
+        ).isInstanceOfSatisfying(ApplicationFailure.class, error ->
+            assertThat(error.kind()).isEqualTo(FailureKind.NOT_FOUND)
         );
         assertThatThrownBy(() -> store.claim(recovered, scope, 2, saved.digest())).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() -> store.claim(recovered, scope, 1, "changed")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
     }
 
@@ -262,10 +270,11 @@ class DurablePlanPostgresTest {
             )
         );
         store.save(plan, new AuthorizedPlanningContext.Prepared(scope, input, List.of()));
-        var replica = new PlanStore(
+        var replica = new JdbcPlanStore(
             jdbc,
             mapper,
-            new com.voltcanary.aiagent.config.AiTaskProperties()
+            new com.voltcanary.aiagent.settings.AiTaskProperties(),
+            Clock.systemUTC()
         );
         assertThat(replica.context(plan.id(), scope)).isEqualTo(input);
         assertThatThrownBy(() ->
@@ -273,7 +282,7 @@ class DurablePlanPostgresTest {
                 plan.id(),
                 new AuthorizedPlanningContext.Scope(UUID.randomUUID(), scope.accountId())
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -291,7 +300,7 @@ class DurablePlanPostgresTest {
         var expired = store.find(first.plan().id(), scope);
         assertThat(expired.status()).isEqualTo(ReviewedPlanStatus.EXPIRED);
         assertThatThrownBy(() -> store.claim(expired, scope, 1, expired.digest())).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         var second = store.save(
             plan(scope),
@@ -382,7 +391,7 @@ class DurablePlanPostgresTest {
         assertThat(store.find(saved.plan().id(), scope).expiresAt()).isEqualTo(unknown.expiresAt());
         assertThatThrownBy(() ->
             store.saveBounded(plan(scope), prepared, Instant.now().minusSeconds(1))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         var legacy = store.save(plan(scope), prepared);
         assertThatThrownBy(() -> store.claimNativeReceiptInspection(legacy, scope)).isInstanceOf(
             IllegalArgumentException.class

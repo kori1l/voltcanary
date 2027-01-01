@@ -1,7 +1,8 @@
+import { LoadFailure } from "../../../components/LoadFailure";
 import { DashboardMetadataStatus } from "../../../dashboards/dashboardsApi";
 import { useTranslation } from "react-i18next";
 import "../dashboard.css";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   dashboardCatalogRevision,
   subscribeDashboardCatalog,
@@ -10,6 +11,7 @@ import { Link, useLocation } from "react-router-dom";
 import { listDashboards, type DashboardMetadata } from "../../../dashboards/dashboardsApi";
 import { listTeamDashboards } from "../model/dashboardSharingApi";
 import { useDashboardMenu } from "../model/dashboardMenuPreferences";
+import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 
 export function DashboardNavigation({ actorId }: { actorId?: string }) {
   const { t } = useTranslation();
@@ -17,8 +19,9 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
     menu = useDashboardMenu(actorId);
   const location = useLocation();
   const [items, setItems] = useState<DashboardMetadata[]>([]),
-    [failed, setFailed] = useState(false);
-  useEffect(() => {
+    [failed, setFailed] = useState(false),
+    [attempt, setAttempt] = useState(0);
+  useTriggeredEffect([location.pathname, revision, actorId, attempt], [], () => {
     const controller = new AbortController();
     async function load() {
       try {
@@ -33,10 +36,11 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
           all.push(...page.items);
           cursor = page.hasNext ? (page.nextCursor ?? undefined) : undefined;
         } while (cursor && !controller.signal.aborted);
-        const team = await listTeamDashboards(controller.signal).catch(() => []);
+        // Personal dashboards stay reachable when only the team list fails.
+        const team = await listTeamDashboards(controller.signal).catch(() => null);
         if (!controller.signal.aborted) {
-          setItems([...new Map([...all, ...team].map((item) => [item.id, item])).values()]);
-          setFailed(false);
+          setItems([...new Map([...all, ...(team ?? [])].map((item) => [item.id, item])).values()]);
+          setFailed(team === null);
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -47,7 +51,7 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [location.pathname, revision, actorId]);
+  });
   const visible = items
     .filter(
       (item) => item.status === DashboardMetadataStatus.ACTIVE && !menu.hidden.includes(item.id),
@@ -76,9 +80,15 @@ export function DashboardNavigation({ actorId }: { actorId?: string }) {
         );
       })}
       {failed ? (
-        <Link className="dashboard-sidebar-link" to="/dashboards">
-          {t("features.openDashboardList")}
-        </Link>
+        <>
+          <LoadFailure
+            message={t("features.someDashboardsDidNotLoad")}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+          <Link className="dashboard-sidebar-link" to="/dashboards">
+            {t("features.openDashboardList")}
+          </Link>
+        </>
       ) : null}
     </nav>
   );

@@ -17,6 +17,9 @@ import lombok.Setter;
 @Setter
 public class SimulationRun {
 
+    /** Unique together with the device, so a device has at most one active run. */
+    public static final String ACTIVE_KEY = "ACTIVE";
+
     @Id
     private UUID id;
 

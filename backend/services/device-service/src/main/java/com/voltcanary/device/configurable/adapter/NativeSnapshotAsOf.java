@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOf;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfProjection;
 import com.voltcanary.device.configurable.port.NativeRowQueries.AsOfSegment;
@@ -40,8 +41,6 @@ final class NativeSnapshotAsOf {
     private static final int KNOWN_INTERVAL_PRIORITY = 1;
     private static final String PROJECTION_DIGEST_PREFIX = "NATIVE_ASOF_PROJECTION/1\n";
     private static final VclParser PARSER = new VclParser();
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-        new com.fasterxml.jackson.databind.ObjectMapper();
     private static final Instant MIN_TIME = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant MAX_TIME = Instant.parse("9999-12-31T23:59:59.999999Z");
 
@@ -174,6 +173,8 @@ final class NativeSnapshotAsOf {
         }
     }
 
+    private record Intervals(List<Interval> known, boolean unknown) {}
+
     static AsOfSplit split(
         Connection connection,
         NativeDataset dataset,
@@ -186,7 +187,20 @@ final class NativeSnapshotAsOf {
         requireTime(start);
         requireTime(end);
         if (!start.isBefore(end)) throw new VclException("ASOF_TIME_INVALID", "");
-        var boundaries = new TreeSet<>(List.of(start, end));
+        var read = intervals(connection, dataset, start, end, keys, rows, manifest);
+        return new AsOfSplit(segments(start, end, read), manifest);
+    }
+
+    /** The stored intervals of the key that overlap the requested time. */
+    private static Intervals intervals(
+        Connection connection,
+        NativeDataset dataset,
+        Instant start,
+        Instant end,
+        Map<UUID, JsonNode> keys,
+        List<NativeRow> rows,
+        NativeQueryPage.ReadManifest manifest
+    ) throws SQLException {
         var intervals = new ArrayList<Interval>();
         boolean unknown = false;
         try (
@@ -222,39 +236,42 @@ final class NativeSnapshotAsOf {
                         continue;
                     }
                     var until = matches.getObject(3, OffsetDateTime.class);
-                    var interval = new Interval(
-                        from.toInstant(),
-                        until == null ? null : until.toInstant(),
-                        rows.get(ordinal)
-                    );
-                    intervals.add(interval);
-                    if (interval.start().isAfter(start)) boundaries.add(interval.start());
-                    if (interval.end() != null && interval.end().isBefore(end)) boundaries.add(
-                        interval.end()
+                    intervals.add(
+                        new Interval(
+                            from.toInstant(),
+                            until == null ? null : until.toInstant(),
+                            rows.get(ordinal)
+                        )
                     );
                 }
             }
+        }
+        return new Intervals(intervals, unknown);
+    }
+
+    private static List<AsOfSegment> segments(Instant start, Instant end, Intervals read) {
+        var boundaries = new TreeSet<>(List.of(start, end));
+        for (var interval : read.known()) {
+            if (interval.start().isAfter(start)) boundaries.add(interval.start());
+            if (interval.end() != null && interval.end().isBefore(end)) boundaries.add(
+                interval.end()
+            );
         }
         var segments = new ArrayList<AsOfSegment>();
         int remainingRowBytes = MAX_SPLIT_ROW_BYTES;
         Instant previous = boundaries.pollFirst();
         for (Instant boundary : boundaries) {
             Instant at = previous;
-            var matching = intervals
+            var matching = read
+                .known()
                 .stream()
                 .filter(interval -> interval.contains(at))
                 .limit(EXACT_ONE_PROBE_ROWS)
                 .toList();
-            VclAsOfReason reason = unknown
-                ? VclAsOfReason.ASOF_INTERVAL_UNKNOWN
-                : matching.isEmpty()
-                  ? VclAsOfReason.ASOF_MISSING
-                  : matching.size() >= EXACT_ONE_PROBE_ROWS
-                    ? VclAsOfReason.ASOF_AMBIGUOUS
-                    : null;
+            VclAsOfReason reason = unusable(read.unknown(), matching.size());
             NativeRow row = reason == null ? matching.getFirst().row() : null;
             if (row != null) {
-                remainingRowBytes -= VclCanonical.encode(JSON.valueToTree(row))
+                remainingRowBytes -= VclCanonical.encode(PlainJson.MAPPER.valueToTree(row))
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8)
                     .length;
                 if (remainingRowBytes < 0) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
@@ -270,7 +287,7 @@ final class NativeSnapshotAsOf {
             );
             previous = boundary;
         }
-        return new AsOfSplit(segments, manifest);
+        return segments;
     }
 
     private static void requireTime(Instant instant) {
@@ -314,5 +331,12 @@ final class NativeSnapshotAsOf {
         var values = JsonNodeFactory.instance.objectNode();
         keys.forEach((id, value) -> values.set(id.toString(), value));
         return VclCanonical.sha256(VclCanonical.encode(values));
+    }
+
+    /** Null when exactly one row applies. */
+    private static VclAsOfReason unusable(boolean unknown, int matches) {
+        if (unknown) return VclAsOfReason.ASOF_INTERVAL_UNKNOWN;
+        if (matches == 0) return VclAsOfReason.ASOF_MISSING;
+        return matches >= EXACT_ONE_PROBE_ROWS ? VclAsOfReason.ASOF_AMBIGUOUS : null;
     }
 }

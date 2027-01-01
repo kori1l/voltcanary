@@ -2,13 +2,14 @@ package com.voltcanary.aiagent.llm.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import java.time.Clock;
 import org.springframework.stereotype.Component;
 
 @Component
 public final class GeminiAdapter extends SpringAiPlanAdapter {
 
-    public GeminiAdapter(ObjectMapper mapper, JsonPlanParser parser) {
-        super(mapper, parser);
+    public GeminiAdapter(ObjectMapper mapper, JsonPlanParser parser, Clock clock) {
+        super(mapper, parser, clock);
     }
 
     @Override

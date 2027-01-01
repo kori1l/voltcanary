@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.common.business.nativeops.NativeReviewStatus;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.device.configurable.domain.NativeCollectionReview;
+import com.voltcanary.device.configurable.domain.NativeFailureCodes;
 import com.voltcanary.device.configurable.domain.NativeSchema;
 import com.voltcanary.device.configurable.port.NativeCollectionReviewStore;
 import com.voltcanary.device.configurable.port.NativeDatasetCatalog;
@@ -128,7 +129,7 @@ public class NativeCollectionReviews {
             var result = catalog.provision(account, review.resourceId());
             return view(reviews.complete(account, actor, review.id(), result));
         } catch (VclException failure) {
-            if (failure.code().equals("ACCOUNT_ACCESS_REVOKED")) throw failure;
+            if (failure.code().equals(NativeFailureCodes.ACCOUNT_ACCESS_REVOKED)) throw failure;
             return view(reviews.unknown(account, actor, review.id(), failure.code()));
         }
     }
@@ -138,7 +139,7 @@ public class NativeCollectionReviews {
             .findByUserId(actor.id())
             .orElseThrow(() -> new VclException("ACCOUNT_SETUP_REQUIRED", ""));
         if (account.getStatus() != AccountStatus.ACTIVE) throw new VclException(
-            "ACCOUNT_ACCESS_REVOKED",
+            NativeFailureCodes.ACCOUNT_ACCESS_REVOKED,
             ""
         );
         return account.getId();

@@ -3,6 +3,8 @@ package com.voltcanary.analytics.vcl.adapter;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.DurableSustained;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.ScalarValue;
 import com.voltcanary.analytics.vcl.VclWindowPlan;
 import com.voltcanary.analytics.vcl.adapter.WorkerRuleCompilationSnapshots.SustainedFinalization;
 import com.voltcanary.vcl.VclCanonical;
@@ -23,7 +25,7 @@ final class WorkerSustainedFinalization {
     }
 
     void finishSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         JdbcKeyedStateStore.PendingSustained pending,
         VclCompiler compiler,
@@ -43,12 +45,15 @@ final class WorkerSustainedFinalization {
         String coverageDigest = idle ? null : result.proof().eventTimeDigest();
         var measure = JsonNodeFactory.instance
             .objectNode()
-            .put("profile", "vcl-sustained-final-measure-1")
+            .put("profile", DurableSustained.FINAL_MEASURE_PROFILE)
             .put("sourceMeasure", source.output().id().toString())
             .put("occurrence", occurrence)
             .put("sessionStart", result.window().startInclusive().toString())
             .put("sessionEnd", result.window().endExclusive().toString())
-            .put("status", result.confirmed() ? "OK" : "UNKNOWN");
+            .put(
+                "status",
+                (result.confirmed() ? ScalarValue.Status.OK : ScalarValue.Status.UNKNOWN).name()
+            );
         if (!idle) {
             measure
                 .put("inputDigest", result.inputDigest())
@@ -136,7 +141,7 @@ final class WorkerSustainedFinalization {
     }
 
     java.util.Optional<SustainedFinalization> finalizeSustained(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         JdbcKeyedStateStore store,
         KeyedStateStore.Key key,
         KeyedStateStore.Output measure,
@@ -145,7 +150,7 @@ final class WorkerSustainedFinalization {
         var active = ownerContext.current(candidate);
         var input = ownerContext.reviewedInput(active);
         if (
-            input.sustained() == null ||
+            input.nodes().sustained() == null ||
             measure.kind() != KeyedStateStore.OutputKind.MEASURE ||
             !active.account().equals(key.accountId()) ||
             !active.rule().equals(key.ruleId()) ||
@@ -182,7 +187,7 @@ final class WorkerSustainedFinalization {
         }
         var journal = input.start().atCheckpoint(value.path("checkpoint").textValue());
         var snapshot = input.snapshot(input.start());
-        var plan = snapshot.prepareSustained(compiler, input.sustained());
+        var plan = snapshot.sustained().prepareSustained(compiler, input.nodes().sustained());
         var timing = plan.timing();
         var due = timing.windowCloseDueAt(replay.endExclusive());
         if (store.databaseTime().isBefore(due)) return java.util.Optional.empty();
@@ -248,13 +253,15 @@ final class WorkerSustainedFinalization {
             );
         }
         var finalCut = journal.forFinalization(proof);
-        var preview = snapshot.previewSustained(
-            plan,
-            finalCut,
-            key,
-            replay,
-            RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES
-        );
+        var preview = snapshot
+            .sustained()
+            .previewSustained(
+                plan,
+                finalCut,
+                key,
+                replay,
+                RuleCompilationSnapshot.MAX_RETAINED_WINDOW_BYTES
+            );
         if (preview.result().value().isFailure()) throw new VclException(
             preview.result().value().reason(),
             ""
@@ -290,7 +297,8 @@ final class WorkerSustainedFinalization {
         }
         ownerContext.current(active);
         var intent = snapshot
-            .sessionAlertIntent(input.sustained(), active.bundleDigest())
+            .sessions()
+            .sessionAlertIntent(input.nodes().sustained(), active.bundleDigest())
             .orElse(null);
         return java.util.Optional.of(
             new SustainedFinalization(

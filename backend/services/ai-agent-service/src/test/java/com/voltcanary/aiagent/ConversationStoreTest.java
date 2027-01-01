@@ -9,24 +9,26 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.voltcanary.aiagent.config.ConversationProperties;
 import com.voltcanary.aiagent.conversation.AssistantConversations;
 import com.voltcanary.aiagent.conversation.ConversationCompletion;
 import com.voltcanary.aiagent.conversation.ConversationContracts;
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
-import com.voltcanary.aiagent.conversation.ConversationMessageRole;
-import com.voltcanary.aiagent.conversation.ConversationRedaction;
 import com.voltcanary.aiagent.conversation.ConversationRequestStatus;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
 import com.voltcanary.aiagent.model.ReviewedPlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
+import com.voltcanary.aiagent.settings.ConversationProperties;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +44,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 class ConversationStoreTest {
 
@@ -83,7 +84,8 @@ class ConversationStoreTest {
             jdbc,
             transactions,
             new ConversationProperties(),
-            JsonMapper.builder().findAndAddModules().build()
+            JsonMapper.builder().findAndAddModules().build(),
+            Clock.systemUTC()
         );
     }
 
@@ -110,7 +112,8 @@ class ConversationStoreTest {
             jdbc,
             transactions,
             new ConversationProperties(),
-            JsonMapper.builder().findAndAddModules().build()
+            JsonMapper.builder().findAndAddModules().build(),
+            Clock.systemUTC()
         );
         var second = restarted.messages(owner, id, Long.parseLong(first.nextCursor()), 1);
         assertThat(first.items().getFirst().role()).isEqualTo(ConversationMessageRole.USER);
@@ -130,11 +133,11 @@ class ConversationStoreTest {
         assertThat(store.begin(owner, id, request, "hash").claimed()).isTrue();
         assertThat(store.begin(owner, id, request, "hash").claimed()).isFalse();
         assertThatThrownBy(() -> store.begin(owner, id, request, "different")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() ->
             store.begin(owner, id, request(0, "Other tab"), "other")
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         assertThat(store.messages(owner, id, 0, 100).items()).hasSize(1);
     }
 
@@ -149,7 +152,7 @@ class ConversationStoreTest {
                     return store
                         .begin(owner, id, request, request.requestId().toString())
                         .claimed();
-                } catch (ResponseStatusException conflict) {
+                } catch (ApplicationFailure conflict) {
                     return false;
                 }
             });
@@ -169,22 +172,16 @@ class ConversationStoreTest {
             UUID.randomUUID(),
             UUID.randomUUID()
         );
-        assertThatThrownBy(() -> store.get(other, id)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> store.create(other, id)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> store.get(other, id)).isInstanceOf(ApplicationFailure.class);
+        assertThatThrownBy(() -> store.create(other, id)).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> store.messages(other, id, 0, 100)).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
         assertThatThrownBy(() -> store.begin(other, id, request(0, "Bad"), "hash")).isInstanceOf(
-            ResponseStatusException.class
+            ApplicationFailure.class
         );
-        assertThatThrownBy(() -> store.select(other, id)).isInstanceOf(
-            ResponseStatusException.class
-        );
-        assertThatThrownBy(() -> store.list(other, id, 10)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> store.select(other, id)).isInstanceOf(ApplicationFailure.class);
+        assertThatThrownBy(() -> store.list(other, id, 10)).isInstanceOf(ApplicationFailure.class);
         assertThat(store.list(other, null, 10).items()).isEmpty();
     }
 
@@ -258,8 +255,9 @@ class ConversationStoreTest {
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.config.TraceProperties(),
-                JsonMapper.builder().findAndAddModules().build()
+                new com.voltcanary.aiagent.settings.TraceProperties(),
+                JsonMapper.builder().findAndAddModules().build(),
+                Clock.systemUTC()
             )
         );
         assertThat(service.detail(actor, id, "Bearer fixture").pendingStatus()).isEqualTo(
@@ -295,8 +293,9 @@ class ConversationStoreTest {
                 jdbc,
                 transactions,
                 store,
-                new com.voltcanary.aiagent.config.TraceProperties(),
-                JsonMapper.builder().findAndAddModules().build()
+                new com.voltcanary.aiagent.settings.TraceProperties(),
+                JsonMapper.builder().findAndAddModules().build(),
+                Clock.systemUTC()
             )
         );
         var request = request(0, "Hello");
@@ -393,7 +392,7 @@ class ConversationStoreTest {
             jdbc.queryForObject("select count(*) from ai_conversation_requests", Integer.class)
         ).isZero();
         assertThat(store.selected(owner)).isNull();
-        assertThatThrownBy(() -> store.get(owner, id)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> store.get(owner, id)).isInstanceOf(ApplicationFailure.class);
     }
 
     private ConversationContracts.Submit request(long revision, String text) {
@@ -473,7 +472,8 @@ class ConversationStoreTest {
             jdbc,
             transactions,
             new ConversationProperties(),
-            mapper
+            mapper,
+            Clock.systemUTC()
         );
         assertThat(restarted.resources(owner, id))
             .singleElement()
@@ -502,7 +502,7 @@ class ConversationStoreTest {
                 ),
                 id
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test

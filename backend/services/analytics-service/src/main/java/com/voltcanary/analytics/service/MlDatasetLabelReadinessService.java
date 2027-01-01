@@ -11,10 +11,14 @@ import com.voltcanary.analytics.repository.MaintenanceWindowReadModelRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +27,11 @@ import org.springframework.stereotype.Service;
 public class MlDatasetLabelReadinessService {
 
     private static final double MIN_LABEL_COVERAGE = 0.8;
+    private static final Set<MlLabelType> UNRESOLVED_LABELS = EnumSet.of(
+        MlLabelType.UNRESOLVED_ANOMALY,
+        MlLabelType.SENSOR_FAULT,
+        MlLabelType.UNKNOWN
+    );
 
     private final MaintenanceOutcomeReadModelRepository maintenanceOutcomeRepository;
     private final MaintenanceWindowReadModelRepository maintenanceWindowRepository;
@@ -39,31 +48,9 @@ public class MlDatasetLabelReadinessService {
         if (modelFamily != MlModelFamily.FAILURE_PREDICTION) {
             return null;
         }
-        if (horizonDays == null || horizonDays < 1) {
-            return new MlDatasetLabelReadinessDto(
-                horizonDays,
-                0,
-                0,
-                0,
-                validation.extractedRows().size(),
-                0,
-                0.0,
-                MlWorkbenchStatus.BLOCKED
-            );
-        }
         List<MlDatasetTelemetryRow> rows = validation.extractedRows();
-        if (rows.isEmpty()) {
-            return new MlDatasetLabelReadinessDto(
-                horizonDays,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0.0,
-                MlWorkbenchStatus.BLOCKED
-            );
-        }
+        if (horizonDays == null || horizonDays < 1) return withoutLabels(horizonDays, rows.size());
+        if (rows.isEmpty()) return withoutLabels(horizonDays, 0);
         Map<UUID, Instant> observedThroughByDevice = new LinkedHashMap<>();
         for (MlDatasetTelemetryRow row : rows) {
             observedThroughByDevice.merge(row.deviceId(), row.timestamp(), (left, right) ->
@@ -81,86 +68,104 @@ public class MlDatasetLabelReadinessService {
                 .computeIfAbsent(outcome.getDeviceId(), ignored -> new ArrayList<>())
                 .add(outcome);
         }
-        Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = new LinkedHashMap<>();
-        for (MlDatasetTelemetryRow row : rows) {
-            windowsByDevice.computeIfAbsent(row.deviceId(), deviceId ->
-                maintenanceWindowRepository.findActiveOverlapping(deviceId, from, to)
-            );
-        }
+        Map<UUID, List<MaintenanceWindowReadModel>> windowsByDevice = maintenanceWindowRepository
+            .findActiveOverlappingDevices(observedThroughByDevice.keySet(), from, to)
+            .stream()
+            .collect(Collectors.groupingBy(MaintenanceWindowReadModel::getDeviceId));
 
-        long positive = 0;
-        long normal = 0;
-        long unresolved = 0;
-        long unobservable = 0;
-        long maintenanceExcluded = 0;
+        var counts = new EnumMap<LabelObservation, Long>(LabelObservation.class);
         for (MlDatasetTelemetryRow row : rows) {
-            if (
-                support.isMlExcluded(row, windowsByDevice.getOrDefault(row.deviceId(), List.of()))
-            ) {
-                maintenanceExcluded++;
-                continue;
-            }
-            Instant rowHorizonEnd = row.timestamp().plus(Duration.ofDays(horizonDays));
-            List<MaintenanceOutcomeReadModel> outcomes = outcomesByDevice.getOrDefault(
-                row.deviceId(),
-                List.of()
-            );
-            MaintenanceOutcomeReadModel positiveOutcome = outcomes
-                .stream()
-                .filter(
-                    outcome ->
-                        outcome.getObservedAt().isAfter(row.timestamp()) &&
-                        !outcome.getObservedAt().isAfter(rowHorizonEnd)
-                )
-                .filter(outcome -> support.isPositive(support.labelType(outcome)))
-                .findFirst()
-                .orElse(null);
-            if (positiveOutcome != null) {
-                positive++;
-                continue;
-            }
-            boolean unresolvedOutcome = outcomes
-                .stream()
-                .filter(
-                    outcome ->
-                        outcome.getObservedAt().isAfter(row.timestamp()) &&
-                        !outcome.getObservedAt().isAfter(rowHorizonEnd)
-                )
-                .map(support::labelType)
-                .anyMatch(
-                    label ->
-                        label == MlLabelType.UNRESOLVED_ANOMALY ||
-                        label == MlLabelType.SENSOR_FAULT ||
-                        label == MlLabelType.UNKNOWN
-                );
-            if (unresolvedOutcome) {
-                unresolved++;
-                continue;
-            }
-            Instant observedThrough = observedThroughByDevice.get(row.deviceId());
-            if (observedThrough == null || rowHorizonEnd.isAfter(observedThrough)) {
-                unobservable++;
-                continue;
-            }
-            normal++;
+            var observation = support.isMlExcluded(
+                row,
+                windowsByDevice.getOrDefault(row.deviceId(), List.of())
+            )
+                ? LabelObservation.MAINTENANCE_EXCLUDED
+                : observe(
+                      row,
+                      row.timestamp().plus(Duration.ofDays(horizonDays)),
+                      outcomesByDevice.getOrDefault(row.deviceId(), List.of()),
+                      observedThroughByDevice.get(row.deviceId())
+                  );
+            counts.merge(observation, 1L, Long::sum);
         }
-        long labeled = positive + normal + unresolved + maintenanceExcluded;
-        double coverageRatio = rows.isEmpty() ? 0.0 : (double) labeled / rows.size();
-        MlWorkbenchStatus status =
-            positive == 0
-                ? MlWorkbenchStatus.BLOCKED
-                : coverageRatio < MIN_LABEL_COVERAGE || normal == 0
-                  ? MlWorkbenchStatus.READY_WITH_WARNINGS
-                  : MlWorkbenchStatus.READY;
+        return readiness(horizonDays, rows.size(), counts);
+    }
+
+    /** What the horizon after one telemetry row says about its label. */
+    private enum LabelObservation {
+        MAINTENANCE_EXCLUDED,
+        POSITIVE,
+        UNRESOLVED,
+        UNOBSERVABLE,
+        NORMAL,
+    }
+
+    private LabelObservation observe(
+        MlDatasetTelemetryRow row,
+        Instant horizonEnd,
+        List<MaintenanceOutcomeReadModel> outcomes,
+        Instant observedThrough
+    ) {
+        var labels = outcomes
+            .stream()
+            .filter(
+                outcome ->
+                    outcome.getObservedAt().isAfter(row.timestamp()) &&
+                    !outcome.getObservedAt().isAfter(horizonEnd)
+            )
+            .map(support::labelType)
+            .toList();
+        if (labels.stream().anyMatch(support::isPositive)) return LabelObservation.POSITIVE;
+        if (labels.stream().anyMatch(UNRESOLVED_LABELS::contains)) {
+            return LabelObservation.UNRESOLVED;
+        }
+        return observedThrough == null || horizonEnd.isAfter(observedThrough)
+            ? LabelObservation.UNOBSERVABLE
+            : LabelObservation.NORMAL;
+    }
+
+    private static MlDatasetLabelReadinessDto withoutLabels(
+        Integer horizonDays,
+        long unobservable
+    ) {
+        return new MlDatasetLabelReadinessDto(
+            horizonDays,
+            0,
+            0,
+            0,
+            unobservable,
+            0,
+            0.0,
+            MlWorkbenchStatus.BLOCKED
+        );
+    }
+
+    private static MlDatasetLabelReadinessDto readiness(
+        int horizonDays,
+        int rows,
+        Map<LabelObservation, Long> counts
+    ) {
+        long positive = counts.getOrDefault(LabelObservation.POSITIVE, 0L);
+        long normal = counts.getOrDefault(LabelObservation.NORMAL, 0L);
+        long unresolved = counts.getOrDefault(LabelObservation.UNRESOLVED, 0L);
+        long excluded = counts.getOrDefault(LabelObservation.MAINTENANCE_EXCLUDED, 0L);
+        double coverageRatio = (double) (positive + normal + unresolved + excluded) / rows;
         return new MlDatasetLabelReadinessDto(
             horizonDays,
             positive,
             normal,
             unresolved,
-            unobservable,
-            maintenanceExcluded,
+            counts.getOrDefault(LabelObservation.UNOBSERVABLE, 0L),
+            excluded,
             coverageRatio,
-            status
+            status(positive, normal, coverageRatio)
         );
+    }
+
+    private static MlWorkbenchStatus status(long positive, long normal, double coverageRatio) {
+        if (positive == 0) return MlWorkbenchStatus.BLOCKED;
+        return coverageRatio < MIN_LABEL_COVERAGE || normal == 0
+            ? MlWorkbenchStatus.READY_WITH_WARNINGS
+            : MlWorkbenchStatus.READY;
     }
 }

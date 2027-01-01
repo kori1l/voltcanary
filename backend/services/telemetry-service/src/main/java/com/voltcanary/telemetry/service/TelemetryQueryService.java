@@ -1,7 +1,14 @@
 package com.voltcanary.telemetry.service;
 
-import com.voltcanary.telemetry.dto.ObservationFreshness;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.telemetry.domain.DisplayAggregation;
+import com.voltcanary.telemetry.domain.MetricCatalog;
+import com.voltcanary.telemetry.domain.MetricSeries;
+import com.voltcanary.telemetry.domain.ObservationFreshness;
+import com.voltcanary.telemetry.domain.TelemetryEnvelope;
+import com.voltcanary.telemetry.domain.TelemetryFailure;
 import com.voltcanary.telemetry.domain.TelemetryMeasurement;
+import com.voltcanary.telemetry.dto.DeviceMetricsResponse;
 import com.voltcanary.telemetry.dto.TelemetryChartPointResponse;
 import com.voltcanary.telemetry.dto.TelemetryChartResponse;
 import com.voltcanary.telemetry.dto.TelemetryEnvelopeResponse;
@@ -14,12 +21,16 @@ import com.voltcanary.telemetry.repository.TelemetryEnvelopeRepository;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
 import com.voltcanary.telemetry.repository.TelemetryQualityFlagRepository;
 import com.voltcanary.telemetry.repository.TelemetryReadingRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.DoubleSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,16 +39,20 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TelemetryQueryService {
 
+    private static final String STATE_UNIT = "boolean";
+    private static final long MAX_MEASURED_STATES = 1_000;
+
     private final TelemetryMeasurementRepository measurementRepository;
     private final TelemetryReadingRepository readingRepository;
     private final TelemetryQualityFlagRepository qualityFlagRepository;
     private final MetricCatalog metricCatalog;
     private final TelemetryEnvelopeRepository envelopes;
+    private final Clock clock;
 
     public ObservationFreshness freshness(
         UUID accountId, UUID deviceId, UUID dataSourceId, long configVersion, String metric
     ) {
-        return measurementRepository.freshness(accountId, deviceId, dataSourceId, configVersion, metric, Instant.now());
+        return measurementRepository.freshness(accountId, deviceId, dataSourceId, configVersion, metric, clock.instant());
     }
 
     public List<TelemetryReadingResponse> getReadings(UUID deviceId) {
@@ -65,29 +80,41 @@ public class TelemetryQueryService {
         int buckets
     ) {
         var evidence = envelopes.read(deviceId, metric, from, to, buckets);
-        if (
-            "boolean".equals(measurementRepository.findUnit(deviceId, metric)) &&
-            evidence.rawPointCount() <= 1000
-        ) {
-            var points = measurementRepository
-                .findSeries(deviceId, metric, from, to)
-                .stream()
-                .map(value ->
-                    new TelemetryChartPointResponse(value.recordedAt(), value.metricValue())
-                )
-                .toList();
-            return new TelemetryEnvelopeResponse(
-                deviceId,
-                metric,
-                points,
-                evidence.rawPointCount(),
-                "MEASURED_STATES",
-                null,
-                evidence.summary(),
-                evidence.qualityCounts()
-            );
+        boolean measuredStates =
+            STATE_UNIT.equals(measurementRepository.findUnit(deviceId, metric)) &&
+            evidence.summary().count() <= MAX_MEASURED_STATES;
+        return new TelemetryEnvelopeResponse(
+            deviceId,
+            metric,
+            measuredStates
+                ? measuredPoints(deviceId, metric, from, to)
+                : displayPoints(evidence.buckets()),
+            evidence.summary().count(),
+            measuredStates
+                ? DisplayAggregation.MEASURED_STATES
+                : DisplayAggregation.MIN_MAX_ENVELOPE,
+            measuredStates ? null : evidence.buckets(),
+            evidence.summary(),
+            evidence.qualityCounts()
+        );
+    }
+
+    /** First, last, lowest and highest value of every bucket, in time order. */
+    private static List<TelemetryChartPointResponse> displayPoints(
+        List<TelemetryEnvelope.Bucket> buckets
+    ) {
+        TreeMap<Instant, Double> points = new TreeMap<>();
+        for (TelemetryEnvelope.Bucket bucket : buckets) {
+            points.put(bucket.firstAt(), bucket.firstValue());
+            points.put(bucket.lastAt(), bucket.lastValue());
+            points.put(bucket.minAt(), bucket.min());
+            points.put(bucket.maxAt(), bucket.max());
         }
-        return evidence;
+        return points
+            .entrySet()
+            .stream()
+            .map(point -> new TelemetryChartPointResponse(point.getKey(), point.getValue()))
+            .toList();
     }
 
     public Optional<TelemetryReadingResponse> getLatest(UUID deviceId) {
@@ -116,11 +143,14 @@ public class TelemetryQueryService {
                 : measurementRepository.latestTimestamp(deviceId, metric);
         return latest.map(timestamp -> {
             Map<String, Double> readings = new LinkedHashMap<>();
-            var measurements = measurementRepository
-                .findByDeviceIdAndTimestamp(deviceId, timestamp)
-                .stream()
-                .filter(measurement -> metric == null || metric.equals(measurement.metricName()))
-                .toList();
+            var measurements =
+                metric == null
+                    ? measurementRepository.findByDeviceIdAndTimestamp(deviceId, timestamp)
+                    : measurementRepository.findByDeviceIdTimestampAndMetric(
+                          deviceId,
+                          timestamp,
+                          metric
+                      );
             if (
                 metric != null &&
                 measurements
@@ -134,8 +164,8 @@ public class TelemetryQueryService {
                     .distinct()
                     .count() > 1
             ) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT,
+                throw new ApplicationFailure(
+                    TelemetryFailure.LATEST_METRIC_AMBIGUOUS,
                     "Latest metric has conflicting source observations"
                 );
             }
@@ -153,17 +183,24 @@ public class TelemetryQueryService {
         Instant to,
         String interval
     ) {
-        List<TelemetryMeasurement> series =
+        List<TelemetryChartPointResponse> points =
             interval == null || interval.isBlank()
-                ? measurementRepository.findSeries(deviceId, metric, from, to)
+                ? measuredPoints(deviceId, metric, from, to)
                 : aggregateSeries(deviceId, metric, from, to, parseInterval(interval));
-        List<TelemetryChartPointResponse> points = series
-            .stream()
-            .map(measurement ->
-                new TelemetryChartPointResponse(measurement.recordedAt(), measurement.metricValue())
-            )
-            .toList();
         return new TelemetryChartResponse(deviceId, metric, points);
+    }
+
+    private List<TelemetryChartPointResponse> measuredPoints(
+        UUID deviceId,
+        String metric,
+        Instant from,
+        Instant to
+    ) {
+        return measurementRepository
+            .findSeries(deviceId, metric, from, to)
+            .stream()
+            .map(value -> new TelemetryChartPointResponse(value.recordedAt(), value.metricValue()))
+            .toList();
     }
 
     public TelemetryExportResponse export(
@@ -228,37 +265,81 @@ public class TelemetryQueryService {
     }
 
     public List<TelemetryMetricResponse> getMetrics(UUID deviceId, Instant from, Instant to) {
-        List<String> presentMetrics =
-            from == null
-                ? measurementRepository.findMetricNamesByDeviceId(deviceId)
-                : measurementRepository.findMetricNamesByDeviceIdAndRange(deviceId, from, to);
-        return presentMetrics
+        return getMetrics(List.of(deviceId), from, to).getFirst().metrics();
+    }
+
+    /** One answer for every device, in the given order. */
+    public List<DeviceMetricsResponse> getMetrics(List<UUID> deviceIds, Instant from, Instant to) {
+        Map<UUID, List<String>> present = measurementRepository.findMetricNames(
+            deviceIds,
+            from,
+            to
+        );
+        List<MetricSeries> unknown = new ArrayList<>();
+        present.forEach((device, metrics) ->
+            metrics
+                .stream()
+                .filter(metric -> !metricCatalog.isSupported(metric))
+                .forEach(metric -> unknown.add(new MetricSeries(device, metric)))
+        );
+        Map<MetricSeries, String> units = measurementRepository.findUnits(unknown);
+        return deviceIds
             .stream()
-            .sorted()
-            .map(key -> {
-                var definition = metricCatalog
-                    .find(key)
-                    .orElseGet(() ->
-                        new MetricCatalog.MetricDefinition(
-                            measurementRepository.findUnit(deviceId, key),
-                            -1e12,
-                            1e12
-                        )
-                    );
-                boolean state = "boolean".equals(definition.unit());
-                return new TelemetryMetricResponse(
-                    key,
-                    definition.unit(),
-                    state ? "boolean" : definition.type(),
-                    state ? 0 : definition.min(),
-                    state ? 1 : definition.max(),
-                    displayName(key)
-                );
-            })
+            .map(device ->
+                new DeviceMetricsResponse(
+                    device,
+                    present
+                        .getOrDefault(device, List.of())
+                        .stream()
+                        .sorted()
+                        .map(metric -> metric(new MetricSeries(device, metric), units))
+                        .toList()
+                )
+            )
             .toList();
     }
 
-    private List<TelemetryMeasurement> aggregateSeries(
+    private TelemetryMetricResponse metric(MetricSeries series, Map<MetricSeries, String> units) {
+        var definition = metricCatalog
+            .find(series.metric())
+            .orElseGet(() -> MetricCatalog.MetricDefinition.unbounded(units.get(series)));
+        boolean state = STATE_UNIT.equals(definition.unit());
+        return new TelemetryMetricResponse(
+            series.metric(),
+            definition.unit(),
+            state ? STATE_UNIT : definition.type(),
+            state ? 0 : definition.min(),
+            state ? 1 : definition.max(),
+            displayName(series.metric())
+        );
+    }
+
+    /** One answer for every series, in the given order. */
+    public List<TelemetryChartResponse> charts(List<MetricSeries> series, Instant from, Instant to) {
+        var found = measurementRepository.findSeries(series, from, to);
+        return series
+            .stream()
+            .map(item ->
+                new TelemetryChartResponse(
+                    item.deviceId(),
+                    item.metric(),
+                    found
+                        .getOrDefault(item, List.of())
+                        .stream()
+                        .map(value ->
+                            new TelemetryChartPointResponse(value.recordedAt(), value.value())
+                        )
+                        .toList()
+                )
+            )
+            .toList();
+    }
+
+    /**
+     * Averages in Java, value by value. The database rounds and orders its average differently, so
+     * the last digits of existing charts would change.
+     */
+    private List<TelemetryChartPointResponse> aggregateSeries(
         UUID deviceId,
         String metric,
         Instant from,
@@ -266,41 +347,24 @@ public class TelemetryQueryService {
         Duration interval
     ) {
         long bucketMillis = Math.max(1, interval.toMillis());
-        Map<Long, List<TelemetryMeasurement>> buckets = new LinkedHashMap<>();
-        for (TelemetryMeasurement measurement : measurementRepository.findSeriesRaw(
-            deviceId,
-            metric,
-            from,
-            to
-        )) {
-            long bucket = (measurement.recordedAt().toEpochMilli() / bucketMillis) * bucketMillis;
+        Map<Long, DoubleSummaryStatistics> buckets = new LinkedHashMap<>();
+        measurementRepository.forEachValue(deviceId, metric, from, to, (recordedAt, value) ->
             buckets
-                .computeIfAbsent(bucket, ignored -> new java.util.ArrayList<>())
-                .add(measurement);
-        }
+                .computeIfAbsent(
+                    (recordedAt.toEpochMilli() / bucketMillis) * bucketMillis,
+                    ignored -> new DoubleSummaryStatistics()
+                )
+                .accept(value)
+        );
         return buckets
             .entrySet()
             .stream()
-            .map(entry -> {
-                List<TelemetryMeasurement> bucket = entry.getValue();
-                TelemetryMeasurement first = bucket.getFirst();
-                double average = bucket
-                    .stream()
-                    .mapToDouble(TelemetryMeasurement::metricValue)
-                    .average()
-                    .orElse(0);
-                return new TelemetryMeasurement(
-                    first.deviceId(),
-                    first.sourceId(),
-                    Instant.ofEpochMilli(entry.getKey()),
-                    first.metricName(),
-                    average,
-                    first.unit(),
-                    first.quality(),
-                    first.receivedAt(),
-                    first.createdAt()
-                );
-            })
+            .map(bucket ->
+                new TelemetryChartPointResponse(
+                    Instant.ofEpochMilli(bucket.getKey()),
+                    bucket.getValue().getAverage()
+                )
+            )
             .toList();
     }
 

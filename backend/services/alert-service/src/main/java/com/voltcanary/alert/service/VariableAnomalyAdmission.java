@@ -2,14 +2,14 @@ package com.voltcanary.alert.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.repository.AlertRuleRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.telemetry.VariableRuleSelector;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Recheck revocation and age when a queued anomaly finally reaches alerts. */
 @Component
@@ -19,6 +19,7 @@ public class VariableAnomalyAdmission {
     private final AlertRuleRepository rules;
     private final VariableRuleValidation validation;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public boolean accepts(AnomalyDetectedEvent event) {
         var evidence = event.variableEvidence();
@@ -27,7 +28,7 @@ public class VariableAnomalyAdmission {
             event.ruleId() == null ||
             event.windowStart() == null ||
             evidence.maxLiveAgeSeconds() < 1 ||
-            event.windowStart().isBefore(Instant.now().minusSeconds(evidence.maxLiveAgeSeconds()))
+            event.windowStart().isBefore(clock.instant().minusSeconds(evidence.maxLiveAgeSeconds()))
         ) return false;
         UUID ruleId;
         try {
@@ -57,10 +58,9 @@ public class VariableAnomalyAdmission {
         try {
             validation.validate(rule, rule.getCreatedBy().toString(), null);
             return true;
-        } catch (ResponseStatusException failure) {
-            if (
-                failure.getStatusCode().value() >= HttpStatus.INTERNAL_SERVER_ERROR.value()
-            ) throw failure;
+        } catch (ApplicationFailure failure) {
+            // An owner that cannot answer must not drop the anomaly: the inbox delivers it again.
+            if (failure.kind() == FailureKind.UNAVAILABLE) throw failure;
             return false;
         }
     }

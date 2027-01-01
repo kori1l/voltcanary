@@ -1,13 +1,12 @@
 package com.voltcanary.device.service;
 
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.dto.DeviceRequest;
 import com.voltcanary.device.dto.DeviceResponse;
 import com.voltcanary.device.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -21,8 +20,7 @@ public class DeviceCreation {
 
     private void validateKey(String key) {
         if (key == null || key.isBlank() || key.length() > MAX_KEY_CHARACTERS || !key.equals(key.trim())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw DeviceFailure.IDEMPOTENCY_KEY_INVALID.because(
                 "Idempotency key must contain 1–160 characters without surrounding spaces"
             );
         }

@@ -1,3 +1,4 @@
+import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
 import { t } from "../../i18n";
 import { TelemetryChart } from "../../telemetry/telemetryApi";
 import { humanizeMetricKey, inferMetricUnit } from "../../features/telemetry/model/telemetry.utils";
@@ -105,7 +106,7 @@ export const CHART_TIME_RANGES: { value: ChartTimeRange; label: string; duration
     durationMs: 7 * 24 * 60 * 60 * 1000,
   },
   {
-    value: "custom",
+    value: CUSTOM_TIME_RANGE,
     get label() {
       return t("devices.custom");
     },
@@ -214,7 +215,7 @@ export function writeDashboardChartPreferences(
 }
 
 export function getChartTimeWindow(range: ChartTimeRange, customFrom: string, customTo: string) {
-  if (range === "custom") {
+  if (range === CUSTOM_TIME_RANGE) {
     const fromDate = new Date(customFrom);
     const toDate = new Date(customTo);
     if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime()) || fromDate >= toDate) {
@@ -244,6 +245,6 @@ function isChartTimeRange(value: unknown): value is ChartTimeRange {
     value === "6h" ||
     value === "24h" ||
     value === "7d" ||
-    value === "custom"
+    value === CUSTOM_TIME_RANGE
   );
 }

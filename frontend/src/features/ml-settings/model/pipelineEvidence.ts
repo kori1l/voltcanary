@@ -1,6 +1,10 @@
+import {
+  DatasetPipelineStepStatus,
+  type DatasetPipelineStep,
+} from "../../ml-datasets/model/datasetWorkbench.types";
+import { ResourceStatus, type SectionResource } from "../../../components/useSectionResource";
+import { isOneOf } from "../../../shared/valueMembership";
 import { t } from "../../../i18n";
-import type { DatasetPipelineStep } from "../../ml-datasets/model/datasetWorkbench.types";
-import type { SectionResource } from "../../../components/useSectionResource";
 
 export function applyPipelineEvidence(
   steps: DatasetPipelineStep[],
@@ -8,22 +12,29 @@ export function applyPipelineEvidence(
 ): DatasetPipelineStep[] {
   return steps.map((step) => {
     const resource = sections.find((section) => section.id === step.id)?.resource;
-    if (!resource || ["ready", "empty"].includes(resource.status)) return step;
-    if (resource.status === "stale")
+    if (!resource || isOneOf(resource.status, [ResourceStatus.READY, ResourceStatus.EMPTY]))
+      return step;
+    if (resource.status === ResourceStatus.STALE)
       return {
         ...step,
-        status: "stale",
+        status: DatasetPipelineStepStatus.STALE,
         detail: t("features.retainedPrerequisiteEvidenceRefreshFailedRetryToVerifyReadiness"),
       };
-    if (["idle", "waiting-dependency", "loading"].includes(resource.status))
+    if (
+      isOneOf(resource.status, [
+        ResourceStatus.IDLE,
+        ResourceStatus.WAITING_DEPENDENCY,
+        ResourceStatus.LOADING,
+      ])
+    )
       return {
         ...step,
-        status: "loading",
+        status: DatasetPipelineStepStatus.LOADING,
         detail: t("features.waitingToVerifyPrerequisiteEvidence"),
       };
     return {
       ...step,
-      status: "unavailable",
+      status: DatasetPipelineStepStatus.UNAVAILABLE,
       detail: t("features.unableToVerifyPrerequisiteRetryItsInventoryAbsenceHas"),
     };
   });

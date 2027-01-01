@@ -101,43 +101,9 @@ public final class VclWindowAggregateKernel {
             require(count == (inputType == null), "REDUCER_FIELD_MISMATCH");
             this.inputType = inputType;
             decimalPolicy = Objects.requireNonNull(policy);
-            VclType result = count ? new VclType(VclType.Kind.INT64, false, "1", null) : inputType;
-            if (!count) {
-                if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(reducer)) {
-                    require(
-                        inputType.numeric() || inputType.kind() == VclType.Kind.DURATION,
-                        "TYPE_MISMATCH"
-                    );
-                } else {
-                    require(
-                        Set.of(
-                            VclType.Kind.INT64,
-                            VclType.Kind.DECIMAL,
-                            VclType.Kind.DURATION,
-                            VclType.Kind.DATE,
-                            VclType.Kind.INSTANT,
-                            VclType.Kind.TEXT
-                        ).contains(inputType.kind()),
-                        "TYPE_NOT_ORDERED"
-                    );
-                }
-                if (inputType.numeric()) {
-                    var unit = VclUnits.standard().require(inputType.unit(), "");
-                    require(
-                        reducer != VclReducer.SUM || !unit.absolute(),
-                        "UNIT_ARITHMETIC_UNSUPPORTED"
-                    );
-                }
-                if (reducer == VclReducer.AVG && inputType.kind() == VclType.Kind.INT64) {
-                    result = new VclType(
-                        VclType.Kind.DECIMAL,
-                        inputType.nullable(),
-                        inputType.unit(),
-                        null
-                    );
-                }
-            }
-            outputType = result;
+            outputType = count
+                ? new VclType(VclType.Kind.INT64, false, "1", null)
+                : resultType(reducer, inputType);
             require(
                 outputType.equals(node.fields().get(config.path("measureFieldId").asText())),
                 "AGGREGATE_OUTPUT_TYPE_CHANGED"
@@ -165,6 +131,38 @@ public final class VclWindowAggregateKernel {
                     "\n" +
                     compilation.unitRegistryDigest()
             );
+        }
+
+        /** The type that the reducer yields for values of the input type, if it accepts them. */
+        private static VclType resultType(VclReducer reducer, VclType inputType) {
+            if (Set.of(VclReducer.SUM, VclReducer.AVG).contains(reducer)) {
+                require(
+                    inputType.numeric() || inputType.kind() == VclType.Kind.DURATION,
+                    "TYPE_MISMATCH"
+                );
+            } else {
+                require(
+                    Set.of(
+                        VclType.Kind.INT64,
+                        VclType.Kind.DECIMAL,
+                        VclType.Kind.DURATION,
+                        VclType.Kind.DATE,
+                        VclType.Kind.INSTANT,
+                        VclType.Kind.TEXT
+                    ).contains(inputType.kind()),
+                    "TYPE_NOT_ORDERED"
+                );
+            }
+            if (inputType.numeric()) {
+                var unit = VclUnits.standard().require(inputType.unit(), "");
+                require(
+                    reducer != VclReducer.SUM || !unit.absolute(),
+                    "UNIT_ARITHMETIC_UNSUPPORTED"
+                );
+            }
+            return reducer == VclReducer.AVG && inputType.kind() == VclType.Kind.INT64
+                ? new VclType(VclType.Kind.DECIMAL, inputType.nullable(), inputType.unit(), null)
+                : inputType;
         }
 
         public static Plan compile(
@@ -244,28 +242,8 @@ public final class VclWindowAggregateKernel {
         List<Input> inputs,
         String authorizedScopeDigest
     ) {
-        if (
-            !context.scopeDigest().equals(authorizedScopeDigest) ||
-            !plan.scopeDigest.equals(authorizedScopeDigest)
-        ) {
-            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
-        }
-        if (!VERSION.equals(context.kernelVersion())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "AGGREGATE_KERNEL_UNAVAILABLE"
-        );
-        if (!plan.digest().equals(context.planDigest())) return failure(
-            ScalarValue.Status.SCHEMA_UNAVAILABLE,
-            "AGGREGATE_PLAN_CHANGED"
-        );
-        try {
-            require(
-                plan.windows.assign(context.window().startInclusive()).contains(context.window()),
-                "AGGREGATE_WINDOW_CHANGED"
-            );
-        } catch (VclException error) {
-            return failure(ScalarValue.Status.INVALID_INPUT, error.code());
-        }
+        var refused = admission(plan, context, authorizedScopeDigest);
+        if (refused != null) return refused;
         if (inputs == null) return failure(
             ScalarValue.Status.INVALID_INPUT,
             "AGGREGATE_INPUT_REQUIRED"
@@ -294,6 +272,37 @@ public final class VclWindowAggregateKernel {
         snapshot.sort(Comparator.comparing(input -> input.observationId().toString()));
         for (var input : snapshot)
             if (input.value() != null && input.value().isFailure()) return input.value();
+        return reduce(plan, context, snapshot);
+    }
+
+    /** Null when the plan, its window and the access scope are still the pinned ones. */
+    private static ScalarValue admission(Plan plan, Context context, String authorizedScopeDigest) {
+        if (
+            !context.scopeDigest().equals(authorizedScopeDigest) ||
+            !plan.scopeDigest.equals(authorizedScopeDigest)
+        ) {
+            return failure(ScalarValue.Status.ACCESS_REVOKED, "ACCESS_SCOPE_CHANGED");
+        }
+        if (!VERSION.equals(context.kernelVersion())) return failure(
+            ScalarValue.Status.SCHEMA_UNAVAILABLE,
+            "AGGREGATE_KERNEL_UNAVAILABLE"
+        );
+        if (!plan.digest().equals(context.planDigest())) return failure(
+            ScalarValue.Status.SCHEMA_UNAVAILABLE,
+            "AGGREGATE_PLAN_CHANGED"
+        );
+        try {
+            require(
+                plan.windows.assign(context.window().startInclusive()).contains(context.window()),
+                "AGGREGATE_WINDOW_CHANGED"
+            );
+        } catch (VclException error) {
+            return failure(ScalarValue.Status.INVALID_INPUT, error.code());
+        }
+        return null;
+    }
+
+    private static ScalarValue reduce(Plan plan, Context context, List<Input> snapshot) {
         long count = 0;
         BigDecimal sum = BigDecimal.ZERO;
         JsonNode extreme = null;
@@ -339,6 +348,10 @@ public final class VclWindowAggregateKernel {
             List.of()
         );
         if (extreme != null) return ScalarValue.known(extreme);
+        return total(plan, sum, count);
+    }
+
+    private static ScalarValue total(Plan plan, BigDecimal sum, long count) {
         try {
             if (plan.reducer == VclReducer.AVG) {
                 // DURATION retains exact integral microseconds; decimal rounding cannot invent elapsed time.
@@ -364,7 +377,7 @@ public final class VclWindowAggregateKernel {
     private static JsonNode validate(ScalarValue value, VclType type) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return null;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) {
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) {
             require(type.nullable(), "NULL_NOT_ALLOWED");
             return null;
         }

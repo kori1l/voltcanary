@@ -253,7 +253,7 @@ public final class DurableWindowSession {
                 state.deadline(),
                 state.startWitness(),
                 null,
-                "PAUSED"
+                RuleDeploymentState.PAUSED.name()
             )
         );
     }

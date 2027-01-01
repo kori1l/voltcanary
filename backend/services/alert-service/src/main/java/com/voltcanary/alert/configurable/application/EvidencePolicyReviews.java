@@ -19,10 +19,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class EvidencePolicyReviews {
 
     public record Created(UUID policyId, UUID ruleId, String revision) {}
@@ -145,6 +147,12 @@ public class EvidencePolicyReviews {
         try {
             return view(store.complete(account, actor, id));
         } catch (RuntimeException failure) {
+            // Any failure here leaves the effect uncertain. The owner reconciles it later.
+            log.warn(
+                "evidencePolicyEffectUncertain id={} reason={}",
+                id,
+                failure.getClass().getSimpleName()
+            );
             String code =
                 failure instanceof VclException typed
                     ? typed.code()
@@ -152,6 +160,11 @@ public class EvidencePolicyReviews {
             try {
                 return view(store.unknown(account, actor, id, code));
             } catch (RuntimeException unavailable) {
+                log.warn(
+                    "evidencePolicyUncertaintyNotStored id={} reason={}",
+                    id,
+                    unavailable.getClass().getSimpleName()
+                );
                 return view(started, EvidencePolicyReviewStatus.UNKNOWN, code);
             }
         }

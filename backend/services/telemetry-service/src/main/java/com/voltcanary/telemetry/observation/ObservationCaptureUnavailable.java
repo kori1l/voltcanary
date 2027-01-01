@@ -10,6 +10,15 @@ public final class ObservationCaptureUnavailable extends RuntimeException {
         this.code = code;
     }
 
+    /**
+     * Names the type of the failure for logs. The failure itself is not chained: its text can hold
+     * telemetry values, and the root cause of the chain decides how Kafka retries the record.
+     */
+    public ObservationCaptureUnavailable(ObservationFailureCode code, Throwable failure) {
+        super(code.name() + " cause=" + failure.getClass().getSimpleName());
+        this.code = code;
+    }
+
     public ObservationFailureCode code() {
         return code;
     }

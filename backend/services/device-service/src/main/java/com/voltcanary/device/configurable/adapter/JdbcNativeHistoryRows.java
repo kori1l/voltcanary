@@ -6,6 +6,7 @@ import com.voltcanary.common.events.JsonIntegerRange;
 import com.voltcanary.device.configurable.domain.NativeAccessAction;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
+import com.voltcanary.device.configurable.domain.NativeHistoryCaptureKind;
 import com.voltcanary.device.configurable.domain.NativeQueryPage;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSharedAccess;
@@ -24,6 +25,7 @@ import com.voltcanary.vcl.VclQueryReadMode;
 import com.voltcanary.vcl.VclRegistry;
 import com.voltcanary.vcl.VclUnits;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -206,8 +208,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 dataset.dataVersion(),
                 false,
                 dataset.dataVersion() == NativeHistoryEvidence.range(connection, dataset).first()
-                    ? "BASELINE"
-                    : "MUTATION"
+                    ? NativeHistoryCaptureKind.BASELINE
+                    : NativeHistoryCaptureKind.MUTATION
             );
             return true;
         } catch (SQLException | VclException unavailable) {
@@ -315,20 +317,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             historyPermission(access);
             var dataset = NativeHistoricalDatasets.load(connection, account, datasetId, generation);
             requireSharedRevision(connection, access, dataset);
-            for (UUID field : select) {
-                require(field != null, "HISTORY_REQUEST_INVALID");
-                if (!field.equals(dataset.recordIdFieldId())) {
-                    dataset.schema().field(field);
-                    require(
-                        access.policy() == null || access.policy().readFields().contains(field),
-                        "DATA_ACCESS_DENIED"
-                    );
-                }
-            }
-            require(
-                access.policy() == null || access.policy().permits(record),
-                "DATA_ACCESS_DENIED"
-            );
+            requireReadable(access, dataset, record, select);
             try (
                 var query = connection.prepareStatement(
                     "SELECT h.*,p.data_version AS captured_cut,p.deleted AS captured_deleted,p.value_digest AS captured_digest,p.capture_kind " +
@@ -344,36 +333,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                 query.setQueryTimeout(NativeHistoryReadLimits.QUERY_TIMEOUT_SECONDS);
                 try (var rows = query.executeQuery()) {
                     require(rows.next(), "HISTORY_REVISION_UNAVAILABLE");
-                    require(
-                        rows.getObject("record_id") != null &&
-                            rows.getBoolean("deleted") == rows.getBoolean("captured_deleted"),
-                        "HISTORY_INTEGRITY"
-                    );
-                    var full = NativeRowCodec.read(
-                        rows,
-                        dataset,
-                        dataset
-                            .schema()
-                            .fields()
-                            .stream()
-                            .map(field -> UUID.fromString(field.path("id").asText()))
-                            .toList()
-                    );
-                    require(
-                        NativeHistoryCapture.digest(
-                            dataset,
-                            full,
-                            rows.getBoolean("deleted")
-                        ).equals(rows.getString("captured_digest")),
-                        "HISTORY_INTEGRITY"
-                    );
-                    NativeHistoryEvidence.verifyPoint(
-                        connection,
-                        dataset,
-                        rows.getLong("captured_cut"),
-                        rows.getBoolean("deleted"),
-                        rows.getString("capture_kind")
-                    );
+                    requireCaptured(connection, dataset, rows);
                     var projected = NativeRowCodec.read(rows, dataset, select);
                     require(
                         NativeHistoryCapture.bytes(projected) <= NativeQuerySnapshots.MAX_BYTES,
@@ -434,24 +394,8 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             var state = NativeHistoryState.sql(pinned, access, coverage.first(), through);
             var spec = PARSER.parse(VclCanonical.json(document)).spec();
             compile(pinned, access, document);
-            require(
-                spec.path("order").size() == 1 &&
-                    spec
-                        .at("/order/0/fieldId")
-                        .asText()
-                        .equals(pinned.recordIdFieldId().toString()),
-                "QUERY_ORDER_UNSUPPORTED"
-            );
-            var digestDocument = document.json();
-            ((ObjectNode) digestDocument.path("spec")).putNull("cursor");
-            String digest = VclCanonical.sha256(
-                "NATIVE_HISTORY_QUERY/1:" +
-                    generation +
-                    ":" +
-                    through +
-                    ":" +
-                    VclCanonical.documentDigest(PARSER.parse(digestDocument.toString()))
-            );
+            requireRecordOrder(spec, pinned);
+            String digest = queryDigest(document, generation, through);
             var position = spec.path("cursor").isNull()
                 ? cursors.first(pinned)
                 : cursors.decode(
@@ -483,25 +427,112 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
                       )
                   )
                 : null;
-            var manifest = new NativeQueryPage.ReadManifest(
-                id,
-                pinned.schema().revision(),
-                generation,
-                through,
-                pinned.schema().digest(),
-                access.digest(),
-                digest,
-                VclQueryConsistency.HISTORY,
-                null
-            );
-            return new NativeQueryPage(
-                rows,
-                next,
-                manifest,
-                more ? VclQueryCompleteness.PARTIAL : VclQueryCompleteness.COMPLETE,
-                more ? VclQueryPageReason.PAGE_LIMIT : null
-            );
+            return page(rows, next, pinned, access, digest);
         });
+    }
+
+    private static void requireReadable(
+        NativeReadScope access,
+        NativeDataset dataset,
+        UUID record,
+        List<UUID> select
+    ) {
+        for (UUID field : select) {
+            require(field != null, "HISTORY_REQUEST_INVALID");
+            if (!field.equals(dataset.recordIdFieldId())) {
+                dataset.schema().field(field);
+                require(
+                    access.policy() == null || access.policy().readFields().contains(field),
+                    "DATA_ACCESS_DENIED"
+                );
+            }
+        }
+        require(access.policy() == null || access.policy().permits(record), "DATA_ACCESS_DENIED");
+    }
+
+    /** The stored row must still be the one whose digest was captured with its checkpoint. */
+    private static void requireCaptured(
+        Connection connection,
+        NativeDataset dataset,
+        ResultSet rows
+    ) throws SQLException {
+        require(
+            rows.getObject("record_id") != null &&
+                rows.getBoolean("deleted") == rows.getBoolean("captured_deleted"),
+            "HISTORY_INTEGRITY"
+        );
+        var full = NativeRowCodec.read(
+            rows,
+            dataset,
+            dataset
+                .schema()
+                .fields()
+                .stream()
+                .map(field -> UUID.fromString(field.path("id").asText()))
+                .toList()
+        );
+        require(
+            NativeHistoryCapture.digest(dataset, full, rows.getBoolean("deleted")).equals(
+                rows.getString("captured_digest")
+            ),
+            "HISTORY_INTEGRITY"
+        );
+        NativeHistoryEvidence.verifyPoint(
+            connection,
+            dataset,
+            rows.getLong("captured_cut"),
+            rows.getBoolean("deleted"),
+            NativeHistoryCaptureKind.valueOf(rows.getString("capture_kind"))
+        );
+    }
+
+    private static void requireRecordOrder(JsonNode spec, NativeDataset pinned) {
+        require(
+            spec.path("order").size() == 1 &&
+                spec.at("/order/0/fieldId").asText().equals(pinned.recordIdFieldId().toString()),
+            "QUERY_ORDER_UNSUPPORTED"
+        );
+    }
+
+    private static String queryDigest(VclDocument document, UUID generation, long through) {
+        var digestDocument = document.json();
+        ((ObjectNode) digestDocument.path("spec")).putNull("cursor");
+        return VclCanonical.sha256(
+            "NATIVE_HISTORY_QUERY/1:" +
+                generation +
+                ":" +
+                through +
+                ":" +
+                VclCanonical.documentDigest(PARSER.parse(digestDocument.toString()))
+        );
+    }
+
+    private static NativeQueryPage page(
+        List<NativeRow> rows,
+        String next,
+        NativeDataset pinned,
+        NativeReadScope access,
+        String digest
+    ) {
+        boolean more = next != null;
+        var manifest = new NativeQueryPage.ReadManifest(
+            pinned.schema().id(),
+            pinned.schema().revision(),
+            pinned.generation(),
+            pinned.dataVersion(),
+            pinned.schema().digest(),
+            access.digest(),
+            digest,
+            VclQueryConsistency.HISTORY,
+            null
+        );
+        return new NativeQueryPage(
+            rows,
+            next,
+            manifest,
+            more ? VclQueryCompleteness.PARTIAL : VclQueryCompleteness.COMPLETE,
+            more ? VclQueryPageReason.PAGE_LIMIT : null
+        );
     }
 
     private static void compile(
@@ -560,7 +591,7 @@ public final class JdbcNativeHistoryRows implements NativeHistoryRows {
             " FROM historical_state WHERE deleted=FALSE AND (" +
             predicate +
             ")" +
-            (after == null ? "" : ascending ? " AND record_id>?" : " AND record_id<?") +
+            NativeSqlLayout.after(after, ascending) +
             " ORDER BY record_id " +
             (ascending ? "ASC" : "DESC") +
             " LIMIT ?";

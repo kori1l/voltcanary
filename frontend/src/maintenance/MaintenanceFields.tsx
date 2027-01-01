@@ -26,9 +26,11 @@ export function maintenanceImpact(
       ? t("maintenance.alertsSuppressed")
       : t("maintenance.alertsRemainEnabled"),
     value1: draft.excludeFromAnalytics
-      ? "samples excluded from analytics"
-      : "samples included in analytics",
-    value2: draft.excludeFromMl ? "samples excluded from ML" : "samples included in ML",
+      ? t("maintenance.samplesExcludedFromAnalytics")
+      : t("maintenance.samplesIncludedInAnalytics"),
+    value2: draft.excludeFromMl
+      ? t("maintenance.samplesExcludedFromMl")
+      : t("maintenance.samplesIncludedInMl"),
   });
 }
 export function MaintenanceFields({
@@ -94,9 +96,9 @@ export function MaintenanceFields({
         <legend>{t("maintenance.downstreamImpact")}</legend>
         {(
           [
-            ["suppressAlerts", "Suppress alerts"],
-            ["excludeFromAnalytics", "Exclude analytics"],
-            ["excludeFromMl", "Exclude ML"],
+            ["suppressAlerts", t("maintenance.suppressAlerts2")],
+            ["excludeFromAnalytics", t("maintenance.excludeAnalytics2")],
+            ["excludeFromMl", t("maintenance.excludeMl2")],
           ] as const
         ).map(([key, label]) => (
           <label className="checkbox-row" key={key}>

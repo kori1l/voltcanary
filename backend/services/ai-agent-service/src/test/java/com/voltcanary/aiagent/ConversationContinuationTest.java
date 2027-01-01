@@ -9,14 +9,14 @@ import static org.mockito.Mockito.*;
 import com.voltcanary.aiagent.conversation.ConversationContinuation;
 import com.voltcanary.aiagent.conversation.ConversationResource;
 import com.voltcanary.aiagent.conversation.ConversationStore;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 class ConversationContinuationTest {
 
@@ -125,7 +125,7 @@ class ConversationContinuationTest {
         when(store.resources(owner, conversation)).thenReturn(
             List.of(resource("bus22", 8), resource("bus21", 2))
         );
-        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+        doThrow(AiAgentFailure.RESOURCE_UNAVAILABLE.because("unavailable"))
             .when(contexts)
             .revalidate(any(), any());
         assertThatThrownBy(() ->
@@ -136,7 +136,7 @@ class ConversationContinuationTest {
                 ),
                 Map.of()
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
         verify(contexts, times(1)).revalidate(any(), any());
     }
 

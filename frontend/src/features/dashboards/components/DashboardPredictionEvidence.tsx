@@ -1,3 +1,7 @@
+import { isOneOf } from "../../../shared/valueMembership";
+import { PredictionSort } from "../../../dashboards/dashboardEvidenceContract";
+import { MlInferenceStatus } from "../../../analytics/predictionContract";
+import { MlModelFamily } from "../../../analytics/mlModelContract";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -5,15 +9,17 @@ import { Link } from "react-router-dom";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 
 type Row = Record<string, unknown>;
+const isShare = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 const percent = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+  isShare(value)
     ? `${(value * 100).toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 2 })}%`
     : t("aiAgent.unavailable");
 function risk(row: Row) {
-  return row.modelFamily === "FAILURE_PREDICTION" &&
-    row.predictionStatus === "TRAINED_MODEL" &&
-    percent(row.failureRiskScore) !== "Unavailable"
-    ? (row.failureRiskScore as number)
+  return row.modelFamily === MlModelFamily.FAILURE_PREDICTION &&
+    row.predictionStatus === MlInferenceStatus.TRAINED_MODEL &&
+    isShare(row.failureRiskScore)
+    ? row.failureRiskScore
     : null;
 }
 const states: Record<string, string> = {
@@ -26,21 +32,23 @@ const states: Record<string, string> = {
   get READY_HEURISTIC() {
     return t("features.baselineHeuristic");
   },
-  UNAVAILABLE: "Unavailable",
+  get UNAVAILABLE() {
+    return t("aiAgent.unavailable");
+  },
   get INSUFFICIENT_DATA() {
     return t("features.insufficientData");
   },
 };
 function modelHref(row: Row) {
   if (
-    row.predictionStatus !== "TRAINED_MODEL" ||
+    row.predictionStatus !== MlInferenceStatus.TRAINED_MODEL ||
     typeof row.modelVersionId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.modelVersionId)
   )
     return null;
   const query = new URLSearchParams({ tab: "models", modelId: row.modelVersionId });
-  if (["FAILURE_PREDICTION", "ANOMALY_DETECTION"].includes(String(row.modelFamily)))
-    query.set("family", String(row.modelFamily));
+  if (isOneOf(row.modelFamily, [MlModelFamily.FAILURE_PREDICTION, MlModelFamily.ANOMALY_DETECTION]))
+    query.set("family", row.modelFamily);
   return `/settings/ml?${query}`;
 }
 
@@ -59,7 +67,7 @@ export function DashboardPredictionEvidence({
     (Array.isArray(data.devices) ? (data.devices as Row[]) : []).map((d) => [d.id, d.name]),
   );
   const ordered =
-    widget.presentation.predictionSort === "RISK_DESC"
+    widget.presentation.predictionSort === PredictionSort.RISK_DESC
       ? [...items].sort((a, b) => (risk(b) ?? -1) - (risk(a) ?? -1))
       : items;
   const showModel = widget.presentation.showPredictionModel === true,
@@ -71,7 +79,7 @@ export function DashboardPredictionEvidence({
           i18nKey="features.storedPredictionsConfidenceIsNotMeasuredAccuracy2"
           values={{
             value0: data.hasNext
-              ? ` Showing ${items.length} of ${String(data.total)}; sorting applies to this page.`
+              ? ` ${t("features.showingValueOfValueSortingAppliesToThisPage", { value0: items.length, value1: String(data.total) })}`
               : "",
           }}
         />
@@ -130,12 +138,12 @@ export function DashboardPredictionEvidence({
                     </td>
                     <td>
                       {typeof row.horizonDays === "number" && row.horizonDays > 0
-                        ? `${row.horizonDays} days`
+                        ? t("common.dayCount", { count: row.horizonDays })
                         : t("aiAgent.unavailable")}
                     </td>
                     <td>
                       {[
-                        "TRAINED_MODEL",
+                        MlInferenceStatus.TRAINED_MODEL,
                         "BASELINE_HEURISTIC",
                         "READY_ML",
                         "READY_HEURISTIC",

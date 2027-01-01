@@ -5,6 +5,7 @@ import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.identity.config.IdentityJwtProperties;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -14,14 +15,8 @@ public class JwtService {
     private final JwtAccessTokenService accessTokenService;
     private final long accessTokenTtlSeconds;
 
-    public JwtService(IdentityJwtProperties properties) {
-        this.accessTokenService = new JwtAccessTokenService(
-            properties.getKeyId(),
-            properties.getPrivateKey(),
-            properties.getPublicKeys(),
-            properties.getIssuer(),
-            properties.getAudience()
-        );
+    public JwtService(JwtAccessTokenService accessTokenService, IdentityJwtProperties properties) {
+        this.accessTokenService = accessTokenService;
         this.accessTokenTtlSeconds = properties.getAccessTokenTtlSeconds();
     }
 
@@ -42,14 +37,14 @@ public class JwtService {
                 claims.email(),
                 claims.role()
             );
-        } catch (Exception exception) {
-            throw new AuthenticationFailedException("Invalid access token");
+        } catch (IllegalArgumentException invalid) {
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN);
         }
     }
 
     public AuthenticatedUser parseBearerToken(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new AuthenticationFailedException("Missing bearer token");
+            throw new AuthenticationFailedException(IdentityMessages.MISSING_BEARER_TOKEN);
         }
         return parseAccessToken(authorization.substring("Bearer ".length()));
     }

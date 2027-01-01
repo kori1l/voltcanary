@@ -1,11 +1,11 @@
 package com.voltcanary.device.configurable.adapter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.device.configurable.domain.NativeDataset;
 import com.voltcanary.device.configurable.domain.NativeDatasetStatus;
 import com.voltcanary.device.configurable.domain.NativeGenerationStatus;
 import com.voltcanary.device.configurable.domain.NativeRow;
 import com.voltcanary.device.configurable.domain.NativeSchema;
+import com.voltcanary.device.configurable.domain.PlainJson;
 import com.voltcanary.device.configurable.port.NativeRowQueries;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
@@ -26,7 +26,6 @@ final class NativeQuerySnapshots {
     static final int MAX_BYTES = 512 * 1024;
     static final Duration TTL = Duration.ofMinutes(10);
     private static final int ACCOUNT_QUOTA = 8;
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     record Stored(
         UUID generation,
@@ -117,7 +116,7 @@ final class NativeQuerySnapshots {
         String projectionDigest
     ) throws SQLException {
         if (rows.size() > MAX_ROWS) throw new VclException("SNAPSHOT_BUDGET_EXCEEDED", "");
-        String payload = VclCanonical.encode(JSON.valueToTree(rows));
+        String payload = VclCanonical.encode(PlainJson.MAPPER.valueToTree(rows));
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new VclException(
             "SNAPSHOT_BUDGET_EXCEEDED",
             ""
@@ -228,10 +227,10 @@ final class NativeQuerySnapshots {
             ""
         );
         try {
-            var rows = List.of(JSON.readValue(payload, NativeRow[].class));
+            var rows = List.of(PlainJson.MAPPER.readValue(payload, NativeRow[].class));
             if (
                 rows.size() > MAX_ROWS ||
-                !VclCanonical.encode(JSON.valueToTree(rows)).equals(payload)
+                !VclCanonical.encode(PlainJson.MAPPER.valueToTree(rows)).equals(payload)
             ) {
                 throw new VclException("SNAPSHOT_INTEGRITY", "");
             }

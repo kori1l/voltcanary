@@ -1,6 +1,7 @@
 package com.voltcanary.dashboard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.common.web.InternalServiceToken;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.query.NativeDatasetDependencies;
 import java.util.UUID;
@@ -27,8 +28,7 @@ public class NativeDatasetDependenciesController {
         @RequestParam UUID accountId,
         @RequestParam long schemaRevision
     ) {
-        String expected = properties.internalServiceToken();
-        if (token == null || expected == null || expected.isBlank() || !token.equals(expected)) {
+        if (!InternalServiceToken.matches(properties.internalServiceToken(), token)) {
             throw new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
                 "Internal service authorization required"

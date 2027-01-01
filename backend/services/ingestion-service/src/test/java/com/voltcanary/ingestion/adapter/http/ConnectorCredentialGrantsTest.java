@@ -2,7 +2,6 @@ package com.voltcanary.ingestion.adapter.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.voltcanary.ingestion.config.ConnectorCredentialGrants;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;

@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.domain.AiModelAuthType;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
@@ -8,6 +9,7 @@ import com.voltcanary.aiagent.domain.AiModelProviderStatus;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
 import com.voltcanary.aiagent.domain.AiModelSecretType;
 import com.voltcanary.aiagent.domain.EncryptedSecret;
+import com.voltcanary.aiagent.domain.ProviderTestStatus;
 import com.voltcanary.aiagent.dto.CreateModelConfigRequest;
 import com.voltcanary.aiagent.dto.CreateModelProviderRequest;
 import com.voltcanary.aiagent.dto.ModelConfigResponse;
@@ -20,14 +22,15 @@ import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.repository.AiModelProviderRepository;
 import com.voltcanary.aiagent.repository.AiModelProviderSecretRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -39,12 +42,29 @@ public class AiModelProviderService {
     private final AiModelSelectionService modelSelectionService;
     private final AiModelProviderCapabilityRegistry capabilityRegistry;
     private final AiSecretEncryptionService encryptionService;
+    private final Clock clock;
 
     public List<ModelProviderResponse> list(AuthenticatedUser user) {
-        return providerRepository
-            .findByAccountIdOrderByCreatedAtDesc(user.accountId())
+        var providers = providerRepository.findByAccountIdOrderByCreatedAtDesc(user.accountId());
+        var models = modelRepository
+            .findByProviderIdInOrderByCreatedAtAsc(
+                providers.stream().map(AiModelProvider::getId).toList()
+            )
             .stream()
-            .map(this::toResponse)
+            .collect(
+                Collectors.groupingBy(
+                    AiModelConfig::getProviderId,
+                    Collectors.mapping(AiProviderMapper::model, Collectors.toList())
+                )
+            );
+        return providers
+            .stream()
+            .map(provider ->
+                AiProviderMapper.provider(
+                    provider,
+                    models.getOrDefault(provider.getId(), List.of())
+                )
+            )
             .toList();
     }
 
@@ -62,13 +82,12 @@ public class AiModelProviderService {
             !type.equals(AiModelProviderType.OLLAMA_LOCAL) &&
             (request.apiKey() == null || request.apiKey().isBlank())
         ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw AiAgentFailure.PROVIDER_API_KEY_REQUIRED.because(
                 "API key is required for this provider"
             );
         }
         var capability = capabilityRegistry.capability(type);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         boolean firstProvider = providerRepository
             .findByAccountIdOrderByCreatedAtDesc(user.accountId())
             .isEmpty();
@@ -131,7 +150,7 @@ public class AiModelProviderService {
         if (request.status() != null && !request.status().isBlank()) provider.setStatus(
             AiModelProviderStatus.valueOf(request.status())
         );
-        provider.setUpdatedAt(Instant.now());
+        provider.setUpdatedAt(clock.instant());
         return toResponse(providerRepository.save(provider));
     }
 
@@ -145,7 +164,7 @@ public class AiModelProviderService {
         AiModelProvider provider = requireProvider(user, providerId);
         unsetDefaultProviders(user.accountId());
         provider.setDefaultProvider(true);
-        provider.setUpdatedAt(Instant.now());
+        provider.setUpdatedAt(clock.instant());
         return toResponse(providerRepository.save(provider));
     }
 
@@ -156,7 +175,7 @@ public class AiModelProviderService {
         RotateModelProviderSecretRequest request
     ) {
         AiModelProvider provider = requireProvider(user, providerId);
-        saveSecret(provider, request.apiKey(), Instant.now(), true);
+        saveSecret(provider, request.apiKey(), clock.instant(), true);
         return toResponse(providerRepository.findById(providerId).orElse(provider));
     }
 
@@ -171,15 +190,12 @@ public class AiModelProviderService {
                     .stream()
                     .findFirst()
                     .orElseThrow(() ->
-                        new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Provider has no models"
-                        )
+                        AiAgentFailure.PROVIDER_HAS_NO_MODELS.because("Provider has no models")
                     )
             );
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         TestModelProviderResponse response = new TestModelProviderResponse(
-            "READY",
+            ProviderTestStatus.READY,
             "Provider config is present. Live provider call will run during agent planning.",
             provider.getProviderType().name(),
             model.getModelId(),
@@ -198,7 +214,7 @@ public class AiModelProviderService {
         return providerRepository
             .findByIdAndAccountId(providerId, user.accountId())
             .orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Model provider not found")
+                AiAgentFailure.MODEL_PROVIDER_NOT_FOUND.because("Model provider not found")
             );
     }
 
@@ -239,16 +255,19 @@ public class AiModelProviderService {
             accountId
         )) {
             existing.setDefaultProvider(false);
-            existing.setUpdatedAt(Instant.now());
+            existing.setUpdatedAt(clock.instant());
             providerRepository.save(existing);
         }
     }
 
     private AiModelProviderType parseProviderType(String value) {
         try {
-            return AiModelProviderType.valueOf(value.trim().toUpperCase());
-        } catch (Exception exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported provider type");
+            return AiModelProviderType.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw AiAgentFailure.PROVIDER_TYPE_UNSUPPORTED.because(
+                "Unsupported provider type",
+                unknown
+            );
         }
     }
 

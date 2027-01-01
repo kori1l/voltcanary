@@ -1,7 +1,9 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.config.AlertEscalationProperties;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.web.SchedulerLockService;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ public class AlertEscalationService {
     private final AlertEscalationProperties properties;
     private final SchedulerLockService schedulerLockService;
     private final AlertEscalationWrites writes;
+    private final Clock clock;
 
     @Scheduled(
         initialDelayString = "${app.alert.escalation.initial-delay-ms:60000}",
@@ -30,7 +33,7 @@ public class AlertEscalationService {
         try {
             if (!schedulerLockService.acquire(LOCK_NAME, LOCK_LEASE)) return;
             try {
-                escalateDueAlerts(Instant.now());
+                escalateDueAlerts(clock.instant());
             } finally {
                 schedulerLockService.release(LOCK_NAME);
             }
@@ -43,6 +46,22 @@ public class AlertEscalationService {
     }
 
     public int escalateDueAlerts(Instant now) {
-        return writes.escalateDueAlerts(now);
+        if (!properties.isEnabled()) return 0;
+        return (
+            escalate(AlertSeverity.WARNING, properties.getWarningAfter(), now) +
+            escalate(AlertSeverity.HIGH, properties.getHighAfter(), now) +
+            escalate(AlertSeverity.CRITICAL, properties.getCriticalAfter(), now)
+        );
+    }
+
+    /** An escalated alert leaves the result of the next query, so the pages reach every alert. */
+    private int escalate(AlertSeverity severity, Duration threshold, Instant now) {
+        int escalated = 0;
+        AlertEscalationWrites.Page page;
+        do {
+            page = writes.escalatePage(severity, threshold, now);
+            escalated += page.escalated();
+        } while (page.more());
+        return escalated;
     }
 }

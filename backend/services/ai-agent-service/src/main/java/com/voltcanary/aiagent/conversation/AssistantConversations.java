@@ -1,26 +1,30 @@
 package com.voltcanary.aiagent.conversation;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
+import com.voltcanary.aiagent.domain.ConversationRedaction;
 import com.voltcanary.aiagent.domain.DashboardTaskState;
 import com.voltcanary.aiagent.dto.DashboardTurnMetadata;
 import com.voltcanary.aiagent.dto.PlanRequest;
 import com.voltcanary.aiagent.dto.PlanResponse;
 import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
+import com.voltcanary.aiagent.exception.FailureCategory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningFailure;
 import com.voltcanary.aiagent.model.PlanningStatus;
-import com.voltcanary.aiagent.port.AssistantTraces;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardTaskConversation;
 import com.voltcanary.aiagent.trace.AssistantTrace;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AssistantConversations {
@@ -66,7 +70,7 @@ public class AssistantConversations {
                     plan.executionStatus() == PlanResponseExecutionStatus.EXPIRED
                         ? ConversationResourceStatus.EXPIRED
                         : ConversationResourceStatus.AVAILABLE;
-            } catch (ResponseStatusException unavailable) {
+            } catch (ApplicationFailure unavailable) {
                 resource = ConversationResourceStatus.UNAVAILABLE;
             }
         }
@@ -93,36 +97,11 @@ public class AssistantConversations {
             var trace = AssistantTrace.open(traces, traces.input(scope, id, safe.requestId()));
             var turn = AssistantTrace.start("TURN", java.util.Map.of("requestId", safe.requestId()))
         ) {
-            DashboardTurnMetadata input = safe.metadata();
             UUID parentId = safe.parentPlanId();
             // A dashboard after device setup is a new task even when an older client sends the device review as parent.
-            boolean newDashboard =
-                parentId != null &&
-                com.voltcanary.aiagent.service.DashboardPlanningContext.recognizesDashboard(
-                    safe.text()
-                ) &&
-                planning
-                    .getPlan(user, parentId, authorization)
-                    .actions()
-                    .stream()
-                    .anyMatch(action -> "CREATE_DEVICE".equals(action.tool()));
+            boolean newDashboard = startsDashboard(user, safe, authorization);
             if (newDashboard) parentId = null;
-            var metadata = new DashboardTurnMetadata(
-                safe.requestId(),
-                input == null ? null : input.taskId(),
-                input == null ? null : input.branchId(),
-                input == null ? null : input.expectedTaskRevision(),
-                safe.parentPlanId(),
-                safe.automatic()
-            );
-            if (newDashboard) metadata = new DashboardTurnMetadata(
-                safe.requestId(),
-                safe.requestId(),
-                safe.requestId(),
-                0L,
-                null,
-                safe.automatic()
-            );
+            var metadata = metadata(safe, newDashboard);
             var resolved =
                 parentId == null
                     ? new ConversationContinuation(store, contexts).resolve(
@@ -143,7 +122,7 @@ public class AssistantConversations {
                     resolved.question(),
                     ConversationCompletion.COMPLETED
                 );
-                turn.success(java.util.Map.of("planningStatus", "NEEDS_INPUT"));
+                turn.success(java.util.Map.of("planningStatus", PlanningStatus.NEEDS_INPUT.name()));
                 return detail(user, id, authorization);
             }
             PlanResponse response =
@@ -164,63 +143,110 @@ public class AssistantConversations {
                           ),
                           authorization
                       );
-            boolean failed =
-                (response.task() != null &&
-                    response.task().status() == DashboardTaskState.Status.FAILED) ||
-                PlanningFailure.fromNotes(response.safetyNotes()).isPresent() ||
-                response.planningStatus() == PlanningStatus.FAILED;
-            store.finish(
-                scope,
-                id,
-                safe.requestId(),
-                response.planId(),
-                response.task() == null ? null : response.task().taskId(),
-                response.explanation(),
-                failed ? ConversationCompletion.FAILED : ConversationCompletion.COMPLETED
-            );
-            if (failed) turn.failure(
-                "PREPARATION_FAILED",
-                java.util.Map.of("reviewId", response.planId())
-            );
-            else turn.success(
-                java.util.Map.of(
-                    "reviewId",
-                    response.planId(),
-                    "planningStatus",
-                    response.planningStatus()
-                )
-            );
+            finish(scope, id, safe.requestId(), response, turn);
         } catch (RuntimeException failure) {
             // No raw exception/provider payload is stored or exposed as a transcript message.
-            String category =
-                failure instanceof ResponseStatusException response
-                    ? "HTTP_" + response.getStatusCode().value()
-                    : "PLANNING_FAILED";
-            var httpStatus =
-                failure instanceof ResponseStatusException response
-                    ? response.getStatusCode()
-                    : null;
-            String explanation =
-                httpStatus != null &&
-                (httpStatus.isSameCodeAs(HttpStatus.NOT_FOUND) ||
-                    httpStatus.isSameCodeAs(HttpStatus.FORBIDDEN))
-                    ? AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text()
-                    : httpStatus != null && httpStatus.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)
-                      ? AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text()
-                      : AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
-                        category +
-                        AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
             store.finish(
                 scope,
                 id,
                 safe.requestId(),
                 null,
                 null,
-                explanation,
+                explanation(failure),
                 ConversationCompletion.FAILED
             );
         }
         return detail(user, id, authorization);
+    }
+
+    /** Whether the message asks for a dashboard although it answers the review of a new device. */
+    private boolean startsDashboard(
+        AuthenticatedUser user,
+        ConversationContracts.Submit safe,
+        String authorization
+    ) {
+        UUID parentId = safe.parentPlanId();
+        return (
+            parentId != null &&
+            com.voltcanary.aiagent.service.DashboardPlanningContext.recognizesDashboard(
+                safe.text()
+            ) &&
+            planning
+                .getPlan(user, parentId, authorization)
+                .actions()
+                .stream()
+                .anyMatch(action -> AgentTool.CREATE_DEVICE.name().equals(action.tool()))
+        );
+    }
+
+    private static DashboardTurnMetadata metadata(
+        ConversationContracts.Submit safe,
+        boolean newDashboard
+    ) {
+        if (newDashboard) return new DashboardTurnMetadata(
+            safe.requestId(),
+            safe.requestId(),
+            safe.requestId(),
+            0L,
+            null,
+            safe.automatic()
+        );
+        var input = safe.metadata();
+        return new DashboardTurnMetadata(
+            safe.requestId(),
+            input == null ? null : input.taskId(),
+            input == null ? null : input.branchId(),
+            input == null ? null : input.expectedTaskRevision(),
+            safe.parentPlanId(),
+            safe.automatic()
+        );
+    }
+
+    private void finish(
+        AuthorizedPlanningContext.Scope scope,
+        UUID id,
+        UUID requestId,
+        PlanResponse response,
+        AssistantTrace.Step turn
+    ) {
+        boolean failed =
+            (response.task() != null &&
+                response.task().status() == DashboardTaskState.Status.FAILED) ||
+            PlanningFailure.fromNotes(response.safetyNotes()).isPresent() ||
+            response.planningStatus() == PlanningStatus.FAILED;
+        store.finish(
+            scope,
+            id,
+            requestId,
+            response.planId(),
+            response.task() == null ? null : response.task().taskId(),
+            response.explanation(),
+            failed ? ConversationCompletion.FAILED : ConversationCompletion.COMPLETED
+        );
+        if (failed) turn.failure(
+            "PREPARATION_FAILED",
+            java.util.Map.of("reviewId", response.planId())
+        );
+        else turn.success(
+            java.util.Map.of(
+                "reviewId",
+                response.planId(),
+                "planningStatus",
+                response.planningStatus()
+            )
+        );
+    }
+
+    private static String explanation(RuntimeException failure) {
+        return switch (FailureCategory.kindOf(failure).orElse(null)) {
+            case
+                NOT_FOUND,
+                FORBIDDEN -> AssistantMessages.THE_SELECTED_DEVICE_OR_ANOTHER_RESOURCE_IS_UNAVAILABLE_SELECT.text();
+            case UNAVAILABLE -> AssistantMessages.THE_DATA_SERVICE_IS_TEMPORARILY_UNAVAILABLE_YOUR_REQUEST_HAS.text();
+            case null, default -> AssistantMessages.UNABLE_TO_PREPARE_A_RESPONSE.text() +
+                FailureCategory.of(failure) +
+                AssistantMessages.YOU_CAN_SEND_A_NEW_MESSAGE.text();
+        };
     }
 
     private String hash(ConversationContracts.Submit request) {
@@ -228,8 +254,11 @@ public class AssistantConversations {
             return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(request))
             );
-        } catch (Exception failure) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid message payload");
+        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
+            throw AiAgentFailure.MESSAGE_PAYLOAD_INVALID.because(
+                "Invalid message payload",
+                failure
+            );
         }
     }
 }

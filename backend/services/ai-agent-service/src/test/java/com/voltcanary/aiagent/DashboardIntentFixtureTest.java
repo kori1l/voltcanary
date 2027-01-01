@@ -5,12 +5,12 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.voltcanary.aiagent.config.AiAgentProperties;
 import com.voltcanary.aiagent.llm.*;
 import com.voltcanary.aiagent.model.*;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.*;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.time.Instant;
@@ -189,7 +189,7 @@ class DashboardIntentFixtureTest {
         var properties = new AiAgentProperties();
         properties.getServices().setDashboardBaseUrl("http://dashboards");
         var compiler = new DashboardCreationCompiler(properties, builder, mapper);
-        var sanitizer = new LlmPlanSanitizer();
+        var sanitizer = new LlmPlanSanitizer(java.time.Clock.systemUTC());
         for (var row : fixture.path("cases")) {
             boolean clear = row.path("group").asText().equals("clear");
             String message = row.path("message").asText();

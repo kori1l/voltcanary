@@ -1,6 +1,21 @@
 spring.http.converters.preferred-json-mapper: jackson2
 spring.jackson.deserialization.fail-on-null-for-primitives: false
 spring:
+  # Without Accept-Language the answer is English, whatever the language of the host.
+  web:
+    locale: en
+  # Constraint messages in braces come from the same texts as the error answers.
+  messages:
+    basename: identity-messages
+    fallback-to-system-locale: false
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${IDENTITY_POSTGRES_DB:voltcanary_identity}
+    username: ${POSTGRES_USER:voltcanary}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   mail:
     properties:
       mail.smtp.connectiontimeout: 5000
@@ -40,6 +55,9 @@ info:
 app:
   auth:
     mail-encryption-key: ${AUTH_MAIL_ENCRYPTION_KEY:}
+    browser:
+      secure-cookie: ${BROWSER_SESSION_SECURE_COOKIE:true}
+      allowed-origins: ${BROWSER_SESSION_ALLOWED_ORIGINS:http://localhost:3000,https://localhost:8443}
   jwt:
     key-id: ${JWT_KEY_ID:dev-rsa}
     private-key: ${JWT_PRIVATE_KEY:}
@@ -53,7 +71,7 @@ app:
   identity:
     downstream:
       device-service-base-url: ${DEVICE_SERVICE_URI:http://localhost:8082}
-      internal-service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-token}
+      internal-service-token: ${INTERNAL_SERVICE_TOKEN}
       device-lifecycle-reconciliation-enabled: ${IDENTITY_DEVICE_LIFECYCLE_RECONCILIATION_ENABLED:false}
       device-lifecycle-reconciliation-batch-size: ${IDENTITY_DEVICE_LIFECYCLE_RECONCILIATION_BATCH_SIZE:100}
     lifecycle-reconciliation:

@@ -1,5 +1,6 @@
 package com.voltcanary.telemetry.service;
 
+import com.voltcanary.telemetry.domain.SourceReading;
 import com.voltcanary.telemetry.dto.IntervalEvidence;
 import com.voltcanary.telemetry.dto.SourceEvidence;
 import com.voltcanary.telemetry.repository.TelemetryMeasurementRepository;
@@ -20,7 +21,7 @@ public class TelemetryEvidenceService {
     private static final int MAX_INTERVAL_POINTS = 10_000;
 
     private final TelemetryMeasurementRepository measurements;
-    private final Clock clock = Clock.systemUTC();
+    private final Clock clock;
 
     public SourceEvidence source(UUID device, UUID source, long revision) {
         var now = clock.instant();
@@ -31,14 +32,14 @@ public class TelemetryEvidenceService {
         return new SourceEvidence(device, source, Long.toString(revision), now, readings);
     }
 
-    private List<SourceEvidence.Reading> readings(
+    private List<SourceReading> readings(
         UUID account,
         UUID device,
         UUID source,
         long revision,
         Instant now
     ) {
-        var readings = new ArrayList<SourceEvidence.Reading>();
+        var readings = new ArrayList<SourceReading>();
         var metric = measurements.nextSourceMetric(account, device, source, revision, BEFORE_ALL);
         for (int seen = 0; seen < MAX_SOURCE_METRICS && metric.isPresent(); seen++) {
             String name = metric.get();

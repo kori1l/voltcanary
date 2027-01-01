@@ -1,13 +1,18 @@
 package com.voltcanary.aiagent.exception;
 
 import com.voltcanary.aiagent.security.AuthenticationFailedException;
+import com.voltcanary.common.web.ApplicationFailureHandler;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/** Goes first: the shared handler would also accept the more specific failures of this service. */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 public class AiAgentExceptionHandler {
 
@@ -24,7 +29,7 @@ public class AiAgentExceptionHandler {
     ResponseEntity<Map<String, String>> handleIntentPlan(
         com.voltcanary.aiagent.orchestration.plan.IntentPlans.Rejected exception
     ) {
-        return ResponseEntity.status(exception.status()).body(
+        return ResponseEntity.status(ApplicationFailureHandler.status(exception.kind())).body(
             Map.of("code", exception.getMessage(), "message", exception.getMessage())
         );
     }
@@ -33,8 +38,8 @@ public class AiAgentExceptionHandler {
     ResponseEntity<Map<String, String>> handleModelPlanning(
         ModelPlanningFailedException exception
     ) {
-        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(
-            Map.of("code", exception.code(), "message", exception.getReason())
+        return ResponseEntity.status(ApplicationFailureHandler.status(exception.kind())).body(
+            Map.of("code", exception.code().name(), "message", exception.getMessage())
         );
     }
 

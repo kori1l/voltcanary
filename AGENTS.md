@@ -92,6 +92,14 @@ inside that skill, not in this file.
 
 Small local fixes that do not affect those surfaces may bypass OpenSpec.
 
+## Commit Messages
+
+The subject says what the change does and where, in the imperative and in at most
+72 characters, for example "Release rate counters of finished runs". Do not use
+subjects such as "add improvements". The body gives the reason and names the OpenSpec
+change when there is one. Keep mechanical rewrites in their own commits and list them
+in `.git-blame-ignore-revs`.
+
 ## Validation Baselines
 
 Use the narrowest meaningful validation first, then broaden when the blast
@@ -99,6 +107,9 @@ radius justifies it:
 
 - Repository/OpenSpec: `npm run openspec:validate`
 - Repository structure: `npm run structure:check`
+- Java layers and size rules: `npm run architecture:check`. The accepted old places are in
+  `scripts/java-quality-baseline.json`; after removing some, run
+  `npm run architecture:reduce-baseline`. Never add places to that file by hand.
 - Backend all modules: `cd backend; mvn test`
 - Backend one service: `cd backend; mvn -pl services/<service-name> -am test`
 - ML service: `cd ml-service; .\.venv\Scripts\python.exe -m unittest discover -s app/tests`

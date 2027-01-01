@@ -1,3 +1,5 @@
+import { BuiltInDeviceType } from "../devices/deviceContract";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { useTranslation } from "react-i18next";
 import { DeviceDetailsHeader } from "../devices/details/DeviceDetailsHeader";
 import { DeviceAnalyticsPanel } from "../devices/details/DeviceAnalyticsPanel";
@@ -11,7 +13,7 @@ import { DeviceConfigurationPanel } from "../devices/details/DeviceConfiguration
 import { VehicleMovementPanel } from "../vehicles/VehicleMovementPanel";
 import { DeviceSimulationPanel } from "../devices/details/DeviceSimulationPanel";
 import { DeviceMaintenancePanel } from "../devices/details/DeviceMaintenancePanel";
-import { useEffect, useState } from "react";
+import { useState, useEffectEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { DeviceDetailsTab, DeviceTabs } from "../devices/details/DeviceTabs";
@@ -100,13 +102,12 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
     }
   }
 
-  useEffect(() => {
-    void load();
-  }, [deviceId]);
+  const loadDevice = useEffectEvent(load);
+  useTriggeredEffect([deviceId], [], () => void loadDevice());
   const insights = useDeviceInsights(deviceId, telemetry, analytics);
 
   function changeTab(tab: DeviceDetailsTab) {
-    setSearchParams(tab === "overview" ? {} : { tab });
+    setSearchParams(tab === DeviceDetailsTab.OVERVIEW ? {} : { tab });
   }
 
   return (
@@ -133,14 +134,16 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
       />
       {error ? <div className="error-message">{error}</div> : null}
       {alerts.confirmationDialog}
-      {activeTab === "alerts" ? (
+      {activeTab === DeviceDetailsTab.ALERTS ? (
         <SectionFeedback
           resource={alerts.resource}
           label={t("pages.deviceAlerts")}
           onRetry={() => void loadDeviceAlerts()}
         />
       ) : null}
-      {activeTab === "overview" || activeTab === "telemetry" || activeTab === "analytics" ? (
+      {activeTab === DeviceDetailsTab.OVERVIEW ||
+      activeTab === DeviceDetailsTab.TELEMETRY ||
+      activeTab === DeviceDetailsTab.ANALYTICS ? (
         <SectionFeedback
           resource={telemetry.resource}
           label={t("devices.telemetry3")}
@@ -153,7 +156,7 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
           {t("pages.someMetricsAreUnavailable")} {telemetry.telemetryFailures.join("; ")}
         </div>
       ) : null}
-      {activeTab === "analytics"
+      {activeTab === DeviceDetailsTab.ANALYTICS
         ? analytics.sections.map(({ label, resource }) => (
             <SectionFeedback
               key={label}
@@ -168,12 +171,14 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
       {!isLoading && device ? (
         <>
           <DeviceTabs
-            vehicle={device?.type === "VEHICLE"}
+            vehicle={device?.type === BuiltInDeviceType.VEHICLE}
             activeTab={activeTab}
             onChange={changeTab}
           >
             {suppressingMaintenanceWindow &&
-            (activeTab === "telemetry" || activeTab === "analytics" || activeTab === "alerts") ? (
+            (activeTab === DeviceDetailsTab.TELEMETRY ||
+              activeTab === DeviceDetailsTab.ANALYTICS ||
+              activeTab === DeviceDetailsTab.ALERTS) ? (
               <section className="maintenance-notice">
                 <div>
                   <strong>{suppressingMaintenanceWindow.title}</strong>
@@ -185,23 +190,25 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
                 <button
                   className="ghost-button"
                   type="button"
-                  onClick={() => changeTab("maintenance")}
+                  onClick={() => changeTab(DeviceDetailsTab.MAINTENANCE)}
                 >
                   {t("pages.openMaintenance")}
                 </button>
               </section>
             ) : null}
 
-            {activeTab === "maintenance" ? (
+            {activeTab === DeviceDetailsTab.MAINTENANCE ? (
               <DeviceMaintenancePanel workspace={maintenance} />
             ) : null}
-            {activeTab === "simulation" ? <DeviceSimulationPanel simulation={simulation} /> : null}
+            {activeTab === DeviceDetailsTab.SIMULATION ? (
+              <DeviceSimulationPanel simulation={simulation} />
+            ) : null}
 
-            {activeTab === "configuration" ? (
+            {activeTab === DeviceDetailsTab.CONFIGURATION ? (
               <DeviceConfigurationPanel registry={registry} sourceToken={simulationSourceToken} />
             ) : null}
 
-            {activeTab === "overview" && searchParams.get("setup") === "activation"
+            {activeTab === DeviceDetailsTab.OVERVIEW && searchParams.get("setup") === "activation"
               ? (() => {
                   const source = registry.dataSources.find(
                     (item) =>
@@ -228,14 +235,14 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
                   );
                 })()
               : null}
-            {activeTab === "overview" ? (
+            {activeTab === DeviceDetailsTab.OVERVIEW ? (
               <DeviceOverview device={device} latest={latest} risk={risk} />
             ) : null}
 
-            {activeTab === "telemetry" ? (
+            {activeTab === DeviceDetailsTab.TELEMETRY ? (
               <DeviceTelemetryPanel deviceId={deviceId} telemetry={telemetry} insights={insights} />
             ) : null}
-            {activeTab === "analytics" ? (
+            {activeTab === DeviceDetailsTab.ANALYTICS ? (
               <DeviceAnalyticsPanel
                 telemetry={telemetry}
                 insights={insights}
@@ -246,8 +253,10 @@ function DeviceDetailsWorkspace({ deviceId }: { deviceId?: string }) {
               />
             ) : null}
 
-            {activeTab === "alerts" ? <DeviceAlertsPanel alerts={alerts} /> : null}
-            {activeTab === "movement" && device?.type === "VEHICLE" && deviceId ? (
+            {activeTab === DeviceDetailsTab.ALERTS ? <DeviceAlertsPanel alerts={alerts} /> : null}
+            {activeTab === DeviceDetailsTab.MOVEMENT &&
+            device?.type === BuiltInDeviceType.VEHICLE &&
+            deviceId ? (
               <VehicleMovementPanel deviceId={deviceId} />
             ) : null}
           </DeviceTabs>

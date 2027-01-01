@@ -9,7 +9,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.PlanExpiry;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +41,7 @@ public class IntentPlanRecoveryController {
     private final IntentPlanStore store;
     private final JwtIdentityService identity;
     private final AuthorizedPlanningContext contexts;
+    private final Clock clock;
 
     @GetMapping("/ai-agent/orchestrations/{id}")
     public PlanState get(
@@ -57,7 +58,7 @@ public class IntentPlanRecoveryController {
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @PathVariable("id") UUID id
     ) {
-        var state = PlanExpiry.project(store.read(scope(authorization), id), Instant.now());
+        var state = PlanExpiry.project(store.read(scope(authorization), id), clock.instant());
         return new Recovery(
             state.planId(),
             state.conversationId(),

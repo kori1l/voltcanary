@@ -2,6 +2,7 @@ package com.voltcanary.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.voltcanary.alert.repository.DeviceHistoryRepository;
 import com.voltcanary.alert.service.DeviceHistoryDeletion;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import java.util.UUID;
@@ -26,7 +27,7 @@ class DeviceHistoryDeletionTest {
         Flyway.configure().dataSource(source).load().migrate();
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-        var history = new DeviceHistoryDeletion(jdbc);
+        var history = new DeviceHistoryDeletion(new DeviceHistoryRepository(jdbc));
         UUID retained = UUID.randomUUID(),
             purged = UUID.randomUUID(),
             untouched = UUID.randomUUID();

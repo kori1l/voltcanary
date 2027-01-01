@@ -6,10 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.web.DashboardOwnerReadRequest;
 import com.voltcanary.device.repository.DashboardMaintenanceRepository;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -17,6 +19,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Tag("docker")
 @Testcontainers
 @org.junit.jupiter.api.Tag("docker")
 class DashboardMaintenanceBatchTest {
@@ -93,7 +96,11 @@ class DashboardMaintenanceBatchTest {
                 UUID.randomUUID()
             );
         }
-        var repository = new DashboardMaintenanceRepository(jdbc, new ObjectMapper());
+        var repository = new DashboardMaintenanceRepository(
+            jdbc,
+            new ObjectMapper(),
+            Clock.systemUTC()
+        );
         for (int size : List.of(1, 10, 50)) {
             source.statements.set(0);
             var request = new DashboardOwnerReadRequest(

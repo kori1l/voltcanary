@@ -1,19 +1,18 @@
 package com.voltcanary.alert.configurable.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.alert.config.AlertAuthorizationProperties;
-import com.voltcanary.alert.config.VclWorkerIdentityProperties;
 import com.voltcanary.alert.configurable.domain.AutomationGrantScope;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclDatasetDescriptions;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclSourceCaptureDescription;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -24,6 +23,8 @@ public final class WorkerGrantScopeAuthority
     implements com.voltcanary.alert.configurable.port.WorkerGrantAuthority
 {
 
+    /** The owner checks a digest of these bytes, so application JSON settings must not apply. */
+    private static final ObjectMapper CANONICAL_PIN_MAPPER = new ObjectMapper();
     private static final java.time.Duration OWNER_REQUEST_TIMEOUT = java.time.Duration.ofSeconds(
         20
     );
@@ -47,8 +48,7 @@ public final class WorkerGrantScopeAuthority
     public JsonNode validate(VclWorkerAssertion.Scope worker, AutomationGrantScope scope) {
         if (signer == null) throw new VclException("WORKER_IDENTITY_UNAVAILABLE", "");
         long deadline = System.nanoTime() + OWNER_REQUEST_TIMEOUT.toNanos();
-        var pins = JsonNodeFactory.instance.arrayNode();
-        String ownerScope = null;
+        var pins = new GrantScopePins(worker.actor(), worker.account());
         try {
             for (var target : scope.sourceBindings()) {
                 var path =
@@ -71,43 +71,7 @@ public final class WorkerGrantScopeAuthority
                         deadline
                     )
                 ).source();
-                if (
-                    !worker.actor().equals(value.actorId()) ||
-                    !worker.account().equals(value.accountId()) ||
-                    !target.id().equals(value.id()) ||
-                    value.schemaRevision() != target.schemaRevision()
-                ) {
-                    throw new VclException("OWNER_SNAPSHOT_INVALID", "");
-                }
-                if (
-                    !value.sourceActive() || value.schemaRevision() != value.currentSchemaRevision()
-                ) {
-                    throw new VclException("GRANT_SCOPE_CHANGED", "");
-                }
-                if (ownerScope != null && !ownerScope.equals(value.accessScopeDigest())) {
-                    throw new VclException("GRANT_SCOPE_CHANGED", "");
-                }
-                ownerScope = value.accessScopeDigest();
-                var allowed = new HashSet<UUID>();
-                value
-                    .definition()
-                    .path("fields")
-                    .forEach(field -> allowed.add(UUID.fromString(field.path("id").asText())));
-                if (!allowed.containsAll(target.fieldIds())) throw new VclException(
-                    "GRANT_FIELD_UNAVAILABLE",
-                    ""
-                );
-                pins.addObject()
-                    .put("owner", "device-service")
-                    .put("kind", "SOURCE_BINDING")
-                    .put("resourceId", target.id().toString())
-                    .put("resourceRevision", target.schemaRevision())
-                    .put("schemaRevision", target.schemaRevision())
-                    .put("snapshotId", value.snapshotId().toString())
-                    .put("accessScopeDigest", value.accessScopeDigest())
-                    .put("definitionDigest", value.definitionDigest())
-                    .put("sourceStateDigest", value.sourceStateDigest())
-                    .putNull("checkpoint");
+                pins.addSource(target, value);
             }
             for (var target : scope.datasets()) {
                 var path =
@@ -130,36 +94,9 @@ public final class WorkerGrantScopeAuthority
                         deadline
                     )
                 );
-                if (
-                    !target.id().equals(value.id()) ||
-                    target.schemaRevision() != value.schemaRevision() ||
-                    !value.accessScopeDigest().equals(ownerScope)
-                ) throw new VclException("GRANT_SCOPE_CHANGED", "");
-                var allowed = new HashSet<UUID>();
-                value
-                    .definition()
-                    .path("fields")
-                    .forEach(field -> allowed.add(UUID.fromString(field.path("id").asText())));
-                allowed.add(
-                    UUID.fromString(value.definition().at("/systemFields/recordIdFieldId").asText())
-                );
-                if (!allowed.containsAll(target.fieldIds())) throw new VclException(
-                    "GRANT_FIELD_UNAVAILABLE",
-                    ""
-                );
-                pins.addObject()
-                    .put("owner", "device-service")
-                    .put("kind", "DATASET")
-                    .put("resourceId", target.id().toString())
-                    .put("resourceRevision", target.schemaRevision())
-                    .put("schemaRevision", target.schemaRevision())
-                    .put("accessScopeDigest", value.accessScopeDigest())
-                    .put("schemaDigest", value.schemaDigest())
-                    .put("generation", value.generation().toString())
-                    .putNull("snapshotId")
-                    .putNull("checkpoint");
+                pins.addDataset(target, value);
             }
-            return pins;
+            return pins.json();
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");
         } catch (VclException failure) {
@@ -201,20 +138,9 @@ public final class WorkerGrantScopeAuthority
                 "/internal/vcl/source-bindings/" + binding + "/capture?schemaRevision=" + revision;
             var capture = readCapture(worker, binding, revision, path, deadline);
             var pin = capture.capture().pin();
-            if (
-                !worker.account().equals(pin.accountId()) ||
-                !worker.actor().equals(capture.source().actorId()) ||
-                !binding.equals(pin.bindingId()) ||
-                revision != pin.schemaRevision() ||
-                !capture.source().sourceActive() ||
-                !capture.capture().journalReady() ||
-                !proposal.uuid("snapshot").equals(pin.snapshotId()) ||
-                !proposal.uuid("generation").equals(capture.capture().inputGeneration())
-            ) {
-                throw new VclException("ALERT_EVIDENCE_CHANGED", "");
-            }
+            requireCapture(worker, proposal, capture);
             byte[] body = com.voltcanary.vcl.VclCanonical.encode(
-                new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pin)
+                CANONICAL_PIN_MAPPER.valueToTree(pin)
             ).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             UUID proofId = proposal.uuid("coverageProof");
             var proofPath = "/internal/vcl/source-bindings/" + binding + "/coverage/" + proofId;
@@ -234,51 +160,87 @@ public final class WorkerGrantScopeAuthority
             var proof = com.voltcanary.vcl.VclSourceCoverage.parse(
                 reads.workerSourceCoverage(proofAssertion, binding, proofId, body, deadline)
             );
-            var coverageEnd = proposal.effectEnd();
-            if (proposal.interval()) {
-                var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
-                    capture.source().definition()
-                ).orElseThrow(() -> new VclException("ALERT_EVIDENCE_CHANGED", ""));
-                coverageEnd = coverageEnd.plus(
-                    contract.maxSpanUs(),
-                    java.time.temporal.ChronoUnit.MICROS
-                );
-            }
-            String expectedProofDigest = proposal.expectedProofDigest();
-            if (
-                !proof.qualifiesEventTime() ||
-                !proofId.equals(proof.proofId()) ||
-                !pin.snapshotId().equals(proof.snapshotId()) ||
-                (expectedProofDigest != null &&
-                    !expectedProofDigest.equals(proof.eventTimeDigest())) ||
-                !capture.capture().inputGeneration().equals(proof.inputGeneration()) ||
-                proof.evidence().from().isAfter(proposal.start()) ||
-                proof.evidence().until().isBefore(coverageEnd) ||
-                com.voltcanary.vcl.VclObservationReadiness.checkpoint(proof.requiredCheckpoint()) >
-                    com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                        capture.capture().headCheckpoint()
-                    )
-            ) {
-                throw new VclException("ALERT_EVIDENCE_CHANGED", "");
-            }
+            requireProof(proposal, capture, proof);
             var renewed = readCapture(worker, binding, revision, path, deadline);
-            if (
-                !capture.source().equals(renewed.source()) ||
-                !pin.equals(renewed.capture().pin()) ||
-                !renewed.capture().journalReady() ||
-                !capture.capture().inputGeneration().equals(renewed.capture().inputGeneration()) ||
-                com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                    renewed.capture().headCheckpoint()
-                ) <
-                    com.voltcanary.vcl.VclObservationReadiness.checkpoint(
-                        capture.capture().headCheckpoint()
-                    )
-            ) {
-                throw new VclException("ALERT_EVIDENCE_CHANGED", "");
-            }
+            requireUnchanged(capture, renewed);
             return pin.deviceId();
         } catch (ConfigurableOwnerReads.Failure failure) {
             throw new VclException(failure.code().name(), "");
+        }
+    }
+
+    private static void requireCapture(
+        VclWorkerAssertion.Scope worker,
+        WindowAlertProposal proposal,
+        VclSourceCaptureDescription capture
+    ) {
+        var pin = capture.capture().pin();
+        if (
+            !worker.account().equals(pin.accountId()) ||
+            !worker.actor().equals(capture.source().actorId()) ||
+            !proposal.binding().equals(pin.bindingId()) ||
+            proposal.schemaRevision() != pin.schemaRevision() ||
+            !capture.source().sourceActive() ||
+            !capture.capture().journalReady() ||
+            !proposal.uuid("snapshot").equals(pin.snapshotId()) ||
+            !proposal.uuid("generation").equals(capture.capture().inputGeneration())
+        ) {
+            throw new VclException("ALERT_EVIDENCE_CHANGED", "");
+        }
+    }
+
+    private static void requireProof(
+        WindowAlertProposal proposal,
+        VclSourceCaptureDescription capture,
+        com.voltcanary.vcl.VclSourceCoverage proof
+    ) {
+        var pin = capture.capture().pin();
+        var coverageEnd = proposal.effectEnd();
+        if (proposal.interval()) {
+            var contract = com.voltcanary.vcl.VclSourceBindingProfile.intervalFields(
+                capture.source().definition()
+            ).orElseThrow(() -> new VclException("ALERT_EVIDENCE_CHANGED", ""));
+            coverageEnd = coverageEnd.plus(
+                contract.maxSpanUs(),
+                java.time.temporal.ChronoUnit.MICROS
+            );
+        }
+        String expectedProofDigest = proposal.expectedProofDigest();
+        if (
+            !proof.qualifiesEventTime() ||
+            !proposal.uuid("coverageProof").equals(proof.proofId()) ||
+            !pin.snapshotId().equals(proof.snapshotId()) ||
+            (expectedProofDigest != null && !expectedProofDigest.equals(proof.eventTimeDigest())) ||
+            !capture.capture().inputGeneration().equals(proof.inputGeneration()) ||
+            proof.evidence().from().isAfter(proposal.start()) ||
+            proof.evidence().until().isBefore(coverageEnd) ||
+            com.voltcanary.vcl.VclObservationReadiness.checkpoint(proof.requiredCheckpoint()) >
+                com.voltcanary.vcl.VclObservationReadiness.checkpoint(
+                    capture.capture().headCheckpoint()
+                )
+        ) {
+            throw new VclException("ALERT_EVIDENCE_CHANGED", "");
+        }
+    }
+
+    /** The source may not change between the first read and the end of the check. */
+    private static void requireUnchanged(
+        VclSourceCaptureDescription capture,
+        VclSourceCaptureDescription renewed
+    ) {
+        if (
+            !capture.source().equals(renewed.source()) ||
+            !capture.capture().pin().equals(renewed.capture().pin()) ||
+            !renewed.capture().journalReady() ||
+            !capture.capture().inputGeneration().equals(renewed.capture().inputGeneration()) ||
+            com.voltcanary.vcl.VclObservationReadiness.checkpoint(
+                renewed.capture().headCheckpoint()
+            ) <
+                com.voltcanary.vcl.VclObservationReadiness.checkpoint(
+                    capture.capture().headCheckpoint()
+                )
+        ) {
+            throw new VclException("ALERT_EVIDENCE_CHANGED", "");
         }
     }
 

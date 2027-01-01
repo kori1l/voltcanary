@@ -1,15 +1,15 @@
 package com.voltcanary.ingestion.adapter.registry;
 
 import com.voltcanary.ingestion.adapter.api.AdapterCapability;
-import com.voltcanary.ingestion.adapter.api.AdapterType;
 import com.voltcanary.ingestion.adapter.api.InboundTelemetryAdapter;
 import com.voltcanary.ingestion.adapter.api.IngestionAdapterRegistry;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.api.TelemetryAdapter;
 import com.voltcanary.ingestion.adapter.api.TelemetryIngressDispatcher;
-import com.voltcanary.ingestion.adapter.api.TransportType;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

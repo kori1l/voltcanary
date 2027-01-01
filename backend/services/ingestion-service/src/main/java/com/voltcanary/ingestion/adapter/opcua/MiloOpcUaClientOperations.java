@@ -8,6 +8,7 @@ import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.http.CredentialProvider;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.sdk.client.identity.IdentityProvider;
 import org.eclipse.milo.opcua.sdk.client.subscriptions.OpcUaMonitoredItem;
@@ -19,6 +20,7 @@ import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 class MiloOpcUaClientOperations implements OpcUaClientOperations {
 
     private static final long CLOSE_TIMEOUT_SECONDS = 5;
@@ -234,14 +236,25 @@ class MiloOpcUaClientOperations implements OpcUaClientOperations {
             gate.close();
             try {
                 subscription.deleteAsync().toCompletableFuture().get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
+            } catch (Exception failure) {
                 // Disconnect below still closes the local socket even if deleteSubscription fails.
+                closeFailed("subscription", failure);
             }
             try {
                 client.disconnectAsync().get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
+            } catch (Exception failure) {
                 // Best-effort close during lease loss and config replacement.
+                closeFailed("client", failure);
             }
+        }
+
+        private static void closeFailed(String part, Exception failure) {
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            log.warn(
+                "opcUaCloseFailed part={} reason={}",
+                part,
+                failure.getClass().getSimpleName()
+            );
         }
     }
 }

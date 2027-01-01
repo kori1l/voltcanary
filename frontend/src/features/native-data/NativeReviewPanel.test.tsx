@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
+import { nativeDataApi } from "./nativeDataApi";
 import { NativeReviewPanel } from "./NativeReviewPanel";
 import { mutationReview, mutationDataset } from "../../test/nativeReviewFixtures";
 afterEach(() => vi.restoreAllMocks());
@@ -58,4 +59,30 @@ it("keeps an unknown outcome inspect-only", async () => {
   fireEvent.click(screen.getByRole("button", { name: i18n.t("features.inspectSavedOutcome") }));
   expect(inspect).toHaveBeenCalledOnce();
   expect(apply).not.toHaveBeenCalled();
+});
+
+it("reports a table description that did not load and retries it", async () => {
+  await i18n.changeLanguage("en");
+  const describe = vi
+    .spyOn(nativeDataApi, "describe")
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue(mutationDataset);
+  render(
+    <NativeReviewPanel
+      review={mutationReview}
+      busy={false}
+      uncertain={false}
+      onApply={vi.fn()}
+      onInspect={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    i18n.t("features.reviewedTableDidNotLoad"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("components.retry") }));
+  expect(
+    await screen.findByRole("heading", { name: mutationDataset.definition.label }),
+  ).toBeVisible();
+  expect(describe).toHaveBeenCalledTimes(2);
 });

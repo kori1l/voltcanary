@@ -344,7 +344,7 @@ the existing scoped `AiModelResolver` for enabled providers/models/credentials;
 qualification, capability and price snapshots are reviewed server inputs, with no
 implicit brand-based qualification or credential/settings changes.
 
-`ProviderProposalNormalizer` handles OpenAI-compatible, Anthropic and Gemini
+`SpringAiExchange` handles OpenAI-compatible, Anthropic and Gemini
 proposal envelopes in allowed NATIVE_TOOLS / STRICT_JSON / JSON_TEXT modes. It
 rejects incomplete/refused/multiple outputs and unexpected tool names; it never
 repairs prose or calls a provider. All modes feed the same canonical and registered

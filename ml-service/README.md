@@ -6,12 +6,14 @@ evaluation, inference, and model registry workflows.
 ## Run locally
 
 ```bash
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8090
 ```
 
-Use Python 3.12. Dependency versions are pinned in `requirements.txt` and
+Use Python 3.12: the package stops with a clear message on any other version.
+On Linux and macOS create the environment with `python3.12 -m venv .venv`.
+Dependency versions are pinned in `requirements.txt` and
 mirrored in `pyproject.toml`.
 
 ## Endpoints

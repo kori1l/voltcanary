@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.common.events.device.SourceProcessingConfigEvent;
 import com.voltcanary.common.events.telemetry.TelemetryReceivedEvent;
@@ -19,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class VariableProcessingTest {
 
@@ -31,10 +31,10 @@ class VariableProcessingTest {
         var second = new SourceProcessingProjection(properties);
         var bundle = bundle();
         var source = source(bundle);
-        assertThatThrownBy(() -> first.pin(source)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> first.pin(source)).isInstanceOf(ApplicationFailure.class);
         first.apply(bundle);
         assertThat(first.pin(source).generation()).isEqualTo(1);
-        assertThatThrownBy(() -> second.pin(source)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> second.pin(source)).isInstanceOf(ApplicationFailure.class);
         second.apply(bundle);
         assertThat(second.pin(source)).isEqualTo(first.pin(source));
         first.apply(bundle);
@@ -56,7 +56,7 @@ class VariableProcessingTest {
             IllegalArgumentException.class
         );
         properties.setEnabled(false);
-        assertThatThrownBy(() -> second.pin(source)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> second.pin(source)).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test
@@ -92,7 +92,7 @@ class VariableProcessingTest {
                 source(bundle),
                 Map.of("configuredFields", Map.of("raw", Map.of("value", Double.NaN)))
             )
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(ApplicationFailure.class);
     }
 
     @Test

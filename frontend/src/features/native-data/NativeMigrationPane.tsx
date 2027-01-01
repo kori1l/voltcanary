@@ -1,3 +1,11 @@
+import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
+import { isOneOf } from "../../shared/valueMembership";
+import { NativeReviewStatus } from "./nativeReviewContract";
+import {
+  NativeMigrationRejection,
+  NativeMigrationReceiptStatus,
+  NativeMigrationMode,
+} from "./nativeMigrationContract";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -5,7 +13,6 @@ import { useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { nativeDataApi, type Dataset, type MigrationReview } from "./nativeDataApi";
 
-type Mode = "PRESERVE" | "RESET" | "ARCHIVE";
 const dependencyLabels: Record<string, string> = {
   get DASHBOARD_DRAFT() {
     return t("features.dashboardDraft");
@@ -27,7 +34,8 @@ const dependencyLabels: Record<string, string> = {
   },
 };
 const requiresNewReview = (code?: string | null) =>
-  code === "VALIDATION_STALE" || code === "REVIEW_EXPIRED";
+  code === NativeMigrationRejection.VALIDATION_STALE ||
+  code === NativeMigrationRejection.REVIEW_EXPIRED;
 
 export function NativeMigrationPane({
   id,
@@ -42,7 +50,7 @@ export function NativeMigrationPane({
   const [params, setParams] = useSearchParams();
   const savedId = params.get("migrationReview");
   const [review, setReview] = useState<MigrationReview | null>(null);
-  const [mode, setMode] = useState<Mode>("PRESERVE");
+  const [mode, setMode] = useState<NativeMigrationMode>(NativeMigrationMode.PRESERVE);
   const [keys, setKeys] = useState("");
   const [schema, setSchema] = useState("");
   const [mappings, setMappings] = useState("[]");
@@ -68,8 +76,8 @@ export function NativeMigrationPane({
     setSchema(
       JSON.stringify(
         {
-          language: "VCL/1",
-          kind: "COLLECTION",
+          language: NATIVE_LANGUAGE_VERSION,
+          kind: NativeDocumentKind.COLLECTION,
           spec: {
             ...spec,
             id,
@@ -103,7 +111,8 @@ export function NativeMigrationPane({
         if (reviewId) next.set("migrationReview", reviewId);
         else {
           next.delete("migrationReview");
-          if (visible?.receipt?.status === "ARCHIVED") next.delete("datasetId");
+          if (visible?.receipt?.status === NativeMigrationReceiptStatus.ARCHIVED)
+            next.delete("datasetId");
         }
         return next;
       },
@@ -132,7 +141,7 @@ export function NativeMigrationPane({
           result = await nativeDataApi.prepareMigration(
             id,
             savedId,
-            mode === "ARCHIVE"
+            mode === NativeMigrationMode.ARCHIVE
               ? {
                   schema: null,
                   mappings: [],
@@ -187,7 +196,7 @@ export function NativeMigrationPane({
           </button>
         </>
       ) : null}
-      {visible?.status === "RESERVED" ? (
+      {visible?.status === NativeReviewStatus.RESERVED ? (
         <>
           {visible.fields.length ? (
             <ul>
@@ -203,14 +212,18 @@ export function NativeMigrationPane({
             <select
               value={mode}
               disabled={busy}
-              onChange={(event) => setMode(event.target.value as Mode)}
+              onChange={(event) => setMode(event.target.value as NativeMigrationMode)}
             >
-              <option value="PRESERVE">{t("features.migrateAndPreserveRecords")}</option>
-              <option value="RESET">{t("features.migrateAndClearRecords")}</option>
-              <option value="ARCHIVE">{t("features.archiveTable")}</option>
+              <option value={NativeMigrationMode.PRESERVE}>
+                {t("features.migrateAndPreserveRecords")}
+              </option>
+              <option value={NativeMigrationMode.RESET}>
+                {t("features.migrateAndClearRecords")}
+              </option>
+              <option value={NativeMigrationMode.ARCHIVE}>{t("features.archiveTable")}</option>
             </select>
           </label>
-          {mode === "ARCHIVE" ? null : (
+          {mode === NativeMigrationMode.ARCHIVE ? null : (
             <>
               <label>
                 {t("features.collectionSchemaJson")}
@@ -235,7 +248,7 @@ export function NativeMigrationPane({
           <button
             type="button"
             className="primary-button"
-            disabled={busy || (mode !== "ARCHIVE" && !schema)}
+            disabled={busy || (mode !== NativeMigrationMode.ARCHIVE && !schema)}
             onClick={() => void run("prepare")}
           >
             {t("features.reviewImpact")}
@@ -295,14 +308,18 @@ export function NativeMigrationPane({
       ) : null}
       {visible?.receipt ? (
         <p role="status">
-          {visible.receipt.status === "ARCHIVED"
+          {visible.receipt.status === NativeMigrationReceiptStatus.ARCHIVED
             ? t("features.tableArchived")
-            : "Schema revision " + visible.receipt.schemaRevision + " applied"}
+            : t("features.schemaRevisionValueApplied", { value0: visible.receipt.schemaRevision })}
         </p>
       ) : null}
       <div className="action-row">
         {visible &&
-        ["PREPARED", "APPLYING", "UNKNOWN"].includes(visible.status) &&
+        isOneOf(visible.status, [
+          NativeReviewStatus.PREPARED,
+          NativeReviewStatus.APPLYING,
+          NativeReviewStatus.UNKNOWN,
+        ]) &&
         !visible.impact?.blocked &&
         !uncertain &&
         !renew ? (
@@ -312,7 +329,7 @@ export function NativeMigrationPane({
             disabled={busy || Date.parse(visible.expiresAt) <= Date.now()}
             onClick={() => void run("apply")}
           >
-            {visible.impact?.operation === "ARCHIVE"
+            {visible.impact?.operation === NativeMigrationMode.ARCHIVE
               ? t("features.confirmArchive")
               : t("features.confirmMigration")}
           </button>
@@ -333,7 +350,7 @@ export function NativeMigrationPane({
           disabled={busy}
           onClick={() => {
             remember(null);
-            onClose(visible?.receipt?.status === "ARCHIVED");
+            onClose(visible?.receipt?.status === NativeMigrationReceiptStatus.ARCHIVED);
           }}
         >
           {t("features.backToRecords")}

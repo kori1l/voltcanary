@@ -219,6 +219,26 @@ public final class QueryTypes {
                 false
             );
         }
+
+        public Config withSeries(List<Series> selected) {
+            return new Config(
+                metric,
+                unit,
+                reducer,
+                time,
+                compare,
+                rows,
+                offset,
+                freshnessPolicy,
+                cadenceSeconds,
+                incidentMode,
+                selected,
+                columns,
+                independentMetersConfirmed,
+                sourceId,
+                vehicleSources
+            );
+        }
     }
 
     public record Series(UUID deviceId, String metric, UUID variableId, UUID dataSourceId) {
@@ -238,7 +258,7 @@ public final class QueryTypes {
         ComparisonIntervalBasis comparisonBasis
     ) {}
 
-    public record Comparison(Double difference, Double percent, String reason) {
+    public record Comparison(Double difference, Double percent, ComparisonReason reason) {
         public static Comparison of(Double current, Double baseline) {
             if (
                 current == null ||
@@ -246,17 +266,21 @@ public final class QueryTypes {
                 !Double.isFinite(current) ||
                 !Double.isFinite(baseline)
             ) {
-                return new Comparison(null, null, "unavailable_evidence");
+                return new Comparison(null, null, ComparisonReason.UNAVAILABLE_EVIDENCE);
             }
             double difference = current - baseline;
             if (!Double.isFinite(difference)) {
-                return new Comparison(null, null, "numeric_overflow");
+                return new Comparison(null, null, ComparisonReason.NUMERIC_OVERFLOW);
             }
             Double percent = baseline == 0 ? null : (difference / Math.abs(baseline)) * 100;
             if (percent != null && !Double.isFinite(percent)) {
-                return new Comparison(difference, null, "numeric_overflow");
+                return new Comparison(difference, null, ComparisonReason.NUMERIC_OVERFLOW);
             }
-            return new Comparison(difference, percent, baseline == 0 ? "zero_baseline" : null);
+            return new Comparison(
+                difference,
+                percent,
+                baseline == 0 ? ComparisonReason.ZERO_BASELINE : null
+            );
         }
     }
 
@@ -300,7 +324,7 @@ public final class QueryTypes {
 
     public record Panel(
         String widgetId,
-        String status,
+        PanelStatus status,
         JsonNode data,
         String contextHash,
         Frame time,

@@ -1,23 +1,29 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.analytics.vcl.SpatialFeatureSnapshot;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDatasetDescription;
 import com.voltcanary.vcl.VclException;
-import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 /** Restores the exact reviewed start inputs using scoped machine owner reads. */
 @Component
 final class WorkerStartCheckpoints {
 
-    private final JdbcCompilationBundleStore bundles;
+    private static final int MAX_CIRCLES = 16;
+
     private final JdbcRuleDeployments deployments;
     private final WorkerSourceCaptureSnapshots captures;
     private final WorkerSourceCaptureReads metadata;
@@ -28,7 +34,7 @@ final class WorkerStartCheckpoints {
     private final WorkerCircleReads circles;
 
     WorkerStartCheckpoints(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         WorkerSourceCaptureSnapshots captures,
         WorkerSourceCaptureReads metadata,
         WorkerDatasetAsOfReads references,
@@ -37,8 +43,7 @@ final class WorkerStartCheckpoints {
         NativeAsOfOwner asOf,
         WorkerCircleReads circles
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.deployments = deployments;
         this.captures = captures;
         this.metadata = metadata;
         this.references = references;
@@ -48,12 +53,7 @@ final class WorkerStartCheckpoints {
         this.circles = circles;
     }
 
-    RuleCompilationSnapshots.StartCheckpoint restore(
-        UUID account,
-        UUID epoch,
-        VclCompiler compiler,
-        long inputBudget
-    ) {
+    RuleStartCheckpoint restore(UUID account, UUID epoch, VclCompiler compiler, long inputBudget) {
         var candidate = deployments
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
@@ -63,21 +63,21 @@ final class WorkerStartCheckpoints {
         return restore(candidate, compiler, inputBudget).checkpoint();
     }
 
-    List<JdbcRuleDeployments.Deployment> pending(int limit, int offset) {
+    List<RuleDeployment> pending(int limit, int offset) {
         return deployments.pendingEvaluatorReadiness(limit, offset);
     }
 
     RuleCompilationSnapshots.PreparedStart restoreWindowReferences(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         VclCompiler compiler
     ) {
         return restoreWindowReferences(candidate, compiler, java.util.Map.of());
     }
 
     RuleCompilationSnapshots.PreparedStart restoreWindowReferences(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         VclCompiler compiler,
-        java.util.Map<String, RuleCompilationSnapshot.ReferenceStartPin> override
+        java.util.Map<String, RuleStartCheckpoint.ReferencePin> override
     ) {
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
         if (
@@ -113,41 +113,33 @@ final class WorkerStartCheckpoints {
         );
     }
 
-    void acknowledge(JdbcRuleDeployments.Deployment candidate, VclCompiler compiler) {
-        if (
-            candidate.state() != JdbcRuleDeployments.State.ACTIVATING || candidate.start() == null
-        ) {
+    void acknowledge(RuleDeployment candidate, VclCompiler compiler) {
+        if (candidate.state() != RuleDeploymentState.ACTIVATING || candidate.start() == null) {
             throw new VclException("DEPLOYMENT_CHANGED", "");
         }
         var restored = restore(candidate, compiler, Long.MAX_VALUE);
         var checkpoint = restored.checkpoint();
-        String planDigest = restored
-            .snapshot()
-            .evaluatorPlanDigest(
-                compiler,
-                checkpoint,
-                restored.lookups(),
-                () -> circleSnapshots(candidate, restored),
-                candidate.bundleDigest()
-            );
+        String planDigest = new RuleEvaluatorPlans(restored.snapshot()).digest(
+            compiler,
+            checkpoint,
+            restored.lookups(),
+            () -> circleSnapshots(candidate, restored),
+            candidate.bundleDigest()
+        );
         String readiness = VclCanonical.sha256(
             String.join("\n", candidate.bundleDigest(), checkpoint.digest(), planDigest)
         );
         deployments.acknowledgeEvaluatorReadiness(
             candidate,
-            new JdbcRuleDeployments.EvaluatorReadiness(
-                candidate.bundleDigest(),
-                checkpoint.digest(),
-                readiness
-            )
+            new EvaluatorReadiness(candidate.bundleDigest(), checkpoint.digest(), readiness)
         );
     }
 
     private List<SpatialFeatureSnapshot> circleSnapshots(
-        JdbcRuleDeployments.Deployment candidate,
+        RuleDeployment candidate,
         Restored restored
     ) {
-        if (restored.circles().isEmpty() || restored.circles().size() > 16) {
+        if (restored.circles().isEmpty() || restored.circles().size() > MAX_CIRCLES) {
             throw new VclException("EVALUATOR_PROFILE_UNAVAILABLE", "");
         }
         return restored
@@ -172,7 +164,7 @@ final class WorkerStartCheckpoints {
     private record CirclePin(UUID id, long revision) {}
 
     private record Restored(
-        RuleCompilationSnapshots.StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         RuleCompilationSnapshot snapshot,
         List<String> windowNodes,
         List<String> intervalNodes,
@@ -180,17 +172,11 @@ final class WorkerStartCheckpoints {
         RulePreparedLookups lookups
     ) {}
 
-    private Restored restore(
-        JdbcRuleDeployments.Deployment candidate,
-        VclCompiler compiler,
-        long inputBudget
-    ) {
+    private Restored restore(RuleDeployment candidate, VclCompiler compiler, long inputBudget) {
         UUID account = candidate.account();
         UUID epoch = candidate.epoch();
         var inputs = deployments.readStartRecipe(account, epoch).inputs();
-        var bundle = bundles
-            .find(account, candidate.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
+        var bundle = deployments.storedBundle(candidate);
         var parser = new VclParser();
         var payload = bundle.json();
         var compiled = payload.path("compilation");
@@ -203,70 +189,11 @@ final class WorkerStartCheckpoints {
             throw new VclException("START_CHECKPOINT_CHANGED", "");
         }
         var document = parser.parse(compiled.path("canonicalDocument").textValue());
-        var sourceTargets = new java.util.LinkedHashSet<SourceBindingSnapshots.Target>();
-        var datasetTargets = new java.util.LinkedHashSet<NativeDatasetSnapshots.Target>();
-        var policyIds = new java.util.LinkedHashSet<UUID>();
-        var windowNodes = new java.util.ArrayList<String>();
-        var intervalNodes = new java.util.ArrayList<String>();
-        for (var node : compiled.path("graph")) {
-            switch (VclGraphMethod.parse(node.path("method"), "")) {
-                case READ_STREAM -> sourceTargets.add(
-                    new SourceBindingSnapshots.Target(
-                        UUID.fromString(node.at("/config/bindingId").textValue()),
-                        node.at("/config/schemaRevision").longValue()
-                    )
-                );
-                case LOOKUP_ASOF -> datasetTargets.add(
-                    new NativeDatasetSnapshots.Target(
-                        UUID.fromString(node.at("/config/target/datasetId").textValue()),
-                        node.at("/config/target/schemaRevision").longValue()
-                    )
-                );
-                case EMIT_ALERT -> policyIds.add(
-                    UUID.fromString(node.at("/config/evidencePolicyId").textValue())
-                );
-                case WINDOW_AGGREGATE -> windowNodes.add(node.path("id").textValue());
-                case INTERVAL_UNION_WINDOW -> intervalNodes.add(node.path("id").textValue());
-                default -> {
-                }
-            }
-        }
-        if (
-            !sourceTargets.equals(inputs.cuts().keySet()) ||
-            sourceTargets.isEmpty() ||
-            sourceTargets.size() > 16 ||
-            datasetTargets.size() > 16 ||
-            policyIds.size() != 1
-        ) {
-            throw new VclException("START_CHECKPOINT_CHANGED", "");
-        }
-        var journals = new LinkedHashMap<SourceBindingSnapshots.Target, SourceCaptureSnapshot>();
-        long remaining = inputBudget;
-        for (var target : sourceTargets) {
-            var journal = captures.capture(
-                account,
-                epoch,
-                target.id(),
-                target.revision(),
-                inputs.cuts().get(target)
-            );
-            remaining -= journal.retainedObservationCount();
-            if (remaining < 0) throw new VclException("JOURNAL_INPUT_BUDGET_EXCEEDED", "");
-            journals.put(target, journal);
-        }
-        var datasets = new LinkedHashMap<NativeDatasetSnapshots.Target, VclDatasetDescription>();
-        datasetTargets.forEach(target ->
-            datasets.put(
-                target,
-                metadata.datasetDescription(account, epoch, target.id(), target.revision())
-            )
-        );
-        var nativeData = datasets.isEmpty()
-            ? null
-            : new NativeDatasetSnapshot(datasets, target ->
-                  metadata.datasetDescription(account, epoch, target.id(), target.revision())
-              );
-        UUID policy = policyIds.iterator().next();
+        var nodes = RuleStartNodes.of(compiled.path("graph"));
+        nodes.requireInputs(inputs.cuts().keySet());
+        var journals = journals(candidate, nodes.sources(), inputs.cuts(), inputBudget);
+        var nativeData = nativeData(candidate, nodes.datasets());
+        UUID policy = nodes.policies().iterator().next();
         var grant = new AutomationGrantSnapshot(grants.read(account, epoch), () ->
             grants.read(account, epoch)
         );
@@ -279,8 +206,8 @@ final class WorkerStartCheckpoints {
             nativeData,
             grant,
             evidence,
-            List.copyOf(sourceTargets),
-            List.copyOf(datasetTargets),
+            List.copyOf(nodes.sources()),
+            List.copyOf(nodes.datasets()),
             journals
         );
         var prepared = RuleCompilationSnapshots.prepareStart(
@@ -302,9 +229,64 @@ final class WorkerStartCheckpoints {
         ) {
             throw new VclException("START_CHECKPOINT_CHANGED", "");
         }
+        return new Restored(
+            result,
+            snapshot,
+            nodes.windows(),
+            nodes.intervals(),
+            circlePins(payload),
+            prepared.lookups()
+        );
+    }
+
+    private Map<SourceBindingSnapshots.Target, SourceCaptureSnapshot> journals(
+        RuleDeployment candidate,
+        Set<SourceBindingSnapshots.Target> targets,
+        Map<SourceBindingSnapshots.Target, RuleStartCheckpoint.JournalCut> cuts,
+        long inputBudget
+    ) {
+        var journals = new LinkedHashMap<SourceBindingSnapshots.Target, SourceCaptureSnapshot>();
+        long remaining = inputBudget;
+        for (var target : targets) {
+            var journal = captures.capture(
+                candidate.account(),
+                candidate.epoch(),
+                target.id(),
+                target.revision(),
+                cuts.get(target)
+            );
+            remaining -= journal.retainedObservationCount();
+            if (remaining < 0) throw new VclException("JOURNAL_INPUT_BUDGET_EXCEEDED", "");
+            journals.put(target, journal);
+        }
+        return journals;
+    }
+
+    /** Null when the rule reads no dataset. */
+    private NativeDatasetSnapshot nativeData(
+        RuleDeployment candidate,
+        Set<NativeDatasetSnapshots.Target> targets
+    ) {
+        UUID account = candidate.account();
+        UUID epoch = candidate.epoch();
+        var datasets = new LinkedHashMap<NativeDatasetSnapshots.Target, VclDatasetDescription>();
+        targets.forEach(target ->
+            datasets.put(
+                target,
+                metadata.datasetDescription(account, epoch, target.id(), target.revision())
+            )
+        );
+        return datasets.isEmpty()
+            ? null
+            : new NativeDatasetSnapshot(datasets, target ->
+                  metadata.datasetDescription(account, epoch, target.id(), target.revision())
+              );
+    }
+
+    private static List<CirclePin> circlePins(JsonNode payload) {
         var spatial = new java.util.ArrayList<CirclePin>();
         for (var pin : payload.at("/ownerValidation/execution/resourceRevisions")) {
-            if ("SPATIAL_FEATURE".equals(pin.path("kind").textValue())) {
+            if (ResourceKind.SPATIAL_FEATURE.matches(pin.path("kind"))) {
                 spatial.add(
                     new CirclePin(
                         UUID.fromString(pin.path("id").textValue()),
@@ -313,13 +295,6 @@ final class WorkerStartCheckpoints {
                 );
             }
         }
-        return new Restored(
-            result,
-            snapshot,
-            List.copyOf(windowNodes),
-            List.copyOf(intervalNodes),
-            List.copyOf(spatial),
-            prepared.lookups()
-        );
+        return List.copyOf(spatial);
     }
 }

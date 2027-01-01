@@ -1,5 +1,6 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupPin;
 import com.voltcanary.analytics.vcl.adapter.RuleCompilationSnapshot.LookupSelection;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Prepares exact historical projections against owner-verified sealed manifests. */
@@ -71,57 +73,89 @@ final class RuleLookupPreparation {
                 ""
             );
             var config = declaration.path("config");
-            var target = config.path("target");
-            UUID dataset = UUID.fromString(target.path("datasetId").textValue());
-            long revision = target.path("schemaRevision").longValue();
-            var query = selection.query().spec();
-            if (!target.equals(query.path("target"))) throw new VclException(
-                "ASOF_PROJECTION_CONFLICT",
-                ""
-            );
-            var keys = new ArrayList<UUID>();
-            config
-                .path("keyPairs")
-                .forEach(pair -> keys.add(UUID.fromString(pair.path("recordFieldId").textValue())));
-            var expected = new HashSet<>(keys);
-            expected.add(selection.intervalField());
-            config
-                .path("select")
-                .forEach(field -> expected.add(UUID.fromString(field.textValue())));
-            var selected = new HashSet<UUID>();
-            query.path("select").forEach(field -> selected.add(UUID.fromString(field.textValue())));
-            if (!expected.equals(selected)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            grant.requireFields(
-                VclMetadata.Resource.DATASET,
-                dataset,
-                revision,
-                List.copyOf(selected)
-            );
-            var description = datasets
-                .description(dataset, revision)
-                .orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
-            var manifest = owner.inspect(
-                transport,
-                selection.query(),
-                selection.intervalField(),
-                keys,
-                deadline
-            );
-            if (
-                !description.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
-                !ownerScope.equals(manifest.path("accessScopeDigest").textValue())
-            ) {
-                throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
-            }
+            var manifest = manifest(config, selection, owner, transport, deadline);
             if (
                 pins.putIfAbsent(nodeId, new LookupPin(selection, manifest)) != null
             ) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
-            preparedDatasets.add(dataset);
+            preparedDatasets.add(datasetId(config));
         }
         if (pins.isEmpty() || !pins.keySet().equals(selections.keySet())) throw new VclException(
             "ASOF_OPERATOR_REQUIRED",
             ""
         );
+        var compiled = compiler.compile(
+            document,
+            metadata.apply(preparedDatasets, lookupScope(pins))
+        );
+        reauthorizePrepared.run();
+        return new Prepared(compiled, pins);
+    }
+
+    /** The sealed manifest of one lookup, inspected for exactly the fields that the rule reads. */
+    private JsonNode manifest(
+        JsonNode config,
+        LookupSelection selection,
+        NativeAsOfOwner owner,
+        NativeAsOfOwner.Transport transport,
+        long deadline
+    ) {
+        var target = config.path("target");
+        UUID dataset = datasetId(config);
+        long revision = target.path("schemaRevision").longValue();
+        var query = selection.query().spec();
+        if (!target.equals(query.path("target"))) throw new VclException(
+            "ASOF_PROJECTION_CONFLICT",
+            ""
+        );
+        var keys = new ArrayList<UUID>();
+        config
+            .path("keyPairs")
+            .forEach(pair -> keys.add(UUID.fromString(pair.path("recordFieldId").textValue())));
+        var selected = requireProjection(config, selection, keys);
+        grant.requireFields(VclMetadata.Resource.DATASET, dataset, revision, List.copyOf(selected));
+        var description = datasets
+            .description(dataset, revision)
+            .orElseThrow(() -> new VclException("DATASET_UNAVAILABLE", ""));
+        var manifest = owner.inspect(
+            transport,
+            selection.query(),
+            selection.intervalField(),
+            keys,
+            deadline
+        );
+        if (
+            !description.schemaDigest().equals(manifest.path("schemaDigest").textValue()) ||
+            !ownerScope.equals(manifest.path("accessScopeDigest").textValue())
+        ) {
+            throw new VclException("METADATA_SNAPSHOT_CHANGED", "");
+        }
+        return manifest;
+    }
+
+    private static UUID datasetId(JsonNode config) {
+        return UUID.fromString(config.at("/target/datasetId").textValue());
+    }
+
+    /** The query must select the keys, the interval and the declared fields, and nothing else. */
+    private static Set<UUID> requireProjection(
+        JsonNode config,
+        LookupSelection selection,
+        List<UUID> keys
+    ) {
+        var expected = new HashSet<>(keys);
+        expected.add(selection.intervalField());
+        config.path("select").forEach(field -> expected.add(UUID.fromString(field.textValue())));
+        var selected = new HashSet<UUID>();
+        selection
+            .query()
+            .spec()
+            .path("select")
+            .forEach(field -> selected.add(UUID.fromString(field.textValue())));
+        if (!expected.equals(selected)) throw new VclException("ASOF_PROJECTION_CONFLICT", "");
+        return selected;
+    }
+
+    private String lookupScope(Map<String, LookupPin> pins) {
         var manifestSet = JsonNodeFactory.instance.objectNode();
         pins.forEach((id, pin) ->
             manifestSet
@@ -129,11 +163,6 @@ final class RuleLookupPreparation {
                 .put("intervalField", pin.selection().intervalField().toString())
                 .set("manifest", pin.manifest())
         );
-        String lookupScope = VclCanonical.sha256(
-            scope + "\nRULE_ASOF/1\n" + VclCanonical.encode(manifestSet)
-        );
-        var compiled = compiler.compile(document, metadata.apply(preparedDatasets, lookupScope));
-        reauthorizePrepared.run();
-        return new Prepared(compiled, pins);
+        return VclCanonical.sha256(scope + "\nRULE_ASOF/1\n" + VclCanonical.encode(manifestSet));
     }
 }

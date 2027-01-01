@@ -8,11 +8,9 @@ import com.voltcanary.alert.configurable.domain.AutomationGrantStatus;
 import com.voltcanary.alert.configurable.domain.GrantReview;
 import com.voltcanary.alert.configurable.domain.GrantReviewStatus;
 import com.voltcanary.alert.configurable.domain.ReviewedGrantLimits;
-import com.voltcanary.alert.configurable.domain.RuleReservationStatus;
 import com.voltcanary.alert.configurable.port.GrantReviewStore;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclException;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -32,62 +30,16 @@ public class JdbcGrantReviews implements GrantReviewStore {
     public GrantReview reserve(UUID account, UUID actor, UUID ruleReviewId, String key) {
         String reservationDigest = VclCanonical.sha256("AUTOMATION_GRANT/1:" + ruleReviewId);
         return sql.transaction(account, connection -> {
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT * FROM cfg_grant_review WHERE account_id=? AND reservation_key_hash=?"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, VclCanonical.sha256(key));
-                try (var rows = query.executeQuery()) {
-                    if (rows.next()) {
-                        var existing = GrantSql.review(rows);
-                        require(
-                            actor.equals(existing.actorId()) &&
-                                key.equals(existing.reservationKey()) &&
-                                reservationDigest.equals(rows.getString("reservation_digest")),
-                            "IDEMPOTENCY_KEY_REUSED"
-                        );
-                        return existing;
-                    }
-                }
-            }
-            UUID ruleId;
-            OffsetDateTime lease;
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT rule_id,expires_at FROM cfg_rule_review_reservation WHERE id=? AND account_id=? AND actor_id=? AND status=?"
-                )
-            ) {
-                query.setObject(1, ruleReviewId);
-                query.setObject(2, account);
-                query.setObject(3, actor);
-                query.setString(4, RuleReservationStatus.RESERVED.name());
-                try (var rows = query.executeQuery()) {
-                    require(rows.next(), "REVIEW_UNAVAILABLE");
-                    ruleId = rows.getObject(1, UUID.class);
-                    lease = rows.getObject(2, OffsetDateTime.class);
-                    require(GrantSql.now(connection).isBefore(lease.toInstant()), "REVIEW_EXPIRED");
-                }
-            }
-            try (
-                var query = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM cfg_grant_review WHERE account_id=? AND status IN (?,?,?,?)"
-                )
-            ) {
-                query.setObject(1, account);
-                query.setString(2, GrantReviewStatus.RESERVED.name());
-                query.setString(3, GrantReviewStatus.PREPARED.name());
-                query.setString(4, GrantReviewStatus.APPLYING.name());
-                query.setString(5, GrantReviewStatus.UNKNOWN.name());
-                try (var rows = query.executeQuery()) {
-                    rows.next();
-                    require(
-                        rows.getLong(1) < ReviewedGrantLimits.MAX_ACTIVE_GRANT_REVIEWS,
-                        "REVIEW_QUOTA"
-                    );
-                }
-            }
+            var existing = GrantReservations.replayed(
+                connection,
+                account,
+                actor,
+                key,
+                reservationDigest
+            );
+            if (existing != null) return existing;
+            var parent = GrantReservations.parent(connection, account, actor, ruleReviewId);
+            GrantReservations.requireFreeReview(connection, account);
             UUID id = UUID.randomUUID();
             GrantSql.execute(
                 connection,
@@ -100,14 +52,14 @@ public class JdbcGrantReviews implements GrantReviewStore {
                 account,
                 actor,
                 ruleReviewId,
-                ruleId,
+                parent.ruleId(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 VclCanonical.sha256(key),
                 key,
                 reservationDigest,
                 GrantReviewStatus.RESERVED.name(),
-                lease
+                parent.expiresAt()
             );
             return sql.review(connection, account, actor, id);
         });

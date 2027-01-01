@@ -1,6 +1,6 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 

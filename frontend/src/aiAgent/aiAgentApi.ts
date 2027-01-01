@@ -43,11 +43,14 @@ export interface AgentPlan {
   execution?: ExecutePlanResponse | null;
 }
 
+/** The assistant keeps a resumable task only for dashboards. */
+export const DASHBOARD_TASK_KIND = "DASHBOARD";
+
 export interface DashboardTaskSummary {
   taskId: string;
   branchId: string;
   revision: number;
-  kind: "DASHBOARD";
+  kind: typeof DASHBOARD_TASK_KIND;
   originalRequest: string;
   name: string | null;
   lastAcceptedReviewId: string | null;
@@ -62,6 +65,7 @@ export interface DashboardTaskSummary {
     disposition: DashboardTaskSummaryDisposition;
   }[];
 }
+
 export interface DashboardTurnMetadata {
   requestId: string;
   taskId?: string;
@@ -70,6 +74,7 @@ export interface DashboardTurnMetadata {
   baseReviewId?: string;
   acceptedSuggestion?: boolean;
 }
+
 export async function getDashboardTask(taskId: string, branchId?: string) {
   const result = await apiRequest<{ task: DashboardTaskSummary; lastReview: AgentPlan | null }>(
     `/ai-agent/dashboard-tasks/${encodeURIComponent(taskId)}${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ""}`,
@@ -97,124 +102,6 @@ export interface ExecutePlanResponse {
   planId: string;
   status: ReviewedPlanStatus;
   actions: ActionExecution[];
-}
-
-export interface AgentProviderStatus {
-  provider: string;
-  model: string;
-  enabled: boolean;
-  fallback: string;
-}
-
-export interface SuggestedModel {
-  modelId: string;
-  displayName: string;
-}
-
-export interface ModelProviderCapability {
-  providerType: string;
-  displayName: string;
-  authType: string;
-  defaultBaseUrl: string;
-  endpointStyle: string;
-  supportsCustomBaseUrl: boolean;
-  apiKeyRequired: boolean;
-  supportsJson: boolean;
-  supportsTools: boolean;
-  suggestedModels: SuggestedModel[];
-}
-
-export interface ModelConfig {
-  id: string;
-  providerId: string;
-  displayName: string;
-  modelId: string;
-  enabled: boolean;
-  isDefault: boolean;
-  temperature: number | null;
-  topP: number | null;
-  maxOutputTokens: number | null;
-  timeoutMs: number | null;
-  supportsTools: boolean;
-  supportsJson: boolean;
-  responseFormat: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ModelProvider {
-  id: string;
-  name: string;
-  providerType: string;
-  status: string;
-  isDefault: boolean;
-  baseUrl: string | null;
-  authType: string;
-  maskedSecretHint: string | null;
-  lastTestStatus: string | null;
-  lastTestMessage: string | null;
-  lastTestAt: string | null;
-  models: ModelConfig[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateModelProviderRequest {
-  name: string;
-  providerType: string;
-  baseUrl?: string;
-  apiKey?: string;
-  modelId: string;
-  modelDisplayName?: string;
-  temperature?: number;
-  topP?: number;
-  maxOutputTokens?: number;
-  timeoutMs?: number;
-  supportsTools?: boolean;
-  supportsJson?: boolean;
-  makeDefault?: boolean;
-}
-
-export interface UpdateModelProviderRequest {
-  name?: string;
-  baseUrl?: string;
-  status?: string;
-}
-
-export interface CreateModelConfigRequest {
-  displayName: string;
-  modelId: string;
-  enabled?: boolean;
-  makeDefault?: boolean;
-  temperature?: number;
-  topP?: number;
-  maxOutputTokens?: number;
-  timeoutMs?: number;
-  supportsTools?: boolean;
-  supportsJson?: boolean;
-  responseFormat?: string;
-}
-
-export interface UpdateModelConfigRequest {
-  displayName?: string;
-  modelId?: string;
-  enabled?: boolean;
-  temperature?: number;
-  topP?: number;
-  maxOutputTokens?: number;
-  timeoutMs?: number;
-  supportsTools?: boolean;
-  supportsJson?: boolean;
-  responseFormat?: string;
-}
-
-export interface TestModelProviderResponse {
-  status: string;
-  message: string;
-  providerType: string;
-  modelId: string;
-  latencyMs: number | null;
-  testedAt: string;
 }
 
 export async function clarifyAgentPlan(
@@ -267,98 +154,12 @@ export function getAssistantProfile() {
   return apiRequest<{ sourceMappingEnabled?: boolean }>("/ai-agent/orchestration/profile");
 }
 
-export function getAgentProviderStatus() {
-  return apiRequest<AgentProviderStatus>("/ai-agent/provider");
-}
-
-export function listModelProviderCapabilities() {
-  return apiRequest<ModelProviderCapability[]>("/ai-agent/model-provider-capabilities");
-}
-
-export function listModelProviders() {
-  return apiRequest<ModelProvider[]>("/ai-agent/model-providers");
-}
-
-export function createModelProvider(request: CreateModelProviderRequest) {
-  return apiRequest<ModelProvider>("/ai-agent/model-providers", {
-    method: "POST",
-    body: JSON.stringify(request),
-  });
-}
-
-export function updateModelProvider(providerId: string, request: UpdateModelProviderRequest) {
-  return apiRequest<ModelProvider>(`/ai-agent/model-providers/${providerId}`, {
-    method: "PUT",
-    body: JSON.stringify(request),
-  });
-}
-
-export function deleteModelProvider(providerId: string) {
-  return apiRequest<void>(`/ai-agent/model-providers/${providerId}`, { method: "DELETE" });
-}
-
-export function setDefaultModelProvider(providerId: string) {
-  return apiRequest<ModelProvider>(`/ai-agent/model-providers/${providerId}/set-default`, {
-    method: "POST",
-  });
-}
-
-export function testModelProvider(providerId: string) {
-  return apiRequest<TestModelProviderResponse>(`/ai-agent/model-providers/${providerId}/test`, {
-    method: "POST",
-  });
-}
-
-export function rotateModelProviderSecret(providerId: string, apiKey: string) {
-  return apiRequest<ModelProvider>(`/ai-agent/model-providers/${providerId}/rotate-secret`, {
-    method: "POST",
-    body: JSON.stringify({ apiKey }),
-  });
-}
-
-export function listModelConfigs(providerId: string) {
-  return apiRequest<ModelConfig[]>(`/ai-agent/model-providers/${providerId}/models`);
-}
-
-export function createModelConfig(providerId: string, request: CreateModelConfigRequest) {
-  return apiRequest<ModelConfig>(`/ai-agent/model-providers/${providerId}/models`, {
-    method: "POST",
-    body: JSON.stringify(request),
-  });
-}
-
-export function updateModelConfig(
-  providerId: string,
-  modelConfigId: string,
-  request: UpdateModelConfigRequest,
-) {
-  return apiRequest<ModelConfig>(
-    `/ai-agent/model-providers/${providerId}/models/${modelConfigId}`,
-    {
-      method: "PUT",
-      body: JSON.stringify(request),
-    },
-  );
-}
-
-export function deleteModelConfig(providerId: string, modelConfigId: string) {
-  return apiRequest<void>(`/ai-agent/model-providers/${providerId}/models/${modelConfigId}`, {
-    method: "DELETE",
-  });
-}
-
-export function setDefaultModelConfig(providerId: string, modelConfigId: string) {
-  return apiRequest<ModelConfig>(
-    `/ai-agent/model-providers/${providerId}/models/${modelConfigId}/set-default`,
-    { method: "POST" },
-  );
-}
-
 export const AgentPlanPlanningStatus = {
   READY: "READY",
   NEEDS_INPUT: "NEEDS_INPUT",
   FAILED: "FAILED",
 } as const;
+
 export type AgentPlanPlanningStatus =
   (typeof AgentPlanPlanningStatus)[keyof typeof AgentPlanPlanningStatus];
 
@@ -369,6 +170,7 @@ export const DashboardTaskSummaryStatus = {
   NEEDS_INPUT: "NEEDS_INPUT",
   FAILED: "FAILED",
 } as const;
+
 export type DashboardTaskSummaryStatus =
   (typeof DashboardTaskSummaryStatus)[keyof typeof DashboardTaskSummaryStatus];
 
@@ -377,6 +179,7 @@ export const DashboardTaskSummarySelectionStatus = {
   AVAILABLE: "AVAILABLE",
   UNAVAILABLE: "UNAVAILABLE",
 } as const;
+
 export type DashboardTaskSummarySelectionStatus =
   (typeof DashboardTaskSummarySelectionStatus)[keyof typeof DashboardTaskSummarySelectionStatus];
 
@@ -386,6 +189,7 @@ export const DashboardTaskSummaryDisposition = {
   FAILED: "FAILED",
   SUPERSEDED: "SUPERSEDED",
 } as const;
+
 export type DashboardTaskSummaryDisposition =
   (typeof DashboardTaskSummaryDisposition)[keyof typeof DashboardTaskSummaryDisposition];
 
@@ -400,6 +204,7 @@ export const ReviewedPlanStatus = {
   EXPIRED: "EXPIRED",
   SUPERSEDED: "SUPERSEDED",
 } as const;
+
 export type ReviewedPlanStatus = (typeof ReviewedPlanStatus)[keyof typeof ReviewedPlanStatus];
 
 export const ActionExecutionStatus = {
@@ -409,6 +214,7 @@ export const ActionExecutionStatus = {
   FAILED: "FAILED",
   UNKNOWN: "UNKNOWN",
 } as const;
+
 export type ActionExecutionStatus =
   (typeof ActionExecutionStatus)[keyof typeof ActionExecutionStatus];
 
@@ -418,5 +224,6 @@ export const ConversationResourceStatus = {
   UNAVAILABLE: "UNAVAILABLE",
   EXPIRED: "EXPIRED",
 } as const;
+
 export type ConversationResourceStatus =
   (typeof ConversationResourceStatus)[keyof typeof ConversationResourceStatus];

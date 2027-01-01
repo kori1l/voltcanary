@@ -10,7 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.adapter.JdbcPlanStore;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -30,12 +31,13 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryReviewBindings;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
 import com.voltcanary.aiagent.service.PrimaryDomain;
 import com.voltcanary.common.security.UserRole;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,7 +99,7 @@ class DeviceGroupWorkflowTest {
         new ResourceDatabasePopulator(
             new ClassPathResource("db/migration/V002__durable_reviewed_plans.sql")
         ).execute(source);
-        reviews = new PlanStore(jdbc, mapper, new AiTaskProperties());
+        reviews = new JdbcPlanStore(jdbc, mapper, new AiTaskProperties(), Clock.systemUTC());
         when(plans.request(any(), any(), any())).thenReturn("{}");
         when(history.recent(any(), any(), anyLong(), anyInt())).thenAnswer(call ->
             List.copyOf(dialogue)
@@ -124,7 +126,8 @@ class DeviceGroupWorkflowTest {
             reviews,
             authority,
             history,
-            mock(PrimaryReviewBindings.class)
+            mock(PrimaryReviewBindings.class),
+            java.time.Clock.systemUTC()
         );
     }
 

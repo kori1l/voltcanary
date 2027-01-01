@@ -3,6 +3,13 @@ import { TelemetrySample } from "./telemetry.types";
 const MIN_GAP_INTERVAL_MS = 60_000;
 const SAMPLING_GAP_MULTIPLIER = 3;
 
+export type MeasuredSample<Sample extends TelemetrySample = TelemetrySample> = Sample & {
+  value: number;
+};
+export const isMeasuredSample = <Sample extends TelemetrySample>(
+  sample: Sample,
+): sample is MeasuredSample<Sample> => sample.value !== null && Number.isFinite(sample.value);
+
 /** A gap is explicit missing data or more than three typical sampling intervals. */
 export function splitSampleSegments(series: TelemetrySample[]) {
   const intervals = series
@@ -14,14 +21,10 @@ export function splitSampleSegments(series: TelemetrySample[]) {
     ? intervals[Math.floor((intervals.length - 1) / 2)]
     : MIN_GAP_INTERVAL_MS;
   const limit = Math.max(typical * SAMPLING_GAP_MULTIPLIER, MIN_GAP_INTERVAL_MS);
-  const segments: TelemetrySample[][] = [];
-  let segment: TelemetrySample[] = [];
+  const segments: MeasuredSample[][] = [];
+  let segment: MeasuredSample[] = [];
   for (const sample of series) {
-    if (
-      sample.value === null ||
-      !Number.isFinite(sample.value) ||
-      !Number.isFinite(Date.parse(sample.timestamp))
-    ) {
+    if (!isMeasuredSample(sample) || !Number.isFinite(Date.parse(sample.timestamp))) {
       if (segment.length) segments.push(segment);
       segment = [];
       continue;

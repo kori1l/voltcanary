@@ -22,6 +22,7 @@ import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.AttemptLedger;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -234,6 +235,7 @@ class PrivateKnowledgeTest {
         validator.validateRegistered(resolve.loader().resultSchema(), resolved);
         assertThat(resolved.at("/evidence/0/text").asText()).isEqualTo("temperature policy");
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            mapper,
             registry,
             validator,
             null,

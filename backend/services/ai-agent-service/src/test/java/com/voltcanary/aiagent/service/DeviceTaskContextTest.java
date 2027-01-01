@@ -136,9 +136,10 @@ class DeviceTaskContextTest {
             )
         ).doesNotContainKey("originalDeviceRequest");
         var routing = new DashboardPlanningContext(
-            new com.voltcanary.aiagent.config.AiAgentProperties(),
+            new com.voltcanary.aiagent.settings.AiAgentProperties(),
             com.voltcanary.common.web.JacksonRestClients.builder(),
-            new PlanningInputGuard()
+            new PlanningInputGuard(),
+            new com.fasterxml.jackson.databind.ObjectMapper()
         );
         assertThat(
             routing.requested(

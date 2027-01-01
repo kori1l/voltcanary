@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.business.failure.FailureKind;
 import com.voltcanary.common.events.identity.AccountStatus;
 import com.voltcanary.common.security.OrganizationCapability;
 import com.voltcanary.common.security.ResourceAction;
@@ -16,6 +18,7 @@ import com.voltcanary.device.dto.LocationRequest;
 import com.voltcanary.device.security.AuthenticatedUser;
 import com.voltcanary.device.security.DeviceActorRole;
 import com.voltcanary.device.service.DataSourceService;
+import com.voltcanary.device.service.DeviceReads;
 import com.voltcanary.device.service.DeviceService;
 import com.voltcanary.device.service.LocationService;
 import com.voltcanary.device.workspace.OrganizationPermissions;
@@ -49,7 +52,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -95,22 +97,22 @@ class OrganizationPostgresTest {
         when(memberships.activeSupport(helper.id())).thenReturn(true);
         var action = ResourceAction.DEVICE_READ;
         Runnable read = () -> support.read(helper, north, device, action);
-        assertThatThrownBy(read::run).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(read::run).isInstanceOf(ApplicationFailure.class);
         var request = new com.voltcanary.device.workspace.SupportDelegation.Request(
             helper.id(), device, action, "private ticket", java.time.Instant.now().plus(java.time.Duration.ofHours(1)), true);
         var grant = support.approve(actor, north, request);
         assertThat(support.read(helper, north, device, action).deviceId()).isEqualTo(device);
-        assertThatThrownBy(() -> support.read(helper, north, other, action)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> support.read(helper, north, other, action)).isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> support.read(helper, north, device, ResourceAction.TELEMETRY_READ))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         support.revoke(actor, north, grant.id());
-        assertThatThrownBy(read::run).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(read::run).isInstanceOf(ApplicationFailure.class);
         var expiring = support.approve(actor, north, request);
         jdbc.update("""
             UPDATE organization_support_access SET approved_at=now()-interval '2 hours',
                 expires_at=now()-interval '1 hour' WHERE id=?
             """, expiring.id());
-        assertThatThrownBy(read::run).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(read::run).isInstanceOf(ApplicationFailure.class);
         assertThat(audit.recent(south, account)).isEmpty();
         var entries = audit.recent(north, account);
         assertThat(entries.getFirst().action()).isEqualTo(com.voltcanary.common.web.OrganizationAudit.Action.SUPPORT_DENIED);
@@ -119,6 +121,7 @@ class OrganizationPostgresTest {
     @Autowired OrganizationPermissions permissions;
     @Autowired WorkspaceResourceAccess access;
     @Autowired DeviceService devices;
+    @Autowired DeviceReads deviceReads;
     @Autowired DataSourceService sources;
     @Autowired LocationService locations;
     @Autowired OrganizationUnits units;
@@ -171,11 +174,11 @@ class OrganizationPostgresTest {
     void concurrentProvisioningConvergesAndOutlivesPersonalDeletion() throws Exception {
         member(north, WorkspaceRole.MANAGER);
         assertThatThrownBy(() -> organizations.provision(actor, north, "North", true))
-            .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.FORBIDDEN));
         member(north, WorkspaceRole.OWNER);
         assertThatThrownBy(() -> organizations.provision(actor, north, "North", false))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         var barrier = new CyclicBarrier(RACE_PARTIES);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             java.util.concurrent.Callable<OrganizationAccounts.Binding> create = () -> {
@@ -189,8 +192,8 @@ class OrganizationPostgresTest {
         var binding = organizations.provision(actor, north, "North", true);
         assertThat(binding.ownership()).isEqualTo(AccountOwnership.ORGANIZATION);
         assertThatThrownBy(() -> organizations.provision(actor, north, "Changed", true))
-            .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.kind()).isEqualTo(FailureKind.CONFLICT));
         assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM workspace_resource_audit WHERE workspace_id=?", Long.class, north
         )).isOne();
@@ -215,7 +218,7 @@ class OrganizationPostgresTest {
         lifecycle.syncUser(actor, email, AccountStatus.ACTIVE);
         var editor = new AuthenticatedUser(actor, email, DeviceActorRole.USER, north, OrganizationCapability.EQUIPMENT);
         var installer = new AuthenticatedUser(actor, email, DeviceActorRole.USER, north, OrganizationCapability.SOURCES);
-        assertThatThrownBy(() -> devices.list(editor)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> deviceReads.list(editor)).isInstanceOf(ApplicationFailure.class);
         permissions.replace(actor, north, actor, Set.of(OrganizationCapability.EQUIPMENT), true);
         UUID oldRoom = locations.create(editor,
             new LocationRequest(null, "A", null, null, null, null, null, List.of())).id();
@@ -226,11 +229,11 @@ class OrganizationPostgresTest {
         var request = new DataSourceRequest(DataSourceType.SMART_PLUG, DataSourceProtocol.REST,
             "north-" + device);
         assertThatThrownBy(() -> sources.create(installer, device, request))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         permissions.replace(actor, north, actor,
             Set.of(OrganizationCapability.EQUIPMENT, OrganizationCapability.SOURCES), true);
         UUID source = sources.create(installer, device, request).id();
-        assertThat(devices.list(new AuthenticatedUser(actor, email, DeviceActorRole.USER))).isEmpty();
+        assertThat(deviceReads.list(new AuthenticatedUser(actor, email, DeviceActorRole.USER))).isEmpty();
         UUID technician = UUID.randomUUID();
         UUID team = UUID.randomUUID();
         lifecycle.syncUser(technician, "tech@example.invalid", AccountStatus.ACTIVE);
@@ -250,9 +253,9 @@ class OrganizationPostgresTest {
         assertThat(access.resolve(north, account, technician, ResourceAction.TELEMETRY_READ).deviceIds())
             .containsExactly(device);
         assertThat(sources.get(installer, device, source).deviceId()).isEqualTo(device);
-        assertThat(devices.get(editor, device).locationId()).isEqualTo(newRoom);
+        assertThat(deviceReads.get(editor, device).locationId()).isEqualTo(newRoom);
         permissions.replace(actor, north, actor, Set.of(), true);
-        assertThatThrownBy(() -> devices.get(editor, device)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> deviceReads.get(editor, device)).isInstanceOf(ApplicationFailure.class);
     }
 
     private Unit create(UUID workspace, String name, UUID parent) {
@@ -269,12 +272,12 @@ class OrganizationPostgresTest {
         Unit child = create(north, "Maintenance", root.id());
         Unit leaf = create(north, "Field", child.id());
         assertThatThrownBy(() -> create(south, "Foreign", root.id()))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> units.save(actor, north, root.id(),
             new Edit(root.name(), leaf.id(), null, root.revision())))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         assertThatThrownBy(() -> units.delete(actor, north, child.id(), child.revision()))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ApplicationFailure.class);
         assertThat(units.list(actor, south)).isEmpty();
         assertThat(units.list(actor, north)).containsExactlyInAnyOrder(root, child, leaf);
         units.delete(actor, north, leaf.id(), leaf.revision());
@@ -302,8 +305,8 @@ class OrganizationPostgresTest {
         try {
             units.save(actor, north, unit.id(), new Edit(unit.name(), parent.id(), null, unit.revision()));
             return HttpStatus.OK;
-        } catch (ResponseStatusException failure) {
-            assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        } catch (ApplicationFailure failure) {
+            assertThat(failure.kind()).isEqualTo(FailureKind.CONFLICT);
             return HttpStatus.CONFLICT;
         }
     }

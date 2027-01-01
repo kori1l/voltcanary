@@ -7,13 +7,13 @@ import com.voltcanary.analytics.dto.MlLifecycleImpactResponse;
 import com.voltcanary.analytics.dto.MlTrainingRunDto;
 import com.voltcanary.analytics.dto.MlTrainingRunRequest;
 import com.voltcanary.analytics.service.AnalyticsAccessService;
+import com.voltcanary.analytics.service.AuthenticatedUser;
 import com.voltcanary.analytics.service.MlTrainingService;
 import com.voltcanary.common.security.UserRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/analytics/ml/training-runs")
@@ -47,7 +46,7 @@ public class MlTrainingController {
         requireWrite(role);
         return service.create(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             request
         );
     }
@@ -91,7 +90,7 @@ public class MlTrainingController {
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         requireWrite(role);
-        parseUserId(userId);
+        AuthenticatedUser.id(userId);
         return service.cancel(resolveAccountId(accountId, userId, correlationId), runId);
     }
 
@@ -104,7 +103,7 @@ public class MlTrainingController {
         @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId
     ) {
         requireWrite(role);
-        parseUserId(userId);
+        AuthenticatedUser.id(userId);
         return service.retry(resolveAccountId(accountId, userId, correlationId), runId);
     }
 
@@ -120,7 +119,7 @@ public class MlTrainingController {
         requireWrite(role);
         return service.archive(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             runId,
             request
         );
@@ -152,7 +151,7 @@ public class MlTrainingController {
         requireWrite(role);
         return service.delete(
             resolveAccountId(accountId, userId, correlationId),
-            parseUserId(userId),
+            AuthenticatedUser.id(userId),
             runId,
             request
         );
@@ -166,16 +165,5 @@ public class MlTrainingController {
 
     private void requireWrite(UserRole role) {
         MlWriteAccess.require(role, "ML training write access denied");
-    }
-
-    private UUID parseUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Missing authenticated user"
-            );
-        }
     }
 }

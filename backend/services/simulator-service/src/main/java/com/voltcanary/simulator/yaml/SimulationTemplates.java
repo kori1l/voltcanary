@@ -1,5 +1,7 @@
 package com.voltcanary.simulator.yaml;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.simulator.domain.SimulationFailure;
 import com.voltcanary.simulator.domain.SimulationProfile;
 import com.voltcanary.simulator.dto.SimulationPresetResponse;
 import java.util.List;
@@ -7,6 +9,69 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SimulationTemplates {
+
+    /** Takes the profile and the source ID. */
+    private static final String APPLIANCE_YAML = """
+    schemaVersion: 1
+    simulator:
+      name: kitchen-fridge-simulator
+      profile: %s
+      mode: NORMAL
+      protocol: HTTP
+    target:
+      sourceId: "%s"
+    schedule:
+      interval: 5s
+      startDelay: 0s
+      duration: 30m
+      speed: 1.0
+    metrics:
+      voltageV:
+        type: constant
+        value: 230.0
+      rssi:
+        type: constant
+        value: -61
+      activePowerW:
+        type: cycle
+        offValue:
+          mean: 2.0
+          noise: 0.5
+        onValue:
+          mean: 120.0
+          noise: 8.0
+        cycle:
+          onDuration:
+            min: 8m
+            max: 16m
+          offDuration:
+            min: 20m
+            max: 45m
+      currentA:
+        type: derived
+        expression: "activePowerW / voltageV"
+      energyWh:
+        type: accumulator
+        from: activePowerW
+    relayState:
+      type: derived
+      expression: "activePowerW > 5 ? 'ON' : 'OFF'"
+    anomalies:
+      - type: POWER_SPIKE
+        enabled: false
+        startAfter: 10m
+        duration: 20s
+        powerW: 600
+      - type: OFFLINE
+        enabled: false
+        startAfter: 20m
+        duration: 5m
+      - type: CONSUMPTION_GROWTH
+        enabled: false
+        startAfter: 15m
+        growthPercent: 25
+        rampDuration: 10m
+    """;
 
     public String template(SimulationProfile profile, String sourceId) {
         return template(
@@ -19,8 +84,8 @@ public class SimulationTemplates {
     public String template(SimulationProfile profile, String sourceId, String preset) {
         if (profile == SimulationProfile.VEHICLE_GPS) {
             if (!"CITY_LOOP".equals(preset) && !"NORMAL_OPERATION".equals(preset)) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    SimulationFailure.PRESET_INCOMPATIBLE,
                     "Preset is incompatible with VEHICLE_GPS"
                 );
             }
@@ -29,74 +94,14 @@ public class SimulationTemplates {
             );
         }
         if ("CITY_LOOP".equals(preset)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                SimulationFailure.PRESET_INCOMPATIBLE,
                 "CITY_LOOP requires VEHICLE_GPS"
             );
         }
         String normalizedSourceId =
             sourceId == null || sourceId.isBlank() ? "sim-fridge-001" : sourceId;
-        String yaml = """
-        schemaVersion: 1
-        simulator:
-          name: kitchen-fridge-simulator
-          profile: %s
-          mode: NORMAL
-          protocol: HTTP
-        target:
-          sourceId: "%s"
-        schedule:
-          interval: 5s
-          startDelay: 0s
-          duration: 30m
-          speed: 1.0
-        metrics:
-          voltageV:
-            type: constant
-            value: 230.0
-          rssi:
-            type: constant
-            value: -61
-          activePowerW:
-            type: cycle
-            offValue:
-              mean: 2.0
-              noise: 0.5
-            onValue:
-              mean: 120.0
-              noise: 8.0
-            cycle:
-              onDuration:
-                min: 8m
-                max: 16m
-              offDuration:
-                min: 20m
-                max: 45m
-          currentA:
-            type: derived
-            expression: "activePowerW / voltageV"
-          energyWh:
-            type: accumulator
-            from: activePowerW
-        relayState:
-          type: derived
-          expression: "activePowerW > 5 ? 'ON' : 'OFF'"
-        anomalies:
-          - type: POWER_SPIKE
-            enabled: false
-            startAfter: 10m
-            duration: 20s
-            powerW: 600
-          - type: OFFLINE
-            enabled: false
-            startAfter: 20m
-            duration: 5m
-          - type: CONSUMPTION_GROWTH
-            enabled: false
-            startAfter: 15m
-            growthPercent: 25
-            rampDuration: 10m
-        """.formatted(profile.name(), normalizedSourceId);
+        String yaml = APPLIANCE_YAML.formatted(profile.name(), normalizedSourceId);
         return applyPreset(yaml, preset);
     }
 

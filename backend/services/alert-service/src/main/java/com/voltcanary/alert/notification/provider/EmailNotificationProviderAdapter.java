@@ -1,6 +1,9 @@
 package com.voltcanary.alert.notification.provider;
 
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
+import com.voltcanary.alert.notification.domain.NotificationChannelType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
@@ -10,14 +13,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailParseException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class EmailNotificationProviderAdapter implements NotificationProviderAdapter {
@@ -25,7 +26,6 @@ public class EmailNotificationProviderAdapter implements NotificationProviderAda
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final int MAX_ADDRESS_COUNT = 50;
     private static final int MAX_ALIAS_LENGTH = 120;
-    private static final int MAX_SUMMARY_LENGTH = 500;
 
     private final JavaMailSender mailSender;
     private final AlertNotificationProperties properties;
@@ -39,8 +39,8 @@ public class EmailNotificationProviderAdapter implements NotificationProviderAda
     }
 
     @Override
-    public String channelType() {
-        return "EMAIL";
+    public NotificationChannelType channelType() {
+        return NotificationChannelType.EMAIL;
     }
 
     @Override
@@ -63,10 +63,10 @@ public class EmailNotificationProviderAdapter implements NotificationProviderAda
         try {
             mailSender.send(message(command));
             return NotificationDeliveryResult.sent("EMAIL accepted", null);
-        } catch (ResponseStatusException exception) {
+        } catch (ApplicationFailure exception) {
             return NotificationDeliveryResult.permanentFailure(
                 "INVALID_EMAIL_CONFIG",
-                exception.getReason()
+                exception.getMessage()
             );
         } catch (
             MailParseException
@@ -75,17 +75,17 @@ public class EmailNotificationProviderAdapter implements NotificationProviderAda
         ) {
             return NotificationDeliveryResult.permanentFailure(
                 exception.getClass().getSimpleName(),
-                bounded(exception.getMessage())
+                ProviderFailureText.of(exception)
             );
         } catch (MailException exception) {
             return NotificationDeliveryResult.retryableFailure(
                 exception.getClass().getSimpleName(),
-                bounded(exception.getMessage())
+                ProviderFailureText.of(exception)
             );
         } catch (MessagingException | UnsupportedEncodingException exception) {
             return NotificationDeliveryResult.permanentFailure(
                 exception.getClass().getSimpleName(),
-                bounded(exception.getMessage())
+                ProviderFailureText.of(exception)
             );
         }
     }
@@ -183,17 +183,7 @@ public class EmailNotificationProviderAdapter implements NotificationProviderAda
         return null;
     }
 
-    private String bounded(String value) {
-        if (value == null || value.isBlank()) {
-            return "Email provider failed";
-        }
-        String trimmed = value.trim();
-        return trimmed.length() <= MAX_SUMMARY_LENGTH
-            ? trimmed
-            : trimmed.substring(0, MAX_SUMMARY_LENGTH);
-    }
-
-    private ResponseStatusException badRequest(String reason) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    private ApplicationFailure badRequest(String reason) {
+        return new ApplicationFailure(AlertFailure.NOTIFICATION_CHANNEL_INVALID, reason);
     }
 }

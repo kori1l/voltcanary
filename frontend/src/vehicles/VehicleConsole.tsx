@@ -1,31 +1,35 @@
-import i18n from "../i18n";
+import { DataSourceProtocol } from "../devices/deviceContract";
+import {
+  VehicleSection,
+  VehicleFeedProvider,
+  ALL_MOVEMENT_STATES,
+  type MovementFilter,
+} from "./vehicleContract";
+import { t as translate } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
-import { VehicleCurrentSpeed } from "./VehicleCurrentSpeed";
+import { VehicleFleetList, type FleetDevice } from "./VehicleFleetList";
+import { VehicleLiveSummary } from "./VehicleLiveSummary";
+import { useFleetPositions } from "./useFleetPositions";
+import { useMonitoringSettings } from "./useMonitoringSettings";
 import { TransportDetails } from "./TransportDetails";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useEffectEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { openAssistant } from "../aiAgent/assistantWindowState";
 import { SidebarToggle } from "../components/NavigationVisibility";
 import { listDataSources, type Device, type DataSource } from "../devices/devicesApi";
 import { discoverFleet } from "./fleetDiscovery";
-import { fleetPositions, readMonitoring, type VehicleTarget } from "./monitoringApi";
-import {
-  defaultMonitoring,
-  movementState,
-  type MonitoringSettings,
-  MovementState,
-} from "./monitoringModel";
-import type { LatestPosition, PositionEvidence } from "./positionApi";
+import { type VehicleTarget } from "./monitoringApi";
+import { movementState } from "./monitoringModel";
+import type { PositionEvidence } from "./positionApi";
 import { FleetMap } from "./FleetMap";
 import { VehicleHistory } from "./VehicleHistory";
 import { VehicleZones } from "./VehicleZones";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import "./vehicle.css";
 
-interface FleetDevice {
-  device: Device;
-  sources: DataSource[];
-  sourceId: string;
-}
+const vehicleSection = (value: string | null) =>
+  Object.values(VehicleSection).find((section) => section === value) ?? null;
+
 export function VehicleConsole() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -33,11 +37,13 @@ export function VehicleConsole() {
   const [acceptedReview, setAcceptedReview] = useState<string | undefined>(
     params.get("reviewId") ?? undefined,
   );
+  const requestedReview = params.get("reviewId") ?? undefined;
   useEffect(() => {
-    if (!dirty) setAcceptedReview(params.get("reviewId") ?? undefined);
-  }, [dirty, params.get("reviewId")]);
+    if (!dirty) setAcceptedReview(requestedReview);
+  }, [dirty, requestedReview]);
   const requestedDevice = params.get("deviceId"),
-    requestedSource = params.get("dataSourceId");
+    requestedSource = params.get("dataSourceId"),
+    requestedSection = vehicleSection(params.get("section"));
   const canLeave = () =>
     !dirty ||
     window.confirm(t("vehicles.discardUnsavedMonitoringChangesBeforeChangingVehicleSourceOr"));
@@ -58,7 +64,7 @@ export function VehicleConsole() {
       { replace: true },
     );
   }
-  function sectionChange(value: string) {
+  function sectionChange(value: VehicleSection) {
     if (!canLeave()) return;
     setDirty(false);
     setSection(value);
@@ -74,64 +80,56 @@ export function VehicleConsole() {
   }
 
   const [devices, setDevices] = useState<FleetDevice[]>([]),
-    [positions, setPositions] = useState<LatestPosition[]>([]),
     [selected, setSelected] = useState(requestedDevice ?? ""),
     [search, setSearch] = useState(""),
-    [filter, setFilter] = useState<MovementState | "ALL">("ALL"),
-    [section, setSection] = useState(
-      ["LIVE", "HISTORY", "ZONES"].includes(params.get("section") ?? "")
-        ? params.get("section")!
-        : "LIVE",
-    );
-  const [error, setError] = useState<string | null>(null),
-    [discoveryError, setDiscoveryError] = useState<string | null>(null),
+    [filter, setFilter] = useState<MovementFilter>(ALL_MOVEMENT_STATES),
+    [section, setSection] = useState<VehicleSection>(requestedSection ?? VehicleSection.LIVE);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null),
     [loading, setLoading] = useState(true),
     [reload, setReload] = useState(0),
     [capped, setCapped] = useState(false);
-  useEffect(() => {
+  const initialSource = useEffectEvent((device: Device, sources: DataSource[]) => {
+    if (device.id === requestedDevice && requestedSource)
+      return sources.find((source) => source.id === requestedSource)?.externalId ?? "";
+    return sources.length === 1 ? sources[0].externalId : "";
+  });
+  const selectDiscovered = useEffectEvent((found: FleetDevice[]) =>
+    setSelected((id) => {
+      const isFound = (candidate: string) => found.some((item) => item.device.id === candidate);
+      if (requestedDevice) return isFound(requestedDevice) ? requestedDevice : "";
+      return isFound(id) ? id : (found[0]?.device.id ?? "");
+    }),
+  );
+  useTriggeredEffect([reload], [], () => {
     let active = true;
     const controller = new AbortController();
     setLoading(true);
     setDiscoveryError(null);
     setDevices([]);
-    setPositions([]);
     void discoverFleet(controller.signal)
       .then(async ({ items, capped }) => {
         const found = await Promise.all(
           items.map(async (device) => {
             const sources = (await listDataSources(device.id)).filter(
-              (source) => source.protocol === "REST",
+              (source) => source.protocol === DataSourceProtocol.REST,
             );
             return {
               device,
               sources,
-              sourceId:
-                device.id === requestedDevice && requestedSource
-                  ? (sources.find((source) => source.id === requestedSource)?.externalId ?? "")
-                  : sources.length === 1
-                    ? sources[0].externalId
-                    : "",
+              sourceId: initialSource(device, sources),
             };
           }),
         );
         if (active) {
           setCapped(capped);
           setDevices(found);
-          setSelected((id) =>
-            requestedDevice
-              ? found.some((item) => item.device.id === requestedDevice)
-                ? requestedDevice
-                : ""
-              : found.some((item) => item.device.id === id)
-                ? id
-                : (found[0]?.device.id ?? ""),
-          );
+          selectDiscovered(found);
         }
       })
       .catch((err) => {
         if (active)
           setDiscoveryError(
-            err instanceof Error ? err.message : t("vehicles.vehicleDiscoveryFailed"),
+            err instanceof Error ? err.message : translate("vehicles.vehicleDiscoveryFailed"),
           );
       })
       .finally(() => {
@@ -141,7 +139,7 @@ export function VehicleConsole() {
       active = false;
       controller.abort();
     };
-  }, [reload]);
+  });
   const targets = useMemo(
     () =>
       devices
@@ -149,54 +147,18 @@ export function VehicleConsole() {
         .map((item) => ({ deviceId: item.device.id, sourceId: item.sourceId })),
     [devices],
   );
-  useEffect(() => {
-    setPositions([]);
-    setError(null);
-  }, [targets]);
-  useEffect(() => {
-    if (!targets.length) return;
-    let active = true,
-      inFlight = false;
-    let controller: AbortController | undefined;
-    async function refresh() {
-      if (inFlight || !active || document.hidden || section !== "LIVE") return;
-      inFlight = true;
-      controller = new AbortController();
-      try {
-        const result = await fleetPositions(targets, controller.signal);
-        if (active) {
-          setPositions(result);
-          setError(null);
-        }
-      } catch (err) {
-        if (active && !controller.signal.aborted)
-          setError(err instanceof Error ? err.message : t("vehicles.fleetRefreshFailed"));
-      } finally {
-        inFlight = false;
-      }
-    }
-    void refresh();
-    const timer = setInterval(() => void refresh(), 5000),
-      visibility = () => {
-        if (document.hidden) controller?.abort();
-        else void refresh();
-      };
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      active = false;
-      controller?.abort();
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [targets, section]);
+  const { positions, error, setError } = useFleetPositions(
+    targets,
+    section === VehicleSection.LIVE,
+  );
   useEffect(() => {
     if (!requestedDevice || !devices.length) return;
     const item = devices.find((item) => item.device.id === requestedDevice);
     if (!item) {
-      setError(t("vehicles.selectedVehicleIsUnavailableChooseAnAuthorizedVehicleFrom"));
+      setError(translate("vehicles.selectedVehicleIsUnavailableChooseAnAuthorizedVehicleFrom"));
       return;
     }
-    const nextSection = params.get("section"),
+    const nextSection = requestedSection,
       nextSource = requestedSource
         ? (item.sources.find((source) => source.id === requestedSource)?.externalId ?? "")
         : item.sourceId;
@@ -206,51 +168,57 @@ export function VehicleConsole() {
         nextSource !== item.sourceId ||
         (nextSection && nextSection !== section))
     ) {
-      setError(t("vehicles.unsavedMonitoringChangesRetainedSaveOrReloadBeforeSwitching"));
+      setError(translate("vehicles.unsavedMonitoringChangesRetainedSaveOrReloadBeforeSwitching"));
       return;
     }
     if (requestedDevice !== selected) setSelected(requestedDevice);
-    if (
-      nextSection &&
-      ["LIVE", "HISTORY", "ZONES"].includes(nextSection) &&
-      nextSection !== section
-    )
-      setSection(nextSection);
+    if (nextSection && nextSection !== section) setSection(nextSection);
     if (nextSource !== item.sourceId)
       setDevices((values) =>
         values.map((value) =>
           value.device.id === requestedDevice ? { ...value, sourceId: nextSource } : value,
         ),
       );
-  }, [requestedDevice, requestedSource, params.get("section"), selected, devices, dirty, section]);
+  }, [
+    requestedDevice,
+    requestedSource,
+    requestedSection,
+    selected,
+    devices,
+    dirty,
+    section,
+    setError,
+  ]);
   const current = devices.find((item) => item.device.id === selected),
     latest = positions.find(
       (item) => item.deviceId === selected && item.sourceId === current?.sourceId,
     );
-  const [settings, setSettings] = useState<MonitoringSettings>(defaultMonitoring),
-    [settingsError, setSettingsError] = useState<string | null>(null),
-    [settingsLoading, setSettingsLoading] = useState(false);
-  useEffect(() => {
-    setSettings(defaultMonitoring);
-    setSettingsError(null);
-    if (!selected) return;
-    const controller = new AbortController();
-    setSettingsLoading(true);
-    void readMonitoring(selected, controller.signal)
-      .then(setSettings)
-      .catch((err) => {
-        if (!controller.signal.aborted)
-          setSettingsError(err instanceof Error ? err.message : t("vehicles.settingsUnavailable"));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSettingsLoading(false);
-      });
-    return () => controller.abort();
-  }, [selected]);
+  const { settings, setSettings, settingsError, settingsLoading } = useMonitoringSettings(selected);
+  function selectSource(item: FleetDevice, sourceId: string) {
+    if (!canLeave()) return;
+    setDirty(false);
+    const source = item.sources.find((source) => source.externalId === sourceId);
+    setDevices((values) =>
+      values.map((value) =>
+        value.device.id === item.device.id ? { ...value, sourceId: sourceId } : value,
+      ),
+    );
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("deviceId", item.device.id);
+        next.delete("reviewId");
+        if (source) next.set("dataSourceId", source.id);
+        else next.delete("dataSourceId");
+        return next;
+      },
+      { replace: true },
+    );
+  }
   const visible = devices.filter(
     (item) =>
       item.device.name.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === "ALL" ||
+      (filter === ALL_MOVEMENT_STATES ||
         movementState(
           positions.find(
             (point) => point.deviceId === item.device.id && point.sourceId === item.sourceId,
@@ -263,6 +231,7 @@ export function VehicleConsole() {
     );
     return latest ? [{ deviceId: item.device.id, name: item.device.name, latest }] : [];
   });
+  const isTransportFeed = current?.device.metadata?.feedProvider === VehicleFeedProvider.HSL;
   const target: VehicleTarget | undefined = current?.sourceId
     ? { deviceId: current.device.id, sourceId: current.sourceId }
     : undefined;
@@ -310,131 +279,26 @@ export function VehicleConsole() {
         </p>
       ) : null}
       {capped ? <p>{t("vehicles.first100VehiclesShown")}</p> : null}
-      {section !== "LIVE" ? (
+      {section !== VehicleSection.LIVE ? (
         <p role="status">
           {t("vehicles.liveFleetRefreshPausedWhileViewingHistoryOrEditingSettings")}
         </p>
       ) : null}
       <div className="vehicle-fleet-layout">
-        <aside className="vehicle-fleet-sidebar" aria-label={t("vehicles.vehicleFiltersAndList")}>
-          <div className="vehicle-fleet-filters">
-            <label>
-              {t("vehicles.searchVehicles")}{" "}
-              <input
-                type="search"
-                placeholder={t("vehicles.nameOrVehicleId")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            <label>
-              {t("vehicles.movementStatus")}{" "}
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value as MovementState | "ALL")}
-              >
-                {[
-                  "ALL",
-                  MovementState.MOVING,
-                  MovementState.PARKED,
-                  MovementState.STALE,
-                  MovementState.NO_DATA,
-                  MovementState.UNKNOWN,
-                ].map((state) => (
-                  <option key={state}>{state}</option>
-                ))}
-              </select>
-            </label>
-            <span className="vehicle-fleet-count">
-              <Trans
-                i18nKey="vehicles.vehicles5sVisibleLiveRefresh2"
-                values={{ value0: devices.length }}
-              />
-            </span>
-          </div>
-          <div className="vehicle-fleet-list">
-            {visible.map((item) => {
-              const point = positions.find(
-                (point) => point.deviceId === item.device.id && point.sourceId === item.sourceId,
-              );
-              return (
-                <article
-                  key={item.device.id}
-                  className={selected === item.device.id ? "selected" : ""}
-                >
-                  <button
-                    type="button"
-                    className="vehicle-fleet-select"
-                    aria-label={item.device.name}
-                    aria-pressed={selected === item.device.id}
-                    onClick={() => selectVehicle(item.device.id)}
-                  >
-                    <span className="vehicle-fleet-item-heading">
-                      <strong>{item.device.name}</strong>
-                      <span className="vehicle-fleet-status">{movementState(point)}</span>
-                    </span>
-                    {point?.position ? (
-                      <small>
-                        <VehicleCurrentSpeed
-                          latest={point}
-                          unavailable={Boolean(error) || section !== "LIVE"}
-                        />
-                        <time dateTime={point.position.recordedAt}>
-                          {new Date(point.position.recordedAt).toLocaleString(
-                            i18n.resolvedLanguage,
-                          )}
-                        </time>
-                      </small>
-                    ) : null}
-                  </button>
-                  {item.sources.length !== 1 ? (
-                    <label>
-                      {t("vehicles.gpsSource")}{" "}
-                      <select
-                        value={item.sourceId}
-                        onChange={(event) => {
-                          if (!canLeave()) return;
-                          setDirty(false);
-                          const source = item.sources.find(
-                            (source) => source.externalId === event.target.value,
-                          );
-                          setDevices((values) =>
-                            values.map((value) =>
-                              value.device.id === item.device.id
-                                ? { ...value, sourceId: event.target.value }
-                                : value,
-                            ),
-                          );
-                          setParams(
-                            (previous) => {
-                              const next = new URLSearchParams(previous);
-                              next.set("deviceId", item.device.id);
-                              next.delete("reviewId");
-                              if (source) next.set("dataSourceId", source.id);
-                              else next.delete("dataSourceId");
-                              return next;
-                            },
-                            { replace: true },
-                          );
-                        }}
-                      >
-                        <option value="">{t("vehicles.selectSource")}</option>
-                        {item.sources.map((source) => (
-                          <option key={source.id} value={source.externalId}>
-                            {source.externalId}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                </article>
-              );
-            })}
-            {!loading && !discoveryError && !devices.length ? (
-              <p>{t("vehicles.noVehiclesCreateAnAutomobileInDevicesAndConfigureIts")}</p>
-            ) : null}
-          </div>
-        </aside>
+        <VehicleFleetList
+          devices={visible}
+          fleetSize={devices.length}
+          positions={positions}
+          selected={selected}
+          search={search}
+          onSearch={setSearch}
+          filter={filter}
+          onFilter={setFilter}
+          speedUnavailable={Boolean(error) || section !== VehicleSection.LIVE}
+          showEmpty={!loading && !discoveryError && !devices.length}
+          onSelect={selectVehicle}
+          onSourceSelect={selectSource}
+        />
         <FleetMap items={markers} selected={selected} onSelect={selectVehicle} />
       </div>
       {current ? (
@@ -467,7 +331,7 @@ export function VehicleConsole() {
             >
               {t("vehicles.aiMonitoring")}
             </button>
-            {current.device.metadata?.feedProvider === "HSL" ? (
+            {isTransportFeed ? (
               <Link to={`/devices/${selected}?tab=movement`}>{t("vehicles.deviceSource")}</Link>
             ) : (
               <Link to={`/devices/${selected}?tab=simulation`}>
@@ -476,16 +340,16 @@ export function VehicleConsole() {
             )}
           </header>
           <div className="action-row vehicle-console-tabs">
-            {["LIVE", "HISTORY", "ZONES"].map((value) => (
+            {Object.values(VehicleSection).map((value) => (
               <button
                 type="button"
                 key={value}
                 className={section === value ? "primary-button" : "ghost-button"}
                 onClick={() => sectionChange(value)}
               >
-                {value === "HISTORY"
+                {value === VehicleSection.HISTORY
                   ? t("vehicles.tripsPlayback")
-                  : value === "ZONES"
+                  : value === VehicleSection.ZONES
                     ? t("vehicles.zonesSettings")
                     : t("vehicles.liveMeasurements")}
               </button>
@@ -499,64 +363,20 @@ export function VehicleConsole() {
               />
             </p>
           ) : null}
-          {section === "LIVE" ? (
-            <div className="vehicle-live-summary">
-              <p>
-                {latest?.position
-                  ? `${latest.position.latitude.toFixed(5)}, ${latest.position.longitude.toFixed(5)}`
-                  : t("vehicles.waitingForGpsObservations")}
-              </p>
-              <span>
-                <Trans
-                  i18nKey="vehicles.ignition2"
-                  values={{
-                    value0:
-                      latest?.position?.ignition == null
-                        ? t("devices.noData")
-                        : latest.position.ignition === 1
-                          ? t("vehicles.on")
-                          : t("components.off"),
-                  }}
-                />
-              </span>
-              <span>
-                <Trans
-                  i18nKey="vehicles.fuel2"
-                  values={{
-                    value0:
-                      latest?.position?.fuelPercent == null
-                        ? t("devices.noData")
-                        : `${latest.position.fuelPercent.toFixed(1)}%`,
-                  }}
-                />
-              </span>
-              <span>
-                <Trans
-                  i18nKey="vehicles.odometer2"
-                  values={{
-                    value0:
-                      latest?.position?.odometerKm == null
-                        ? t("devices.noData")
-                        : `${latest.position.odometerKm.toFixed(2)} km`,
-                  }}
-                />
-              </span>
-              {current.device.metadata?.feedProvider === "HSL" ? (
-                <p>{t("vehicles.realGpsObservationsHelsinkiSourceHslHfpOpenDataFuel")}</p>
-              ) : (
-                <p>{t("vehicles.vehicleValuesAreSimulatedWhenEnabledInDemoToolsOdometer")}</p>
-              )}
-            </div>
+          {section === VehicleSection.LIVE ? (
+            <VehicleLiveSummary position={latest?.position} observed={isTransportFeed} />
           ) : null}
-          {section === "LIVE" ? <TransportDetails context={latest?.position?.transport} /> : null}
-          {section === "HISTORY" && target ? (
+          {section === VehicleSection.LIVE ? (
+            <TransportDetails context={latest?.position?.transport} />
+          ) : null}
+          {section === VehicleSection.HISTORY && target ? (
             <VehicleHistory
               key={`${selected}:${target.sourceId}`}
               target={target}
               settings={settings}
             />
           ) : null}
-          {section === "ZONES" && !settingsLoading && !settingsError ? (
+          {section === VehicleSection.ZONES && !settingsLoading && !settingsError ? (
             <VehicleZones
               key={`${selected}:${current.sourceId}`}
               reviewId={acceptedReview}

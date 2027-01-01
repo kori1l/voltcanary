@@ -4,6 +4,7 @@ import { AgentPlan, clarifyAgentPlan, createAgentPlan, getAgentPlan } from "./ai
 import { inspectAssistantContext } from "./assistantContext";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import { lastAssistantTask, rememberAssistantTask } from "./assistantTaskRecovery";
+import { useTriggeredEffect } from "../components/useTriggeredEffect";
 export function useAssistantPlan(
   message: string,
   contextText: string,
@@ -23,11 +24,11 @@ export function useAssistantPlan(
   const current = useRef(signature);
   current.current = signature;
   const pending = useRef<string | null>(null);
-  useEffect(() => {
+  useTriggeredEffect([signature], [], () => {
     setPlan(null);
     setError(null);
     setIsPlanning(false);
-  }, [signature]);
+  });
   useEffect(() => {
     current.current = signature;
     return () => {

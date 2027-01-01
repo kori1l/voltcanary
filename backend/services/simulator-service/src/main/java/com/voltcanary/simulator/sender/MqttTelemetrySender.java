@@ -1,6 +1,7 @@
 package com.voltcanary.simulator.sender;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.simulator.domain.SimulationProtocol;
 import com.voltcanary.simulator.generator.GeneratedTelemetryPoint;
 import jakarta.annotation.PreDestroy;
 import java.util.Map;
@@ -26,8 +27,8 @@ public class MqttTelemetrySender implements TelemetrySender {
     }
 
     @Override
-    public boolean supports(String protocol) {
-        return "MQTT".equalsIgnoreCase(protocol);
+    public boolean supports(SimulationProtocol protocol) {
+        return protocol == SimulationProtocol.MQTT;
     }
 
     @Override

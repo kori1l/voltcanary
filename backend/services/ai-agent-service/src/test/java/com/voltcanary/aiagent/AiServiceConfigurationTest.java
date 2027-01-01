@@ -2,7 +2,7 @@ package com.voltcanary.aiagent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.voltcanary.aiagent.config.AiAgentProperties;
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;

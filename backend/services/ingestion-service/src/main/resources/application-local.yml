@@ -1,15 +1,7 @@
-spring:
-  config:
-    activate:
-      on-profile: local
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-
+# Values for a developer machine only. Everything an installation shares is in application.yml.
 app:
   ingestion:
     multi-replica-mode: ${INGESTION_MULTI_REPLICA_MODE:false}
     local-correctness-state-enabled: ${INGESTION_LOCAL_CORRECTNESS_STATE_ENABLED:true}
-  idempotency:
-    redis-enabled: true
+
+INTERNAL_SERVICE_TOKEN: dev-internal-token

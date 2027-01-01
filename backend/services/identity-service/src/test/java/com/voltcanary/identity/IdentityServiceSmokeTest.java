@@ -13,7 +13,11 @@ import org.springframework.http.ResponseEntity;
 @AutoConfigureTestRestTemplate
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = { "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=none" }
+    properties = {
+        "spring.datasource.url=jdbc:h2:mem:identity-service-smoke-test;DB_CLOSE_DELAY=-1",
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=none",
+    }
 )
 class IdentityServiceSmokeTest {
 

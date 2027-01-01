@@ -1,13 +1,13 @@
 package com.voltcanary.analytics.ml;
 
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.domain.MlModelFamily;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 public record FeatureVectorContract(
     String contractVersion,
@@ -34,8 +34,8 @@ public record FeatureVectorContract(
     ) {
         MlModelFamily family = parseFamily(modelFamily);
         if (family == MlModelFamily.FAILURE_PREDICTION && horizonDays == null) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.FEATURE_HORIZON_REQUIRED,
                 "FAILURE_PREDICTION features require horizonDays"
             );
         }
@@ -154,8 +154,8 @@ public record FeatureVectorContract(
         try {
             return MlModelFamily.valueOf(modelFamily.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AnalyticsFailure.MODEL_FAMILY_UNSUPPORTED,
                 "Unsupported ML model family: " + modelFamily
             );
         }
@@ -228,87 +228,57 @@ public record FeatureVectorContract(
 
     private static List<String> requiredColumns(MlModelFamily family, List<String> families) {
         List<String> columns = new ArrayList<>(List.of("deviceKey", "metricName", "timestamp"));
-        switch (family) {
-            case ANOMALY_DETECTION -> addIfFamilyEnabled(
-                columns,
-                families,
-                Map.of(
-                    "rolling_stats",
-                    List.of("rollingMean", "rollingStddev"),
-                    "baseline_deviation",
-                    List.of("baselineDeviationRatio"),
-                    "missing_data",
-                    List.of("missingGapFlag", "samplingGapSeconds"),
-                    "time",
-                    List.of("hourOfDay", "dayOfWeek")
-                )
-            );
-            case DEGRADATION_SCORING -> addIfFamilyEnabled(
-                columns,
-                families,
-                Map.of(
-                    "rolling_stats",
-                    List.of("rollingMean", "rollingStddev"),
-                    "baseline_deviation",
-                    List.of("baselineDeviationRatio"),
-                    "trend",
-                    List.of("trendSlope"),
-                    "drift",
-                    List.of("ewmaValue"),
-                    "maintenance",
-                    List.of("daysSinceMaintenance"),
-                    "runtime",
-                    List.of("dutyCycleRatio")
-                )
-            );
-            case FAILURE_PREDICTION -> addIfFamilyEnabled(
-                columns,
-                families,
-                Map.of(
-                    "rolling_stats",
-                    List.of("rollingMean", "rollingStddev"),
-                    "baseline_deviation",
-                    List.of("baselineDeviationRatio"),
-                    "trend",
-                    List.of("trendSlope"),
-                    "drift",
-                    List.of("ewmaValue", "cusumPositive", "cusumNegative"),
-                    "maintenance",
-                    List.of("daysSinceMaintenance", "daysUntilPlannedMaintenance"),
-                    "missing_data",
-                    List.of("samplingGapSeconds"),
-                    "device_context",
-                    List.of("deviceType")
-                )
-            );
-            case FORECASTING -> addIfFamilyEnabled(
-                columns,
-                families,
-                Map.of(
-                    "rolling_stats",
-                    List.of("rollingMean", "rollingMin", "rollingMax"),
-                    "time",
-                    List.of("hourOfDay", "dayOfWeek"),
-                    "missing_data",
-                    List.of("samplingGapSeconds")
-                )
-            );
-        }
+        familyColumns(family)
+            .stream()
+            .filter(entry -> families.contains(entry.featureFamily()))
+            .flatMap(entry -> entry.columns().stream())
+            .filter(column -> !columns.contains(column))
+            .forEach(columns::add);
         return List.copyOf(columns);
     }
 
-    private static void addIfFamilyEnabled(
-        List<String> columns,
-        List<String> enabledFamilies,
-        Map<String, List<String>> columnsByFamily
-    ) {
-        columnsByFamily
-            .entrySet()
-            .stream()
-            .filter(entry -> enabledFamilies.contains(entry.getKey()))
-            .flatMap(entry -> entry.getValue().stream())
-            .filter(column -> !columns.contains(column))
-            .forEach(columns::add);
+    /** A list, because the contract hash covers the order of the columns. */
+    private static List<FamilyColumns> familyColumns(MlModelFamily family) {
+        return switch (family) {
+            case ANOMALY_DETECTION -> List.of(
+                FamilyColumns.of("rolling_stats", "rollingMean", "rollingStddev"),
+                FamilyColumns.of("baseline_deviation", "baselineDeviationRatio"),
+                FamilyColumns.of("missing_data", "missingGapFlag", "samplingGapSeconds"),
+                FamilyColumns.of("time", "hourOfDay", "dayOfWeek")
+            );
+            case DEGRADATION_SCORING -> List.of(
+                FamilyColumns.of("rolling_stats", "rollingMean", "rollingStddev"),
+                FamilyColumns.of("baseline_deviation", "baselineDeviationRatio"),
+                FamilyColumns.of("trend", "trendSlope"),
+                FamilyColumns.of("drift", "ewmaValue"),
+                FamilyColumns.of("maintenance", "daysSinceMaintenance"),
+                FamilyColumns.of("runtime", "dutyCycleRatio")
+            );
+            case FAILURE_PREDICTION -> List.of(
+                FamilyColumns.of("rolling_stats", "rollingMean", "rollingStddev"),
+                FamilyColumns.of("baseline_deviation", "baselineDeviationRatio"),
+                FamilyColumns.of("trend", "trendSlope"),
+                FamilyColumns.of("drift", "ewmaValue", "cusumPositive", "cusumNegative"),
+                FamilyColumns.of(
+                    "maintenance",
+                    "daysSinceMaintenance",
+                    "daysUntilPlannedMaintenance"
+                ),
+                FamilyColumns.of("missing_data", "samplingGapSeconds"),
+                FamilyColumns.of("device_context", "deviceType")
+            );
+            case FORECASTING -> List.of(
+                FamilyColumns.of("rolling_stats", "rollingMean", "rollingMin", "rollingMax"),
+                FamilyColumns.of("time", "hourOfDay", "dayOfWeek"),
+                FamilyColumns.of("missing_data", "samplingGapSeconds")
+            );
+        };
+    }
+
+    private record FamilyColumns(String featureFamily, List<String> columns) {
+        static FamilyColumns of(String featureFamily, String... columns) {
+            return new FamilyColumns(featureFamily, List.of(columns));
+        }
     }
 
     private static List<String> withTemplateColumns(

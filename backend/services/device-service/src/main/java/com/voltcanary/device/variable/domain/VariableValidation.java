@@ -6,6 +6,8 @@ import com.voltcanary.common.events.telemetry.VariableLanguage;
 import com.voltcanary.common.events.telemetry.VariableOperation;
 import com.voltcanary.common.events.telemetry.VariableOrigin;
 import com.voltcanary.common.events.telemetry.VariableUnit;
+import com.voltcanary.device.domain.InvalidRequestException;
+import com.voltcanary.device.i18n.DeviceMessages;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -53,38 +55,38 @@ public final class VariableValidation {
                 key.matches(KEY_PATTERN) &&
                 !key.startsWith("var_") &&
                 !RESERVED.contains(key),
-            "Invalid or reserved variable key"
+            DeviceMessages.VARIABLE_KEY_INVALID
         );
         require(
             label != null &&
                 !label.isBlank() &&
                 label.length() <= VariableLanguage.MAX_LABEL_CHARACTERS &&
                 label.chars().noneMatch(Character::isISOControl),
-            "Invalid label"
+            DeviceMessages.VARIABLE_LABEL_INVALID
         );
-        require(origin != null, "Invalid variable origin");
-        require(unit != null, "Unsupported unit");
+        require(origin != null, DeviceMessages.VARIABLE_ORIGIN_INVALID);
+        require(unit != null, DeviceMessages.VARIABLE_UNIT_UNSUPPORTED);
     }
 
     public static void contract(VariableContract contract) {
-        require(contract != null, "Variable contract is required");
+        require(contract != null, DeviceMessages.VARIABLE_CONTRACT_REQUIRED);
         metadata(contract.key(), contract.label(), contract.origin(), contract.unit());
         require(
             VariableLanguage.VERSION.equals(contract.languageVersion()),
-            "Unsupported expression language"
+            DeviceMessages.EXPRESSION_LANGUAGE_UNSUPPORTED
         );
         require(
             contract.inputs() != null &&
                 !contract.inputs().isEmpty() &&
                 contract.inputs().size() <= VariableLanguage.MAX_INPUTS,
-            "Use one to eight inputs"
+            DeviceMessages.VARIABLE_INPUT_COUNT_INVALID
         );
         contract.inputs().forEach((alias, input) -> {
             require(
                 alias != null && alias.matches(ALIAS_PATTERN) && input != null,
-                "Invalid input alias"
+                DeviceMessages.INPUT_ALIAS_INVALID
             );
-            require(input.unit() != null, "Unsupported input unit");
+            require(input.unit() != null, DeviceMessages.INPUT_UNIT_UNSUPPORTED);
             bounds(input.minimum(), input.maximum());
         });
         bounds(contract.minimum(), contract.maximum());
@@ -96,13 +98,16 @@ public final class VariableValidation {
             new int[] { 0 },
             VariableLanguage.ROOT_EXPRESSION_DEPTH
         );
-        require(used.equals(contract.inputs().keySet()), "Every declared input must be used");
-        require(compatible(inferred, contract.unit()), "Expression and output units differ");
+        require(used.equals(contract.inputs().keySet()), DeviceMessages.DECLARED_INPUT_UNUSED);
+        require(
+            compatible(inferred, contract.unit()),
+            DeviceMessages.EXPRESSION_AND_OUTPUT_UNITS_DIFFER
+        );
         if (contract.origin() == VariableOrigin.OBSERVED) {
             require(
                 contract.expression().op() == VariableOperation.INPUT &&
                     contract.inputs().size() == VariableLanguage.OBSERVED_INPUT_COUNT,
-                "Observed variables must select exactly one input"
+                DeviceMessages.OBSERVED_VARIABLE_REQUIRES_ONE_INPUT
             );
         }
     }
@@ -119,7 +124,7 @@ public final class VariableValidation {
                 node.op() != null &&
                 ++count[0] <= VariableLanguage.MAX_EXPRESSION_NODES &&
                 depth <= VariableLanguage.MAX_EXPRESSION_DEPTH,
-            "Expression exceeds node/depth limit"
+            DeviceMessages.EXPRESSION_TOO_LARGE
         );
         return switch (node.op()) {
             case INPUT -> {
@@ -129,7 +134,7 @@ public final class VariableValidation {
                         node.right() == null &&
                         node.alias() != null &&
                         inputs.containsKey(node.alias()),
-                    "Invalid input node"
+                    DeviceMessages.INPUT_NODE_INVALID
                 );
                 used.add(node.alias());
                 yield inputs.get(node.alias()).unit();
@@ -141,7 +146,7 @@ public final class VariableValidation {
                         node.right() == null &&
                         node.value() != null &&
                         Double.isFinite(node.value()),
-                    "Invalid constant node"
+                    DeviceMessages.CONSTANT_NODE_INVALID
                 );
                 yield VariableUnit.NONE;
             }
@@ -150,21 +155,34 @@ public final class VariableValidation {
                     node.value() == null &&
                         node.right() == null &&
                         node.alias() != null &&
-                        VariableUnit.fromWire(node.alias()).isTemperature(),
-                    "Invalid conversion target"
+                        targetUnit(node.alias()).isTemperature(),
+                    DeviceMessages.CONVERSION_TARGET_INVALID
                 );
                 VariableUnit inputUnit = unit(node.left(), inputs, used, count, depth + 1);
-                require(inputUnit.isTemperature(), "Unsupported unit conversion");
-                yield VariableUnit.fromWire(node.alias());
+                require(inputUnit.isTemperature(), DeviceMessages.UNIT_CONVERSION_UNSUPPORTED);
+                yield targetUnit(node.alias());
             }
             case ADD, SUBTRACT, MULTIPLY, DIVIDE -> {
-                require(node.alias() == null && node.value() == null, "Invalid binary node");
+                require(
+                    node.alias() == null && node.value() == null,
+                    DeviceMessages.BINARY_NODE_INVALID
+                );
                 VariableUnit left = unit(node.left(), inputs, used, count, depth + 1);
                 VariableUnit right = unit(node.right(), inputs, used, count, depth + 1);
                 yield arithmeticUnit(node.op(), left, right);
             }
-            default -> throw new IllegalArgumentException("Unsupported expression operation");
+            default -> throw new InvalidRequestException(
+                DeviceMessages.EXPRESSION_OPERATION_UNSUPPORTED
+            );
         };
+    }
+
+    private static VariableUnit targetUnit(String symbol) {
+        try {
+            return VariableUnit.fromWire(symbol);
+        } catch (IllegalArgumentException unknown) {
+            throw new InvalidRequestException(unknown, DeviceMessages.TARGET_UNIT_UNSUPPORTED);
+        }
     }
 
     private static VariableUnit arithmeticUnit(
@@ -175,7 +193,7 @@ public final class VariableValidation {
         if (operation == VariableOperation.ADD || operation == VariableOperation.SUBTRACT) {
             require(
                 compatible(left, right) || left == VariableUnit.NONE || right == VariableUnit.NONE,
-                "Addition requires compatible units or a literal offset"
+                DeviceMessages.ADDITION_UNITS_INCOMPATIBLE
             );
             return left == VariableUnit.NONE ? right : left;
         }
@@ -190,7 +208,7 @@ public final class VariableValidation {
             if (right == VariableUnit.NONE || right == VariableUnit.RATIO) return left;
             if (compatible(left, right)) return VariableUnit.RATIO;
         }
-        throw new IllegalArgumentException("Unsupported unit combination");
+        throw new InvalidRequestException(DeviceMessages.UNIT_COMBINATION_UNSUPPORTED);
     }
 
     private static boolean compatible(VariableUnit first, VariableUnit second) {
@@ -202,11 +220,11 @@ public final class VariableValidation {
             (minimum == null || Double.isFinite(minimum)) &&
                 (maximum == null || Double.isFinite(maximum)) &&
                 (minimum == null || maximum == null || minimum <= maximum),
-            "Invalid numeric bounds"
+            DeviceMessages.NUMERIC_BOUNDS_INVALID
         );
     }
 
-    private static void require(boolean valid, String message) {
-        if (!valid) throw new IllegalArgumentException(message);
+    private static void require(boolean valid, DeviceMessages reason) {
+        if (!valid) throw new InvalidRequestException(reason);
     }
 }

@@ -6,14 +6,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.common.business.OperationalFact;
 import com.voltcanary.common.business.OperationalFactCompleteness;
 import com.voltcanary.common.business.OperationalFactKind;
+import com.voltcanary.dashboard.adapter.DashboardBusinessReads;
 import com.voltcanary.dashboard.adapter.HttpDashboardEvidenceReads;
 import com.voltcanary.dashboard.config.DashboardReadProperties;
 import com.voltcanary.dashboard.contract.ComparisonIntervalBasis;
 import com.voltcanary.dashboard.contract.QueryTypes.Frame;
+import com.voltcanary.dashboard.contract.QueryTypes.IncidentMode;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.port.DashboardEvidenceReads.ReadRequest;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -106,7 +109,8 @@ class DashboardBusinessEnergyBatchHttpTest {
                     "test-service",
                     Duration.ofSeconds(3)
                 ),
-                mapper
+                mapper,
+                new DashboardBusinessReads(mapper, Clock.systemUTC())
             );
             var request = new ReadRequest(
                 List.of(device),
@@ -116,7 +120,7 @@ class DashboardBusinessEnergyBatchHttpTest {
                 List.of(),
                 1,
                 0,
-                "ACTIVE",
+                IncidentMode.ACTIVE,
                 List.of(),
                 true
             );

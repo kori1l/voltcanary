@@ -2,7 +2,10 @@ package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
 import com.voltcanary.analytics.config.AnalyticsInternalProperties;
+import com.voltcanary.analytics.domain.AnalyticsFailure;
 import com.voltcanary.analytics.dto.AlertRuleSnapshot;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.web.InternalServiceToken;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -37,14 +40,12 @@ public class AlertRuleClient {
                 .uri("/internal/alert-rules/effective?deviceId={deviceId}", deviceId)
                 .headers(headers -> {
                     headers.set("X-Correlation-Id", correlationId == null ? "" : correlationId);
-                    if (!internalServiceToken.isBlank()) {
-                        headers.set("X-Internal-Service-Token", internalServiceToken);
-                    }
+                    headers.set(InternalServiceToken.HEADER, internalServiceToken);
                 })
                 .retrieve()
                 .body(AlertRuleSnapshot[].class);
-            if (response == null) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+            if (response == null) throw new ApplicationFailure(
+                AnalyticsFailure.ALERT_RULES_UNAVAILABLE,
                 "Alert rule snapshot unavailable"
             );
             return Arrays.asList(response);
@@ -54,8 +55,8 @@ public class AlertRuleClient {
                 deviceId,
                 exception.getClass().getSimpleName()
             );
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+            throw new ApplicationFailure(
+                AnalyticsFailure.ALERT_RULES_UNAVAILABLE,
                 "Alert rule service unavailable"
             );
         }

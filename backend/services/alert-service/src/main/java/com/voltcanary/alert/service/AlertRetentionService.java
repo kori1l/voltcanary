@@ -5,8 +5,9 @@ import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
 import com.voltcanary.alert.repository.AlertEventRepository;
 import com.voltcanary.alert.repository.AlertRepository;
-import com.voltcanary.alert.scheduling.SchedulerLockService;
+import com.voltcanary.common.web.SchedulerLockService;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ public class AlertRetentionService {
     private final NotificationAttemptRepository notificationAttemptRepository;
     private final MeterRegistry meterRegistry;
     private final SchedulerLockService schedulerLockService;
+    private final Clock clock;
 
     @Scheduled(
         initialDelayString = "${app.alert.retention.initial-delay-ms:300000}",
@@ -48,7 +50,7 @@ public class AlertRetentionService {
     }
 
     private void cleanupRecords() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         long attempts = notificationAttemptRepository.deleteByCreatedAtBefore(
             now.minus(properties.getNotificationAttemptTtl())
         );

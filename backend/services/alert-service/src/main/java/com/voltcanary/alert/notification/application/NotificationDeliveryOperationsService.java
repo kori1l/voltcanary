@@ -3,6 +3,7 @@ package com.voltcanary.alert.notification.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
@@ -14,6 +15,8 @@ import com.voltcanary.alert.notification.dto.NotificationChannelDiagnosticsRespo
 import com.voltcanary.alert.notification.dto.NotificationTestDeliveryRequest;
 import com.voltcanary.alert.notification.provider.NotificationProviderRegistry;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
+import com.voltcanary.common.business.failure.ApplicationFailure;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -23,10 +26,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -59,6 +60,7 @@ public class NotificationDeliveryOperationsService {
     private final NotificationDeliveryWorker worker;
     private final NotificationProviderRegistry providerRegistry;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     public NotificationAttemptResponse testDelivery(
         UUID channelId,
@@ -137,7 +139,7 @@ public class NotificationDeliveryOperationsService {
             ),
             oldestWaiting == null
                 ? null
-                : Duration.between(oldestWaiting, Instant.now()).toSeconds(),
+                : Duration.between(oldestWaiting, clock.instant()).toSeconds(),
             lastTest == null ? null : lastTest.getId(),
             lastTest == null ? null : lastTest.getStatus(),
             lastTest == null ? 0 : lastTest.getRetryCount(),
@@ -169,8 +171,8 @@ public class NotificationDeliveryOperationsService {
         for (Map.Entry<String, Object> entry : sample.entrySet()) {
             String normalized = entry.getKey().toLowerCase(Locale.ROOT);
             if (SECRET_KEY_PARTS.stream().anyMatch(normalized::contains)) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+                throw new ApplicationFailure(
+                    AlertFailure.NOTIFICATION_TEST_INVALID,
                     "notification test payload must not contain secrets"
                 );
             }
@@ -182,8 +184,8 @@ public class NotificationDeliveryOperationsService {
         try {
             objectMapper.readValue(objectMapper.writeValueAsString(sample), PAYLOAD_TYPE);
         } catch (JsonProcessingException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
+            throw new ApplicationFailure(
+                AlertFailure.NOTIFICATION_TEST_INVALID,
                 "Invalid notification test payload",
                 exception
             );

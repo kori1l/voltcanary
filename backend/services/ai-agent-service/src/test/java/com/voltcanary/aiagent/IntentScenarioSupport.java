@@ -13,7 +13,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ExistingOrchestrationReceipts;
 import com.voltcanary.aiagent.adapter.JdbcAttemptLedger;
 import com.voltcanary.aiagent.adapter.JdbcIntentPlanStore;
-import com.voltcanary.aiagent.config.AiTaskProperties;
+import com.voltcanary.aiagent.adapter.JdbcPlanStore;
+import com.voltcanary.aiagent.domain.AiAgentFailure;
 import com.voltcanary.aiagent.dto.ActionExecutionResponse;
 import com.voltcanary.aiagent.dto.ExecutePlanResponse;
 import com.voltcanary.aiagent.model.ActionExecutionStatus;
@@ -28,17 +29,22 @@ import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
+import com.voltcanary.aiagent.orchestration.contract.SkillConfirmation;
+import com.voltcanary.aiagent.orchestration.contract.SkillExecutionMode;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
+import com.voltcanary.aiagent.orchestration.plan.IntentOrchestrations;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanActions;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanGraph;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
+import com.voltcanary.aiagent.orchestration.plan.IntentTurnIntake;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.AssistantTraceRecorder;
+import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
-import com.voltcanary.aiagent.service.PlanStore;
+import com.voltcanary.aiagent.settings.AiTaskProperties;
 import com.voltcanary.common.security.UserRole;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.sql.Timestamp;
@@ -140,17 +146,14 @@ final class IntentScenarioSupport {
         );
         transactions = new TransactionTemplate(new DataSourceTransactionManager(ds));
         restart();
-        reviews = new PlanStore(jdbc, mapper, new AiTaskProperties());
+        reviews = new JdbcPlanStore(jdbc, mapper, new AiTaskProperties(), Clock.systemUTC());
         contexts = mock(AuthorizedPlanningContext.class);
         when(contexts.scope(session.user(), session.authorization())).thenReturn(session.owner());
         doAnswer(call -> {
             List<AuthorizedPlanningContext.ResourceRef> refs = call.getArgument(0);
             if (
                 refs.stream().anyMatch(ref -> deletedResources.contains(ref.resourceId()))
-            ) throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.NOT_FOUND,
-                "fixture deleted resource"
-            );
+            ) throw AiAgentFailure.RESOURCE_UNAVAILABLE.because("fixture deleted resource");
             return null;
         })
             .when(contexts)
@@ -274,21 +277,48 @@ final class IntentScenarioSupport {
     }
 
     IntentOrchestration orchestration(OrchestrationPorts.Models models) {
-        return new IntentOrchestration(
-            store,
+        return orchestration(graph, models, this::compile);
+    }
+
+    IntentOrchestration orchestration(
+        IntentPlanGraph graph,
+        OrchestrationPorts.Models models,
+        OrchestrationPorts.CommandReviews compiler
+    ) {
+        return orchestration(
             graph,
             models,
-            this::compile,
-            receipts,
-            new IntentOrchestration.Runtime(
-                mapper,
-                validator,
-                clock,
-                Duration.ofMinutes(30),
-                traces,
-                new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
-            )
+            compiler,
+            (question, token, step, session) -> question
         );
+    }
+
+    IntentOrchestration orchestration(
+        IntentPlanGraph graph,
+        OrchestrationPorts.Models models,
+        OrchestrationPorts.CommandReviews compiler,
+        OrchestrationPorts.QuestionChoices choices
+    ) {
+        var intake = new IntentTurnIntake(
+            store,
+            runner,
+            mapper,
+            validator,
+            clock,
+            Duration.ofMinutes(30),
+            (turn, requestDigest) -> {}
+        );
+        return new IntentOrchestrations(
+            store,
+            graph,
+            receipts,
+            intake,
+            mapper,
+            validator,
+            traces,
+            runner,
+            choices
+        ).open(models, compiler, (input, step, session, nameRequested) -> false);
     }
 
     OrchestrationPorts.Prepared compile(
@@ -480,8 +510,8 @@ final class IntentScenarioSupport {
             intent + ":command",
             rules,
             List.of(new AssistantProtocol.ManifestOutputsItem(output, type)),
-            "MODEL",
-            "REVIEW_REQUIRED",
+            SkillExecutionMode.MODEL,
+            SkillConfirmation.REVIEW_REQUIRED,
             List.of(),
             List.of("fixture.prepare"),
             List.of("RECEIPT"),

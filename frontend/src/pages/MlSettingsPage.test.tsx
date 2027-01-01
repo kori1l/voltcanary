@@ -1366,429 +1366,293 @@ describe("MlSettingsPage", () => {
     ).toBe(false);
   });
 
-  it("supports dataset, import, training, registry, and deployment workflows", async () => {
-    const requests: Request[] = [];
-    let importedDatasetVisible = false;
-    mockFetch((url, init) => {
-      requests.push(new Request(url, init));
-      if (
-        url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest")
-      )
-        return json(readyPrediction);
-      if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001"))
-        return json(inheritedSettings);
-      if (url.includes("/analytics/ml/datasets?"))
-        return json(
-          importedDatasetVisible ? [importedDatasetSummary, datasetSummary] : [datasetSummary],
-        );
-      if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
-        return json(datasetDetail);
-      if (
-        url.endsWith("/analytics/ml/datasets/internal-telemetry/preview") &&
-        init?.method === "POST"
-      )
-        return json(workbenchPreview);
-      if (url.endsWith("/analytics/ml/datasets/internal-telemetry") && init?.method === "POST")
-        return json({
-          datasetId: "dataset-1",
-          datasetVersionId: "00000000-0000-0000-0000-000000000108",
-          accountId: "00000000-0000-0000-0000-000000000101",
-          version: 1,
-          status: "READY",
-          splitStrategy: "TIME_BASED",
-          acceptedRows: 120,
-          rejectedRows: 0,
-          warningCount: 1,
-          validationMessages: ["Telemetry selection is ready for training."],
-          createdAt: "2026-07-10T00:00:00Z",
-          readyAt: "2026-07-10T00:00:00Z",
-        });
-      if (url.endsWith("/analytics/ml/datasets/feature-snapshots")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as {
-          modelFamily?: string;
-          horizonDays?: number | null;
-        };
-        const id =
-          body.modelFamily === "FAILURE_PREDICTION"
-            ? "00000000-0000-0000-0000-000000000111"
-            : "00000000-0000-0000-0000-000000000112";
-        return json({
-          ...featureSnapshot,
-          id,
-          immutableRowReference: `ml_feature_rows:feature_snapshot_id=${id}`,
-          modelFamily: body.modelFamily ?? "ANOMALY_DETECTION",
-          horizonDays: body.horizonDays ?? null,
-          featureTemplateId: "fridge-freezer",
-        });
-      }
-      if (url.endsWith("/analytics/ml/datasets/external-csv")) {
-        importedDatasetVisible = true;
-        return json({
-          datasetId: "dataset-2",
-          datasetVersionId: "dataset-version-2",
-          importedFileId: "file-1",
-          validationReportId: "report-2",
-          contentHash: "sha256:file",
-          acceptedRows: 5,
-          rejectedRows: 0,
-          warningCount: 0,
-          validationMessages: [],
-          importedAt: "2026-07-10T00:00:00Z",
-        });
-      }
-      if (
-        url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108")
-      )
-        return json([labelItem]);
-      if (url.endsWith("/analytics/ml/datasets/horizon-labels") && init?.method === "POST")
-        return json({
-          jobId: "label-job-1",
-          datasetVersionId: "00000000-0000-0000-0000-000000000108",
-          status: "COMPLETED",
-          submittedAt: "2026-07-10T00:00:00Z",
-          startedAt: "2026-07-10T00:00:01Z",
-          completedAt: "2026-07-10T00:00:10Z",
-          progress: 100,
-          message: "Horizon label generation completed",
-          failureReason: null,
-          horizonDays: 30,
-          generationVersion: "failure-outcome-v1",
-          includePreventiveMaintenance: false,
-          inputLineageHash: "sha256:data",
-          result: {
-            lineageHash: "sha256:labels",
-            generatedLabels: 120,
-            positiveLabels: 4,
-            normalLabels: 100,
-            maintenanceExcludedLabels: 6,
-            unresolvedLabels: 2,
-            unobservableRows: 8,
-          },
-        });
-      if (url.endsWith("/analytics/ml/labels") && init?.method === "POST") return json(labelItem);
-      if (url.endsWith("/analytics/ml/labels/label-1") && init?.method === "PUT")
-        return json({ ...labelItem, label: "NORMAL", reason: "Corrected during label review" });
-      if (url.endsWith("/analytics/ml/labels/label-1/audit"))
-        return json([
-          {
-            id: "audit-1",
-            labelId: "label-1",
-            previousLabel: "ANOMALY",
-            newLabel: "NORMAL",
-            editedBy: "00000000-0000-0000-0000-000000000102",
-            editedAt: "2026-07-10T00:10:00Z",
-            reason: "Corrected during label review",
-          },
-        ]);
-      if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST")
-        return json({
-          id: "00000000-0000-0000-0000-000000000107",
-          accountId: "00000000-0000-0000-0000-000000000101",
-          datasetVersionId: "00000000-0000-0000-0000-000000000108",
-          featureSnapshotId: "00000000-0000-0000-0000-000000000112",
-          modelFamily: "ANOMALY_DETECTION",
-          algorithm: "baseline-statistical-anomaly-v1",
-          status: "QUEUED",
-          evaluationMetricsJson: null,
-          baselineMetricsJson: null,
-          artifactUri: null,
-          logSummary: null,
-          failureReason: null,
-          createdAt: "2026-07-10T00:00:00Z",
-          startedAt: null,
-          completedAt: null,
-        });
-      if (url.endsWith("/analytics/ml/training-runs")) return json([]);
-      if (url.endsWith("/analytics/ml/models/00000000-0000-0000-0000-000000000106/reject"))
-        return json({ ...modelVersion, status: "REJECTED" });
-      if (url.endsWith("/analytics/ml/models"))
-        return json([modelVersion, failureModelVersion, blockedFailureModelVersion]);
-      if (url.endsWith("/analytics/ml/deployment-policies") && init?.method === "POST")
-        return json({
-          id: "policy-1",
-          accountId: "00000000-0000-0000-0000-000000000101",
-          scope: "ACCOUNT",
-          deviceId: null,
-          deviceType: null,
-          modelVersionId: "00000000-0000-0000-0000-000000000106",
-          mode: "SHADOW",
-          canaryPercent: null,
-          fallbackEnabled: true,
-          updatedBy: "00000000-0000-0000-0000-000000000102",
-          updatedAt: "2026-07-10T00:00:00Z",
-        });
-      if (url.endsWith("/analytics/ml/deployment-policies"))
-        return json([
-          {
-            id: "policy-1",
-            accountId: "00000000-0000-0000-0000-000000000101",
-            scope: "ACCOUNT",
-            deviceId: null,
-            deviceType: null,
-            modelVersionId: "00000000-0000-0000-0000-000000000106",
-            mode: "SHADOW",
-            canaryPercent: null,
-            fallbackEnabled: true,
-            updatedBy: "00000000-0000-0000-0000-000000000102",
-            updatedAt: "2026-07-10T00:00:00Z",
-          },
-        ]);
-      if (url.includes("/analytics/ml/deployment-policies/resolve"))
-        return json({
-          policySource: "ACCOUNT",
-          policyId: "policy-1",
-          modelVersionId: "00000000-0000-0000-0000-000000000106",
-          mode: "SHADOW",
-          fallbackEnabled: true,
-          fallbackReason: null,
-        });
-      return json(accountSettings);
-    });
-
-    render(<MlSettingsPage />);
-    await loadDevice();
-
-    await selectMlTab("Datasets");
-    await selectWorkbenchDevice();
-    expect(await screen.findAllByText("Active power")).not.toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: /Create dataset version/i }));
-    expect(
-      await screen.findByText(/Internal telemetry dataset READY: 120 accepted \/ 0 rejected/i),
-    ).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: /Washer July/i }));
-    expect(
-      await screen.findByText("Telemetry selection is ready for training."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("sha256:data")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "ml_canonical_metric_rows:dataset_version_id=00000000-0000-0000-0000-000000000108",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Row count")).toBeInTheDocument();
-    expect(screen.getByText("Device count")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText(/Feature template/i), "fridge-freezer");
-    await userEvent.clear(screen.getByLabelText(/Rolling window/i));
-    await userEvent.type(screen.getByLabelText(/Rolling window/i), "3");
-    await userEvent.click(screen.getByRole("button", { name: /Generate feature snapshot/i }));
-    expect(await screen.findByText(/Feature snapshot generated/i)).toBeInTheDocument();
-    expect(await screen.findByText("sha256:feature-data")).toBeInTheDocument();
-    expect(screen.getByText("sha256:feature-config")).toBeInTheDocument();
-    expect(screen.getByText("fridge-freezer / template-v1")).toBeInTheDocument();
-
-    await selectMlTab("Import");
-    await userEvent.type(screen.getByLabelText("Dataset name"), "Imported CSV July");
-    await userEvent.upload(
-      screen.getByLabelText(/Dataset file/i),
-      new File(
-        ["ts,device,metric,value\n2026-07-01T00:00:00Z,fridge,activePowerW,120"],
-        "sample.csv",
-        { type: "text/csv" },
-      ),
-    );
-    await screen.findByRole("region", { name: "Dataset file preview" });
-    await userEvent.selectOptions(screen.getByLabelText("Timestamp *"), "ts");
-    await userEvent.selectOptions(screen.getByLabelText("External device key *"), "device");
-    await userEvent.selectOptions(screen.getByLabelText("Metric name *"), "metric");
-    await userEvent.selectOptions(screen.getByLabelText("Metric value *"), "value");
-    await userEvent.click(screen.getByRole("button", { name: /Import dataset/i }));
-    expect(await screen.findByText(/Imported 5 rows/i)).toBeInTheDocument();
-    await selectMlTab("Datasets");
-    expect(
-      await screen.findByRole("button", { name: /Imported CSV July.*VALIDATING/i }),
-    ).toBeInTheDocument();
-
-    await selectMlTab("Labels");
-    await userEvent.click(screen.getByRole("button", { name: /Refresh labels/i }));
-    expect(await screen.findByText(/Operator review/i)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Generate horizon labels/i }));
-    expect(await screen.findByText("sha256:labels")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText(/Correct label label-1/i), "NORMAL");
-    const correction = await screen.findByRole("dialog", { name: "Correct label" });
-    await userEvent.type(
-      within(correction).getByLabelText(/Reason/),
-      "Corrected during label review",
-    );
-    await userEvent.click(within(correction).getByRole("button", { name: "Correct label" }));
-    expect(await screen.findByText("Label review updated")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Audit/i }));
-    expect(await screen.findByText(/Corrected during label review/i)).toBeInTheDocument();
-
-    await selectMlTab("Training");
-    await userEvent.click(screen.getByRole("button", { name: /Queue training/i }));
-    expect(await screen.findByText("Training workflow updated")).toBeInTheDocument();
-
-    await selectMlTab("Datasets");
-    await userEvent.selectOptions(
-      screen.getAllByLabelText(/Model family/i)[1],
-      "FAILURE_PREDICTION",
-    );
-    await userEvent.clear(screen.getByLabelText(/Snapshot horizon days/i));
-    await userEvent.type(screen.getByLabelText(/Snapshot horizon days/i), "30");
-    await userEvent.click(screen.getByRole("button", { name: /Generate feature snapshot/i }));
-    expect(await screen.findByText("FAILURE_PREDICTION")).toBeInTheDocument();
-
-    await selectMlTab("Training");
-    const failureTrainingButtons = screen.getAllByRole("button", { name: /Failure prediction/i });
-    await userEvent.click(failureTrainingButtons[failureTrainingButtons.length - 1]);
-    await userEvent.selectOptions(
-      screen.getByLabelText(/Feature snapshot/i),
-      "00000000-0000-0000-0000-000000000111",
-    );
-    await userEvent.clear(screen.getByLabelText(/Prediction horizon/i));
-    await userEvent.type(screen.getByLabelText(/Prediction horizon/i), "30");
-    await userEvent.clear(screen.getByLabelText(/Minimum positive labels/i));
-    await userEvent.type(screen.getByLabelText(/Minimum positive labels/i), "4");
-    await userEvent.clear(screen.getByLabelText(/Minimum label coverage/i));
-    await userEvent.type(screen.getByLabelText(/Minimum label coverage/i), "0.75");
-    await userEvent.click(screen.getByRole("button", { name: /Queue training/i }));
-    expect(await screen.findByText("Training workflow updated")).toBeInTheDocument();
-
-    await selectMlTab("Models");
-    expect(await screen.findAllByText("30-day failure horizon")).toHaveLength(2);
-    expect(screen.getByText("72%")).toBeInTheDocument();
-    expect(screen.getByText("61%")).toBeInTheDocument();
-    expect(screen.getByText("84%")).toBeInTheDocument();
-    expect(screen.getByText("18 positive / 240 negative")).toBeInTheDocument();
-    expect(screen.getByText("Promotion gates passed")).toBeInTheDocument();
-    expect(screen.getByText("Promotion blocked")).toBeInTheDocument();
-    expect(screen.getByText(/Minimum Label Coverage \/ Fail/i)).toBeInTheDocument();
-    expect(screen.getByText(/Observed 42% \/ required 80%/i)).toBeInTheDocument();
-    expect(screen.getByText(/Minimum Precision \/ Fail/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Approve washer-failure-low-labels v1/i }),
-    ).toBeDisabled();
-    await userEvent.click((await screen.findAllByRole("button", { name: /Reject/i }))[0]);
-    const rejection = await screen.findByRole("dialog", { name: "Reject model" });
-    await userEvent.type(
-      within(rejection).getByLabelText(/Reason/),
-      "Rejected after evaluation review",
-    );
-    await userEvent.click(within(rejection).getByRole("button", { name: "Reject model" }));
-    expect(await screen.findByText("Model registry updated")).toBeInTheDocument();
-
-    await selectMlTab("Policies");
-    await userEvent.click(screen.getByRole("button", { name: /Save policy/i }));
-    const policyReview = await screen.findByRole("dialog", { name: "Apply deployment policy" });
-    await userEvent.type(
-      within(policyReview).getByLabelText(/Reason/),
-      "Reviewed shadow deployment",
-    );
-    await userEvent.click(
-      within(policyReview).getByRole("button", { name: "Apply deployment policy" }),
-    );
-    expect(await screen.findByText("Deployment policy saved")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Resolve policy/i }));
-    expect(await screen.findAllByText(/ACCOUNT.*SHADOW/i)).not.toHaveLength(0);
-
-    await selectMlTab("Monitoring");
-    expect(await screen.findByText("Fallback-enabled policies")).toBeInTheDocument();
-    expect(screen.getByText("Failed training runs")).toBeInTheDocument();
-    expect(screen.getByText("Prediction confidence")).toBeInTheDocument();
-    expect(screen.getByText("Drift")).toBeInTheDocument();
-    expect(screen.getByText("30-day failure risk")).toBeInTheDocument();
-    expect(screen.getAllByText("37%")).toHaveLength(2);
-    expect(screen.getByText(/MEDIUM \/ confidence 91%/i)).toBeInTheDocument();
-    expect(screen.getByText("86%")).toBeInTheDocument();
-    expect(screen.getByText("Active Power W Rolling Mean")).toBeInTheDocument();
-    expect(screen.getByText(/Raises risk \/ value 212.4 \/ weight 0.18/i)).toBeInTheDocument();
-    expect(screen.getByText("Voltage V Stddev")).toBeInTheDocument();
-    expect(screen.getByText(/Lowers risk \/ value 2.1 \/ weight -0.08/i)).toBeInTheDocument();
-    expect(screen.getByText(/2026-06-01T00:00:00Z - 2026-07-01T00:00:00Z/i)).toBeInTheDocument();
-
-    expect(
-      requests.some(
+  describe("model workflow", () => {
+    it("creates a dataset version from recorded telemetry", async () => {
+      const requests = await openMlWorkflow();
+      await selectMlTab("Datasets");
+      await selectWorkbenchDevice();
+      expect(await screen.findAllByText("Active power")).not.toHaveLength(0);
+      await userEvent.click(screen.getByRole("button", { name: /Create dataset version/i }));
+      expect(
+        await screen.findByText(/Internal telemetry dataset READY: 120 accepted \/ 0 rejected/i),
+      ).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("button", { name: /Washer July/i }));
+      expect(
+        await screen.findByText("Telemetry selection is ready for training."),
+      ).toBeInTheDocument();
+      expect(screen.getByText("sha256:data")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "ml_canonical_metric_rows:dataset_version_id=00000000-0000-0000-0000-000000000108",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Row count")).toBeInTheDocument();
+      expect(screen.getByText("Device count")).toBeInTheDocument();
+      const internalDatasetRequest = requests.find(
         (request) =>
-          request.url.endsWith("/analytics/ml/datasets/external-csv") && request.method === "POST",
-      ),
-    ).toBe(true);
-    const internalDatasetRequest = requests.find(
-      (request) =>
-        request.url.endsWith("/analytics/ml/datasets/internal-telemetry") &&
-        request.method === "POST",
-    );
-    expect(internalDatasetRequest).toBeDefined();
-    expect(await internalDatasetRequest!.json()).toMatchObject({
-      name: "Internal telemetry training set",
-      deviceIds: ["00000000-0000-0000-0000-000000000001"],
-      metrics: ["activePowerW", "voltageV", "currentA"],
-      previewId: "prev-test-1",
-      previewHash: "sha256:preview-test-1",
-      modelFamily: "ANOMALY_DETECTION",
-      horizonDays: null,
-      metricSelectionMode: "COMMON",
+          request.url.endsWith("/analytics/ml/datasets/internal-telemetry") &&
+          request.method === "POST",
+      );
+      expect(internalDatasetRequest).toBeDefined();
+      expect(await internalDatasetRequest!.json()).toMatchObject({
+        name: "Internal telemetry training set",
+        deviceIds: ["00000000-0000-0000-0000-000000000001"],
+        metrics: ["activePowerW", "voltageV", "currentA"],
+        previewId: "prev-test-1",
+        previewHash: "sha256:preview-test-1",
+        modelFamily: "ANOMALY_DETECTION",
+        horizonDays: null,
+        metricSelectionMode: "COMMON",
+      });
     });
-    const featureSnapshotRequests = requests.filter(
-      (request) =>
-        request.url.endsWith("/analytics/ml/datasets/feature-snapshots") &&
-        request.method === "POST",
-    );
-    expect(featureSnapshotRequests).toHaveLength(2);
-    expect(await featureSnapshotRequests[0].json()).toMatchObject({
-      datasetVersionId: "00000000-0000-0000-0000-000000000108",
-      rollingWindowSize: 3,
-      featureTemplateId: "fridge-freezer",
-      featureTemplateVersion: "template-v1",
-      enabledFeatureFamilies: [
-        "rolling_stats",
-        "baseline_deviation",
-        "missing_data",
-        "time",
-        "label",
-      ],
-      modelFamily: "ANOMALY_DETECTION",
-      horizonDays: null,
-    });
-    expect(await featureSnapshotRequests[1].json()).toMatchObject({
-      datasetVersionId: "00000000-0000-0000-0000-000000000108",
-      modelFamily: "FAILURE_PREDICTION",
-      horizonDays: 30,
-      enabledFeatureFamilies: [
-        "rolling_stats",
-        "baseline_deviation",
-        "missing_data",
-        "time",
-        "device_context",
-        "label",
-      ],
-    });
-    const trainingRequests = requests.filter(
-      (request) => request.url.endsWith("/analytics/ml/training-runs") && request.method === "POST",
-    );
-    expect(trainingRequests).toHaveLength(2);
-    expect(await trainingRequests[0].json()).toMatchObject({
-      datasetVersionId: "00000000-0000-0000-0000-000000000108",
-      featureSnapshotId: "00000000-0000-0000-0000-000000000112",
-      modelFamily: "ANOMALY_DETECTION",
-      algorithm: "baseline-statistical-anomaly-v1",
-    });
-    expect(await trainingRequests[1].json()).toMatchObject({
-      datasetVersionId: "00000000-0000-0000-0000-000000000108",
-      featureSnapshotId: "00000000-0000-0000-0000-000000000111",
-      modelFamily: "FAILURE_PREDICTION",
-      algorithm: "sklearn-logistic-regression-failure-v1",
-      failureHorizonDays: 30,
-      minimumPositiveLabels: 4,
-      minimumLabelCoverage: 0.75,
-    });
-    expect(
-      requests.some(
+
+    it("prepares features and queues training for anomaly detection", async () => {
+      const requests = await openMlWorkflow();
+      await selectMlTab("Datasets");
+      await userEvent.click(await screen.findByRole("button", { name: /Washer July/i }));
+      await userEvent.selectOptions(screen.getByLabelText(/Feature template/i), "fridge-freezer");
+      await userEvent.clear(screen.getByLabelText(/Rolling window/i));
+      await userEvent.type(screen.getByLabelText(/Rolling window/i), "3");
+      await userEvent.click(screen.getByRole("button", { name: /Generate feature snapshot/i }));
+      expect(await screen.findByText(/Feature snapshot generated/i)).toBeInTheDocument();
+      expect(await screen.findByText("sha256:feature-data")).toBeInTheDocument();
+      expect(screen.getByText("sha256:feature-config")).toBeInTheDocument();
+      expect(screen.getByText("fridge-freezer / template-v1")).toBeInTheDocument();
+
+      await selectMlTab("Training");
+      await userEvent.click(screen.getByRole("button", { name: /Queue training/i }));
+      expect(await screen.findByText("Training workflow updated")).toBeInTheDocument();
+
+      const featureSnapshotRequests = requests.filter(
         (request) =>
-          request.url.endsWith("/analytics/ml/labels/label-1") && request.method === "PUT",
-      ),
-    ).toBe(true);
-    const horizonLabelRequest = requests.find(
-      (request) =>
-        request.url.endsWith("/analytics/ml/datasets/horizon-labels") && request.method === "POST",
-    );
-    expect(horizonLabelRequest).toBeDefined();
-    expect(await horizonLabelRequest!.json()).toMatchObject({
-      datasetVersionId: "00000000-0000-0000-0000-000000000108",
-      horizonDays: 30,
-      generationVersion: "failure-outcome-v1",
-      includePreventiveMaintenance: false,
+          request.url.endsWith("/analytics/ml/datasets/feature-snapshots") &&
+          request.method === "POST",
+      );
+      expect(featureSnapshotRequests).toHaveLength(1);
+      expect(await featureSnapshotRequests[0].json()).toMatchObject({
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        rollingWindowSize: 3,
+        featureTemplateId: "fridge-freezer",
+        featureTemplateVersion: "template-v1",
+        enabledFeatureFamilies: [
+          "rolling_stats",
+          "baseline_deviation",
+          "missing_data",
+          "time",
+          "label",
+        ],
+        modelFamily: "ANOMALY_DETECTION",
+        horizonDays: null,
+      });
+      const trainingRequests = requests.filter(
+        (request) =>
+          request.url.endsWith("/analytics/ml/training-runs") && request.method === "POST",
+      );
+      expect(trainingRequests).toHaveLength(1);
+      expect(await trainingRequests[0].json()).toMatchObject({
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        featureSnapshotId: "00000000-0000-0000-0000-000000000112",
+        modelFamily: "ANOMALY_DETECTION",
+        algorithm: "baseline-statistical-anomaly-v1",
+      });
     });
-  }, 15000);
+
+    it("prepares features and queues training for failure prediction", async () => {
+      const requests = await openMlWorkflow();
+      await selectMlTab("Datasets");
+      await userEvent.click(await screen.findByRole("button", { name: /Washer July/i }));
+      await userEvent.selectOptions(
+        screen.getAllByLabelText(/Model family/i)[1],
+        "FAILURE_PREDICTION",
+      );
+      await userEvent.clear(screen.getByLabelText(/Snapshot horizon days/i));
+      await userEvent.type(screen.getByLabelText(/Snapshot horizon days/i), "30");
+      await userEvent.click(screen.getByRole("button", { name: /Generate feature snapshot/i }));
+      expect(await screen.findByText("FAILURE_PREDICTION")).toBeInTheDocument();
+
+      await selectMlTab("Training");
+      const failureTrainingButtons = screen.getAllByRole("button", { name: /Failure prediction/i });
+      await userEvent.click(failureTrainingButtons[failureTrainingButtons.length - 1]);
+      await userEvent.selectOptions(
+        screen.getByLabelText(/Feature snapshot/i),
+        "00000000-0000-0000-0000-000000000111",
+      );
+      await userEvent.clear(screen.getByLabelText(/Prediction horizon/i));
+      await userEvent.type(screen.getByLabelText(/Prediction horizon/i), "30");
+      await userEvent.clear(screen.getByLabelText(/Minimum positive labels/i));
+      await userEvent.type(screen.getByLabelText(/Minimum positive labels/i), "4");
+      await userEvent.clear(screen.getByLabelText(/Minimum label coverage/i));
+      await userEvent.type(screen.getByLabelText(/Minimum label coverage/i), "0.75");
+      await userEvent.click(screen.getByRole("button", { name: /Queue training/i }));
+      expect(await screen.findByText("Training workflow updated")).toBeInTheDocument();
+
+      const featureSnapshotRequests = requests.filter(
+        (request) =>
+          request.url.endsWith("/analytics/ml/datasets/feature-snapshots") &&
+          request.method === "POST",
+      );
+      expect(featureSnapshotRequests).toHaveLength(1);
+      expect(await featureSnapshotRequests[0].json()).toMatchObject({
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        modelFamily: "FAILURE_PREDICTION",
+        horizonDays: 30,
+        enabledFeatureFamilies: [
+          "rolling_stats",
+          "baseline_deviation",
+          "missing_data",
+          "time",
+          "device_context",
+          "label",
+        ],
+      });
+      const trainingRequests = requests.filter(
+        (request) =>
+          request.url.endsWith("/analytics/ml/training-runs") && request.method === "POST",
+      );
+      expect(trainingRequests).toHaveLength(1);
+      expect(await trainingRequests[0].json()).toMatchObject({
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        featureSnapshotId: "00000000-0000-0000-0000-000000000111",
+        modelFamily: "FAILURE_PREDICTION",
+        algorithm: "sklearn-logistic-regression-failure-v1",
+        failureHorizonDays: 30,
+        minimumPositiveLabels: 4,
+        minimumLabelCoverage: 0.75,
+      });
+    });
+
+    it("imports a dataset file", async () => {
+      const requests = await openMlWorkflow();
+      await selectMlTab("Import");
+      await userEvent.type(screen.getByLabelText("Dataset name"), "Imported CSV July");
+      await userEvent.upload(
+        screen.getByLabelText(/Dataset file/i),
+        new File(
+          ["ts,device,metric,value\n2026-07-01T00:00:00Z,fridge,activePowerW,120"],
+          "sample.csv",
+          { type: "text/csv" },
+        ),
+      );
+      await screen.findByRole("region", { name: "Dataset file preview" });
+      await userEvent.selectOptions(screen.getByLabelText("Timestamp *"), "ts");
+      await userEvent.selectOptions(screen.getByLabelText("External device key *"), "device");
+      await userEvent.selectOptions(screen.getByLabelText("Metric name *"), "metric");
+      await userEvent.selectOptions(screen.getByLabelText("Metric value *"), "value");
+      await userEvent.click(screen.getByRole("button", { name: /Import dataset/i }));
+      expect(await screen.findByText(/Imported 5 rows/i)).toBeInTheDocument();
+      await selectMlTab("Datasets");
+      expect(
+        await screen.findByRole("button", { name: /Imported CSV July.*VALIDATING/i }),
+      ).toBeInTheDocument();
+
+      expect(
+        requests.some(
+          (request) =>
+            request.url.endsWith("/analytics/ml/datasets/external-csv") &&
+            request.method === "POST",
+        ),
+      ).toBe(true);
+    });
+
+    it("generates, corrects and audits labels", async () => {
+      const requests = await openMlWorkflow();
+      await selectMlTab("Labels");
+      await userEvent.click(screen.getByRole("button", { name: /Refresh labels/i }));
+      expect(await screen.findByText(/Operator review/i)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /Generate horizon labels/i }));
+      expect(await screen.findByText("sha256:labels")).toBeInTheDocument();
+      await userEvent.selectOptions(screen.getByLabelText(/Correct label label-1/i), "NORMAL");
+      const correction = await screen.findByRole("dialog", { name: "Correct label" });
+      await userEvent.type(
+        within(correction).getByLabelText(/Reason/),
+        "Corrected during label review",
+      );
+      await userEvent.click(within(correction).getByRole("button", { name: "Correct label" }));
+      expect(await screen.findByText("Label review updated")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /Audit/i }));
+      expect(await screen.findByText(/Corrected during label review/i)).toBeInTheDocument();
+
+      expect(
+        requests.some(
+          (request) =>
+            request.url.endsWith("/analytics/ml/labels/label-1") && request.method === "PUT",
+        ),
+      ).toBe(true);
+      const horizonLabelRequest = requests.find(
+        (request) =>
+          request.url.endsWith("/analytics/ml/datasets/horizon-labels") &&
+          request.method === "POST",
+      );
+      expect(horizonLabelRequest).toBeDefined();
+      expect(await horizonLabelRequest!.json()).toMatchObject({
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        horizonDays: 30,
+        generationVersion: "failure-outcome-v1",
+        includePreventiveMaintenance: false,
+      });
+    });
+
+    it("shows promotion gates and rejects a model", async () => {
+      await openMlWorkflow();
+      await selectMlTab("Models");
+      expect(await screen.findAllByText("30-day failure horizon")).toHaveLength(2);
+      expect(screen.getByText("72%")).toBeInTheDocument();
+      expect(screen.getByText("61%")).toBeInTheDocument();
+      expect(screen.getByText("84%")).toBeInTheDocument();
+      expect(screen.getByText("18 positive / 240 negative")).toBeInTheDocument();
+      expect(screen.getByText("Promotion gates passed")).toBeInTheDocument();
+      expect(screen.getByText("Promotion blocked")).toBeInTheDocument();
+      expect(screen.getByText(/Minimum Label Coverage \/ Fail/i)).toBeInTheDocument();
+      expect(screen.getByText(/Observed 42% \/ required 80%/i)).toBeInTheDocument();
+      expect(screen.getByText(/Minimum Precision \/ Fail/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Approve washer-failure-low-labels v1/i }),
+      ).toBeDisabled();
+      await userEvent.click((await screen.findAllByRole("button", { name: /Reject/i }))[0]);
+      const rejection = await screen.findByRole("dialog", { name: "Reject model" });
+      await userEvent.type(
+        within(rejection).getByLabelText(/Reason/),
+        "Rejected after evaluation review",
+      );
+      await userEvent.click(within(rejection).getByRole("button", { name: "Reject model" }));
+      expect(await screen.findByText("Model registry updated")).toBeInTheDocument();
+    });
+
+    it("saves and resolves a deployment policy", async () => {
+      await openMlWorkflow();
+      await selectMlTab("Policies");
+      await userEvent.click(screen.getByRole("button", { name: /Save policy/i }));
+      const policyReview = await screen.findByRole("dialog", { name: "Apply deployment policy" });
+      await userEvent.type(
+        within(policyReview).getByLabelText(/Reason/),
+        "Reviewed shadow deployment",
+      );
+      await userEvent.click(
+        within(policyReview).getByRole("button", { name: "Apply deployment policy" }),
+      );
+      expect(await screen.findByText("Deployment policy saved")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /Resolve policy/i }));
+      expect(await screen.findAllByText(/ACCOUNT.*SHADOW/i)).not.toHaveLength(0);
+    });
+
+    it("shows prediction evidence in monitoring", async () => {
+      await openMlWorkflow();
+      await selectMlTab("Monitoring");
+      expect(await screen.findByText("Fallback-enabled policies")).toBeInTheDocument();
+      expect(screen.getByText("Failed training runs")).toBeInTheDocument();
+      expect(screen.getByText("Prediction confidence")).toBeInTheDocument();
+      expect(screen.getByText("Drift")).toBeInTheDocument();
+      expect(screen.getByText("30-day failure risk")).toBeInTheDocument();
+      expect(screen.getAllByText("37%")).toHaveLength(2);
+      expect(screen.getByText(/MEDIUM \/ confidence 91%/i)).toBeInTheDocument();
+      expect(screen.getByText("86%")).toBeInTheDocument();
+      expect(screen.getByText("Active Power W Rolling Mean")).toBeInTheDocument();
+      expect(screen.getByText(/Raises risk \/ value 212.4 \/ weight 0.18/i)).toBeInTheDocument();
+      expect(screen.getByText("Voltage V Stddev")).toBeInTheDocument();
+      expect(screen.getByText(/Lowers risk \/ value 2.1 \/ weight -0.08/i)).toBeInTheDocument();
+      expect(screen.getByText(/2026-06-01T00:00:00Z - 2026-07-01T00:00:00Z/i)).toBeInTheDocument();
+    });
+  });
 
   it("keeps horizon label generation in processing status when the gateway times out", async () => {
     const requests: Request[] = [];
@@ -1978,6 +1842,187 @@ describe("MlSettingsPage", () => {
     ).toBe(true);
   });
 });
+
+/** Opens the page on a backend that supports every step of the model workflow. */
+async function openMlWorkflow() {
+  const requests: Request[] = [];
+  let importedDatasetVisible = false;
+  mockFetch((url, init) => {
+    requests.push(new Request(url, init));
+    if (url.includes("/analytics/devices/00000000-0000-0000-0000-000000000001/predictions/latest"))
+      return json(readyPrediction);
+    if (url.endsWith("/analytics/ml-settings/devices/00000000-0000-0000-0000-000000000001"))
+      return json(inheritedSettings);
+    if (url.includes("/analytics/ml/datasets?"))
+      return json(
+        importedDatasetVisible ? [importedDatasetSummary, datasetSummary] : [datasetSummary],
+      );
+    if (url.endsWith("/analytics/ml/datasets/versions/00000000-0000-0000-0000-000000000108"))
+      return json(datasetDetail);
+    if (
+      url.endsWith("/analytics/ml/datasets/internal-telemetry/preview") &&
+      init?.method === "POST"
+    )
+      return json(workbenchPreview);
+    if (url.endsWith("/analytics/ml/datasets/internal-telemetry") && init?.method === "POST")
+      return json({
+        datasetId: "dataset-1",
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        accountId: "00000000-0000-0000-0000-000000000101",
+        version: 1,
+        status: "READY",
+        splitStrategy: "TIME_BASED",
+        acceptedRows: 120,
+        rejectedRows: 0,
+        warningCount: 1,
+        validationMessages: ["Telemetry selection is ready for training."],
+        createdAt: "2026-07-10T00:00:00Z",
+        readyAt: "2026-07-10T00:00:00Z",
+      });
+    if (url.endsWith("/analytics/ml/datasets/feature-snapshots")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        modelFamily?: string;
+        horizonDays?: number | null;
+      };
+      const id =
+        body.modelFamily === "FAILURE_PREDICTION"
+          ? "00000000-0000-0000-0000-000000000111"
+          : "00000000-0000-0000-0000-000000000112";
+      return json({
+        ...featureSnapshot,
+        id,
+        immutableRowReference: `ml_feature_rows:feature_snapshot_id=${id}`,
+        modelFamily: body.modelFamily ?? "ANOMALY_DETECTION",
+        horizonDays: body.horizonDays ?? null,
+        featureTemplateId: "fridge-freezer",
+      });
+    }
+    if (url.endsWith("/analytics/ml/datasets/external-csv")) {
+      importedDatasetVisible = true;
+      return json({
+        datasetId: "dataset-2",
+        datasetVersionId: "dataset-version-2",
+        importedFileId: "file-1",
+        validationReportId: "report-2",
+        contentHash: "sha256:file",
+        acceptedRows: 5,
+        rejectedRows: 0,
+        warningCount: 0,
+        validationMessages: [],
+        importedAt: "2026-07-10T00:00:00Z",
+      });
+    }
+    if (url.includes("/analytics/ml/labels?datasetVersionId=00000000-0000-0000-0000-000000000108"))
+      return json([labelItem]);
+    if (url.endsWith("/analytics/ml/datasets/horizon-labels") && init?.method === "POST")
+      return json({
+        jobId: "label-job-1",
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        status: "COMPLETED",
+        submittedAt: "2026-07-10T00:00:00Z",
+        startedAt: "2026-07-10T00:00:01Z",
+        completedAt: "2026-07-10T00:00:10Z",
+        progress: 100,
+        message: "Horizon label generation completed",
+        failureReason: null,
+        horizonDays: 30,
+        generationVersion: "failure-outcome-v1",
+        includePreventiveMaintenance: false,
+        inputLineageHash: "sha256:data",
+        result: {
+          lineageHash: "sha256:labels",
+          generatedLabels: 120,
+          positiveLabels: 4,
+          normalLabels: 100,
+          maintenanceExcludedLabels: 6,
+          unresolvedLabels: 2,
+          unobservableRows: 8,
+        },
+      });
+    if (url.endsWith("/analytics/ml/labels") && init?.method === "POST") return json(labelItem);
+    if (url.endsWith("/analytics/ml/labels/label-1") && init?.method === "PUT")
+      return json({ ...labelItem, label: "NORMAL", reason: "Corrected during label review" });
+    if (url.endsWith("/analytics/ml/labels/label-1/audit"))
+      return json([
+        {
+          id: "audit-1",
+          labelId: "label-1",
+          previousLabel: "ANOMALY",
+          newLabel: "NORMAL",
+          editedBy: "00000000-0000-0000-0000-000000000102",
+          editedAt: "2026-07-10T00:10:00Z",
+          reason: "Corrected during label review",
+        },
+      ]);
+    if (url.endsWith("/analytics/ml/training-runs") && init?.method === "POST")
+      return json({
+        id: "00000000-0000-0000-0000-000000000107",
+        accountId: "00000000-0000-0000-0000-000000000101",
+        datasetVersionId: "00000000-0000-0000-0000-000000000108",
+        featureSnapshotId: "00000000-0000-0000-0000-000000000112",
+        modelFamily: "ANOMALY_DETECTION",
+        algorithm: "baseline-statistical-anomaly-v1",
+        status: "QUEUED",
+        evaluationMetricsJson: null,
+        baselineMetricsJson: null,
+        artifactUri: null,
+        logSummary: null,
+        failureReason: null,
+        createdAt: "2026-07-10T00:00:00Z",
+        startedAt: null,
+        completedAt: null,
+      });
+    if (url.endsWith("/analytics/ml/training-runs")) return json([]);
+    if (url.endsWith("/analytics/ml/models/00000000-0000-0000-0000-000000000106/reject"))
+      return json({ ...modelVersion, status: "REJECTED" });
+    if (url.endsWith("/analytics/ml/models"))
+      return json([modelVersion, failureModelVersion, blockedFailureModelVersion]);
+    if (url.endsWith("/analytics/ml/deployment-policies") && init?.method === "POST")
+      return json({
+        id: "policy-1",
+        accountId: "00000000-0000-0000-0000-000000000101",
+        scope: "ACCOUNT",
+        deviceId: null,
+        deviceType: null,
+        modelVersionId: "00000000-0000-0000-0000-000000000106",
+        mode: "SHADOW",
+        canaryPercent: null,
+        fallbackEnabled: true,
+        updatedBy: "00000000-0000-0000-0000-000000000102",
+        updatedAt: "2026-07-10T00:00:00Z",
+      });
+    if (url.endsWith("/analytics/ml/deployment-policies"))
+      return json([
+        {
+          id: "policy-1",
+          accountId: "00000000-0000-0000-0000-000000000101",
+          scope: "ACCOUNT",
+          deviceId: null,
+          deviceType: null,
+          modelVersionId: "00000000-0000-0000-0000-000000000106",
+          mode: "SHADOW",
+          canaryPercent: null,
+          fallbackEnabled: true,
+          updatedBy: "00000000-0000-0000-0000-000000000102",
+          updatedAt: "2026-07-10T00:00:00Z",
+        },
+      ]);
+    if (url.includes("/analytics/ml/deployment-policies/resolve"))
+      return json({
+        policySource: "ACCOUNT",
+        policyId: "policy-1",
+        modelVersionId: "00000000-0000-0000-0000-000000000106",
+        mode: "SHADOW",
+        fallbackEnabled: true,
+        fallbackReason: null,
+      });
+    return json(accountSettings);
+  });
+
+  render(<MlSettingsPage />);
+  await loadDevice();
+  return requests;
+}
 
 async function loadDevice() {
   await screen.findByLabelText(/Device ID/i);

@@ -2,13 +2,17 @@ package com.voltcanary.dashboard.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.dashboard.access.DashboardAccess;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardDefinition;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.DashboardPreferenceLimits;
 import com.voltcanary.dashboard.domain.DashboardRecords.Preferences;
 import com.voltcanary.dashboard.domain.DashboardStatus;
+import com.voltcanary.dashboard.domain.DefaultDashboardFallback;
 import com.voltcanary.dashboard.port.DashboardStorage;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +30,7 @@ public class PersonalDashboardPreferences {
     private final DefinitionValidation validation;
     private final DefinitionBindings bindings;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public Preferences get(DashboardActor actor) {
@@ -38,7 +43,7 @@ public class PersonalDashboardPreferences {
                     mapper.createObjectNode(),
                     EMPTY_ETAG,
                     null,
-                    "NO_DEFAULT"
+                    DefaultDashboardFallback.NO_DEFAULT
                 )
             );
         UUID defaultId = stored.defaultDashboardId();
@@ -54,7 +59,7 @@ public class PersonalDashboardPreferences {
             stored.defaultContext(),
             stored.etag(),
             stored.updatedAt(),
-            visible ? stored.fallbackReason() : "DEFAULT_UNAVAILABLE"
+            visible ? stored.fallbackReason() : DefaultDashboardFallback.DEFAULT_UNAVAILABLE
         );
     }
 
@@ -77,7 +82,7 @@ public class PersonalDashboardPreferences {
             (defaultId != null && !selectable(actor, defaultId))
         ) {
             throw new DashboardFailure(
-                "VALIDATION_ERROR",
+                DashboardFailureCode.VALIDATION_ERROR,
                 "Select accessible published dashboards",
                 "defaultDashboardId"
             );
@@ -98,8 +103,8 @@ public class PersonalDashboardPreferences {
             List.copyOf(favorites),
             context,
             UUID.randomUUID(),
-            Instant.now(),
-            defaultId == null ? "NO_DEFAULT" : null
+            clock.instant(),
+            defaultId == null ? DefaultDashboardFallback.NO_DEFAULT : null
         );
         storage.savePreferences(actor, saved);
         return saved;
@@ -120,7 +125,7 @@ public class PersonalDashboardPreferences {
                     stored.defaultContext(),
                     UUID.randomUUID(),
                     now,
-                    wasDefault ? "DEFAULT_ARCHIVED" : stored.fallbackReason()
+                    wasDefault ? DefaultDashboardFallback.DEFAULT_ARCHIVED : stored.fallbackReason()
                 )
             );
         });

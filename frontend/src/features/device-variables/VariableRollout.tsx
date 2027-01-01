@@ -1,6 +1,7 @@
+import { DeviceStatus, listDataSources, listDevices } from "../../devices/devicesApi";
+import { VariableRolloutStatus } from "./variableContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
-import { listDataSources, listDevices } from "../../devices/devicesApi";
 import * as api from "./variablesApi";
 
 interface Target {
@@ -49,7 +50,7 @@ export function VariableRollout({
               setOpen(false);
               return;
             }
-            const devices = await listDevices({ type, status: "ACTIVE", limit: 50 });
+            const devices = await listDevices({ type, status: DeviceStatus.ACTIVE, limit: 50 });
             const groups = await Promise.all(
               devices.map(async (device) =>
                 (await listDataSources(device.id)).map((source) => ({
@@ -141,7 +142,8 @@ export function VariableRollout({
                   result.sourceId}
                 : {result.status}
                 {result.diagnostic ? ` · ${result.diagnostic}` : ""}
-                {result.status === "FAILED" || result.status === "PENDING" ? (
+                {result.status === VariableRolloutStatus.FAILED ||
+                result.status === VariableRolloutStatus.PENDING ? (
                   <button
                     className="ghost-button"
                     type="button"

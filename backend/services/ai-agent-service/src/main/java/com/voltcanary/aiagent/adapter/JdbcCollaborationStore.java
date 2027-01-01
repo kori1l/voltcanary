@@ -12,6 +12,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Requirements;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
@@ -36,8 +37,7 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         TransactionTemplate transactions,
         ObjectMapper mapper
     ) {
-        this.jdbc = new JdbcTemplate(jdbc.getDataSource());
-        this.jdbc.setQueryTimeout(10);
+        this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactions.getTransactionManager());
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactions.setTimeout(10);
@@ -72,7 +72,10 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             time(now()),
             time(now())
         );
-        if (roots.isEmpty()) throw new Requirements.Rejected(404, "PLAN_UNAVAILABLE");
+        if (roots.isEmpty()) throw new Requirements.Rejected(
+            FailureKind.NOT_FOUND,
+            "PLAN_UNAVAILABLE"
+        );
         var states = jdbc.query(
             "select state_json from ai_orchestration_collaboration where plan_id=?",
             (row, index) -> parse(row.getString(1), State.class),
@@ -134,7 +137,10 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             turn.owner().userId(),
             turn.owner().accountId()
         );
-        if (visible.isEmpty()) throw new Requirements.Rejected(404, "PLAN_UNAVAILABLE");
+        if (visible.isEmpty()) throw new Requirements.Rejected(
+            FailureKind.NOT_FOUND,
+            "PLAN_UNAVAILABLE"
+        );
         var roots = jdbc.query(
             """
             select state_json,revision,active_request_id from ai_orchestrations
@@ -147,7 +153,10 @@ public final class JdbcCollaborationStore implements CollaborationStore {
             turn.owner().userId(),
             turn.owner().accountId()
         );
-        if (roots.isEmpty()) throw new Requirements.Rejected(404, "PLAN_UNAVAILABLE");
+        if (roots.isEmpty()) throw new Requirements.Rejected(
+            FailureKind.NOT_FOUND,
+            "PLAN_UNAVAILABLE"
+        );
         Instant now = now();
         var root = roots.getFirst();
         var rootState = parse(root.json(), IntentPlans.State.class);
@@ -212,6 +221,7 @@ public final class JdbcCollaborationStore implements CollaborationStore {
         );
     }
 
+    @Override
     public Consultations.Task cancel(
         Scope owner,
         UUID planId,
@@ -238,10 +248,16 @@ public final class JdbcCollaborationStore implements CollaborationStore {
                 owner.userId(),
                 owner.accountId()
             );
-            if (conversations.isEmpty()) throw new Requirements.Rejected(404, "PLAN_UNAVAILABLE");
+            if (conversations.isEmpty()) throw new Requirements.Rejected(
+                FailureKind.NOT_FOUND,
+                "PLAN_UNAVAILABLE"
+            );
             var before = readInTransaction(owner, planId);
             var task = before.consultations().tasks().get(taskId);
-            if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+            if (task == null) throw new Requirements.Rejected(
+                FailureKind.NOT_FOUND,
+                "CONSULTATION_UNAVAILABLE"
+            );
             var replay = jdbc.query(
                 """
                 select request_digest,state_json from ai_orchestration_collaboration_events where plan_id=? and request_key=?

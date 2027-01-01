@@ -8,6 +8,7 @@ import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
 import com.voltcanary.vcl.VclParser;
 import com.voltcanary.vcl.VclRegistry;
+import com.voltcanary.vcl.VclType;
 import com.voltcanary.vcl.VclUnits;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ public final class VclDurationWitnessKernel {
 
     public static final String VERSION = "vcl-duration-witness-1";
     public static final int MAX_INPUTS = 4096;
+    private static final int MAX_EVIDENCE_IDS = 128;
     private static final VclParser PARSER = new VclParser();
     private static final String REGISTRY = new VclRegistry(PARSER).digest();
 
@@ -66,33 +68,7 @@ public final class VclDurationWitnessKernel {
                     compilation.semanticDigest().equals(VclCanonical.semanticDigest(document)),
                 "WITNESS_DOCUMENT_CHANGED"
             );
-            var matches = compilation
-                .graph()
-                .stream()
-                .filter(node -> node.id().equals(nodeId))
-                .toList();
-            require(matches.size() == 1, "WITNESS_OPERATOR_REQUIRED");
-            var node = matches.getFirst();
-            require(
-                Set.of(VclGraphMethod.SUSTAINED, VclGraphMethod.OBSERVED_WITHIN).contains(
-                    node.method()
-                ),
-                "WITNESS_OPERATOR_REQUIRED"
-            );
-            var authored = java.util.stream.StreamSupport.stream(
-                document.spec().path("nodes").spliterator(),
-                false
-            )
-                .filter(value -> value.path("id").asText().equals(nodeId))
-                .findFirst()
-                .orElseThrow(() -> new VclException("WITNESS_DOCUMENT_CHANGED", ""));
-            require(
-                node.method().matches(authored.path("method")) &&
-                    VclCanonical.encode(node.config()).equals(
-                        VclCanonical.encode(authored.path("config"))
-                    ),
-                "WITNESS_DOCUMENT_CHANGED"
-            );
+            var node = operator(compilation, document, nodeId);
             minimumUs = duration(node.config().path("minimumDurationUs").asText());
             long rootGap = duration(document.spec().at("/coverage/maxGapUs").asText());
             long gap =
@@ -124,6 +100,42 @@ public final class VclDurationWitnessKernel {
                     "\n" +
                     hold
             );
+        }
+
+        /** The compiled operator, if the rule document still declares it in the same way. */
+        private static VclCompilation.Node operator(
+            VclCompilation compilation,
+            VclDocument document,
+            String nodeId
+        ) {
+            var matches = compilation
+                .graph()
+                .stream()
+                .filter(node -> node.id().equals(nodeId))
+                .toList();
+            require(matches.size() == 1, "WITNESS_OPERATOR_REQUIRED");
+            var node = matches.getFirst();
+            require(
+                Set.of(VclGraphMethod.SUSTAINED, VclGraphMethod.OBSERVED_WITHIN).contains(
+                    node.method()
+                ),
+                "WITNESS_OPERATOR_REQUIRED"
+            );
+            var authored = java.util.stream.StreamSupport.stream(
+                document.spec().path("nodes").spliterator(),
+                false
+            )
+                .filter(value -> value.path("id").asText().equals(nodeId))
+                .findFirst()
+                .orElseThrow(() -> new VclException("WITNESS_DOCUMENT_CHANGED", ""));
+            require(
+                node.method().matches(authored.path("method")) &&
+                    VclCanonical.encode(node.config()).equals(
+                        VclCanonical.encode(authored.path("config"))
+                    ),
+                "WITNESS_DOCUMENT_CHANGED"
+            );
+            return node;
         }
 
         public static Plan compile(VclCompilation compilation, String nodeId, HoldContract hold) {
@@ -377,6 +389,44 @@ public final class VclDurationWitnessKernel {
             );
             offset = next;
         }
+        var longest = longestRun(plan, context, groups, episodes, evidence);
+        if (evidence.size() > MAX_EVIDENCE_IDS) return failure(
+            ScalarValue.Status.STATE_LIMIT,
+            "EVIDENCE_LIMIT"
+        );
+        if (plan.minimumUs == 0 && zero != null) return new Result(
+            positive(),
+            0,
+            zero,
+            zero,
+            List.copyOf(evidence)
+        );
+        if (longest.coveredUs() >= plan.minimumUs && longest.start() != null) return new Result(
+            positive(),
+            longest.coveredUs(),
+            longest.start(),
+            longest.end(),
+            List.copyOf(evidence)
+        );
+        return new Result(
+            ScalarValue.unknown("WITNESS_NOT_PROVEN", List.copyOf(evidence)),
+            longest.coveredUs(),
+            null,
+            null,
+            List.copyOf(evidence)
+        );
+    }
+
+    private record Run(long coveredUs, UUID start, UUID end) {}
+
+    /** The longest time without a gap in which the predicate held; reports qualifying episodes. */
+    private static Run longestRun(
+        Plan plan,
+        Context context,
+        List<Group> groups,
+        List<Episode> episodes,
+        Set<UUID> evidence
+    ) {
         long run = 0,
             longest = 0;
         UUID runStart = null,
@@ -432,35 +482,14 @@ public final class VclDurationWitnessKernel {
                 runStart = null;
             }
         }
-        if (evidence.size() > 128) return failure(ScalarValue.Status.STATE_LIMIT, "EVIDENCE_LIMIT");
-        if (plan.minimumUs == 0 && zero != null) return new Result(
-            positive(),
-            0,
-            zero,
-            zero,
-            List.copyOf(evidence)
-        );
-        if (longest >= plan.minimumUs && bestStart != null) return new Result(
-            positive(),
-            longest,
-            bestStart,
-            bestEnd,
-            List.copyOf(evidence)
-        );
-        return new Result(
-            ScalarValue.unknown("WITNESS_NOT_PROVEN", List.copyOf(evidence)),
-            longest,
-            null,
-            null,
-            List.copyOf(evidence)
-        );
+        return new Run(longest, bestStart, bestEnd);
     }
 
     private static Truth truth(ScalarValue value) {
         if (value.status() == ScalarValue.Status.UNKNOWN) return Truth.UNKNOWN;
         var literal = PARSER.literal(value.literal().toString());
-        if (literal.path("type").asText().equals("NULL")) return Truth.UNKNOWN;
-        require(literal.path("type").asText().equals("BOOLEAN"), "TYPE_MISMATCH");
+        if (ScalarValue.hasType(literal, VclType.Kind.NULL)) return Truth.UNKNOWN;
+        require(ScalarValue.hasType(literal, VclType.Kind.BOOLEAN), "TYPE_MISMATCH");
         return literal.path("value").booleanValue() ? Truth.TRUE : Truth.FALSE;
     }
 

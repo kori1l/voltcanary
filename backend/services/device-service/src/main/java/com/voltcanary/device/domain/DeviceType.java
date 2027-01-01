@@ -14,6 +14,8 @@ import lombok.Setter;
 @Setter
 public class DeviceType {
 
+    public static final String VEHICLE_CODE = "VEHICLE";
+
     @Id
     private UUID id;
 

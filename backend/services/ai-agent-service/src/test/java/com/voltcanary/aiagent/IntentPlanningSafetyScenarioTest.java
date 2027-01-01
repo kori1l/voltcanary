@@ -29,6 +29,7 @@ import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
 import com.voltcanary.aiagent.orchestration.routing.RoutedModelCalls;
 import com.voltcanary.common.test.LanguageFixtures;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,28 +44,33 @@ class IntentPlanningSafetyScenarioTest {
         var f = new IntentScenarioSupport();
         var existing = new AssistantProtocol.ExistingDevice(UUID.randomUUID(), "Existing bus");
         var models = org.mockito.Mockito.mock(OrchestrationPorts.Models.class);
-        org.mockito.Mockito.when(models.plan(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
-            org.mockito.ArgumentMatchers.any()
-        )).thenAnswer(call -> f.plan(
-            call.getArgument(0), List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
-        ));
-        org.mockito.Mockito.when(models.step(
-            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(f.session),
-            org.mockito.ArgumentMatchers.any()
-        )).thenReturn(f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus"))));
-        var runtime = new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration(
-            f.store, f.graph, models, (input, skill, command, session) -> {
-                throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
-                    com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
-                    List.of(existing)
-                );
-            },
-            f.receipts, new com.voltcanary.aiagent.orchestration.plan.IntentOrchestration.Runtime(
-                f.mapper, f.validator, f.clock, java.time.Duration.ofMinutes(30),
-                f.traces, new com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner()
+        org.mockito.Mockito.when(
+            models.plan(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(f.session),
+                org.mockito.ArgumentMatchers.any()
+            )
+        ).thenAnswer(call ->
+            f.plan(
+                call.getArgument(0),
+                List.of(proposal("device", "CREATE_DEVICE", List.of(), List.of(), "g"))
             )
         );
+        org.mockito.Mockito.when(
+            models.step(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(f.session),
+                org.mockito.ArgumentMatchers.any()
+            )
+        ).thenReturn(
+            f.prepared("CREATE_DEVICE", f.mapper.valueToTree(Map.of("name", "Requested bus")))
+        );
+        var runtime = f.orchestration(f.graph, models, (input, skill, command, session) -> {
+            throw new com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked(
+                com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason.EXISTING_DEVICE,
+                List.of(existing)
+            );
+        });
         var state = f.send(runtime, null, "Add a bus");
         assertEquals(PlanStatus.PAUSED, state.status());
         assertEquals(StepStatus.WAITING_INPUT, state.step("device").status());
@@ -115,8 +121,9 @@ class IntentPlanningSafetyScenarioTest {
         var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.config.ConversationProperties(),
-            f.mapper
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            f.mapper,
+            Clock.systemUTC()
         );
         var journal = org.mockito.Mockito.mock(
             com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal.class
@@ -125,9 +132,18 @@ class IntentPlanningSafetyScenarioTest {
             java.util.Optional.of(f.store.read(f.session.owner(), state.planId()))
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                null, journal, f.store, conversations, null, null, null, f.contexts, f.mapper, null, null
-            )
+            null,
+            journal,
+            f.store,
+            conversations,
+            null,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
         assertEquals(ConversationRequestStatus.COMPLETED, detail.pendingStatus());
@@ -201,9 +217,10 @@ class IntentPlanningSafetyScenarioTest {
         );
         var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc),
+            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );
@@ -211,20 +228,35 @@ class IntentPlanningSafetyScenarioTest {
             f.mapper,
             f.validator,
             f.registry,
-            f.store,
-            history,
-            loading,
-            (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
                 f.validator,
-                f.mapper
+                f.store,
+                history,
+                loading,
+                100_000
             ),
-            f.clock,
-            100_000
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                f.store,
+                loading,
+                null,
+                null
+            ),
+            (input, session) -> f.skills,
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
@@ -369,7 +401,8 @@ class IntentPlanningSafetyScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var runtime = f.orchestration(models);
         var state = f.send(
@@ -563,23 +596,23 @@ class IntentPlanningSafetyScenarioTest {
         var conversations = new com.voltcanary.aiagent.conversation.ConversationStore(
             f.jdbc,
             f.transactions,
-            new com.voltcanary.aiagent.config.ConversationProperties(),
-            f.mapper
+            new com.voltcanary.aiagent.settings.ConversationProperties(),
+            f.mapper,
+            Clock.systemUTC()
         );
         var primary = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                null,
-                journal,
-                f.store,
-                conversations,
-                reviewApi,
-                null,
-                null,
-                f.contexts,
-                f.mapper,
-                null,
-                null
-            )
+            null,
+            journal,
+            f.store,
+            conversations,
+            reviewApi,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var detail = primary.detail(f.session.user(), f.conversation, f.session.authorization());
         assertEquals(ConversationRequestStatus.FAILED, detail.pendingStatus());
@@ -635,19 +668,18 @@ class IntentPlanningSafetyScenarioTest {
         );
         org.mockito.Mockito.when(controls.actions()).thenReturn(f.actions());
         var withoutModels = new com.voltcanary.aiagent.service.PrimaryAssistant(
-            new com.voltcanary.aiagent.service.PrimaryAssistant.Ports(
-                controls,
-                journal,
-                f.store,
-                conversations,
-                reviewApi,
-                null,
-                null,
-                f.contexts,
-                f.mapper,
-                null,
-                null
-            )
+            controls,
+            journal,
+            f.store,
+            conversations,
+            reviewApi,
+            null,
+            null,
+            f.contexts,
+            f.mapper,
+            null,
+            null,
+            Clock.systemUTC()
         );
         var cancelled = withoutModels.control(
             f.session.user(),
@@ -750,9 +782,10 @@ class IntentPlanningSafetyScenarioTest {
         };
         var history = new com.voltcanary.aiagent.adapter.JdbcContextHistory(f.jdbc, f.clock);
         var loading = new com.voltcanary.aiagent.orchestration.context.ContextLoading(
+            f.mapper,
             f.registry,
             f.validator,
-            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc),
+            new com.voltcanary.aiagent.adapter.JdbcContextCursors(f.jdbc, Clock.systemUTC()),
             List.of(),
             f.clock
         );
@@ -760,20 +793,35 @@ class IntentPlanningSafetyScenarioTest {
             f.mapper,
             f.validator,
             f.registry,
-            f.store,
-            history,
-            loading,
-            (input, session) -> f.skills,
-            f.receipts,
-            new com.voltcanary.aiagent.adapter.ScopedReviewContext(
-                f.reviews,
-                f.store,
-                f.contexts,
+            new com.voltcanary.aiagent.orchestration.context.DialogueContext(
+                f.mapper,
                 f.validator,
-                f.mapper
+                f.store,
+                history,
+                loading,
+                100_000
             ),
-            f.clock,
-            100_000
+            new com.voltcanary.aiagent.orchestration.context.StepContextLoads(
+                f.mapper,
+                f.validator,
+                f.store,
+                loading,
+                null,
+                null
+            ),
+            (input, session) -> f.skills,
+            new com.voltcanary.aiagent.orchestration.context.ConfirmedContext(
+                f.receipts,
+                new com.voltcanary.aiagent.adapter.ScopedReviewContext(
+                    f.reviews,
+                    f.store,
+                    f.contexts,
+                    f.validator,
+                    f.mapper
+                ),
+                (ignored, current) -> null
+            ),
+            f.clock
         );
         var adapter = new RoutedModelCalls.WireAdapter() {
             public String serialize(JsonNode request, JsonNode schema, ModelOutputMode mode) {
@@ -888,7 +936,8 @@ class IntentPlanningSafetyScenarioTest {
                 ),
             f.store,
             f.validator,
-            f.runner
+            f.runner,
+            f.clock
         );
         var runtime = f.orchestration(models);
         var original = f.submit("Create two devices, keep their settings separate", 0, null);

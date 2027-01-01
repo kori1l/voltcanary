@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.controller;
 
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
+import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.security.JwtIdentityService;
 import com.voltcanary.aiagent.service.PrimaryAssistant;
 import java.util.Map;
@@ -31,7 +32,7 @@ public class PrimaryAssistantControlController {
             "hiddenFallback",
             false,
             "routing",
-            "PINNED",
+            ModelRoutingMode.PINNED,
             "qualified",
             false
         );

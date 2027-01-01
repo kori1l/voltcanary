@@ -2,6 +2,9 @@ package com.voltcanary.analytics.vcl.adapter;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.analytics.vcl.KeyedStateStore;
+import com.voltcanary.analytics.vcl.RuleDeployment;
+import com.voltcanary.analytics.vcl.RuleDeploymentState;
+import com.voltcanary.analytics.vcl.RuleStartCheckpoint;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclCompiler;
 import com.voltcanary.vcl.VclDocument;
@@ -75,7 +78,7 @@ public final class RuleCompilationSnapshots {
         UUID account,
         VclDocument document,
         SourceBindingSnapshots.Target target,
-        SourceCaptureSnapshot.Cut cut
+        RuleStartCheckpoint.JournalCut cut
     ) {
         return capture(
             authorization,
@@ -87,36 +90,10 @@ public final class RuleCompilationSnapshots {
         );
     }
 
-    public record StartCheckpoint(
-        RuleCompilationSnapshot.SourceStartCheckpoint source,
-        Map<String, RuleCompilationSnapshot.ReferenceStartPin> references,
-        String documentDigest,
-        String compilationDigest,
-        String digest
-    ) {
-        public StartCheckpoint {
-            references = Map.copyOf(references);
-        }
-
-        void verifyBundleInputs(com.voltcanary.analytics.vcl.CompilationBundle bundle) {
-            var generations = new LinkedHashMap<UUID, UUID>();
-            for (var input : source.sources()) {
-                if (
-                    generations.putIfAbsent(input.binding(), input.proof().inputGeneration()) !=
-                    null
-                ) {
-                    throw new VclException("BUNDLE_START_INPUTS_CHANGED", "");
-                }
-            }
-            bundle.verifyStartInputs(source.boundary(), generations);
-            bundle.verifyStartCheckpoint(digest);
-        }
-    }
-
     /**
      * Capture the original source cuts and sealed reference queries under the same RULE authority.
      */
-    StartCheckpoint prepareStartCheckpoint(
+    RuleStartCheckpoint prepareStartCheckpoint(
         String authorization,
         UUID actor,
         UUID account,
@@ -125,7 +102,7 @@ public final class RuleCompilationSnapshots {
         long inputBudget,
         Instant from,
         Instant boundary,
-        List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> selections,
         com.voltcanary.analytics.vcl.CompilationBundle bundle
     ) {
@@ -146,7 +123,7 @@ public final class RuleCompilationSnapshots {
         return prepared.checkpoint();
     }
 
-    JdbcRuleDeployments.Deployment cutover(
+    RuleDeployment cutover(
         String authorization,
         UUID actor,
         UUID account,
@@ -156,7 +133,7 @@ public final class RuleCompilationSnapshots {
         VclDocument document,
         VclCompiler compiler,
         long inputBudget,
-        StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         com.voltcanary.analytics.vcl.CompilationBundle bundle,
         Runnable verifyReview,
         boolean finish
@@ -165,7 +142,7 @@ public final class RuleCompilationSnapshots {
             "START_CHECKPOINT_INVALID",
             ""
         );
-        var start = new JdbcRuleDeployments.CutoverStart(
+        var start = new RuleDeployment.CutoverStart(
             predecessor,
             checkpoint.source().boundary(),
             checkpoint.digest()
@@ -197,7 +174,7 @@ public final class RuleCompilationSnapshots {
         );
     }
 
-    public StartCheckpoint restoreStartCheckpoint(
+    public RuleStartCheckpoint restoreStartCheckpoint(
         String authorization,
         UUID actor,
         UUID account,
@@ -213,7 +190,7 @@ public final class RuleCompilationSnapshots {
         if (
             !deployment.actor().equals(actor) ||
             (!deployment.acceptsExistingWork() &&
-                deployment.state() != JdbcRuleDeployments.State.ACTIVATING) ||
+                deployment.state() != RuleDeploymentState.ACTIVATING) ||
             deployment.start() == null ||
             inputBudget <= 0
         ) throw new VclException("START_CHECKPOINT_UNAVAILABLE", "");
@@ -255,14 +232,17 @@ public final class RuleCompilationSnapshots {
         VclDocument document,
         VclCompiler compiler,
         long inputBudget,
-        StartCheckpoint expected,
+        RuleStartCheckpoint expected,
         com.voltcanary.analytics.vcl.CompilationBundle bundle
     ) {
         if (expected == null || expected.source() == null || inputBudget <= 0) {
             throw new VclException("START_CHECKPOINT_INVALID", "");
         }
-        var cuts = new LinkedHashMap<SourceBindingSnapshots.Target, SourceCaptureSnapshot.Cut>();
-        var proofs = new java.util.ArrayList<RuleCompilationSnapshot.SourceStartProof>();
+        var cuts = new LinkedHashMap<
+            SourceBindingSnapshots.Target,
+            RuleStartCheckpoint.JournalCut
+        >();
+        var proofs = new java.util.ArrayList<RuleStartCheckpoint.SourceProof>();
         for (var source : expected.source().sources()) {
             if (
                 cuts.putIfAbsent(
@@ -273,7 +253,7 @@ public final class RuleCompilationSnapshots {
                 throw new VclException("START_CHECKPOINT_INVALID", "");
             }
             proofs.add(
-                new RuleCompilationSnapshot.SourceStartProof(
+                new RuleStartCheckpoint.SourceProof(
                     source.binding(),
                     source.schemaRevision(),
                     source.proof().proofId()
@@ -312,13 +292,13 @@ public final class RuleCompilationSnapshots {
         return snapshot;
     }
 
-    private StartCheckpoint startCheckpoint(
+    private RuleStartCheckpoint startCheckpoint(
         RuleCompilationSnapshot snapshot,
         VclCompiler compiler,
         String authorization,
         Instant from,
         Instant boundary,
-        List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> selections
     ) {
         return startCheckpoint(
@@ -333,14 +313,14 @@ public final class RuleCompilationSnapshots {
         );
     }
 
-    static StartCheckpoint startCheckpoint(
+    static RuleStartCheckpoint startCheckpoint(
         RuleCompilationSnapshot snapshot,
         VclCompiler compiler,
         NativeAsOfOwner asOfOwner,
         NativeAsOfOwner.Transport transport,
         Instant from,
         Instant boundary,
-        List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> selections
     ) {
         return prepareStart(
@@ -356,7 +336,7 @@ public final class RuleCompilationSnapshots {
     }
 
     record PreparedStart(
-        StartCheckpoint checkpoint,
+        RuleStartCheckpoint checkpoint,
         RulePreparedLookups lookups,
         com.voltcanary.vcl.VclCompilation compilation
     ) {}
@@ -367,7 +347,7 @@ public final class RuleCompilationSnapshots {
         String authorization,
         Instant from,
         Instant boundary,
-        List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> lookups
     ) {
         return prepareStart(
@@ -389,11 +369,11 @@ public final class RuleCompilationSnapshots {
         NativeAsOfOwner.Transport transport,
         Instant from,
         Instant boundary,
-        List<RuleCompilationSnapshot.SourceStartProof> proofs,
+        List<RuleStartCheckpoint.SourceProof> proofs,
         Map<String, RuleCompilationSnapshot.LookupSelection> selections
     ) {
         var source = snapshot.sourceStartCheckpoint(from, boundary, proofs);
-        Map<String, RuleCompilationSnapshot.ReferenceStartPin> references;
+        Map<String, RuleStartCheckpoint.ReferencePin> references;
         com.voltcanary.vcl.VclCompilation compilation;
         RulePreparedLookups prepared = null;
         if (selections.isEmpty()) {
@@ -427,7 +407,7 @@ public final class RuleCompilationSnapshots {
                 .put("manifest", pin.manifestDigest())
         );
         return new PreparedStart(
-            new StartCheckpoint(
+            new RuleStartCheckpoint(
                 source,
                 references,
                 compilation.documentDigest(),
@@ -490,11 +470,9 @@ public final class RuleCompilationSnapshots {
             recipe.membershipBudget(),
             Map.of(target, recipe.cut())
         );
-        var batch = captured.prepareJournalWindowBatch(
-            compiler,
-            recipe.nodeId(),
-            recipe.membershipBudget()
-        );
+        var batch = captured
+            .windows()
+            .prepareJournalWindowBatch(compiler, recipe.nodeId(), recipe.membershipBudget());
         var restored = batch.durable(
             store,
             key.deploymentEpoch(),
@@ -558,7 +536,7 @@ public final class RuleCompilationSnapshots {
         UUID account,
         VclDocument document,
         long remainingObservations,
-        Map<SourceBindingSnapshots.Target, SourceCaptureSnapshot.Cut> cuts
+        Map<SourceBindingSnapshots.Target, RuleStartCheckpoint.JournalCut> cuts
     ) {
         if (
             authorization == null ||
@@ -574,71 +552,25 @@ public final class RuleCompilationSnapshots {
         var spec = document.spec();
         UUID rule = UUID.fromString(spec.path("ruleId").asText());
         UUID grantId = UUID.fromString(spec.path("executionGrantId").asText());
-        var bindingTargets = new LinkedHashMap<UUID, SourceBindingSnapshots.Target>();
-        var datasetTargets = new LinkedHashMap<UUID, NativeDatasetSnapshots.Target>();
-        var policyIds = new java.util.LinkedHashSet<UUID>();
-        for (var node : spec.path("nodes")) {
-            var config = node.path("config");
-            switch (VclGraphMethod.parse(node.path("method"), "")) {
-                case READ_STREAM -> {
-                    UUID id = UUID.fromString(config.path("bindingId").asText());
-                    var target = new SourceBindingSnapshots.Target(
-                        id,
-                        config.path("schemaRevision").longValue()
-                    );
-                    var previous = bindingTargets.putIfAbsent(id, target);
-                    if (previous != null && !previous.equals(target)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
-                }
-                case LOOKUP_ASOF -> {
-                    var reference = config.path("target");
-                    UUID id = UUID.fromString(reference.path("datasetId").asText());
-                    var target = new NativeDatasetSnapshots.Target(
-                        id,
-                        reference.path("schemaRevision").longValue()
-                    );
-                    var previous = datasetTargets.putIfAbsent(id, target);
-                    if (previous != null && !previous.equals(target)) throw new VclException(
-                        "METADATA_SNAPSHOT_CHANGED",
-                        ""
-                    );
-                }
-                case EMIT_ALERT -> policyIds.add(
-                    UUID.fromString(config.path("evidencePolicyId").asText())
-                );
-                default -> {
-                }
-            }
-        }
-        if (
-            bindingTargets.isEmpty() ||
-            bindingTargets.size() > 16 ||
-            datasetTargets.size() > 16 ||
-            policyIds.size() != 1
-        ) {
-            throw new VclException("OWNER_TARGET_LIMIT", "");
-        }
-        if (
-            !cuts.isEmpty() &&
-            !cuts.keySet().equals(new java.util.HashSet<>(bindingTargets.values()))
-        ) {
+        var targets = OwnerTargets.of(spec);
+        var bindingTargets = targets.bindings();
+        var datasetTargets = targets.datasets();
+        if (!cuts.isEmpty() && !cuts.keySet().equals(new java.util.HashSet<>(bindingTargets))) {
             throw new VclException("CAPTURE_CUT_CHANGED", "");
         }
         var grant = grants.capture(authorization, actor, account, rule, grantId);
         boolean requireJournal = remainingObservations > 0;
         var source = requireJournal
             ? null
-            : bindings.capture(authorization, actor, account, List.copyOf(bindingTargets.values()));
+            : bindings.capture(authorization, actor, account, bindingTargets);
         var nativeData = datasetTargets.isEmpty()
             ? null
-            : datasets.capture(authorization, List.copyOf(datasetTargets.values()));
-        UUID policyId = policyIds.iterator().next();
+            : datasets.capture(authorization, datasetTargets);
+        UUID policyId = targets.policy();
         var policy = policies.capture(authorization, actor, account, rule, policyId, grant);
         var journals = new LinkedHashMap<SourceBindingSnapshots.Target, SourceCaptureSnapshot>();
         if (requireJournal) {
-            for (var target : bindingTargets.values()) {
+            for (var target : bindingTargets) {
                 var journal = captures.capture(
                     authorization,
                     actor,
@@ -662,9 +594,73 @@ public final class RuleCompilationSnapshots {
             nativeData,
             grant,
             policy,
-            List.copyOf(bindingTargets.values()),
-            List.copyOf(datasetTargets.values()),
+            bindingTargets,
+            datasetTargets,
             journals
         );
+    }
+
+    /** The owner resources that the operators of one rule document name. */
+    private record OwnerTargets(
+        List<SourceBindingSnapshots.Target> bindings,
+        List<NativeDatasetSnapshots.Target> datasets,
+        UUID policy
+    ) {
+        private static final int MAX_OWNER_TARGETS = 16;
+
+        static OwnerTargets of(com.fasterxml.jackson.databind.JsonNode spec) {
+            var bindingTargets = new LinkedHashMap<UUID, SourceBindingSnapshots.Target>();
+            var datasetTargets = new LinkedHashMap<UUID, NativeDatasetSnapshots.Target>();
+            var policyIds = new java.util.LinkedHashSet<UUID>();
+            for (var node : spec.path("nodes")) {
+                var config = node.path("config");
+                switch (VclGraphMethod.parse(node.path("method"), "")) {
+                    case READ_STREAM -> {
+                        UUID id = UUID.fromString(config.path("bindingId").asText());
+                        var target = new SourceBindingSnapshots.Target(
+                            id,
+                            config.path("schemaRevision").longValue()
+                        );
+                        pin(bindingTargets, id, target);
+                    }
+                    case LOOKUP_ASOF -> {
+                        var reference = config.path("target");
+                        UUID id = UUID.fromString(reference.path("datasetId").asText());
+                        var target = new NativeDatasetSnapshots.Target(
+                            id,
+                            reference.path("schemaRevision").longValue()
+                        );
+                        pin(datasetTargets, id, target);
+                    }
+                    case EMIT_ALERT -> policyIds.add(
+                        UUID.fromString(config.path("evidencePolicyId").asText())
+                    );
+                    default -> {
+                    }
+                }
+            }
+            if (
+                bindingTargets.isEmpty() ||
+                bindingTargets.size() > MAX_OWNER_TARGETS ||
+                datasetTargets.size() > MAX_OWNER_TARGETS ||
+                policyIds.size() != 1
+            ) {
+                throw new VclException("OWNER_TARGET_LIMIT", "");
+            }
+            return new OwnerTargets(
+                List.copyOf(bindingTargets.values()),
+                List.copyOf(datasetTargets.values()),
+                policyIds.iterator().next()
+            );
+        }
+
+        /** Two operators may read one resource only in the same schema revision. */
+        private static <T> void pin(Map<UUID, T> targets, UUID id, T target) {
+            var previous = targets.putIfAbsent(id, target);
+            if (previous != null && !previous.equals(target)) throw new VclException(
+                "METADATA_SNAPSHOT_CHANGED",
+                ""
+            );
+        }
     }
 }

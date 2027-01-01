@@ -3,6 +3,7 @@ package com.voltcanary.device.workspace;
 import com.voltcanary.common.security.ResourceAction;
 import com.voltcanary.common.security.WorkspaceAuthorization;
 import com.voltcanary.common.security.WorkspaceAuthorization.Membership;
+import com.voltcanary.device.domain.DeviceFailure;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Association;
 import com.voltcanary.device.workspace.ResourceGrantRepository.Grant;
 import java.util.List;
@@ -10,10 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -30,13 +29,13 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     }
 
     public Resolved resolvePinned(UUID workspace, UUID account, UUID user, ResourceAction action) {
-        require(action != null, HttpStatus.UNPROCESSABLE_CONTENT);
+        require(action != null, DeviceFailure.RESOURCE_GRANT_INVALID);
         UUID selected = com.voltcanary.common.web.OrganizationSelection.current();
         require(selected == null || (selected.equals(workspace) && grants.organization(workspace, account)),
-            HttpStatus.FORBIDDEN);
+            DeviceFailure.RESOURCE_ACCESS_DENIED);
         Membership member = memberships.require(workspace, user);
         Long version = grants.version(workspace, account, false);
-        require(version != null && grants.activeActor(user), HttpStatus.FORBIDDEN);
+        require(version != null && grants.activeActor(user), DeviceFailure.RESOURCE_ACCESS_DENIED);
         List<Grant> matching = grants
             .grants(workspace, account)
             .stream()
@@ -52,7 +51,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
         Set<UUID> devices = grants.devices(account, matching);
         require(
             devices.size() <= ResourceGrantPolicy.MAX_AUTHORIZED_DEVICES,
-            HttpStatus.UNPROCESSABLE_CONTENT
+            DeviceFailure.RESOURCE_GRANT_INVALID
         );
         // Includes the action and exact current authorized subset; never caches an old decision.
         String fingerprint =
@@ -85,9 +84,9 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
         boolean consentReviewed,
         boolean active
     ) {
-        require(consentReviewed && grants.owner(account, actor), HttpStatus.FORBIDDEN);
+        require(consentReviewed && grants.owner(account, actor), DeviceFailure.RESOURCE_ACCESS_DENIED);
         if (active) memberships.require(workspace, actor);
-        else require(grants.associated(workspace, account), HttpStatus.FORBIDDEN);
+        else require(grants.associated(workspace, account), DeviceFailure.RESOURCE_ACCESS_DENIED);
         grants.associate(workspace, account, actor, active);
         grants.changed(
             workspace,
@@ -114,23 +113,23 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
                 grant.action() != null &&
                 grant.subjectKind() != null &&
                 grant.scopeKind() != null,
-            HttpStatus.UNPROCESSABLE_CONTENT
+            DeviceFailure.RESOURCE_GRANT_INVALID
         );
         manage(actor, workspace, grant.accountId(), true);
         require(
             grants.grants(workspace, grant.accountId()).size() <
                 ResourceGrantPolicy.MAX_GRANTS_PER_ACCOUNT,
-            HttpStatus.UNPROCESSABLE_CONTENT
+            DeviceFailure.RESOURCE_GRANT_INVALID
         );
         require(
             grants.resourceOwned(grant.accountId(), grant.scopeKind(), grant.resourceId()),
-            HttpStatus.UNPROCESSABLE_CONTENT
+            DeviceFailure.RESOURCE_GRANT_INVALID
         );
         switch (grant.subjectKind()) {
             case USER -> memberships.require(workspace, grant.subjectId());
             case TEAM -> require(
                 grantsTeam(workspace, grant.subjectId()),
-                HttpStatus.UNPROCESSABLE_CONTENT
+                DeviceFailure.RESOURCE_GRANT_INVALID
             );
         }
         grants.insert(
@@ -162,7 +161,7 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
     @Transactional
     public void revoke(UUID actor, UUID workspace, UUID account, UUID id) {
         manage(actor, workspace, account, true);
-        require(grants.remove(workspace, account, id), HttpStatus.NOT_FOUND);
+        require(grants.remove(workspace, account, id), DeviceFailure.RESOURCE_GRANT_NOT_FOUND);
         grants.changed(workspace, account, actor, ResourceAuditAction.GRANT_REVOKED, id);
     }
 
@@ -178,14 +177,11 @@ public class WorkspaceResourceAccess implements WorkspaceAuthorization {
         require(
             (organizationOwner || grants.owner(account, actor)) &&
                 grants.version(workspace, account, lock) != null,
-            HttpStatus.FORBIDDEN
+            DeviceFailure.RESOURCE_ACCESS_DENIED
         );
     }
 
-    private void require(boolean valid, HttpStatus status) {
-        if (!valid) throw new ResponseStatusException(
-            status,
-            "Resource access operation unavailable"
-        );
+    private void require(boolean valid, DeviceFailure failure) {
+        if (!valid) throw failure.because("Resource access operation unavailable");
     }
 }

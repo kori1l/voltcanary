@@ -17,6 +17,7 @@ import java.util.UUID;
 public final class DurableSustained {
 
     public static final String PROFILE = "vcl-durable-sustained-1";
+    public static final String FINAL_MEASURE_PROFILE = "vcl-sustained-final-measure-1";
     private static final VclParser PARSER = new VclParser();
     private final KeyedStateStore store;
     private final VclSustainedPlan plan;

@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.voltcanary.common.business.EnergyMeterDefinition.EventKind;
+import com.voltcanary.common.business.EnergyMeterDefinition.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.CounterEvent;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.EventKind;
-import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Method;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Policy;
 import com.voltcanary.telemetry.domain.EnergyPeriodCalculator.Reading;
 import java.time.Instant;

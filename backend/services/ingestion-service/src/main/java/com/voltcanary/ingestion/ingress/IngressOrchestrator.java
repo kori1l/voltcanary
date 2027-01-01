@@ -1,20 +1,19 @@
 package com.voltcanary.ingestion.ingress;
 
-import com.voltcanary.ingestion.adapter.api.AdapterType;
-import com.voltcanary.ingestion.adapter.api.ProtocolType;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.ingestion.adapter.api.SourceRuntimeConfig;
 import com.voltcanary.ingestion.adapter.api.TelemetryIngressDispatcher;
-import com.voltcanary.ingestion.adapter.api.TransportType;
 import com.voltcanary.ingestion.adapter.http.HttpAdapterRequest;
+import com.voltcanary.ingestion.canonical.AdapterType;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
+import com.voltcanary.ingestion.canonical.ProtocolType;
+import com.voltcanary.ingestion.canonical.TransportType;
 import com.voltcanary.ingestion.config.IngestionProperties;
-import com.voltcanary.ingestion.dto.BatchIngestionItemResponse;
 import com.voltcanary.ingestion.dto.IngestionAcceptedResponse;
 import com.voltcanary.ingestion.dto.TelemetryIngestionRequest;
 import com.voltcanary.ingestion.pipeline.IngestionResult;
 import com.voltcanary.ingestion.pipeline.TelemetryIngestionPipeline;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -67,78 +66,38 @@ public class IngressOrchestrator {
         }
         meterRegistry.summary("voltcanary.ingestion.batch.size").record(requests.size());
 
-        List<HttpAdapterRequest> adapterRequests = requests
+        // Every request is read before the first one is ingested.
+        List<IncomingTelemetryMessage> messages = requests
             .stream()
             .map(request ->
-                new HttpAdapterRequest(
-                    request,
-                    sourceToken,
-                    correlationId,
-                    clientIp,
-                    historicalImport
-                )
-            )
-            .toList();
-        List<IncomingTelemetryMessage> messages = adapterRequests
-            .stream()
-            .map(adapterRequest ->
                 ingressDispatcher.dispatch(
                     AdapterType.GENERIC_HTTP_PUSH,
                     ProtocolType.REST,
                     TransportType.HTTP,
                     HttpAdapterRequest.class,
-                    adapterRequest,
+                    new HttpAdapterRequest(
+                        request,
+                        sourceToken,
+                        correlationId,
+                        clientIp,
+                        historicalImport
+                    ),
                     null
                 )
             )
             .toList();
 
-        int index = 0;
-        int accepted = 0;
-        int duplicate = 0;
-        int rejected = 0;
-        List<BatchIngestionItemResponse> items = new ArrayList<>();
+        var report = new BatchReport();
         for (var message : messages) {
             try {
-                IngestionResult result = pipeline.ingest(message);
-                if (result.accepted()) {
-                    accepted++;
-                    items.add(
-                        new BatchIngestionItemResponse(
-                            index,
-                            result.message(),
-                            result.eventId(),
-                            null
-                        )
-                    );
-                } else {
-                    duplicate++;
-                    items.add(
-                        new BatchIngestionItemResponse(
-                            index,
-                            "duplicate",
-                            result.eventId(),
-                            result.message()
-                        )
-                    );
-                }
-            } catch (ResponseStatusException exception) {
-                rejected++;
-                items.add(
-                    new BatchIngestionItemResponse(index, "rejected", null, exception.getReason())
-                );
+                report.ingested(pipeline.ingest(message));
+            } catch (ApplicationFailure failure) {
+                report.rejected(failure.getMessage());
+            } catch (ResponseStatusException denied) {
+                report.rejected(denied.getReason());
             }
-            index++;
         }
-        String status =
-            rejected == 0 ? "accepted" : accepted == 0 && duplicate == 0 ? "rejected" : "partial";
-        return IngestionAcceptedResponse.batch(
-            status,
-            accepted,
-            duplicate,
-            rejected,
-            List.copyOf(items)
-        );
+        return report.response();
     }
 
     public <T> IngestionResult dispatch(

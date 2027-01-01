@@ -1,6 +1,30 @@
+import { useRowKeys } from "../components/useRowKeys";
 import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { routeDraft, updateRouteYaml, type VehicleRouteDraft } from "./vehicleRouteYaml";
+const fieldNames = {
+  latitude: "features.latitude",
+  longitude: "features.longitude",
+  stopSeconds: "vehicles.stopSeconds",
+  initialFuelPercent: "vehicles.initialFuel",
+  initialOdometerKm: "vehicles.initialOdometerKm",
+  fuelTankLitres: "vehicles.fuelTankLitres",
+  consumptionLitresPer100Km: "vehicles.consumptionLitresPer100Km",
+} as const;
+/** Limits of the simulator configuration. */
+const MAX_WAYPOINTS = 100;
+const COORDINATE_STEP_DEGREES = 0.00001;
+const waypointLimits = {
+  latitude: { min: -90, max: 90, step: COORDINATE_STEP_DEGREES },
+  longitude: { min: -180, max: 180, step: COORDINATE_STEP_DEGREES },
+  stopSeconds: { min: 0, max: 3600, step: 1 },
+};
+const metricLimits = {
+  initialFuelPercent: { min: 0, max: 100 },
+  initialOdometerKm: { min: 0, max: 10_000_000 },
+  fuelTankLitres: { min: 1, max: 1000 },
+  consumptionLitresPer100Km: { min: 0, max: 100 },
+};
 const cityLoop = [
   { latitude: 44.8125, longitude: 20.4612, stopSeconds: 0 },
   { latitude: 44.8135, longitude: 20.4638, stopSeconds: 30 },
@@ -26,8 +50,9 @@ export function VehicleRouteEditor({
         error: err instanceof Error ? err.message : t("vehicles.invalidRouteYaml"),
       };
     }
-  }, [yaml]);
+  }, [yaml, t]);
   const draft = parsed.draft;
+  const rows = useRowKeys(draft?.waypoints.length ?? 0);
   function update(patch: Partial<VehicleRouteDraft>) {
     if (!draft) return;
     try {
@@ -66,7 +91,7 @@ export function VehicleRouteEditor({
         <button
           type="button"
           className="ghost-button"
-          disabled={draft.waypoints.length >= 100}
+          disabled={draft.waypoints.length >= MAX_WAYPOINTS}
           onClick={() =>
             update({
               waypoints: [
@@ -80,18 +105,16 @@ export function VehicleRouteEditor({
         </button>
       </div>
       {draft.waypoints.map((point, i) => (
-        <div className="vehicle-movement-controls" key={i}>
+        <div className="vehicle-movement-controls" key={rows.keys[i]}>
           <span>
             <Trans i18nKey="vehicles.point2" values={{ value0: i + 1 }} />
           </span>
           {(["latitude", "longitude", "stopSeconds"] as const).map((field) => (
             <label key={field}>
-              {field}
+              {t(fieldNames[field])}
               <input
                 type="number"
-                step={field === "stopSeconds" ? 1 : 0.00001}
-                min={field === "latitude" ? -90 : field === "longitude" ? -180 : 0}
-                max={field === "latitude" ? 90 : field === "longitude" ? 180 : 3600}
+                {...waypointLimits[field]}
                 value={point[field]}
                 onChange={(event) =>
                   update({
@@ -106,7 +129,10 @@ export function VehicleRouteEditor({
           <button
             type="button"
             className="ghost-button"
-            onClick={() => update({ waypoints: draft.waypoints.filter((_, index) => index !== i) })}
+            onClick={() => {
+              rows.removeKey(i);
+              update({ waypoints: draft.waypoints.filter((_, index) => index !== i) });
+            }}
           >
             {t("vehicles.removePoint")}
           </button>
@@ -133,19 +159,10 @@ export function VehicleRouteEditor({
               ] as const
             ).map((field) => (
               <label key={field}>
-                {field}
+                {t(fieldNames[field])}
                 <input
                   type="number"
-                  min={field === "fuelTankLitres" ? 1 : 0}
-                  max={
-                    field === "initialFuelPercent"
-                      ? 100
-                      : field === "fuelTankLitres"
-                        ? 1000
-                        : field === "consumptionLitresPer100Km"
-                          ? 100
-                          : 10000000
-                  }
+                  {...metricLimits[field]}
                   value={draft[field]}
                   onChange={(event) => update({ [field]: Number(event.target.value) })}
                 />

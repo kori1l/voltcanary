@@ -1,8 +1,11 @@
-import { AlertResponseStatus } from "../../alerts/alertsApi";
+import { AlertAction, AlertResponseStatus, AlertResponse } from "../../alerts/alertsApi";
+import { isOneOf } from "../../shared/valueMembership";
+import { AlertRuleScopeType } from "../../alerts/alertRuleContract";
 import { t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertResponse, AlertRule, NotificationAttemptResponse } from "../../alerts/alertsApi";
+import { AlertRule } from "../../alerts/alertRulesApi";
+import { NotificationAttemptResponse } from "../../alerts/notificationsApi";
 import { Device } from "../../devices/devicesApi";
 import { SectionFeedback } from "../../components/SectionFeedback";
 import { initialResource, type SectionResource } from "../../components/useSectionResource";
@@ -28,8 +31,8 @@ export function AlertInbox({
   expandedAttempts: Record<string, boolean>;
   onRetryAttempts: (alertId: string) => Promise<void>;
   onAttempts: (alertId: string) => Promise<void>;
-  onUpdate: (alertId: string, action: "ack" | "resolve") => Promise<void>;
-  isPending?: (alertId: string, action: "ack" | "resolve") => boolean;
+  onUpdate: (alertId: string, action: AlertAction) => Promise<void>;
+  isPending?: (alertId: string, action: AlertAction) => boolean;
 }) {
   const { t } = useTranslation();
   useEvidenceClock();
@@ -125,8 +128,8 @@ export function AlertInbox({
                         className="primary-button"
                         type="button"
                         aria-label={t("features.acknowledgeValue", { value0: alert.title })}
-                        disabled={isPending(alert.id, "ack")}
-                        onClick={() => void onUpdate(alert.id, "ack")}
+                        disabled={isPending(alert.id, AlertAction.ACKNOWLEDGE)}
+                        onClick={() => void onUpdate(alert.id, AlertAction.ACKNOWLEDGE)}
                       >
                         {t("devices.acknowledge")}
                       </button>
@@ -136,8 +139,8 @@ export function AlertInbox({
                         className="primary-button"
                         type="button"
                         aria-label={t("features.resolveValue", { value0: alert.title })}
-                        disabled={isPending(alert.id, "resolve")}
-                        onClick={() => void onUpdate(alert.id, "resolve")}
+                        disabled={isPending(alert.id, AlertAction.RESOLVE)}
+                        onClick={() => void onUpdate(alert.id, AlertAction.RESOLVE)}
                       >
                         {t("devices.resolve")}
                       </button>
@@ -191,7 +194,10 @@ function AlertTrace({ alert }: { alert: AlertResponse }) {
     [t("features.anomaly"), alert.anomalyId],
     [t("devices.risk2"), alert.riskScoreId],
     [t("features.rule"), alert.ruleId],
-    ["Window", formatWindow(alert.calculationWindowStart, alert.calculationWindowEnd)],
+    [
+      t("maintenance.window"),
+      formatWindow(alert.calculationWindowStart, alert.calculationWindowEnd),
+    ],
     [t("features.input"), alert.calculationInputHash],
   ].filter(([, value]) => value);
   if (items.length === 0) {
@@ -278,30 +284,16 @@ function formatRuleLabel(ruleId?: string | null) {
 }
 
 export function formatRuleScope(rule: AlertRule) {
-  if (rule.scopeType === "DEVICE_TYPE" && rule.deviceType) {
+  if (rule.scopeType === AlertRuleScopeType.DEVICE_TYPE && rule.deviceType) {
     return t("features.deviceTypeValue", { value0: formatEnum(rule.deviceType) });
   }
-  if ((rule.scopeType === "LOCATION" || rule.scopeType === "DEVICE") && rule.scopeId) {
+  if (
+    isOneOf(rule.scopeType, [AlertRuleScopeType.LOCATION, AlertRuleScopeType.DEVICE]) &&
+    rule.scopeId
+  ) {
     return `${formatEnum(rule.scopeType)} ${shortId(rule.scopeId)}`;
   }
   return formatEnum(rule.scopeType);
-}
-
-export function severityRank(value: string) {
-  const normalized = value.toUpperCase();
-  if (normalized === "CRITICAL") {
-    return 4;
-  }
-  if (normalized === "HIGH") {
-    return 3;
-  }
-  if (normalized === "WARNING" || normalized === "MEDIUM") {
-    return 2;
-  }
-  if (normalized === "INFO" || normalized === "LOW") {
-    return 1;
-  }
-  return 0;
 }
 
 export function formatEnum(value: string) {

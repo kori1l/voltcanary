@@ -110,7 +110,7 @@ export function sanitizeApiMessage(message: string) {
   )
     return t("api.theRequestCouldNotBeCompletedReviewTheConfiguration");
   return message
-    .replace(/https?:\/\/[^\s)]+/gi, "[service address omitted]")
+    .replace(/https?:\/\/[^\s)]+/gi, t("components.serviceAddressOmitted"))
     .slice(0, MAX_SAFE_ERROR_MESSAGE_LENGTH);
 }
 
@@ -397,7 +397,10 @@ async function refreshAccessToken() {
           {
             credentials: "include",
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Accept-Language": i18n.resolvedLanguage ?? "en",
+              "Content-Type": "application/json",
+            },
             body: "{}",
             signal: controller.signal,
           },

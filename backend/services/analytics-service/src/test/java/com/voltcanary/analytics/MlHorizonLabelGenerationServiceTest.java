@@ -19,14 +19,17 @@ import com.voltcanary.analytics.domain.MlLabel;
 import com.voltcanary.analytics.domain.MlLabelType;
 import com.voltcanary.analytics.dto.MlHorizonLabelGenerationRequest;
 import com.voltcanary.analytics.repository.MaintenanceOutcomeReadModelRepository;
+import com.voltcanary.analytics.repository.MaintenanceWindowReadModelRepository;
 import com.voltcanary.analytics.repository.MlCanonicalMetricRowRepository;
 import com.voltcanary.analytics.repository.MlDatasetVersionRepository;
 import com.voltcanary.analytics.repository.MlHorizonLabelGenerationJobRepository;
 import com.voltcanary.analytics.repository.MlLabelRepository;
-import com.voltcanary.analytics.service.MaintenanceWindowProjectionService;
 import com.voltcanary.analytics.service.MlHorizonLabelGenerationService;
+import com.voltcanary.analytics.service.MlHorizonLabelMaterialization;
+import com.voltcanary.analytics.service.MlHorizonLabelPolicy;
 import com.voltcanary.common.events.device.MaintenanceOutcomeSource;
 import com.voltcanary.common.events.device.MaintenanceOutcomeType;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,8 +54,8 @@ class MlHorizonLabelGenerationServiceTest {
     private final MaintenanceOutcomeReadModelRepository outcomeRepository = mock(
         MaintenanceOutcomeReadModelRepository.class
     );
-    private final MaintenanceWindowProjectionService maintenanceWindowProjectionService = mock(
-        MaintenanceWindowProjectionService.class
+    private final MaintenanceWindowReadModelRepository maintenanceWindowRepository = mock(
+        MaintenanceWindowReadModelRepository.class
     );
     private final MlLabelRepository labelRepository = mock(MlLabelRepository.class);
     private final MlHorizonLabelGenerationJobRepository jobRepository = mock(
@@ -70,15 +73,23 @@ class MlHorizonLabelGenerationServiceTest {
         @Override
         public void rollback(TransactionStatus status) {}
     };
+    private final MlHorizonLabelPolicy labelPolicy = new MlHorizonLabelPolicy();
     private final MlHorizonLabelGenerationService service = new MlHorizonLabelGenerationService(
         datasetVersionRepository,
         canonicalMetricRowRepository,
-        outcomeRepository,
-        maintenanceWindowProjectionService,
-        labelRepository,
+        new MlHorizonLabelMaterialization(
+            canonicalMetricRowRepository,
+            outcomeRepository,
+            maintenanceWindowRepository,
+            labelRepository,
+            labelPolicy,
+            Clock.systemUTC()
+        ),
+        labelPolicy,
         jobRepository,
         new SyncTaskExecutor(),
-        transactionManager
+        transactionManager,
+        Clock.systemUTC()
     );
 
     @Test
@@ -132,19 +143,15 @@ class MlHorizonLabelGenerationServiceTest {
                 )
             )
         );
-        when(maintenanceWindowProjectionService.activeOverlapping(any(), any(), any())).thenAnswer(
-            invocation -> {
-                UUID deviceId = invocation.getArgument(0);
-                if (!maintenanceDevice.equals(deviceId)) {
-                    return List.of();
-                }
-                MaintenanceWindowReadModel window = new MaintenanceWindowReadModel();
-                window.setMaintenanceWindowId(UUID.randomUUID());
-                window.setDeviceId(maintenanceDevice);
-                window.setExcludeFromMl(true);
-                return List.of(window);
-            }
-        );
+        MaintenanceWindowReadModel window = new MaintenanceWindowReadModel();
+        window.setMaintenanceWindowId(UUID.randomUUID());
+        window.setDeviceId(maintenanceDevice);
+        window.setExcludeFromMl(true);
+        window.setStartAt(Instant.EPOCH);
+        window.setEndAt(Instant.now().plusSeconds(60));
+        when(
+            maintenanceWindowRepository.findActiveOverlappingDevices(any(), any(), any())
+        ).thenReturn(List.of(window));
 
         UUID jobId = UUID.randomUUID();
         MlHorizonLabelGenerationJob job = job(
@@ -170,6 +177,7 @@ class MlHorizonLabelGenerationServiceTest {
 
         ArgumentCaptor<Iterable<MlLabel>> labelsCaptor = ArgumentCaptor.forClass(Iterable.class);
         verify(labelRepository).saveAll(labelsCaptor.capture());
+        verify(maintenanceWindowRepository).findActiveOverlappingDevices(any(), any(), any());
         List<MlLabel> labels = new ArrayList<>();
         labelsCaptor.getValue().forEach(labels::add);
         assertThat(labels)

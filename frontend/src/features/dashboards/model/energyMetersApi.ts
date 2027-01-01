@@ -1,8 +1,9 @@
+import { type EnergyMethod, type MeterEventKind } from "../../../dashboards/energyMeterContract";
 import { apiRequest } from "../../../api/client";
 
 export interface MeterCounterEvent {
   at: string;
-  kind: "RESET" | "ROLLOVER" | "REPLACEMENT";
+  kind: MeterEventKind;
   rolloverWh: number | null;
 }
 export interface EnergyMeterDefinition {
@@ -10,7 +11,7 @@ export interface EnergyMeterDefinition {
   physicalMeterId: string;
   parentPhysicalMeterId: string | null;
   sourceId: string;
-  authoritativeMethod: "COUNTER_DELTA" | "POWER_INTEGRAL";
+  authoritativeMethod: EnergyMethod;
   maxGapSeconds: number;
   effectiveFrom: string;
   effectiveTo: string | null;

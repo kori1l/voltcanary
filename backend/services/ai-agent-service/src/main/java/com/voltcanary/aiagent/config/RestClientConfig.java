@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.settings.AiAgentProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
@@ -11,7 +12,7 @@ public class RestClientConfig {
     RestClient.Builder restClientBuilder(
         AiAgentProperties properties,
         @org.springframework.beans.factory.annotation.Value(
-            "${INTERNAL_SERVICE_TOKEN:dev-internal-token}"
+            "${INTERNAL_SERVICE_TOKEN}"
         ) String token
     ) {
         var services = properties.getServices();

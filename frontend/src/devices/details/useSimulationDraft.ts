@@ -1,22 +1,36 @@
+import {
+  SimulationProfile,
+  SimulationProtocol,
+  DefaultSimulationPreset,
+} from "../../simulation/simulationContract";
 import { t } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sessionIdentityRevision, subscribeSession } from "../../api/client";
 
-function initialDraft() {
+interface Draft {
+  yaml: string;
+  /** Profile, protocol and preset identifiers come from the simulator and stay open. */
+  profile: string;
+  protocol: string;
+  preset: string;
+  message: string | null;
+  validation: { valid: boolean; message: string };
+}
+
+function initialDraft(): Draft {
   return {
     yaml: "",
-    profile: "FRIDGE",
-    protocol: "HTTP",
-    preset: "NORMAL_OPERATION",
-    message: null as string | null,
+    profile: SimulationProfile.FRIDGE,
+    protocol: SimulationProtocol.HTTP,
+    preset: DefaultSimulationPreset.NORMAL_OPERATION,
+    message: null,
     validation: {
       valid: false,
       message: t("devices.loadAndValidateASimulationDraft"),
     },
   };
 }
-type Draft = ReturnType<typeof initialDraft>;
 
 /** Device/session scope and draft revisions fence every asynchronous completion. */
 export function useSimulationDraft(deviceId: string | undefined) {
@@ -90,7 +104,8 @@ export function useSimulationDraft(deviceId: string | undefined) {
     } catch (error) {
       if (current())
         update({
-          message: error instanceof Error ? error.message : `${label} failed`,
+          message:
+            error instanceof Error ? error.message : t("devices.valueFailed", { value0: label }),
         });
       if (options.propagateFailure) throw error;
     } finally {

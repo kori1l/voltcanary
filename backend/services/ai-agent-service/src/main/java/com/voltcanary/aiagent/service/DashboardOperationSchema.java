@@ -5,6 +5,8 @@ import com.voltcanary.aiagent.domain.DashboardCompositionLimits;
 import com.voltcanary.aiagent.domain.DashboardOperation;
 import com.voltcanary.aiagent.domain.DashboardOperationLimits;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
+import com.voltcanary.aiagent.json.StableOrder;
+import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,7 +53,7 @@ public final class DashboardOperationSchema {
             "properties",
             properties,
             "required",
-            new ArrayList<>(properties.keySet()),
+            List.copyOf(StableOrder.of(properties).keySet()),
             "additionalProperties",
             false
         );
@@ -87,199 +89,16 @@ public final class DashboardOperationSchema {
             fields.put("op", Map.of("type", "string", "enum", List.of(subtype.name())));
             var reference = widgetReference(existingKeys, widgetTypes);
             for (var field : subtype.value().getRecordComponents()) {
-                Map<String, Object> schema;
-                if (field.getName().equals("settings")) {
-                    var value = Map.<String, Object>of(
-                        "anyOf",
-                        List.of(
-                            string(),
-                            Map.of("type", "boolean"),
-                            Map.of("type", "number"),
-                            array(string(), DashboardOperationLimits.MAX_FIELD_SET_ENTRIES),
-                            Map.of("type", "null")
-                        )
-                    );
-                    var key = Map.<String, Object>of(
-                        "type",
-                        "string",
-                        "description",
-                        "Use the exact catalogue key for the requested setting. Map footer notices use showMapNotices; " +
-                            "map controls use showMapDetails; widget headings use showTitle."
-                    );
-                    var setting = describedObject(
-                        Map.of("key", key, "value", value),
-                        "One explicitly requested change. Omit settings to preserve them. " +
-                            "An empty list or null as a setting value changes or resets that setting."
-                    );
-                    schema = array(setting, DashboardOperationLimits.MAX_SETTING_PATCHES);
-                } else if (field.getType().equals(List.class)) {
-                    var bounded = new LinkedHashMap<>(
-                        array(
-                            field.getName().equals("targets") ? reference : string(),
-                            DashboardCompositionLimits.MAX_WIDGETS
-                        )
-                    );
-                    if (
-                        !(
-                            subtype.value().equals(DashboardOperation.Period.class) &&
-                            field.getName().equals("targets")
-                        )
-                    ) bounded.put("minItems", 1);
-                    schema = bounded;
-                    if (
-                        subtype.value().equals(DashboardOperation.Presentation.class) &&
-                        field.getName().equals("targets") &&
-                        existingKeys != null &&
-                        !existingKeys.isEmpty()
-                    ) {
-                        schema = Map.of(
-                            "anyOf",
-                            List.of(
-                                bounded,
-                                Map.of(
-                                    "type",
-                                    "array",
-                                    "minItems",
-                                    1,
-                                    "maxItems",
-                                    1,
-                                    "items",
-                                    enumeration(DashboardOperationLimits.ALL_TARGETS)
-                                )
-                            )
-                        );
-                    }
-                } else if (field.getType().equals(Integer.class)) schema = Map.of(
-                    "type",
-                    "integer"
+                fields.put(
+                    field.getName(),
+                    fieldSchema(subtype, field, reference, existingKeys, offered)
                 );
-                else schema = string();
-                schema = switch (field.getName()) {
-                    case "id" -> Map.of(
-                        "type",
-                        "string",
-                        "pattern",
-                        "^" + DashboardOperationLimits.ID_PATTERN + "$"
-                    );
-                    case "position" -> domainValues(DashboardOperationValues.Position.values());
-                    case "width" -> domainValues(DashboardOperationValues.Width.values());
-                    case "view" -> domainValues(DashboardOperationValues.HistoryView.values());
-                    case "period" -> domainValues(DashboardOperationValues.Period.values());
-                    case "height" -> integer(
-                        DashboardCompositionLimits.MIN_HEIGHT_ROWS,
-                        DashboardCompositionLimits.MAX_HEIGHT_ROWS
-                    );
-                    case "heightPercent" -> integer(
-                        DashboardOperationLimits.MIN_HEIGHT_PERCENT,
-                        DashboardOperationLimits.MAX_HEIGHT_PERCENT
-                    );
-                    case "restoreSteps" -> integer(
-                        DashboardOperationLimits.MIN_RESTORE_STEPS,
-                        DashboardOperationLimits.MAX_RESTORE_STEPS
-                    );
-                    case "title" -> Map.of(
-                        "type",
-                        "string",
-                        "minLength",
-                        1,
-                        "maxLength",
-                        DashboardOperationLimits.MAX_TITLE_CHARACTERS
-                    );
-                    case "name" -> Map.of(
-                        "type",
-                        "string",
-                        "minLength",
-                        1,
-                        "maxLength",
-                        DashboardCompositionLimits.MAX_NAME_CHARACTERS
-                    );
-                    case "text" -> Map.of(
-                        "type",
-                        "string",
-                        "maxLength",
-                        DashboardOperationLimits.MAX_NOTE_CHARACTERS
-                    );
-                    case "otherDeviceRefs" -> Map.of(
-                        "type",
-                        "array",
-                        "items",
-                        string(),
-                        "minItems",
-                        1,
-                        "maxItems",
-                        DashboardCompositionLimits.MAX_DEVICES - 1,
-                        "description",
-                        "Further dashboardDevices refs drawn in this same chart. Use only when the user asks for one common chart. " +
-                            "Take dataRef from a device that has the metric and list the other devices here. " +
-                            "Each records the same metric and unit, or has hasMetrics=false; do not load such a device again, and mention in the explanation that it has not sent readings."
-                    );
-                    case "dataRef" -> offered == null
-                        ? string()
-                        : Map.of("type", "string", "enum", offered);
-                    default -> schema;
-                };
-                if (
-                    Set.of(
-                        "widgetKey",
-                        "view",
-                        "anchor",
-                        "width",
-                        "height",
-                        "heightPercent",
-                        "otherDeviceRefs"
-                    ).contains(field.getName()) ||
-                    (field.getName().equals("period") &&
-                        subtype.value().equals(DashboardOperation.ShowHistory.class)) ||
-                    (field.getName().equals("targets") &&
-                        subtype.value().equals(DashboardOperation.Period.class))
-                ) schema = nullable(schema);
-                if (field.getName().equals("widgetKey") && existingKeys != null) {
-                    if (subtype.value().equals(DashboardOperation.RenameWidget.class)) {
-                        schema = reference;
-                    } else schema = existingKeys.isEmpty()
-                        ? Map.of("type", "null")
-                        : nullable(Map.of("type", "string", "enum", existingKeys));
-                }
-                fields.put(field.getName(), schema);
             }
-            if (subtype.name().equals("place_widgets")) {
-                var edge = new LinkedHashMap<>(fields);
-                edge.put(
-                    "position",
-                    domainValues(
-                        DashboardOperationValues.Position.TOP,
-                        DashboardOperationValues.Position.BOTTOM
-                    )
+            switch (subtype.name()) {
+                case "place_widgets" -> variants.addAll(
+                    placements(fields, existingKeys, reference)
                 );
-                edge.put("anchor", Map.of("type", "null"));
-                variants.add(
-                    describedObject(
-                        edge,
-                        "Move only the requested widgets to the start or end. " +
-                            "Use an existing inventory key or @id of an earlier widget creation for each target. " +
-                            "Leave widgets requested only for display or view changes out of targets. Use resize_widgets for size changes."
-                    )
-                );
-                var relative = new LinkedHashMap<>(fields);
-                relative.put(
-                    "position",
-                    domainValues(
-                        DashboardOperationValues.Position.BEFORE,
-                        DashboardOperationValues.Position.AFTER
-                    )
-                );
-                relative.put(
-                    "anchor",
-                    existingKeys == null ? Map.of("type", "string", "minLength", 1) : reference
-                );
-                variants.add(
-                    describedObject(
-                        relative,
-                        "Move the selected group before or after the anchor. Use a separate resize_widgets operation for size changes."
-                    )
-                );
-            } else if (subtype.name().equals("set_presentation")) {
-                variants.add(
+                case "set_presentation" -> variants.add(
                     describedObject(
                         fields,
                         "Change only explicitly requested presentation settings. " +
@@ -287,23 +106,20 @@ public final class DashboardOperationSchema {
                             "Use ALL only if the presentation change explicitly applies to every widget."
                     )
                 );
-            } else if (subtype.name().equals("resize_widgets")) {
-                variants.add(
+                case "resize_widgets" -> variants.add(
                     describedObject(
                         fields,
                         "Change sizes only. Use the same targets in a separate place_widgets operation when movement is also requested."
                     )
                 );
-            } else if (subtype.name().equals("show_current")) {
-                variants.add(
+                case "show_current" -> variants.add(
                     describedObject(
                         fields,
                         "Show the latest value or state in a separate card. " +
                             "When the user also requests a graph for this field, include a separate show_history operation."
                     )
                 );
-            } else if (subtype.name().equals("show_history")) {
-                variants.add(
+                case "show_history" -> variants.add(
                     describedObject(
                         fields,
                         "Show recorded history. Set view=line for a requested line graph when offered, " +
@@ -311,7 +127,8 @@ public final class DashboardOperationSchema {
                             "A current value or status card requires a separate show_current operation."
                     )
                 );
-            } else variants.add(object(fields));
+                default -> variants.add(object(fields));
+            }
         }
         return object(
             Map.of(
@@ -330,6 +147,235 @@ public final class DashboardOperationSchema {
                 )
             )
         );
+    }
+
+    private static Map<String, Object> fieldSchema(
+        JsonSubTypes.Type subtype,
+        RecordComponent field,
+        Map<String, Object> reference,
+        List<String> existingKeys,
+        List<String> offered
+    ) {
+        Map<String, Object> schema;
+        if (field.getName().equals("settings")) schema = settingPatches();
+        else if (field.getType().equals(List.class)) schema = list(
+            subtype,
+            field,
+            reference,
+            existingKeys
+        );
+        else if (field.getType().equals(Integer.class)) schema = Map.of("type", "integer");
+        else schema = string();
+        schema = constrained(field.getName(), schema, offered);
+        if (
+            Set.of(
+                "widgetKey",
+                "view",
+                "anchor",
+                "width",
+                "height",
+                "heightPercent",
+                "otherDeviceRefs"
+            ).contains(field.getName()) ||
+            (field.getName().equals("period") &&
+                subtype.value().equals(DashboardOperation.ShowHistory.class)) ||
+            (field.getName().equals("targets") &&
+                subtype.value().equals(DashboardOperation.Period.class))
+        ) schema = nullable(schema);
+        if (field.getName().equals("widgetKey") && existingKeys != null) {
+            if (subtype.value().equals(DashboardOperation.RenameWidget.class)) {
+                schema = reference;
+            } else schema = existingKeys.isEmpty()
+                ? Map.of("type", "null")
+                : nullable(Map.of("type", "string", "enum", existingKeys));
+        }
+        return schema;
+    }
+
+    private static Map<String, Object> settingPatches() {
+        var value = Map.<String, Object>of(
+            "anyOf",
+            List.of(
+                string(),
+                Map.of("type", "boolean"),
+                Map.of("type", "number"),
+                array(string(), DashboardOperationLimits.MAX_FIELD_SET_ENTRIES),
+                Map.of("type", "null")
+            )
+        );
+        var key = Map.<String, Object>of(
+            "type",
+            "string",
+            "description",
+            "Use the exact catalogue key for the requested setting. Map footer notices use showMapNotices; " +
+                "map controls use showMapDetails; widget headings use showTitle."
+        );
+        var setting = describedObject(
+            Map.of("key", key, "value", value),
+            "One explicitly requested change. Omit settings to preserve them. " +
+                "An empty list or null as a setting value changes or resets that setting."
+        );
+        return array(setting, DashboardOperationLimits.MAX_SETTING_PATCHES);
+    }
+
+    private static Map<String, Object> list(
+        JsonSubTypes.Type subtype,
+        RecordComponent field,
+        Map<String, Object> reference,
+        List<String> existingKeys
+    ) {
+        var bounded = StableOrder.copy(
+            array(
+                field.getName().equals("targets") ? reference : string(),
+                DashboardCompositionLimits.MAX_WIDGETS
+            )
+        );
+        if (
+            !(
+                subtype.value().equals(DashboardOperation.Period.class) &&
+                field.getName().equals("targets")
+            )
+        ) bounded.put("minItems", 1);
+        if (
+            subtype.value().equals(DashboardOperation.Presentation.class) &&
+            field.getName().equals("targets") &&
+            existingKeys != null &&
+            !existingKeys.isEmpty()
+        ) {
+            return Map.of(
+                "anyOf",
+                List.of(
+                    bounded,
+                    Map.of(
+                        "type",
+                        "array",
+                        "minItems",
+                        1,
+                        "maxItems",
+                        1,
+                        "items",
+                        enumeration(DashboardOperationLimits.ALL_TARGETS)
+                    )
+                )
+            );
+        }
+        return bounded;
+    }
+
+    private static Map<String, Object> constrained(
+        String field,
+        Map<String, Object> schema,
+        List<String> offered
+    ) {
+        return switch (field) {
+            case "id" -> Map.of(
+                "type",
+                "string",
+                "pattern",
+                "^" + DashboardOperationLimits.ID_PATTERN + "$"
+            );
+            case "position" -> domainValues(DashboardOperationValues.Position.values());
+            case "width" -> domainValues(DashboardOperationValues.Width.values());
+            case "view" -> domainValues(DashboardOperationValues.HistoryView.values());
+            case "period" -> domainValues(DashboardOperationValues.Period.values());
+            case "height" -> integer(
+                DashboardCompositionLimits.MIN_HEIGHT_ROWS,
+                DashboardCompositionLimits.MAX_HEIGHT_ROWS
+            );
+            case "heightPercent" -> integer(
+                DashboardOperationLimits.MIN_HEIGHT_PERCENT,
+                DashboardOperationLimits.MAX_HEIGHT_PERCENT
+            );
+            case "restoreSteps" -> integer(
+                DashboardOperationLimits.MIN_RESTORE_STEPS,
+                DashboardOperationLimits.MAX_RESTORE_STEPS
+            );
+            case "title" -> Map.of(
+                "type",
+                "string",
+                "minLength",
+                1,
+                "maxLength",
+                DashboardOperationLimits.MAX_TITLE_CHARACTERS
+            );
+            case "name" -> Map.of(
+                "type",
+                "string",
+                "minLength",
+                1,
+                "maxLength",
+                DashboardCompositionLimits.MAX_NAME_CHARACTERS
+            );
+            case "text" -> Map.of(
+                "type",
+                "string",
+                "maxLength",
+                DashboardOperationLimits.MAX_NOTE_CHARACTERS
+            );
+            case "otherDeviceRefs" -> Map.of(
+                "type",
+                "array",
+                "items",
+                string(),
+                "minItems",
+                1,
+                "maxItems",
+                DashboardCompositionLimits.MAX_DEVICES - 1,
+                "description",
+                "Further dashboardDevices refs drawn in this same chart. Use only when the user asks for one common chart. " +
+                    "Take dataRef from a device that has the metric and list the other devices here. " +
+                    "Each records the same metric and unit, or has hasMetrics=false; do not load such a device again, and mention in the explanation that it has not sent readings."
+            );
+            case "dataRef" -> offered == null
+                ? string()
+                : Map.of("type", "string", "enum", offered);
+            default -> schema;
+        };
+    }
+
+    /** Moving to an edge has no anchor and moving next to a widget needs one, so each is a variant. */
+    private static List<Map<String, Object>> placements(
+        Map<String, Object> fields,
+        List<String> existingKeys,
+        Map<String, Object> reference
+    ) {
+        var placements = new ArrayList<Map<String, Object>>();
+        var edge = new LinkedHashMap<>(fields);
+        edge.put(
+            "position",
+            domainValues(
+                DashboardOperationValues.Position.TOP,
+                DashboardOperationValues.Position.BOTTOM
+            )
+        );
+        edge.put("anchor", Map.of("type", "null"));
+        placements.add(
+            describedObject(
+                edge,
+                "Move only the requested widgets to the start or end. " +
+                    "Use an existing inventory key or @id of an earlier widget creation for each target. " +
+                    "Leave widgets requested only for display or view changes out of targets. Use resize_widgets for size changes."
+            )
+        );
+        var relative = new LinkedHashMap<>(fields);
+        relative.put(
+            "position",
+            domainValues(
+                DashboardOperationValues.Position.BEFORE,
+                DashboardOperationValues.Position.AFTER
+            )
+        );
+        relative.put(
+            "anchor",
+            existingKeys == null ? Map.of("type", "string", "minLength", 1) : reference
+        );
+        placements.add(
+            describedObject(
+                relative,
+                "Move the selected group before or after the anchor. Use a separate resize_widgets operation for size changes."
+            )
+        );
+        return placements;
     }
 
     private static Map<String, Object> widgetReference(
@@ -370,7 +416,7 @@ public final class DashboardOperationSchema {
         Map<String, Object> properties,
         String description
     ) {
-        var schema = new LinkedHashMap<>(object(properties));
+        var schema = StableOrder.copy(object(properties));
         schema.put("description", description);
         return schema;
     }

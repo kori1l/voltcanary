@@ -1,3 +1,9 @@
+import { WidgetType } from "../../../dashboards/dashboardQueriesApi";
+import { EnergyMethod } from "../../../dashboards/energyMeterContract";
+import {
+  EvidenceCoverage,
+  UNASSIGNED_LOCATION_ID,
+} from "../../../dashboards/dashboardEvidenceContract";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -100,7 +106,7 @@ export function DashboardEnergyEvidence({ widget, data }: { widget: DashboardWid
           />
         </p>
       ) : null}
-      {energy.coverage !== "COMPLETE" ? (
+      {energy.coverage !== EvidenceCoverage.COMPLETE ? (
         <span className="dashboard-state-badge">
           <Trans
             i18nKey="features.coverage6"
@@ -137,9 +143,9 @@ export function DashboardEnergyEvidence({ widget, data }: { widget: DashboardWid
                 value0:
                   methods
                     .map((method) =>
-                      method === "COUNTER_DELTA"
+                      method === EnergyMethod.COUNTER_DELTA
                         ? t("features.counterDifference")
-                        : method === "POWER_INTEGRAL"
+                        : method === EnergyMethod.POWER_INTEGRAL
                           ? t("features.powerOverElapsedTime")
                           : t("features.recordedMethod"),
                     )
@@ -167,7 +173,7 @@ export function DashboardEnergyEvidence({ widget, data }: { widget: DashboardWid
           />
         </p>
       ) : null}
-      {widget.type === "peak-and-ranking" ? (
+      {widget.type === WidgetType.PEAK_AND_RANKING ? (
         <>
           {ranking(t("features.energyRanking"), rows(energy.energyRanking))}
           {ranking(t("features.recordedEquipmentPeakRanking"), rows(energy.peakRanking), true)}
@@ -192,10 +198,10 @@ export function DashboardEnergyEvidence({ widget, data }: { widget: DashboardWid
                 </tr>
               </thead>
               <tbody>
-                {rows(energy.locations).map((location, index) => (
-                  <tr key={index}>
+                {rows(energy.locations).map((location) => (
+                  <tr key={String(location.locationId)}>
                     <td>
-                      {location.locationId === "UNASSIGNED"
+                      {location.locationId === UNASSIGNED_LOCATION_ID
                         ? t("devices.unassigned")
                         : String(
                             locations.get(location.locationId) ?? t("features.recordedLocation"),

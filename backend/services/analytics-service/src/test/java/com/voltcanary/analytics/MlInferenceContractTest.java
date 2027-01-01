@@ -7,7 +7,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.AnalyticsInternalProperties;
 import com.voltcanary.analytics.domain.FailureRiskBand;
 import com.voltcanary.analytics.domain.MlInferenceRiskLevel;
 import com.voltcanary.analytics.domain.MlInferenceStatus;
@@ -107,7 +106,7 @@ class MlInferenceContractTest {
             builder,
             builder,
             downstream(),
-            new AnalyticsInternalProperties(),
+            InternalPropertiesFixture.internalProperties(),
             meters
         );
         assertThat(
@@ -128,7 +127,7 @@ class MlInferenceContractTest {
             builder,
             builder,
             downstream(),
-            new AnalyticsInternalProperties(),
+            InternalPropertiesFixture.internalProperties(),
             new SimpleMeterRegistry()
         );
         var result = client.requestPrediction(

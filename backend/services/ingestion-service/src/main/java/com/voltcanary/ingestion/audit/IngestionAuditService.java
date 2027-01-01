@@ -1,7 +1,7 @@
 package com.voltcanary.ingestion.audit;
 
 import com.voltcanary.ingestion.config.IngestionProperties;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class IngestionAuditService {
 
     private final IngestionProperties properties;
+    private final Clock clock;
     private final ArrayDeque<IngestionAuditEvent> recentEvents = new ArrayDeque<>();
 
     public synchronized void record(
@@ -27,7 +28,7 @@ public class IngestionAuditService {
         UUID eventId
     ) {
         IngestionAuditEvent event = new IngestionAuditEvent(
-            Instant.now(),
+            clock.instant(),
             outcome,
             reason,
             correlationId,

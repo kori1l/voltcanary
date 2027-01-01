@@ -1,19 +1,20 @@
 package com.voltcanary.analytics.vcl.adapter;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.analytics.config.AnalyticsDownstreamProperties;
-import com.voltcanary.analytics.config.VclWorkerIdentityProperties;
+import com.voltcanary.analytics.vcl.CompilationOwnerValidation.ResourceKind;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.common.security.VclWorkerOperation;
 import com.voltcanary.common.security.VclWorkerRequestMethod;
 import com.voltcanary.common.web.ConfigurableOwnerReads;
+import com.voltcanary.common.web.VclWorkerIdentityProperties;
 import com.voltcanary.vcl.VclCanonical;
 import com.voltcanary.vcl.VclEvidencePolicyDescription;
 import com.voltcanary.vcl.VclException;
 import com.voltcanary.vcl.VclGraphMethod;
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -25,21 +26,22 @@ public final class WorkerPolicyReads {
         20
     );
 
-    private final JdbcCompilationBundleStore bundles;
     private final JdbcRuleDeployments deployments;
     private final ConfigurableOwnerReads reads;
     private final VclWorkerAssertion signer;
     private final WorkerGrantReads grants;
+    private final Clock clock;
 
     public WorkerPolicyReads(
-        DataSource source,
+        JdbcRuleDeployments deployments,
         RestClient.Builder builder,
         AnalyticsDownstreamProperties properties,
         VclWorkerIdentityProperties identity,
-        WorkerGrantReads grants
+        WorkerGrantReads grants,
+        Clock clock
     ) {
-        bundles = new JdbcCompilationBundleStore(source);
-        deployments = new JdbcRuleDeployments(source, bundles);
+        this.clock = clock;
+        this.deployments = deployments;
         var target = properties.getAlertService();
         reads = new ConfigurableOwnerReads(builder, target.getBaseUrl(), target.getTimeout());
         signer = identity.forAudience("alert-service");
@@ -56,35 +58,9 @@ public final class WorkerPolicyReads {
             .find(account, epoch)
             .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""));
         if (!active.permitsOwnerInspection()) throw new VclException("DEPLOYMENT_INACTIVE", "");
-        var bundle = bundles
-            .find(account, active.bundle())
-            .orElseThrow(() -> new VclException("DEPLOYMENT_BUNDLE_UNAVAILABLE", ""));
-        if (!bundle.digest().equals(active.bundleDigest())) throw new VclException(
-            "DEPLOYMENT_BUNDLE_CHANGED",
-            ""
-        );
+        var bundle = deployments.bundle(active);
         var root = bundle.json();
-        boolean declared = false;
-        for (var node : root.at("/compilation/graph")) {
-            if (
-                VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
-                policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
-            ) declared = true;
-        }
-        if (!declared) throw new VclException("WORKER_POLICY_NOT_PINNED", "");
-        String expected = null;
-        for (var pin : root.at("/ownerValidation/execution/resourceRevisions")) {
-            if (
-                "EVIDENCE_POLICY".equals(pin.path("kind").textValue()) &&
-                policy.toString().equals(pin.path("id").textValue()) &&
-                pin.path("revision").longValue() == 1
-            ) {
-                expected = pin.path("snapshotDigest").textValue();
-            }
-        }
-        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
-            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
-        }
+        String expected = pinnedDigest(root, policy);
         var grant = grants.read(account, epoch);
         var path = "/internal/vcl/evidence-policies/" + policy + "?revision=1";
         var assertion = signer.sign(
@@ -119,11 +95,52 @@ public final class WorkerPolicyReads {
             !grant.definitionDigest().equals(result.grantDefinitionDigest()) ||
             !result.usable() ||
             !"ACTIVE".equals(result.status()) ||
-            !Instant.now().isBefore(result.expiresAt())
+            !clock.instant().isBefore(result.expiresAt())
         ) {
             throw new VclException("EVIDENCE_POLICY_INACTIVE", "");
         }
-        String digest = VclCanonical.sha256(
+        if (!expected.equals(digest(result))) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
+        if (
+            !active.equals(
+                deployments
+                    .find(account, epoch)
+                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
+            )
+        ) {
+            throw new VclException("DEPLOYMENT_CHANGED", "");
+        }
+        grants.read(account, epoch);
+        return result;
+    }
+
+    /** The digest that the deployed bundle pins for a policy that one of its operators declares. */
+    private static String pinnedDigest(JsonNode root, UUID policy) {
+        boolean declared = false;
+        for (var node : root.at("/compilation/graph")) {
+            if (
+                VclGraphMethod.EMIT_ALERT.matches(node.path("method")) &&
+                policy.toString().equals(node.at("/config/evidencePolicyId").textValue())
+            ) declared = true;
+        }
+        if (!declared) throw new VclException("WORKER_POLICY_NOT_PINNED", "");
+        String expected = null;
+        for (var pin : root.at("/ownerValidation/execution/resourceRevisions")) {
+            if (
+                ResourceKind.EVIDENCE_POLICY.matches(pin.path("kind")) &&
+                policy.toString().equals(pin.path("id").textValue()) &&
+                pin.path("revision").longValue() == 1
+            ) {
+                expected = pin.path("snapshotDigest").textValue();
+            }
+        }
+        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
+            throw new VclException("DEPLOYMENT_BUNDLE_CHANGED", "");
+        }
+        return expected;
+    }
+
+    private static String digest(VclEvidencePolicyDescription result) {
+        return VclCanonical.sha256(
             "EVIDENCE_POLICY/1:" +
                 result.id() +
                 ":" +
@@ -143,17 +160,5 @@ public final class WorkerPolicyReads {
                 ":" +
                 result.definitionDigest()
         );
-        if (!expected.equals(digest)) throw new VclException("EVIDENCE_POLICY_CHANGED", "");
-        if (
-            !active.equals(
-                deployments
-                    .find(account, epoch)
-                    .orElseThrow(() -> new VclException("DEPLOYMENT_UNAVAILABLE", ""))
-            )
-        ) {
-            throw new VclException("DEPLOYMENT_CHANGED", "");
-        }
-        grants.read(account, epoch);
-        return result;
     }
 }

@@ -13,6 +13,7 @@ import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Status;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Task;
 import com.voltcanary.aiagent.orchestration.collaboration.Consultations.Tree;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,6 +26,13 @@ import java.util.UUID;
 
 /** Pure admission/result policy; the store supplies current authority, DB time, leases and durable CAS. */
 public final class ConsultationPolicy {
+
+    private static final int SPECIALIST_DEPTH = 2;
+    private static final int MAX_DELEGATION_DEPTH = 3;
+    private static final int MAX_LINEAGE_EXCHANGES = 2;
+    private static final int MAX_TASKS = 12;
+    private static final int MAX_CHILDREN = 3;
+    private static final int MAX_RUNNING_TASKS = 2;
 
     private final ConsultationContracts contracts;
     private final ObjectMapper mapper;
@@ -61,26 +69,12 @@ public final class ConsultationPolicy {
             }
         }
         Task parent = null;
-        int depth = 2;
+        int depth = SPECIALIST_DEPTH;
         if (!request.parentTaskId().equals(tree.planId())) {
-            parent = task(tree, request.parentTaskId());
-            if (
-                parent.status() != Status.WAITING_CHILD ||
-                parent.result() == null ||
-                !parent.result().path("outcome").asText().equals("DELEGATE") ||
-                !parent.request().goalIds().containsAll(request.goalIds()) ||
-                !contracts.role(parent.request()).delegates().contains(request.skillId())
-            ) {
-                throw invalid("CONSULTATION_PARENT_NOT_DELEGATING");
-            }
-            boolean declared = false;
-            for (var child : parent.result().path("requests")) {
-                if (request.equals(decodeChild(child))) declared = true;
-            }
-            if (!declared) throw invalid("UNDECLARED_CHILD_CONSULTATION");
+            parent = delegatingParent(tree, request);
             depth = parent.depth() + 1;
         }
-        if (depth > 3) throw invalid("DELEGATION_DEPTH_EXCEEDED");
+        if (depth > MAX_DELEGATION_DEPTH) throw invalid("DELEGATION_DEPTH_EXCEEDED");
         if (
             request.requirementsRevision() != requirements.revision() &&
             (parent == null ||
@@ -108,37 +102,7 @@ public final class ConsultationPolicy {
                 reads.slots()
             )
         );
-        for (
-            Task ancestor = parent;
-            ancestor != null;
-            ancestor = ancestor.request().parentTaskId().equals(tree.planId())
-                ? null
-                : task(tree, ancestor.request().parentTaskId())
-        ) {
-            if (ancestor.obligationDigest().equals(obligation)) throw invalid("DELEGATION_CYCLE");
-        }
-        if (
-            tree
-                .tasks()
-                .values()
-                .stream()
-                .filter(task -> task.obligationDigest().equals(obligation))
-                .mapToInt(Task::exchanges)
-                .sum() >= 2
-        ) {
-            throw invalid("CONSULTATION_LIMIT_REACHED");
-        }
-        if (tree.tasks().size() >= 12) throw invalid("CONSULTATION_NODE_LIMIT");
-        if (
-            tree
-                .tasks()
-                .values()
-                .stream()
-                .filter(task -> task.request().parentTaskId().equals(request.parentTaskId()))
-                .count() >= 3
-        ) {
-            throw invalid("CONSULTATION_FANOUT_LIMIT");
-        }
+        requireCapacity(tree, request, parent, obligation);
         var id = UUID.nameUUIDFromBytes(
             (tree.planId() + ":" + request.parentTaskId() + ":" + request.requestKey()).getBytes(
                 java.nio.charset.StandardCharsets.UTF_8
@@ -178,6 +142,65 @@ public final class ConsultationPolicy {
         return next;
     }
 
+    /** A child is admitted only as one of the requests that its waiting parent has declared. */
+    private Task delegatingParent(Tree tree, Request request) {
+        var parent = task(tree, request.parentTaskId());
+        if (
+            parent.status() != Status.WAITING_CHILD ||
+            parent.result() == null ||
+            !ConsultationOutcome.DELEGATE.isOutcomeOf(parent.result()) ||
+            !parent.request().goalIds().containsAll(request.goalIds()) ||
+            !contracts.role(parent.request()).delegates().contains(request.skillId())
+        ) {
+            throw invalid("CONSULTATION_PARENT_NOT_DELEGATING");
+        }
+        boolean declared = false;
+        for (var child : parent.result().path("requests")) {
+            if (request.equals(decodeChild(child))) declared = true;
+        }
+        if (!declared) throw invalid("UNDECLARED_CHILD_CONSULTATION");
+        return parent;
+    }
+
+    private static void requireCapacity(
+        Tree tree,
+        Request request,
+        Task parent,
+        String obligation
+    ) {
+        for (
+            Task ancestor = parent;
+            ancestor != null;
+            ancestor = ancestor.request().parentTaskId().equals(tree.planId())
+                ? null
+                : task(tree, ancestor.request().parentTaskId())
+        ) {
+            if (ancestor.obligationDigest().equals(obligation)) throw invalid("DELEGATION_CYCLE");
+        }
+        if (
+            tree
+                .tasks()
+                .values()
+                .stream()
+                .filter(task -> task.obligationDigest().equals(obligation))
+                .mapToInt(Task::exchanges)
+                .sum() >= MAX_LINEAGE_EXCHANGES
+        ) {
+            throw invalid("CONSULTATION_LIMIT_REACHED");
+        }
+        if (tree.tasks().size() >= MAX_TASKS) throw invalid("CONSULTATION_NODE_LIMIT");
+        if (
+            tree
+                .tasks()
+                .values()
+                .stream()
+                .filter(task -> task.request().parentTaskId().equals(request.parentTaskId()))
+                .count() >= MAX_CHILDREN
+        ) {
+            throw invalid("CONSULTATION_FANOUT_LIMIT");
+        }
+    }
+
     public Tree claim(
         Tree tree,
         UUID taskId,
@@ -203,14 +226,17 @@ public final class ConsultationPolicy {
             lease.compareTo(Duration.ofSeconds(120)) > 0
         ) throw invalid("INVALID_CONSULTATION_LEASE");
         Instant deadline = tree.deadline().isBefore(turnDeadline) ? tree.deadline() : turnDeadline;
-        if (!deadline.isAfter(now)) throw new Requirements.Rejected(410, "CONSULTATION_EXPIRED");
+        if (!deadline.isAfter(now)) throw new Requirements.Rejected(
+            FailureKind.EXPIRED,
+            "CONSULTATION_EXPIRED"
+        );
         if (
             tree
                 .tasks()
                 .values()
                 .stream()
                 .filter(task -> task.status() == Status.RUNNING)
-                .count() >= 2
+                .count() >= MAX_RUNNING_TASKS
         ) throw conflict("CONSULTATION_CONCURRENCY_LIMIT");
         int lineageExchanges = tree
             .tasks()
@@ -219,9 +245,9 @@ public final class ConsultationPolicy {
             .filter(task -> task.obligationDigest().equals(old.obligationDigest()))
             .mapToInt(Task::exchanges)
             .sum();
-        if (old.exchanges() >= 2 || lineageExchanges >= 2) throw invalid(
-            "CONSULTATION_LIMIT_REACHED"
-        );
+        if (
+            old.exchanges() >= MAX_LINEAGE_EXCHANGES || lineageExchanges >= MAX_LINEAGE_EXCHANGES
+        ) throw invalid("CONSULTATION_LIMIT_REACHED");
         var role = contracts.role(old.request());
         var manifest = reads(
             requirements,
@@ -275,9 +301,9 @@ public final class ConsultationPolicy {
                 .put("attemptId", assignment.attemptId().toString())
                 .put("requirementsRevision", assignment.requirementsRevision())
                 .put("readSetDigest", assignment.reads().digest())
-                .put("outcome", "FAILURE")
+                .put("outcome", ConsultationOutcome.FAILURE.name())
                 .put("code", "CONSULTATION_ASSIGNMENT_EXPIRED")
-                .put("retryClass", "UNKNOWN_OUTCOME");
+                .put("retryClass", ConsultationRetry.UNKNOWN_OUTCOME.name());
             next = next.replace(
                 task.transition(Status.EXPIRED, assignment, task.children(), diagnostic, null)
             );
@@ -345,13 +371,12 @@ public final class ConsultationPolicy {
             );
         }
         contracts.response(old, response, requirements, authorizedEvidence);
-        Status next = switch (response.path("outcome").asText()) {
-            case "ANSWER" -> Status.SUCCEEDED;
-            case "NEED_DATA" -> Status.WAITING_DATA;
-            case "DELEGATE" -> Status.WAITING_CHILD;
-            case "NEED_USER" -> Status.WAITING_USER;
-            case "UNSUPPORTED", "FAILURE" -> Status.FAILED;
-            default -> throw invalid("UNKNOWN_CONSULTATION_OUTCOME");
+        Status next = switch (ConsultationOutcome.of(response)) {
+            case ANSWER -> Status.SUCCEEDED;
+            case NEED_DATA -> Status.WAITING_DATA;
+            case DELEGATE -> Status.WAITING_CHILD;
+            case NEED_USER -> Status.WAITING_USER;
+            case UNSUPPORTED, FAILURE -> Status.FAILED;
         };
         return tree.replace(
             old.transition(next, assignment, old.children(), response, requirements.revision())
@@ -431,7 +456,7 @@ public final class ConsultationPolicy {
         if (
             parent.status() != Status.WAITING_CHILD ||
             parent.result() == null ||
-            !"DELEGATE".equals(parent.result().path("outcome").asText())
+            !ConsultationOutcome.DELEGATE.isOutcomeOf(parent.result())
         ) return false;
         var requests = parent.result().path("requests");
         if (requests.isEmpty() || parent.children().size() != requests.size()) return false;
@@ -675,7 +700,10 @@ public final class ConsultationPolicy {
 
     private static Task task(Tree tree, UUID id) {
         var task = tree.tasks().get(id);
-        if (task == null) throw new Requirements.Rejected(404, "CONSULTATION_UNAVAILABLE");
+        if (task == null) throw new Requirements.Rejected(
+            FailureKind.NOT_FOUND,
+            "CONSULTATION_UNAVAILABLE"
+        );
         return task;
     }
 

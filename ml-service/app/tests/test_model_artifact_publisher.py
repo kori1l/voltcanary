@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from app.schemas.training import TrainingRequest
 from app.services.artifact_providers import ArtifactConflictError
-from app.services.model_artifact_publisher import ModelArtifactPublisher
+from app.services.model_artifact_publisher import ModelArtifactPublisher, TrainedModelDetails
 
 
 class ModelArtifactPublisherTest(unittest.TestCase):
@@ -23,7 +23,7 @@ class ModelArtifactPublisherTest(unittest.TestCase):
             sourceType="INTERNAL_TELEMETRY",
             rows=[],
         )
-        manifest = publisher.manifest("model-1", "run-1", request, feature_schema_hash="schema-1")
+        manifest = publisher.manifest("run-1", request, TrainedModelDetails("model-1", "schema-1"))
         self.assertEqual(
             manifest["runtime"]["dependencies"],
             {name: version(name) for name in ("numpy", "scikit-learn", "joblib")},
@@ -39,7 +39,7 @@ class ModelArtifactPublisherTest(unittest.TestCase):
             rows=[],
         )
         with self.assertRaisesRegex(ValueError, "feature schema"):
-            publisher.manifest("model-1", "run-1", request)
+            publisher.manifest("run-1", request, TrainedModelDetails("model-1", ""))
 
     def test_cleanup_failure_preserves_the_original_publication_failure(self):
         store = Mock()

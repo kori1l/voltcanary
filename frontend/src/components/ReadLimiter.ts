@@ -25,6 +25,10 @@ export class ReadLimiter {
     });
   }
   private advance() {
-    while (this.running < this.limit && this.queue.length) this.queue.shift()!();
+    while (this.running < this.limit) {
+      const next = this.queue.shift();
+      if (!next) return;
+      next();
+    }
   }
 }

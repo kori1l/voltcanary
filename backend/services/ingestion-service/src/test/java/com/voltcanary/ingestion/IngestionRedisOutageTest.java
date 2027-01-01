@@ -1,28 +1,33 @@
 package com.voltcanary.ingestion;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.business.source.SourceStatus;
 import com.voltcanary.ingestion.abuse.IngestionRateLimiter;
 import com.voltcanary.ingestion.canonical.IncomingTelemetryMessage;
 import com.voltcanary.ingestion.canonical.IngestionContext;
 import com.voltcanary.ingestion.canonical.TelemetryOrigin;
 import com.voltcanary.ingestion.config.IngestionProperties;
+import com.voltcanary.ingestion.failure.IngestionFailure;
 import com.voltcanary.ingestion.source.ResolvedSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.redis.core.script.RedisScript;
 
 class IngestionRedisOutageTest {
 
@@ -40,14 +45,16 @@ class IngestionRedisOutageTest {
         IngestionRateLimiter limiter = new IngestionRateLimiter(
             properties,
             Optional.of(redisTemplate),
-            new SimpleMeterRegistry()
+            new SimpleMeterRegistry(),
+            Clock.systemUTC()
         );
         ResolvedSource source = source();
         IncomingTelemetryMessage message = message(source.deviceId(), source.externalId());
 
         assertThatThrownBy(() -> limiter.check(message, source))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("503 SERVICE_UNAVAILABLE")
+            .isInstanceOfSatisfying(ApplicationFailure.class, failure ->
+                assertThat(failure.code()).isEqualTo(IngestionFailure.RATE_LIMIT_STORE_UNAVAILABLE)
+            )
             .hasMessageContaining("Shared ingestion rate limit store unavailable");
     }
 
@@ -67,25 +74,29 @@ class IngestionRedisOutageTest {
         IngestionRateLimiter limiter = new IngestionRateLimiter(
             properties,
             Optional.of(redisTemplate),
-            new SimpleMeterRegistry()
+            new SimpleMeterRegistry(),
+            Clock.systemUTC()
         );
         ResolvedSource source = source();
         IncomingTelemetryMessage message = message(source.deviceId(), source.externalId());
 
         limiter.check(message, source);
 
-        assertThatThrownBy(() -> limiter.check(message, source))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("429 TOO_MANY_REQUESTS");
+        assertThatThrownBy(() -> limiter.check(message, source)).isInstanceOfSatisfying(
+            ApplicationFailure.class,
+            failure -> assertThat(failure.code()).isEqualTo(IngestionFailure.RATE_LIMIT_EXCEEDED)
+        );
     }
 
     private StringRedisTemplate redisTemplateFailingOnIncrement() {
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
-        ValueOperations<String, String> operations = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(operations);
-        when(operations.increment(anyString())).thenThrow(
-            new RedisConnectionFailureException("redis unavailable")
-        );
+        when(
+            redisTemplate.execute(
+                ArgumentMatchers.<RedisScript<Long>>any(),
+                anyList(),
+                any(Object[].class)
+            )
+        ).thenThrow(new RedisConnectionFailureException("redis unavailable"));
         return redisTemplate;
     }
 

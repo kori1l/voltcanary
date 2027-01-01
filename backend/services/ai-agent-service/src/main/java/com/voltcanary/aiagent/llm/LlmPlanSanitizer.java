@@ -1,11 +1,13 @@
 package com.voltcanary.aiagent.llm;
 
 import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentAction;
 import com.voltcanary.aiagent.model.AgentPlan;
 import com.voltcanary.aiagent.model.AgentTool;
+import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -14,9 +16,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class LlmPlanSanitizer {
 
     private static final Map<AgentTool, Set<String>> ALLOWED_PARAMETERS = new EnumMap<>(
@@ -177,6 +181,8 @@ public class LlmPlanSanitizer {
         ALLOWED_PARAMETERS.put(AgentTool.STOP_SIMULATION, Set.of("deviceId"));
     }
 
+    private final Clock clock;
+
     public AgentPlan sanitize(
         AuthenticatedUser user,
         String message,
@@ -189,7 +195,7 @@ public class LlmPlanSanitizer {
             if (tool == null) {
                 com.voltcanary.aiagent.trace.AssistantTrace.event(
                     "SANITIZATION",
-                    "FAILED",
+                    TraceStatus.FAILED,
                     "UNSUPPORTED_TOOL",
                     Map.of("tool", String.valueOf(actionDraft.tool()))
                 );
@@ -200,59 +206,88 @@ public class LlmPlanSanitizer {
                 actionDraft.parameters() != null &&
                 !ALLOWED_PARAMETERS.get(tool).containsAll(actionDraft.parameters().keySet())
             ) {
-                com.voltcanary.aiagent.trace.AssistantTrace.event(
-                    "SANITIZATION",
-                    "FAILED",
-                    "UNSUPPORTED_FIELDS",
-                    Map.of(
-                        "tool",
-                        tool.name(),
-                        "fieldPaths",
-                        actionDraft
-                            .parameters()
-                            .keySet()
-                            .stream()
-                            .filter(field -> !ALLOWED_PARAMETERS.get(tool).contains(field))
-                            .sorted()
-                            .toList(),
-                        "candidate",
-                        actionDraft.parameters()
-                    )
-                );
-                return new AgentPlan(
-                    UUID.randomUUID(),
-                    user.userId(),
-                    message,
-                    AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
-                    AssistantMessages.THE_MODEL_PROPOSED_INCOMPATIBLE_PARAMETERS_NO_DEVICE_OR_OTHER.text(),
-                    List.of("MODEL_CONTRACT_REJECTED"),
-                    List.of(),
-                    Instant.now()
-                );
+                return rejected(user, message, tool, actionDraft);
             }
-            Map<String, Object> parameters = mergedParameters(
-                tool,
-                actionDraft.parameters(),
-                fallback
-            );
-            actions.add(
-                new AgentAction(
-                    UUID.randomUUID(),
-                    tool,
-                    textOrFallback(actionDraft.title(), fallbackTitle(tool)),
-                    textOrFallback(actionDraft.description(), fallbackDescription(tool)),
-                    requiresConfirmation(tool),
-                    parameters
-                )
-            );
+            actions.add(action(tool, actionDraft, fallback));
         }
 
         com.voltcanary.aiagent.trace.AssistantTrace.event(
             "SANITIZATION",
-            "SUCCEEDED",
+            TraceStatus.SUCCEEDED,
             null,
             Map.of("actionCount", actions.size())
         );
+        return new AgentPlan(
+            UUID.randomUUID(),
+            user.userId(),
+            message,
+            textOrFallback(draft.summary(), fallback.summary()),
+            textOrFallback(draft.explanation(), fallback.explanation()),
+            safetyNotes(draft, fallback),
+            actions,
+            clock.instant(),
+            "rules",
+            "Rules",
+            "rule-based planner",
+            null,
+            null,
+            true,
+            actions.isEmpty() && draft.clarification() != null && draft.clarification().bounded()
+                ? draft.clarification()
+                : null
+        );
+    }
+
+    private AgentPlan rejected(
+        AuthenticatedUser user,
+        String message,
+        AgentTool tool,
+        LlmActionDraft actionDraft
+    ) {
+        com.voltcanary.aiagent.trace.AssistantTrace.event(
+            "SANITIZATION",
+            TraceStatus.FAILED,
+            "UNSUPPORTED_FIELDS",
+            Map.of(
+                "tool",
+                tool.name(),
+                "fieldPaths",
+                actionDraft
+                    .parameters()
+                    .keySet()
+                    .stream()
+                    .filter(field -> !ALLOWED_PARAMETERS.get(tool).contains(field))
+                    .sorted()
+                    .toList(),
+                "candidate",
+                actionDraft.parameters()
+            )
+        );
+        return new AgentPlan(
+            UUID.randomUUID(),
+            user.userId(),
+            message,
+            AssistantMessages.UNABLE_TO_PREPARE_CHANGES.text(),
+            AssistantMessages.THE_MODEL_PROPOSED_INCOMPATIBLE_PARAMETERS_NO_DEVICE_OR_OTHER.text(),
+            List.of("MODEL_CONTRACT_REJECTED"),
+            List.of(),
+            clock.instant()
+        );
+    }
+
+    private AgentAction action(AgentTool tool, LlmActionDraft actionDraft, AgentPlan fallback) {
+        Map<String, Object> parameters = mergedParameters(tool, actionDraft.parameters(), fallback);
+        return new AgentAction(
+            UUID.randomUUID(),
+            tool,
+            textOrFallback(actionDraft.title(), fallbackTitle(tool)),
+            textOrFallback(actionDraft.description(), fallbackDescription(tool)),
+            requiresConfirmation(tool),
+            parameters
+        );
+    }
+
+    private List<String> safetyNotes(LlmPlanDraft draft, AgentPlan fallback) {
         List<String> safetyNotes = new ArrayList<>(fallback.safetyNotes());
         safetyNotes.add(
             "LLM output is validated against the allowed tool list before it becomes executable."
@@ -264,26 +299,7 @@ public class LlmPlanSanitizer {
                 textOrFallback(draft.model(), "configured model") +
                 "."
         );
-
-        return new AgentPlan(
-            UUID.randomUUID(),
-            user.userId(),
-            message,
-            textOrFallback(draft.summary(), fallback.summary()),
-            textOrFallback(draft.explanation(), fallback.explanation()),
-            safetyNotes,
-            actions,
-            Instant.now(),
-            "rules",
-            "Rules",
-            "rule-based planner",
-            null,
-            null,
-            true,
-            actions.isEmpty() && draft.clarification() != null && draft.clarification().bounded()
-                ? draft.clarification()
-                : null
-        );
+        return safetyNotes;
     }
 
     private List<LlmActionDraft> safeActions(LlmPlanDraft draft) {
@@ -312,7 +328,7 @@ public class LlmPlanSanitizer {
         Map<String, Object> llmParameters,
         AgentPlan fallback
     ) {
-        Map<String, Object> parameters = new LinkedHashMap<>(fallbackParameters(tool, fallback));
+        Map<String, Object> parameters = StableOrder.copy(fallbackParameters(tool, fallback));
         Set<String> allowed = ALLOWED_PARAMETERS.getOrDefault(tool, Set.of());
         if (llmParameters != null) {
             for (Map.Entry<String, Object> entry : llmParameters.entrySet()) {
@@ -335,7 +351,7 @@ public class LlmPlanSanitizer {
             .filter(action -> action.tool() == tool)
             .findFirst()
             .map(AgentAction::parameters)
-            .map(LinkedHashMap::new)
+            .map(StableOrder::copy)
             .orElseGet(LinkedHashMap::new);
     }
 

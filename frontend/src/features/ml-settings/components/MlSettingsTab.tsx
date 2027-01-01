@@ -1,9 +1,12 @@
-import { PredictionMode } from "../../../analytics/mlSettingsApi";
-import { MlSettingsSource } from "../../../analytics/mlSettingsApi";
+import {
+  PredictionMode,
+  MlSettingsSource,
+  MlSettingsResponse,
+  MlSettingsValues,
+} from "../../../analytics/mlSettingsApi";
 import { useTranslation } from "react-i18next";
 import { FormEvent } from "react";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
-import { MlSettingsResponse, MlSettingsValues } from "../../../analytics/mlSettingsApi";
 import { Device } from "../../../devices/devicesApi";
 import { loadDeviceOptions } from "../../../devices/fleetEntityOptions";
 import { EntitySelector } from "../../../components/EntitySelector";
@@ -42,7 +45,8 @@ export function SettingsTab(props: {
             <p>{t("features.accountDefaultsOrAPerDeviceOverride")}</p>
           </div>
           <span className="status-badge">
-            {props.effective?.source ?? (props.busy ? "LOADING" : "UNAVAILABLE")}
+            {props.effective?.source ??
+              (props.busy ? t("features.loading2") : t("features.unavailable4"))}
           </span>
         </div>
         <div className="action-row action-row-start">

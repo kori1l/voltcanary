@@ -88,18 +88,25 @@ public class DashboardAudienceRepository {
 
     public void audience(UUID dashboard, List<Audience> audience) {
         jdbc.update("DELETE FROM dashboard_grants WHERE dashboard_id=?", dashboard);
-        audience.forEach(recipient ->
-            recipient
-                .capabilities()
-                .forEach(capability ->
-                    jdbc.update(
-                        "INSERT INTO dashboard_grants(dashboard_id,subject_id,subject_kind,capability) VALUES (?,?,?,?)",
-                        dashboard,
-                        recipient.subjectId(),
-                        recipient.subjectKind().name(),
-                        capability.name()
+        List<Object[]> grants = audience
+            .stream()
+            .flatMap(recipient ->
+                recipient
+                    .capabilities()
+                    .stream()
+                    .map(capability ->
+                        new Object[] {
+                            dashboard,
+                            recipient.subjectId(),
+                            recipient.subjectKind().name(),
+                            capability.name(),
+                        }
                     )
-                )
+            )
+            .toList();
+        jdbc.batchUpdate(
+            "INSERT INTO dashboard_grants(dashboard_id,subject_id,subject_kind,capability) VALUES (?,?,?,?)",
+            grants
         );
         jdbc.update(
             "UPDATE dashboard_workspaces SET version=version+? WHERE dashboard_id=?",

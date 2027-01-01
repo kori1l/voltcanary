@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
 import com.voltcanary.aiagent.llm.LlmPlanSanitizer;
@@ -17,7 +18,6 @@ import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapter;
 import com.voltcanary.aiagent.llm.adapter.AiModelAdapterRegistry;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
-import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.common.security.UserRole;
@@ -83,10 +83,11 @@ class TaskMemoryPlanningTest {
             when(adapter.plan(any())).thenReturn(invalid, repaired ? valid : invalid);
             var planner = new ActionPlanner(
                 List.of(),
-                new LlmPlanSanitizer(),
+                new LlmPlanSanitizer(java.time.Clock.systemUTC()),
                 resolver,
                 registry,
-                mock(AiAgentModelRunRecorder.class)
+                mock(AiAgentModelRunRecorder.class),
+                java.time.Clock.systemUTC()
             );
             var result = planner.plan(
                 user,
@@ -183,10 +184,11 @@ class TaskMemoryPlanningTest {
         );
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(),
+            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
             resolver,
             registry,
-            mock(AiAgentModelRunRecorder.class)
+            mock(AiAgentModelRunRecorder.class),
+            java.time.Clock.systemUTC()
         );
         var result = planner.plan(
             user,
@@ -286,10 +288,11 @@ class TaskMemoryPlanningTest {
         when(adapter.plan(any())).thenReturn(invalid, valid);
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(),
+            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
             resolver,
             registry,
-            mock(AiAgentModelRunRecorder.class)
+            mock(AiAgentModelRunRecorder.class),
+            java.time.Clock.systemUTC()
         );
         var result = planner.plan(user, "Create dashboard", Map.of(), null, null);
         assertThat(result.actions()).hasSize(1);
@@ -333,10 +336,11 @@ class TaskMemoryPlanningTest {
         );
         var planner = new ActionPlanner(
             List.of(),
-            new LlmPlanSanitizer(),
+            new LlmPlanSanitizer(java.time.Clock.systemUTC()),
             resolver,
             registry,
-            mock(AiAgentModelRunRecorder.class)
+            mock(AiAgentModelRunRecorder.class),
+            java.time.Clock.systemUTC()
         );
         var result = planner.plan(
             user,

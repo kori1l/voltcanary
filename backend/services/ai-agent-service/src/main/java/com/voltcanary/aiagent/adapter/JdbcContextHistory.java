@@ -1,7 +1,7 @@
 package com.voltcanary.aiagent.adapter;
 
-import com.voltcanary.aiagent.conversation.ConversationMessageKind;
-import com.voltcanary.aiagent.conversation.ConversationMessageRole;
+import com.voltcanary.aiagent.domain.ConversationMessageKind;
+import com.voltcanary.aiagent.domain.ConversationMessageRole;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
 import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
@@ -11,6 +11,7 @@ import com.voltcanary.aiagent.orchestration.contract.DialogueMessageKind;
 import com.voltcanary.aiagent.orchestration.contract.DialogueMessageRole;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
+import com.voltcanary.common.business.failure.FailureKind;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -38,7 +39,7 @@ public final class JdbcContextHistory implements ContextSources.History {
             java.sql.Timestamp.from(clock.instant())
         );
         if (count == null || count != 1) throw new IntentPlans.Rejected(
-            404,
+            FailureKind.NOT_FOUND,
             "CONVERSATION_UNAVAILABLE"
         );
     }

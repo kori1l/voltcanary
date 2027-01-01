@@ -342,6 +342,41 @@ Events are used for asynchronous processing:
 - alert-service alert lifecycle -> alert-service notification module through `AlertNotificationPort`
 - alert-service notification module -> notification providers through durable notification attempts and provider adapters
 
+## Shared and Repeated Code
+
+Some classes have the same name in several services. This list says which of them
+are shared on purpose and which stay separate.
+
+Shared, in `backend/common`:
+
+- Technical classes that must behave the same everywhere: `ProcessedEventService`,
+  `SchedulerLockService`, `VclWorkerIdentityProperties`, `DeviceHistoryDeletionController`,
+  `ApplicationFailureHandler` and `InternalServiceToken`. A service chooses the ones it
+  runs in its own `SharedComponentsConfiguration`.
+- Event and request contracts that two services exchange.
+- The dashboard read protocol, `DashboardScopeAuthorization`.
+
+Separate, one per service:
+
+- `MaintenanceWindow*` and `MaintenanceCheckpointRepository` in alert and analytics.
+  They are read models of events from device-service. Each service stores its own copy
+  and changes it at its own time.
+- `DashboardReadAuthorization`, `DashboardEvidenceReads` and `WorkspaceEvidenceController`.
+  They connect the shared protocol to the data, the permission and the route of one service.
+- `DeviceHistoryDeletion`, `DeviceHistoryRepository`, `ManagedRows` and
+  `NativeDatasetDependencies`. The name is the same, the tables are not.
+- `InternalDataSourceResponse`, `TelemetryChartResponse` and `TelemetryMetricResponse`.
+  The provider owns the response, and the consumer reads only the fields that it needs.
+- `ProcessingReconciliation`, `ProcessingKafkaConfig`, `TelemetryTopics` and
+  `VariableProcessingProperties` in ingestion and telemetry. Producer and consumer are
+  tuned separately.
+- Small Spring wiring, such as `OpenApiConfig`, `ClockConfiguration`,
+  `DeviceDeletionConfiguration` and `AccessTokenConfiguration`, and exceptions that only
+  one service handles, such as `AuthenticationFailedException`.
+
+Move a class to `backend/common` when a difference between the copies would be a defect.
+Keep it separate when the services can change it independently.
+
 ## Boundary Rules
 
 1. No service reads another service database directly.

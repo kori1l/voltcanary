@@ -1,53 +1,42 @@
-import { isOneOf } from "../../shared/valueMembership";
-import { NotificationChannelType } from "../../alerts/alertsApi";
+import { ResourceStatus, useSectionResource } from "../../components/useSectionResource";
+import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { useTranslation } from "react-i18next";
-import { FormEvent, useEffect, useState } from "react";
-import { useSectionResource } from "../../components/useSectionResource";
+import { FormEvent, useEffect, useState, useEffectEvent } from "react";
 import { SectionFeedback } from "../../components/SectionFeedback";
-import {
-  clearScopedDraft,
-  draftScope,
-  readScopedDraft,
-  saveScopedDraft,
-} from "../../components/scopedDrafts";
+import { clearScopedDraft, readScopedDraft, saveScopedDraft } from "../../components/scopedDrafts";
 import { markWorkflowDraftSaved, useWorkflowDraft } from "../../components/workflowDraftContext";
 import {
   getNotificationPreference,
-  NotificationPreferenceResponse,
-  updateNotificationPreference,
   listNotificationChannels,
   NotificationChannelResponse,
-} from "../../alerts/alertsApi";
-
-const severityOptions = ["WARNING", "HIGH", "CRITICAL"];
-const channelTypeOptions = [
-  NotificationChannelType.WEBHOOK,
-  NotificationChannelType.EMAIL,
-  NotificationChannelType.TELEGRAM,
-  "SLACK",
-  "SMS",
-  "PUSH",
-];
+  NotificationPreferenceResponse,
+  updateNotificationPreference,
+} from "../../alerts/notificationsApi";
+import {
+  channelTypeOptions,
+  DEFAULT_TIMEZONE,
+  deliverableChannelTypes,
+  initialPreferenceFields,
+  isKnownTimezone,
+  parsePreferenceDraft,
+  preferenceDraftScope,
+  preferenceFields,
+  preferenceRequest,
+  severityOptions,
+  type NotificationPreferenceFields,
+} from "./notificationPreferenceFields";
 
 export function NotificationPreferenceSettings() {
   const { t } = useTranslation();
   const preferenceResource = useSectionResource<NotificationPreferenceResponse>();
   const preference = preferenceResource.data;
-  const setPreference = preferenceResource.setData;
-  const [enabled, setEnabled] = useState(true);
-  const [severities, setSeverities] = useState<string[]>([]);
-  const [channelTypes, setChannelTypes] = useState<string[]>([]);
-  const [quietHoursStart, setQuietHoursStart] = useState("");
-  const [quietHoursEnd, setQuietHoursEnd] = useState("");
-  const [timezone, setTimezone] = useState("UTC");
-  const [criticalBypassQuietHours, setCriticalBypassQuietHours] = useState(true);
-  const [configurableRuleAlertsEnabled, setConfigurableRuleAlertsEnabled] = useState(false);
+  const [fields, setFields] = useState(initialPreferenceFields);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [channels, setChannels] = useState<NotificationChannelResponse[] | null>(null);
   const [recovered, setRecovered] = useState(false);
-  const fields = {
+  const {
     enabled,
     severities,
     channelTypes,
@@ -56,48 +45,24 @@ export function NotificationPreferenceSettings() {
     timezone,
     criticalBypassQuietHours,
     configurableRuleAlertsEnabled,
-  };
-  const scope = preference
-    ? draftScope(
-        preference.accountId,
-        preference.id ?? "notification-preferences",
-        preference.updatedAt ?? "legacy",
-      )
-    : null;
+  } = fields;
+  const scope = preference ? preferenceDraftScope(preference) : null;
   useWorkflowDraft(recovered, () => {
     clearScopedDraft(scope);
     setRecovered(false);
     if (preference) applyPreference(preference);
   });
-  useEffect(() => {
+  const persistDraft = useEffectEvent(() => {
     if (!preference) return;
-    const baseline = {
-      enabled: preference.enabled,
-      severities: preference.severities ?? [],
-      channelTypes: preference.channelTypes ?? [],
-      quietHoursStart: preference.quietHoursStart ?? "",
-      quietHoursEnd: preference.quietHoursEnd ?? "",
-      timezone: preference.timezone || "UTC",
-      criticalBypassQuietHours: preference.criticalBypassQuietHours,
-      configurableRuleAlertsEnabled: preference.configurableRuleAlertsEnabled ?? false,
-    };
-    if (JSON.stringify(fields) === JSON.stringify(baseline)) clearScopedDraft(scope);
+    if (JSON.stringify(fields) === JSON.stringify(preferenceFields(preference)))
+      clearScopedDraft(scope);
     else saveScopedDraft(scope, fields, Object.keys(fields));
-  }, [
-    preference,
-    enabled,
-    severities,
-    channelTypes,
-    quietHoursStart,
-    quietHoursEnd,
-    timezone,
-    criticalBypassQuietHours,
-    configurableRuleAlertsEnabled,
-  ]);
+  });
+  useTriggeredEffect([preference, JSON.stringify(fields)], [], () => persistDraft());
   const timezoneOptions = [
     ...new Set([
       timezone,
-      "UTC",
+      DEFAULT_TIMEZONE,
       Intl.DateTimeFormat().resolvedOptions().timeZone,
       "Europe/Belgrade",
       "Europe/London",
@@ -106,83 +71,33 @@ export function NotificationPreferenceSettings() {
     ]),
   ];
 
+  const loadInitialPreference = useEffectEvent(loadPreference);
   useEffect(() => {
-    void loadPreference();
+    void loadInitialPreference();
     listNotificationChannels()
       .then(setChannels)
       .catch(() => setChannels(null));
   }, []);
 
+  function change(values: Partial<NotificationPreferenceFields>) {
+    setFields((current) => ({ ...current, ...values }));
+  }
+
   async function loadPreference() {
     setError(null);
     const response = await preferenceResource.load(getNotificationPreference);
-    if (response) {
-      const saved = readScopedDraft(
-        draftScope(
-          response.accountId,
-          response.id ?? "notification-preferences",
-          response.updatedAt ?? "legacy",
-        ),
-        (value) => {
-          if (
-            typeof value.enabled !== "boolean" ||
-            typeof value.criticalBypassQuietHours !== "boolean" ||
-            !Array.isArray(value.severities) ||
-            !value.severities.every(
-              (item) => typeof item === "string" && severityOptions.includes(item),
-            ) ||
-            !Array.isArray(value.channelTypes) ||
-            !value.channelTypes.every(
-              (item) => typeof item === "string" && channelTypeOptions.includes(item),
-            ) ||
-            typeof value.timezone !== "string"
-          )
-            return null;
-          try {
-            new Intl.DateTimeFormat(undefined, { timeZone: value.timezone });
-          } catch {
-            return null;
-          }
-          return {
-            enabled: value.enabled,
-            criticalBypassQuietHours: value.criticalBypassQuietHours,
-            severities: value.severities as string[],
-            channelTypes: value.channelTypes as string[],
-            timezone: value.timezone,
-            quietHoursStart: typeof value.quietHoursStart === "string" ? value.quietHoursStart : "",
-            quietHoursEnd: typeof value.quietHoursEnd === "string" ? value.quietHoursEnd : "",
-            configurableRuleAlertsEnabled:
-              typeof value.configurableRuleAlertsEnabled === "boolean"
-                ? value.configurableRuleAlertsEnabled
-                : (response.configurableRuleAlertsEnabled ?? false),
-          };
-        },
-      );
-      applyPreference(response);
-      if (saved) {
-        setEnabled(saved.enabled);
-        setSeverities(saved.severities);
-        setChannelTypes(saved.channelTypes);
-        setTimezone(saved.timezone);
-        setCriticalBypassQuietHours(saved.criticalBypassQuietHours);
-        setQuietHoursStart(saved.quietHoursStart);
-        setQuietHoursEnd(saved.quietHoursEnd);
-        setConfigurableRuleAlertsEnabled(saved.configurableRuleAlertsEnabled);
-      }
-      setRecovered(Boolean(saved));
-    }
+    if (!response) return;
+    const saved = readScopedDraft(preferenceDraftScope(response), (value) =>
+      parsePreferenceDraft(value, response),
+    );
+    applyPreference(response);
+    if (saved) setFields(saved);
+    setRecovered(Boolean(saved));
   }
 
   function applyPreference(response: NotificationPreferenceResponse) {
-    setPreference(response);
-    setEnabled(response.enabled);
-    setSeverities(response.severities ?? []);
-    setChannelTypes(response.channelTypes ?? []);
-    setQuietHoursStart(response.quietHoursStart ?? "");
-    setQuietHoursEnd(response.quietHoursEnd ?? "");
-    setTimezone(response.timezone || "UTC");
-    setCriticalBypassQuietHours(response.criticalBypassQuietHours);
-    setConfigurableRuleAlertsEnabled(response.configurableRuleAlertsEnabled ?? false);
+    preferenceResource.setData(response);
+    setFields(preferenceFields(response));
   }
 
   async function savePreference(event: FormEvent<HTMLFormElement>) {
@@ -192,9 +107,7 @@ export function NotificationPreferenceSettings() {
       setError(t("features.setBothQuietHoursTimesOrClearBoth"));
       return;
     }
-    try {
-      new Intl.DateTimeFormat(undefined, { timeZone: timezone });
-    } catch {
+    if (!isKnownTimezone(timezone)) {
       setError(t("features.chooseAValidIanaTimezone"));
       return;
     }
@@ -202,18 +115,7 @@ export function NotificationPreferenceSettings() {
     setMessage(null);
     setError(null);
     try {
-      const response = await updateNotificationPreference({
-        enabled,
-        severities,
-        channelTypes,
-        quietHoursStart: quietHoursStart || null,
-        quietHoursEnd: quietHoursEnd || null,
-        timezone: timezone.trim() || "UTC",
-        criticalBypassQuietHours,
-        ...(configurableRuleAlertsEnabled !== (preference.configurableRuleAlertsEnabled ?? false)
-          ? { configurableRuleAlertsEnabled }
-          : {}),
-      });
+      const response = await updateNotificationPreference(preferenceRequest(fields, preference));
       applyPreference(response);
       clearScopedDraft(scope);
       setRecovered(false);
@@ -230,15 +132,6 @@ export function NotificationPreferenceSettings() {
     }
   }
 
-  function toggleSelected(
-    value: string,
-    selected: boolean,
-    current: string[],
-    update: (next: string[]) => void,
-  ) {
-    update(selected ? [...new Set([...current, value])] : current.filter((item) => item !== value));
-  }
-
   return (
     <section className="panel notification-channel-panel">
       <div className="section-header">
@@ -247,7 +140,7 @@ export function NotificationPreferenceSettings() {
           <p>
             {preference
               ? t("features.valueRoutingPolicy", { value0: preference.timezone })
-              : preferenceResource.status === "loading"
+              : preferenceResource.status === ResourceStatus.LOADING
                 ? t("features.loadingRoutingPolicy")
                 : t("features.routingPolicyUnavailable")}
           </p>
@@ -282,7 +175,7 @@ export function NotificationPreferenceSettings() {
           <input
             type="checkbox"
             checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
+            onChange={(event) => change({ enabled: event.target.checked })}
           />
           <span>{t("features.deliveryEnabled")}</span>
         </label>
@@ -290,7 +183,7 @@ export function NotificationPreferenceSettings() {
           <input
             type="checkbox"
             checked={configurableRuleAlertsEnabled}
-            onChange={(event) => setConfigurableRuleAlertsEnabled(event.target.checked)}
+            onChange={(event) => change({ configurableRuleAlertsEnabled: event.target.checked })}
             disabled={isBusy || !preference}
           />
           <span>{t("features.notifyForConfigurableRules")}</span>
@@ -304,7 +197,7 @@ export function NotificationPreferenceSettings() {
                 type="checkbox"
                 checked={severities.includes(severity)}
                 onChange={(event) =>
-                  toggleSelected(severity, event.target.checked, severities, setSeverities)
+                  change({ severities: toggled(severities, severity, event.target.checked) })
                 }
               />
               <span>{formatEnum(severity)}</span>
@@ -319,16 +212,12 @@ export function NotificationPreferenceSettings() {
                 type="checkbox"
                 checked={channelTypes.includes(channelType)}
                 onChange={(event) =>
-                  toggleSelected(channelType, event.target.checked, channelTypes, setChannelTypes)
+                  change({ channelTypes: toggled(channelTypes, channelType, event.target.checked) })
                 }
               />
               <span>{formatEnum(channelType)}</span>
               <small>
-                {!isOneOf(channelType, [
-                  NotificationChannelType.WEBHOOK,
-                  NotificationChannelType.EMAIL,
-                  NotificationChannelType.TELEGRAM,
-                ])
+                {!deliverableChannelTypes.includes(channelType)
                   ? t("features.noCurrentDeliveryAdapter")
                   : channels === null
                     ? t("features.availabilityUnknown")
@@ -348,7 +237,7 @@ export function NotificationPreferenceSettings() {
               {t("features.quietHoursStart")}{" "}
               <input
                 value={quietHoursStart}
-                onChange={(event) => setQuietHoursStart(event.target.value)}
+                onChange={(event) => change({ quietHoursStart: event.target.value })}
                 type="time"
               />
             </label>
@@ -356,7 +245,7 @@ export function NotificationPreferenceSettings() {
               {t("features.quietHoursEnd")}{" "}
               <input
                 value={quietHoursEnd}
-                onChange={(event) => setQuietHoursEnd(event.target.value)}
+                onChange={(event) => change({ quietHoursEnd: event.target.value })}
                 type="time"
               />
             </label>
@@ -366,7 +255,7 @@ export function NotificationPreferenceSettings() {
             <input
               list="routing-timezones"
               value={timezone}
-              onChange={(event) => setTimezone(event.target.value)}
+              onChange={(event) => change({ timezone: event.target.value })}
               required
             />
             <datalist id="routing-timezones">
@@ -381,19 +270,23 @@ export function NotificationPreferenceSettings() {
           <input
             type="checkbox"
             checked={criticalBypassQuietHours}
-            onChange={(event) => setCriticalBypassQuietHours(event.target.checked)}
+            onChange={(event) => change({ criticalBypassQuietHours: event.target.checked })}
           />
           <span>{t("features.criticalBypassQuietHours")}</span>
         </label>
         <p className="status-note">
           {enabled
             ? t("features.deliverValueThroughValue", {
-                value0: severities.join(", ") || "no selected severities",
-                value1: channelTypes.join(", ") || "no selected channel types",
+                value0: severities.join(", ") || t("features.noSelectedSeverities"),
+                value1: channelTypes.join(", ") || t("features.noSelectedChannelTypes"),
               })
             : t("features.personalDeliveryDisabled")}{" "}
           {quietHoursStart && quietHoursEnd
-            ? `Quiet ${quietHoursStart}–${quietHoursEnd} in ${timezone}.`
+            ? t("features.quietValueValueInValue", {
+                value0: quietHoursStart,
+                value1: quietHoursEnd,
+                value2: timezone,
+              })
             : t("features.noQuietHours")}{" "}
           {criticalBypassQuietHours
             ? t("features.criticalAlertsCanBypassQuietHours")
@@ -405,6 +298,10 @@ export function NotificationPreferenceSettings() {
       </form>
     </section>
   );
+}
+
+function toggled(current: string[], value: string, selected: boolean) {
+  return selected ? [...new Set([...current, value])] : current.filter((item) => item !== value);
 }
 
 function formatEnum(value: string) {

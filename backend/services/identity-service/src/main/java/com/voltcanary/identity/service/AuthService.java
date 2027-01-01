@@ -16,12 +16,13 @@ import com.voltcanary.identity.dto.RegisterRequest;
 import com.voltcanary.identity.dto.RegisterResponse;
 import com.voltcanary.identity.dto.ResetPasswordRequest;
 import com.voltcanary.identity.exception.AuthenticationFailedException;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import com.voltcanary.identity.repository.RefreshTokenRepository;
 import com.voltcanary.identity.repository.UserRepository;
 import com.voltcanary.identity.security.AuthenticatedUser;
 import com.voltcanary.identity.security.JwtService;
 import com.voltcanary.identity.security.RefreshTokenService;
-import java.time.Instant;
+import java.time.Clock;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,7 @@ public class AuthService {
     private final LoginProtectionService loginProtectionService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final IdentityLifecycleOutboxService identityLifecycleOutboxService;
+    private final Clock clock;
 
     public RegisterResponse register(RegisterRequest request) {
         return registration.register(request);
@@ -63,7 +65,9 @@ public class AuthService {
         AuthenticatedUser user = jwtService.parseBearerToken(authorizationHeader);
         User persistedUser = userRepository
             .findById(user.id())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid access token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN)
+            );
         ensureActive(persistedUser);
         return toMeResponse(persistedUser);
     }
@@ -101,14 +105,16 @@ public class AuthService {
         AuthenticatedUser authenticatedUser = jwtService.parseBearerToken(authorizationHeader);
         User user = userRepository
             .findById(authenticatedUser.id())
-            .orElseThrow(() -> new AuthenticationFailedException("Invalid access token"));
+            .orElseThrow(() ->
+                new AuthenticationFailedException(IdentityMessages.INVALID_ACCESS_TOKEN)
+            );
         ensureActive(user);
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new AuthenticationFailedException("Invalid current password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_CURRENT_PASSWORD);
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
-        user.setUpdatedAt(Instant.now());
+        user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
         return new AuthMessageResponse("password changed");
     }
@@ -151,7 +157,7 @@ public class AuthService {
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AuthenticationFailedException("Invalid email or password");
+            throw new AuthenticationFailedException(IdentityMessages.INVALID_EMAIL_OR_PASSWORD);
         }
     }
 }

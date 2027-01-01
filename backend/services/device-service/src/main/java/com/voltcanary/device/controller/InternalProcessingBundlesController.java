@@ -1,9 +1,9 @@
 package com.voltcanary.device.controller;
 
 import com.voltcanary.device.config.InternalServiceAuth;
-import com.voltcanary.device.dto.ProcessingBundleViews.Entry;
+import com.voltcanary.device.domain.SourceVariable;
+import com.voltcanary.device.domain.StoredProcessingBundle;
 import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeRequest;
-import com.voltcanary.device.dto.ProcessingBundleViews.RuntimeTarget;
 import com.voltcanary.device.service.ProcessingBundleReads;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +28,7 @@ public class InternalProcessingBundlesController {
     }
 
     @GetMapping("/internal/source-processing-bundles")
-    public List<Entry> list(
+    public List<StoredProcessingBundle> list(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String token,
         @RequestParam(value = "after", defaultValue = "" + INITIAL_CURSOR) long after,
         @RequestParam(value = "limit", defaultValue = "" + DEFAULT_BUNDLE_PAGE_SIZE) int limit,
@@ -49,7 +49,7 @@ public class InternalProcessingBundlesController {
     }
 
     @PostMapping("/internal/device-variable-runtime-access")
-    public List<RuntimeTarget> activeBatch(
+    public List<SourceVariable> activeBatch(
         @RequestHeader(value = InternalServiceAuth.HEADER, required = false) String token,
         @RequestBody RuntimeRequest request
     ) {

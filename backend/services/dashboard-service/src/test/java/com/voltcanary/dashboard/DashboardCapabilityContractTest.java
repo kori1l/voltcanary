@@ -97,7 +97,11 @@ class DashboardCapabilityContractTest {
     );
     private final org.springframework.test.web.servlet.MockMvc mvc =
         MockMvcBuilders.standaloneSetup(new DashboardCapabilitiesController(ownership, resolver))
-            .setControllerAdvice(new com.voltcanary.dashboard.controller.DashboardErrorHandler())
+            .setControllerAdvice(
+                new com.voltcanary.dashboard.controller.DashboardErrorHandler(
+                    java.time.Clock.systemUTC()
+                )
+            )
             .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
             .build();
 
