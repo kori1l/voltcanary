@@ -10,8 +10,10 @@ import java.util.Set;
 /** Wire-only projection; canonical requests, review payloads and validation remain unchanged. */
 public final class PrimaryPromptProjection {
 
-    public static final String VERSION = "primary-prompt-v11";
+    public static final String VERSION = "primary-prompt-v12";
     public static final String GUIDANCE =
+        "context.goals states this step's own share of the message. When the message also asks for other results, such as a second device, " +
+        "other steps of the plan produce them: prepare only this share and never return REPLAN_REQUIRED because of the others. " +
         "In workflow.context, a data choice with viewsRef uses the exact views array " +
         "from dashboardViewSets[viewsRef] in that same context. Other choice metadata remains specific to that dataRef. " +
         "In review.base, match both role and fieldKey in currentWidgetInventory when selecting widget keys; join key to definition.widgets.id " +

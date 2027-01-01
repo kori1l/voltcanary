@@ -29,6 +29,15 @@
 - [ ] 3.1 Collect protocol-specific settings via validated forms and secret references. Show pending state until the intended source emits a verified reading.
 - [x] 3.2 Read back device ID, field, units, timestamp and source. Test wrong-device data, offline source, stale reading and reconnection.
 
+  Local update, 2026-12-31. The Configuration panel creates endpoint drafts
+  and completes HTTP polling, Modbus TCP and OPC UA profiles with one metric.
+  `ConnectorSetup.test.tsx`, `ConnectorActivationTest`, `SourceCredentialConfigurationTest`
+  and `ConnectorCredentialGrantsTest` exercise mapping, stale edits, reference
+  validation and deployment scope. `DeviceActivationSummary.test.tsx` and
+  `ConnectionCheckTest` check device, source, revision, freshness and simulation.
+  Raw secrets still require operator provisioning. Keep 3.1 open under the
+  design decision until secure credential entry is qualified.
+
   Evidence, 2026-12-30: `ConnectionCheckTest` (saved settings, offline source and
   its later reading, stale reading, simulator label, another device or source) and
   `TelemetryHistoryAuthorizationTest`. Task 3.1 stays open. Sources with a password
@@ -85,6 +94,12 @@ and channel edit suppression checks passed in the module run.
   live model check, so 6.2 stays open.
 
 - [ ] 6.2 Check a request for another company's data and unsupported failure prediction. Verify no data leak or invented diagnosis.
+
+  Offline update, 2026-12-31. `TelemetryHistoryAuthorizationTest` denies foreign
+  reads before querying. `IntervalExplanationTest` rejects mismatched devices and
+  extended windows. It injects a confident failure forecast into possibleCauses
+  and checks that only localized verification guidance follows the observations.
+  A live refusal in the complete conversation remains unverified.
 
 ## 7. Run both paths through the Gateway with owner readback and real delivery evidence. Record model costs, elapsed time and failures and update current flows.
 

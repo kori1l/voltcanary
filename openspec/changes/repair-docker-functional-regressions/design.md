@@ -241,6 +241,31 @@ the next message creates a fresh graph, with the selected executed review as its
 subject and no dependency on step IDs from the previous plan. Qualify this transition in
 the same conversation, separately from new-conversation draft editing.
 
+The console sends no parent review after a successful execution. A local replay of
+create, confirm, save and edit showed that the new plan then had no dashboard
+subject, so UPDATE_DASHBOARD_DRAFT had no base. The new plan's focus keeps only the
+fact of the latest dashboard receipt. ReviewSubject resolves that fact to its review
+for planner choices and for the draft edit step. It does not write the review into
+the plan focus: the console shows the focused review as the plan's own answer, and
+other skills load it as their base. The subject is marked RECENT_RESULT, so a target
+question about another resource stays valid. If the owner refuses this unselected
+base, planner choices omit it. The draft edit reads it again and returns the exact
+conflict.
+
+DashboardEditAvailability is the single lifecycle rule for planner choices and the
+preparation fence. Previously choices offered REFINE_DASHBOARD_REVIEW for expired,
+failed, running and unknown creations, which the fence always rejected.
+
+A failed step can contain a successful action. Its replacement passed graph checks
+and then failed with REVIEW_ALREADY_DISPATCHED. The graph now treats a step as
+performed when a stored fact comes from its receipt. Reviews that register no
+outputs, such as device groups, store no facts and keep the later receipt fence.
+
+Graph checks run before canonical admission and use the same codes. They separate
+steps invalidated by the proposal from unknown IDs, print a cycle path and name
+uncovered goals. A failed producer remains admissible but is not suggested. Output
+keys and types come from the skill registry. The existing single correction remains.
+
 PostgreSQL enforces the single model default with an immediate partial unique
 index. Hibernate may write the replacement before clearing the previous default.
 Acquire the account's provider row lock before reading or writing its model

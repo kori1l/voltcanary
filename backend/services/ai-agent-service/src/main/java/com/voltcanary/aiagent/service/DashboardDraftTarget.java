@@ -15,6 +15,9 @@ import org.springframework.web.client.RestClient;
 /** Fresh owning-domain draft identity. No model IDs, reconstruction or duplicate composition path. */
 public final class DashboardDraftTarget {
 
+    static final String DASHBOARD_ID = "dashboardId";
+    private static final String DRAFT_ETAG = "draftEtag";
+
     private final RestClient dashboards;
     private final ObjectMapper mapper;
     private final PlanStore reviews;
@@ -30,20 +33,12 @@ public final class DashboardDraftTarget {
         this.reviews = reviews;
     }
 
-    Map<String, Object> load(PlanStore.Stored base, String authorization) {
-        if (
-            base == null || base.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
-        ) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
-        var action = base.plan().actions().getFirst();
-        String id = null;
-        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) id = String.valueOf(
-            action.parameters().get("dashboardId")
-        );
-        if (base.status() == ReviewedPlanStatus.SUCCESS) {
-            id = savedId(base);
-        }
-        if (id == null) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
-        id = UUID.fromString(id).toString();
+    /** The owner's current version together with the exact definition it protects. */
+    record Draft(Map<String, Object> target, JsonNode definition) {}
+
+    /** A dashboard named by the user has no review of ours; the owner's draft is the only base. */
+    Draft read(String dashboardId, String authorization) {
+        String id = UUID.fromString(dashboardId).toString();
         JsonNode draft = PlanningContextRead.read(
             dashboards,
             "/dashboards/" + id + "/draft",
@@ -55,27 +50,57 @@ public final class DashboardDraftTarget {
             !draft.path("definition").isObject() ||
             !draft.path("etag").isTextual()
         ) throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+        return new Draft(
+            Map.of(
+                DASHBOARD_ID,
+                id,
+                DRAFT_ETAG,
+                draft.path("etag").asText(),
+                "baseRevision",
+                draft.path("baseRevision").asInt()
+            ),
+            draft.path("definition")
+        );
+    }
+
+    /** Re-reads the pinned target through the same base that produced it. */
+    Map<String, Object> current(PlanStore.Stored base, Object pinned, String authorization) {
+        if (base != null) return load(base, authorization);
+        if (
+            !(pinned instanceof Map<?, ?> target) ||
+            !(target.get(DASHBOARD_ID) instanceof String id)
+        ) throw IntentPlans.reject("DASHBOARD_DRAFT_INVALID");
+        return read(id, authorization).target();
+    }
+
+    Map<String, Object> load(PlanStore.Stored base, String authorization) {
+        if (
+            base == null || base.plan().actions().size() != DashboardReviewPolicy.ACTION_COUNT
+        ) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        var action = base.plan().actions().getFirst();
+        String id = null;
+        if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) id = String.valueOf(
+            action.parameters().get(DASHBOARD_ID)
+        );
+        if (base.status() == ReviewedPlanStatus.SUCCESS) {
+            id = savedId(base);
+        }
+        if (id == null) throw IntentPlans.reject("EXECUTED_DASHBOARD_BASE_REQUIRED");
+        var draft = read(id, authorization);
         if (base.status() == ReviewedPlanStatus.SUCCESS) {
             if (
                 !mapper
                     .valueToTree(action.parameters().get("definition"))
-                    .equals(draft.path("definition"))
+                    .equals(draft.definition())
             ) throw IntentPlans.conflict("DASHBOARD_BASE_CHANGED_REVIEW_CURRENT_DRAFT");
         } else if (
-            !String.valueOf(action.parameters().get("draftEtag")).equals(
-                draft.path("etag").asText()
+            !String.valueOf(action.parameters().get(DRAFT_ETAG)).equals(
+                draft.target().get(DRAFT_ETAG)
             )
         ) {
             throw IntentPlans.conflict("DASHBOARD_DRAFT_VERSION_CHANGED");
         }
-        return Map.of(
-            "dashboardId",
-            id,
-            "draftEtag",
-            draft.path("etag").asText(),
-            "baseRevision",
-            draft.path("baseRevision").asInt()
-        );
+        return draft.target();
     }
 
     String savedId(PlanStore.Stored review) {
@@ -96,7 +121,7 @@ public final class DashboardDraftTarget {
                     receipt.actionId().equals(action.id()) &&
                     receipt.status() == ActionExecutionStatus.SUCCESS
             )
-            .map(receipt -> receipt.result().get("dashboardId"))
+            .map(receipt -> receipt.result().get(DASHBOARD_ID))
             .filter(id -> id instanceof String || id instanceof UUID)
             .map(id -> UUID.fromString(id.toString()).toString())
             .findFirst()

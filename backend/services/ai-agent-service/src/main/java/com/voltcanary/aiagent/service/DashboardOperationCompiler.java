@@ -48,6 +48,9 @@ final class DashboardOperationCompiler {
     private final List<Map<String, Object>> outcomes = new ArrayList<>();
     private Map<String, Object> intent;
     private boolean reflow;
+    private boolean emptyRequested;
+    /** An edit of a dashboard that is already empty, such as a rename, may leave it empty. */
+    private boolean startedEmpty;
 
     private DashboardOperationCompiler(AuthorizedPlanningContext.Prepared context, String turnId) {
         this.context = context;
@@ -57,6 +60,7 @@ final class DashboardOperationCompiler {
                 "Legacy template must first be selected as a composition"
             );
             intent = copy(previous);
+            startedEmpty = widgets().isEmpty();
         } else {
             intent = new LinkedHashMap<>();
             intent.put("name", context.context().getOrDefault("name", ""));
@@ -101,7 +105,15 @@ final class DashboardOperationCompiler {
         }
         for (var operation : envelope.operations()) compiler.apply(operation);
         int widgetCount = compiler.widgets().size();
-        if (widgetCount == 0) {
+        if (compiler.emptyRequested && widgetCount > 0) {
+            throw new DashboardPreparationRejected(
+                "INVALID_PLAN",
+                "DASHBOARD_EMPTY_CONFLICT",
+                "leave_empty cannot be combined with widgets. Keep only what the user asked for.",
+                true
+            );
+        }
+        if (widgetCount == 0 && !compiler.emptyRequested && !compiler.startedEmpty) {
             throw new DashboardPreparationRejected(
                 "INVALID_PLAN",
                 "DASHBOARD_WIDGETS_EMPTY",
@@ -196,6 +208,7 @@ final class DashboardOperationCompiler {
                 add(panel);
                 references.put(value.id(), (String) panel.get("key"));
             }
+            case DashboardOperation.LeaveEmpty ignored -> emptyRequested = true;
             case DashboardOperation.Place value -> place(value);
             case DashboardOperation.Resize value -> resize(value);
             case DashboardOperation.Presentation value -> {

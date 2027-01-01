@@ -83,7 +83,6 @@ public final class DashboardCompositionCompiler {
         );
         if (
             !(values.get("widgets") instanceof List<?> panels) ||
-            panels.isEmpty() ||
             panels.size() > DashboardCompositionLimits.MAX_WIDGETS
         ) return question(plan, AssistantMessages.SELECT_1_TO_12_WIDGETS.text());
         var widgets = new ArrayList<Map<String, Object>>();

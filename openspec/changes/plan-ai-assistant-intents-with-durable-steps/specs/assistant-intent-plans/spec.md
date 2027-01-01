@@ -21,6 +21,31 @@ The assistant SHALL interpret user intent and continuation through model decisio
 - **WHEN** the user requests device creation, source connection and a dashboard
 - **THEN** the model may propose dependent steps and the server validates their contracts before scheduling
 
+#### Scenario: Several devices named in one sentence
+- **WHEN** the user asks to create several devices and names them in an ordinary sentence
+- **THEN** the plan contains one independent creation step per device with its own goal and review
+- **AND** a dashboard requested for one of them depends only on that device's step
+- **AND** a pasted list with one device per row still uses the single group review
+- **AND** a step prepares only its own goal and does not request another plan because the message names other results
+
+#### Scenario: A purpose does not name the device
+- **WHEN** the user states only what a new device is for, without saying what it is
+- **THEN** the assistant asks what exactly it is and prepares no review
+
+#### Scenario: Question offers choices
+- **WHEN** the assistant asks a question with a list of possible answers
+- **THEN** the console shows every answer under the question and sends the chosen one as the user's message
+- **AND** a chosen device becomes the selected device of that message and of the following turns
+- **AND** choices for devices with the same name show what differs between them, or a short ID when nothing does
+- **AND** text the user has typed but not sent is kept
+- **AND** an expired, cancelled or failed plan offers no answers
+
+#### Scenario: Name is an open decision
+- **WHEN** the user says that the device name is not chosen yet
+- **THEN** the assistant asks for the name and prepares no review until a name is given or the choice is delegated
+- **AND** it answers side questions in the meantime and keeps the values already supplied
+- **AND** a request that merely omits the name still receives a proposed name in its review
+
 #### Scenario: Paraphrased continuation
 - **WHEN** the user refers to an earlier created resource using a different natural-language phrasing
 - **THEN** the model can select a provided confirmed fact without adding a phrase matcher
@@ -51,6 +76,27 @@ Plans SHALL preserve revisions, retained goals, explicit amendments, confirmed f
 #### Scenario: Unknown dependency
 - **WHEN** a dependency has uncertain execution
 - **THEN** downstream composition waits for receipt reconciliation rather than treating the proposed output as real
+
+#### Scenario: Process stops during execution
+- **GIVEN** a confirmed step was dispatched and the process stopped before recording its result
+- **WHEN** the user reloads the conversation after the request lease ends
+- **THEN** the console offers a receipt check for that step
+- **AND** the check reconciles the existing receipt without creating a second result
+
+#### Scenario: Independent steps are confirmed together
+- **GIVEN** two independent steps of one plan each await their own confirmation
+- **WHEN** the user confirms both before either finishes
+- **THEN** both executions may run at the same time and each saves only its own step and receipt
+- **AND** an uncertain or failed execution does not change the other step's result
+- **AND** a message or another plan change still waits until the running confirmations finish
+- **AND** one review is dispatched at most once
+
+#### Scenario: Plan lifetime ends
+- **GIVEN** an unfinished plan has expired and its conversation is still retained
+- **WHEN** the user reloads the conversation
+- **THEN** every reader reports EXPIRED with no answerable question or executable review
+- **AND** the next message starts a new plan while confirmed results are kept
+- **AND** a plan that already succeeded still reports its result
 
 #### Scenario: Plan changes
 - **WHEN** the user amends pending work

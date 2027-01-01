@@ -17,6 +17,11 @@ public final class PrimaryDeviceHttpReads implements PrimaryDeviceReads {
     }
 
     @Override
+    public JsonNode location(UUID locationId, String authorization) {
+        return PlanningContextRead.read(client, "/locations/" + locationId, authorization, true);
+    }
+
+    @Override
     public JsonNode source(UUID deviceId, UUID sourceId, String authorization) {
         return PlanningContextRead.read(
             client,

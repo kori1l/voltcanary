@@ -289,10 +289,9 @@ public class DashboardCompositionPreparation {
             request.deviceIds().stream().anyMatch(java.util.Objects::isNull) ||
             Set.copyOf(request.deviceIds()).size() != request.deviceIds().size() ||
             request.widgets() == null ||
-            request.widgets().isEmpty() ||
             request.widgets().size() > 12
         ) {
-            throw invalid("Choose a name, 1–20 devices and 1–12 widgets");
+            throw invalid("Choose a name, 1–20 devices and up to 12 widgets");
         }
         String period = request.period() == null ? "LAST_24_HOURS" : request.period();
         if (!PERIODS.contains(period)) return question(

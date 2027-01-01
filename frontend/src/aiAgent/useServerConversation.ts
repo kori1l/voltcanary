@@ -39,6 +39,8 @@ import {
 import { saveConversationDraft } from "./conversationDrafts";
 import { answerRequirement, getRequirements, type RequirementSnapshot } from "./conversationApi";
 import { planMutates } from "./planPolicy";
+import { choiceContext } from "./questionChoice";
+import type { QuestionChoice } from "./assistantStates";
 import type { AssistantPhase } from "./AssistantProgress";
 import {
   fresh,
@@ -306,8 +308,10 @@ export function useServerConversation() {
     automatic = false,
     displayText?: string,
     continueStepId?: string,
+    chosen?: QuestionChoice,
   ) {
     let previous = current.current;
+    if (chosen) previous = { ...previous, context: choiceContext(chosen, previous.context) };
     const text = (override ?? previous.draft).trim();
     if (
       !text ||
@@ -384,7 +388,8 @@ export function useServerConversation() {
       if (!active(version, actor)) return;
       if (response.pendingStatus !== ConversationRequestStatus.PENDING) retry.current = null;
       if (response.pendingStatus === ConversationRequestStatus.COMPLETED) {
-        saveConversationDraft(previous.id, "");
+        // An offered choice is sent on its own, so text the user is still typing stays.
+        saveConversationDraft(previous.id, override === undefined ? "" : previous.draft);
         saveConversationDraft("new", "");
       }
       const restored = await hydrate(response, previous);
@@ -612,6 +617,8 @@ export function useServerConversation() {
     draftSaved,
     patch,
     send,
+    choose: (choice: QuestionChoice) =>
+      send(choice.label, false, undefined, undefined, choice),
     recover,
     reload,
     newConversation,

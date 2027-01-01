@@ -79,8 +79,17 @@ final class IntentScenarioSupport {
     final List<String> traceEvents = new ArrayList<>();
     final AssistantTraceRecorder traces = (c, a, s, status, code, duration, details) ->
         traceEvents.add(s + ":" + status);
-    final Map<AgentTool, AtomicInteger> mutations = new HashMap<>();
+    final Map<AgentTool, AtomicInteger> mutations = new java.util.concurrent.ConcurrentHashMap<>();
     final Map<AgentTool, List<String>> outcomes = new HashMap<>();
+    /** The reviewed tool per intent; a scenario may replace one, for example with a read. */
+    final Map<String, AgentTool> tools = new HashMap<>(
+        Map.of(
+            "CREATE_DEVICE",
+            AgentTool.CREATE_DEVICE,
+            "CONNECT_SOURCE",
+            AgentTool.CREATE_DATA_SOURCE
+        )
+    );
     final Set<String> deletedResources = new java.util.HashSet<>();
     final PlanStore reviews;
     final AuthorizedPlanningContext contexts;
@@ -184,6 +193,11 @@ final class IntentScenarioSupport {
                     "deviceId",
                     action.parameters().get("deviceId")
                 );
+                // An update keeps the identity of the draft it was reviewed against.
+                if (action.tool() == AgentTool.UPDATE_DASHBOARD_DRAFT) result.put(
+                    key,
+                    action.parameters().get("dashboardId")
+                );
                 if (action.parameters().containsKey("name")) result.put(
                     "name",
                     action.parameters().get("name")
@@ -284,11 +298,10 @@ final class IntentScenarioSupport {
         OrchestrationPorts.Session checked
     ) {
         UUID id = UUID.randomUUID();
-        AgentTool tool = switch (skill.intentId()) {
-            case "CREATE_DEVICE" -> AgentTool.CREATE_DEVICE;
-            case "CONNECT_SOURCE" -> AgentTool.CREATE_DATA_SOURCE;
-            default -> AgentTool.CREATE_DASHBOARD;
-        };
+        AgentTool tool = tools.getOrDefault(
+            skill.intentId(),
+            AgentTool.CREATE_DASHBOARD
+        );
         Map<String, Object> parameters = mapper.convertValue(
             command.payload(),
             new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
@@ -298,7 +311,7 @@ final class IntentScenarioSupport {
             tool,
             skill.intentId(),
             "fixture reviewed command",
-            true,
+            !tool.readsForConversation(),
             parameters
         );
         var plan = new AgentPlan(
@@ -320,7 +333,7 @@ final class IntentScenarioSupport {
             saved.version(),
             saved.digest(),
             List.of(action.id()),
-            true
+            action.requiresConfirmation()
         );
         String key = skill.outputs().getFirst().key();
         PlanningResourceKind kind = key.equals("deviceId")

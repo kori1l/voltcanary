@@ -86,6 +86,25 @@ class ConnectorActivationTest {
     }
 
     @Test
+    void completesHttpDraftWithOnlyAGrantReferenceAndMetricPath() {
+        var draft = request(DataSourceProtocol.HTTP_POLLING, Map.of("url", "https://meter/read"), Map.of(), Map.of());
+        var id = service.create(owner, device.getId(), draft).id();
+        var configured = request(DataSourceProtocol.HTTP_POLLING,
+            Map.of("url", "https://meter/read", "pollInterval", "5s",
+                "credentialHeaders", Map.of("Authorization", "sensor")),
+            Map.of("metrics", Map.of("temperature", "data.temp")), Map.of("sensor", "credential:meter"));
+        long revision = saved.get().runtimeConfigVersion();
+        var response = service.update(owner, device.getId(), id, configured, revision);
+        assertThatThrownBy(() -> service.update(owner, device.getId(), id, configured, revision))
+            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        verify(sources, times(2)).save(any(DataSource.class));
+        assertThat(response.id()).isEqualTo(id);
+        assertThat(response.status()).isEqualTo(SourceStatus.ACTIVE);
+        assertThat(response.credentialReferences()).isEqualTo(configured.credentialReferences());
+        assertThat(response.mapping()).isEqualTo(configured.mapping());
+    }
+
+    @Test
     void repeatedRequestKeyReturnsTheSourceItAlreadyCreated() {
         var request = request(DataSourceProtocol.HTTP_POLLING, Map.of("url", "http://meter/read"), Map.of(), Map.of());
         var first = service.create(owner, device.getId(), request, "row-1");

@@ -5,6 +5,7 @@ import com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Availability;
 import com.voltcanary.aiagent.domain.LatestTelemetryEvidence.Freshness;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
+import com.voltcanary.common.events.telemetry.GpsMetrics;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 public final class LatestTelemetryRead {
 
     public static final Duration STALE_AFTER = Duration.ofMinutes(10);
+    private static final double STANDING_SPEED_KMH = 0;
     private final PrimaryTelemetryReads owner;
     private final Clock clock;
 
@@ -94,6 +96,7 @@ public final class LatestTelemetryRead {
             "latestTelemetry",
             evidence,
             "summary",
+            motion(metric, value, freshness) +
             String.format(
                 Locale.ROOT,
                 AssistantMessages.LATEST_TELEMETRY_READING.text(),
@@ -105,5 +108,21 @@ public final class LatestTelemetryRead {
                 freshnessText
             )
         );
+    }
+
+    /** Says in words what a measured speed means; other metrics have no such reading. */
+    private static String motion(String metric, double value, Freshness freshness) {
+        if (!GpsMetrics.SPEED_KEY.equals(metric) || value < STANDING_SPEED_KMH) return "";
+        boolean standing = value == STANDING_SPEED_KMH;
+        var message = switch (freshness) {
+            case FRESH -> standing
+                ? AssistantMessages.VEHICLE_STANDING_NOW
+                : AssistantMessages.VEHICLE_MOVING_NOW;
+            case STALE -> standing
+                ? AssistantMessages.VEHICLE_STANDING_THEN
+                : AssistantMessages.VEHICLE_MOVING_THEN;
+            case FUTURE -> null;
+        };
+        return message == null ? "" : message.text() + "\n";
     }
 }

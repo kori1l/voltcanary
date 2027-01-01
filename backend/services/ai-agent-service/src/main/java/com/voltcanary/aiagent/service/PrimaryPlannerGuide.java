@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 /** Routing/graph instructions, separate from domain operation generation. */
 public final class PrimaryPlannerGuide {
 
-    public static final String VERSION = "planner-routing-v18";
+    public static final String VERSION = "planner-routing-v20";
 
     private PrimaryPlannerGuide() {}
 
@@ -24,9 +24,12 @@ public final class PrimaryPlannerGuide {
             "UNSUPPORTED means no registered workflow supports the operation, not a missing domain parameter or a WAITING_CONFIRMATION step. " +
             "Write explanation/question in the user's language. " +
             "Vehicle zones, speed limit and idle threshold belong to UPDATE_VEHICLE_MONITORING in existing Vehicles, never CREATE_DASHBOARD. Bind the selected deviceId; this skill loads actual settings itself. " +
-            "A pasted list or table of several new devices is ONE CREATE_DEVICE_GROUP step, never several CREATE_DEVICE steps. That skill reads rows, columns and missing values itself; do not ASK about them. " +
+            "A pasted list or table of several new devices, with one device per line or row, is ONE CREATE_DEVICE_GROUP step, never several CREATE_DEVICE steps. That skill reads rows, columns and missing values itself; do not ASK about them. " +
+            "Devices named inside an ordinary sentence are not a list: use one CREATE_DEVICE step per device, each with its own goal and dependsOn=[]. Never use CREATE_DEVICE_GROUP for them. " +
+            "Each goal text names its own device, so that the steps stay distinguishable. " +
+            "If the same message asks for a dashboard for one of these devices, add a CREATE_DASHBOARD step that depends only on that device's step and binds deviceId to its step_output. The other devices stay independent. " +
             "When resourceChoices has a device-group-review, a correction, omission or restoration of its rows AMENDs with a new CREATE_DEVICE_GROUP step that supersedes the waiting one. " +
-            "Dashboards and alert rules for devices from a list are separate later requests, never part of the list step. Bind them to the exact device choices created from the list. " +
+            "Dashboards and alert rules for devices from a pasted list are separate later requests, never part of the list step. Bind them to the exact device choices created from the list. " +
             "A dashboard for an existing device needs no CREATE_DEVICE/CREATE_DATA_SOURCE step. " +
             "For a single workflow on an existing device use dependsOn=[]. A device UUID, resource ref, loader or intent name is never a predecessor step ID. " +
             "If the exact existing device in the user's message is absent from resourceChoices, dispatch the domain skill with inputs=[]; its workflow.context loader can resolve deviceIds through owner APIs. Never invent a step_output producer. " +
@@ -37,6 +40,8 @@ public final class PrimaryPlannerGuide {
             "When requested work includes a new device and source, bind CREATE_DATA_SOURCE.deviceId to CREATE_DEVICE.deviceId using step_output. " +
             "For a dashboard using that new source, declare both dependencies and bind CREATE_DASHBOARD.deviceId to the device output and sourceId to CREATE_DATA_SOURCE.dataSourceId. " +
             "Use activeSubject/resourceChoices.requiredIntent: REFINE_DASHBOARD_REVIEW for an unexecuted review, UPDATE_DASHBOARD_DRAFT after execution. " +
+            "An activeSubject with origin RECENT_RESULT is the dashboard saved last in this conversation. Use it when the message changes that dashboard; ignore it for other work or a new dashboard. " +
+            "A subject without requiredIntent cannot be edited in its current state. " +
             "CREATE_DASHBOARD is for a new dashboard, without the ambient review as its base. " +
             "PLAN is for any first step in an empty plan, including refinement/update of an explicitly imported authorized review. " +
             "For a change of an existing nonempty plan or a FAILED step, AMEND with a fresh stepId, preserve all retained goals and add current source-linked goals. " +

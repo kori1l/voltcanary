@@ -175,6 +175,20 @@ Endpoint-only HTTP polling, Modbus TCP and OPC UA drafts remain disabled
 until the profile is complete. Invalid profiles return HTTP 400. A complete
 edit respects an explicit owner disable.
 
+The connector form sends the optional PATCH query parameter
+`expectedConfigVersion` as the unchanged decimal revision of the draft.
+The owner checks it under the source lock before applying changes. A stale
+revision returns 409 `STALE_CONNECTOR_PROFILE`. Reload the source and review
+the new settings before resubmitting.
+
+Values in `credentialReferences` must start with `credential:` or `vault://`.
+The identifier starts with an ASCII letter or digit and may include letters,
+digits, dots, underscores, slashes and hyphens (255 characters maximum).
+References are visible in source configuration. Enter only identifiers supplied
+by the deployment operator. [Ingestion grants](../operations/ingestion-connectors.md)
+bind each to an account, source UUID and endpoint. Saving a reference grants
+no access by itself.
+
 The database stores explicit `source_id`, `source_type`, `protocol`,
 `connection_ref`, `enabled`, `status`, `last_seen_at`, and `credentials_ref`
 fields. `source_id` is unique per device.

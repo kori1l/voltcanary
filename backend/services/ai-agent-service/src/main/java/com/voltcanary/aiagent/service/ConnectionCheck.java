@@ -99,20 +99,28 @@ public final class ConnectionCheck {
     }
 
     private List<Reading> readings(UUID device, UUID source, long version, String authorization) {
+        if (version <= 0) throw new IllegalStateException("Invalid source revision");
         var evidence = telemetry.source(device, source, version, authorization);
         if (
             evidence == null ||
             !device.toString().equals(evidence.path("deviceId").asText()) ||
             !source.toString().equals(evidence.path("dataSourceId").asText()) ||
+            !Long.toString(version).equals(evidence.path("configVersion").textValue()) ||
             !evidence.path("readings").isArray()
         ) throw new IllegalStateException("Source evidence does not match the request");
         return StreamSupport.stream(evidence.path("readings").spliterator(), false)
             .map(ConnectionCheck::reading)
+            .filter(value -> !value.recordedAt().isAfter(clock.instant()))
             .sorted(Comparator.comparing(Reading::recordedAt).reversed())
             .toList();
     }
 
     private static Reading reading(JsonNode value) {
+        if (
+            value.path("metric").asText("").isBlank() ||
+            !value.path("value").isNumber() ||
+            !Double.isFinite(value.path("value").doubleValue())
+        ) throw new IllegalStateException("Invalid source reading");
         return new Reading(
             value.path("metric").asText(),
             value.path("value").doubleValue(),

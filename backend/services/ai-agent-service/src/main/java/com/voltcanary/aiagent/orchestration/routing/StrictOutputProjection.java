@@ -9,7 +9,9 @@ import java.util.Set;
 /** Provider subset derived from the canonical schema. Free JSON is explicitly JSON-encoded on the wire. */
 public final class StrictOutputProjection {
 
-    public static final String VERSION = "strict-projection-v2";
+    public static final String VERSION = "strict-projection-v3";
+    private static final String INVALID_VALUE = "STRICT_JSON_VALUE_INVALID";
+    private static final String STRUCTURED_JSON_STARTS = "{[\"";
     private final ObjectMapper mapper;
     private final JsonNode canonical;
 
@@ -130,19 +132,11 @@ public final class StrictOutputProjection {
             return decode(canonical.at(ref.substring(1)), value, depth + 1);
         }
         if (free(schema)) {
-            if (!value.isTextual()) throw new ModelRouting.Stop("STRICT_JSON_VALUE_INVALID");
-            try (var parser = mapper.getFactory().createParser(value.asText())) {
-                parser.enable(
-                    com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION
-                );
-                JsonNode decoded = mapper.readTree(parser);
-                if (decoded == null || parser.nextToken() != null) throw new ModelRouting.Stop(
-                    "STRICT_JSON_VALUE_INVALID"
-                );
-                return decoded;
-            } catch (java.io.IOException invalid) {
-                throw new ModelRouting.Stop("STRICT_JSON_VALUE_INVALID");
-            }
+            if (!value.isTextual()) throw new ModelRouting.Stop(INVALID_VALUE);
+            var decoded = json(value.asText());
+            if (decoded != null) return decoded;
+            if (plainText(schema, value.asText())) return value.deepCopy();
+            throw new ModelRouting.Stop(INVALID_VALUE);
         }
         for (String union : List.of("oneOf", "anyOf"))
             if (schema.has(union)) {
@@ -175,6 +169,30 @@ public final class StrictOutputProjection {
             return result;
         }
         return value.deepCopy();
+    }
+
+    private JsonNode json(String text) {
+        try (var parser = mapper.getFactory().createParser(text)) {
+            parser.enable(
+                com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION
+            );
+            JsonNode decoded = mapper.readTree(parser);
+            return parser.nextToken() == null ? decoded : null;
+        } catch (java.io.IOException invalid) {
+            return null;
+        }
+    }
+
+    /**
+     * Providers sometimes send a plain word such as VEHICLE without its JSON quotes. Its meaning is unambiguous where
+     * any JSON value is allowed; canonical and registered validation still decides whether the text itself is allowed.
+     */
+    private static boolean plainText(JsonNode schema, String text) {
+        return (
+            !schema.has("type") &&
+            !text.isBlank() &&
+            STRUCTURED_JSON_STARTS.indexOf(text.strip().charAt(0)) < 0
+        );
     }
 
     private boolean matches(JsonNode schema, JsonNode value) {

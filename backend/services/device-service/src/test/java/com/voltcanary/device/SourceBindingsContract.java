@@ -1357,7 +1357,7 @@ abstract class SourceBindingsContract extends SignedUserTest {
             external,
             Map.of("telemetryPolicy", Map.of("fields", List.of(door, text, numeric))),
             Map.of("host", "private-adapter-host"),
-            Map.of("auth", "private-reference"),
+            Map.of("auth", "credential:private-reference"),
             "default"
         );
     }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Command;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Manifest;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.PlannerResponse;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.StepResponse;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext.Scope;
@@ -44,6 +45,15 @@ public final class OrchestrationPorts {
             Session session,
             boolean nameRequested
         );
+    }
+
+    /**
+     * Prepares offered choices for storage: lasting resource identifiers instead of references
+     * that end with the turn, and names that the user can tell apart.
+     */
+    @FunctionalInterface
+    public interface QuestionChoices {
+        Question present(Question question, IntentPlans.Token token, String stepId, Session session);
     }
 
     public record Prepared(IntentPlans.Review review, List<IntentPlans.Output> outputs) {

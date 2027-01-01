@@ -90,14 +90,21 @@ export interface CreateDeviceRequest {
   metadata?: Record<string, unknown> | null;
 }
 
-export interface CreateDataSourceRequest {
+export interface SourceProfile {
+  mapping?: Record<string, unknown>;
+  adapterConfig?: Record<string, unknown>;
+  credentialReferences?: Record<string, string>;
+  homeRegion?: string | null;
+}
+export interface CreateDataSourceRequest extends SourceProfile {
   sourceType: string;
   protocol: string;
   externalId: string;
 }
 
-export interface DataSource {
-  mapping?: Record<string, unknown>;
+export interface DataSource extends SourceProfile {
+  configVersion?: string;
+  status?: import("./sourceConnection").SourceStatus;
   id: string;
   deviceId: string;
   sourceType: string;
@@ -283,8 +290,12 @@ export function updateDataSource(
   deviceId: string,
   dataSourceId: string,
   request: CreateDataSourceRequest,
+  expectedConfigVersion?: string,
 ) {
-  return apiRequest<DataSource>(`/devices/${deviceId}/data-sources/${dataSourceId}`, {
+  const query = expectedConfigVersion
+    ? `?expectedConfigVersion=${encodeURIComponent(expectedConfigVersion)}`
+    : "";
+  return apiRequest<DataSource>(`/devices/${deviceId}/data-sources/${dataSourceId}${query}`, {
     method: "PATCH",
     body: JSON.stringify(request),
   });

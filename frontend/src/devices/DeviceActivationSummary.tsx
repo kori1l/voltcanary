@@ -5,9 +5,14 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { SectionFeedback } from "../components/SectionFeedback";
 import { useSectionResource } from "../components/useSectionResource";
-import { getLatestTelemetry, type LatestTelemetry } from "../telemetry/telemetryApi";
+import { checkSource, connectorSchema, SourceKind, SourceProtocol } from "./sourceConnection";
+
 import { getSimulationStatus, type SimulationRun } from "../simulation/simulationApi";
 import type { DataSource, Device } from "./devicesApi";
+
+const POLL_INTERVAL_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const AUTO_CHECK_WINDOW_MS = 60_000;
 
 export function activationRoute(deviceId: string, sourceId: string) {
   return `/devices/${deviceId}?tab=overview&setup=activation&dataSourceId=${encodeURIComponent(sourceId)}`;
@@ -22,37 +27,34 @@ export function DeviceActivationSummary({
   run?: SimulationRun;
 }) {
   const { t } = useTranslation();
-  const scope = `${device.id}:${source.id}`;
-  const telemetry = useSectionResource<LatestTelemetry | null>(scope);
+  const scope = `${device.id}:${source.id}:${source.configVersion}:${source.status}`;
+  const telemetry = useSectionResource<Awaited<ReturnType<typeof checkSource>>>(scope);
   const simulator = useSectionResource<SimulationRun>(scope);
-  const simulatorSource = source.sourceType === "SIMULATOR";
+  const simulatorSource = source.sourceType === SourceKind.Simulator;
   const [stopped, setStopped] = useState(false);
-  const observed =
-    telemetry.data &&
-    Number.isFinite(Date.parse(telemetry.data.timestamp)) &&
-    Object.keys(telemetry.data.readings ?? {}).length > 0;
+  const latest = telemetry.status === "ready" ? telemetry.data : null;
+  const observed = latest && !latest.stale;
   const measured = useRef(false);
   measured.current = Boolean(observed);
-  const reading = useRef(false);
+
   const request = useRef<AbortController | null>(null);
   async function refresh() {
-    if (reading.current) return;
-    reading.current = true;
+    if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       await Promise.allSettled([
         telemetry.load(
           async () => {
             try {
-              return await getLatestTelemetry(device.id, controller.signal);
+              return await checkSource(device.id, source, controller.signal);
             } catch (error) {
               if (error instanceof ApiError && error.status === HttpStatus.NOT_FOUND) return null;
               throw error;
             }
           },
-          (data) => !data || !Object.keys(data.readings ?? {}).length,
+          (data) => !data,
         ),
         ...(simulatorSource
           ? [simulator.load(() => getSimulationStatus(device.id, controller.signal))]
@@ -60,7 +62,7 @@ export function DeviceActivationSummary({
       ]);
     } finally {
       window.clearTimeout(timeout);
-      reading.current = false;
+      if (request.current === controller) request.current = null;
     }
   }
   useEffect(() => {
@@ -70,19 +72,23 @@ export function DeviceActivationSummary({
     void refresh();
     const started = Date.now();
     const interval = window.setInterval(() => {
-      if (Date.now() - started >= 60_000) {
+      if (Date.now() - started >= AUTO_CHECK_WINDOW_MS) {
         setStopped(true);
         window.clearInterval(interval);
         return;
       }
       if (!document.hidden && !measured.current) void refresh();
-    }, 5_000);
+    }, POLL_INTERVAL_MS);
     return () => {
       window.clearInterval(interval);
       request.current?.abort();
+      request.current = null;
     };
   }, [scope]);
-  const base = new URL(import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080");
+  const base = new URL(
+    import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080",
+    window.location.origin,
+  );
   base.username = "";
   base.password = "";
   base.search = "";
@@ -90,7 +96,9 @@ export function DeviceActivationSummary({
   const endpoint = `${base.toString().replace(/\/$/, "")}/ingestion/readings`;
   const sample = JSON.stringify(
     {
-      ...(source.protocol === "MQTT" ? {} : { deviceId: device.id, sourceId: source.externalId }),
+      ...(source.protocol === SourceProtocol.Mqtt
+        ? {}
+        : { deviceId: device.id, sourceId: source.externalId }),
       timestamp: "<ISO-8601 UTC timestamp>",
       metrics: { activePowerW: 120 },
     },
@@ -110,13 +118,17 @@ export function DeviceActivationSummary({
       </p>
       <p role="status">
         {observed
-          ? t("devices.deviceMeasurementObservedValue", { value0: telemetry.data!.timestamp })
-          : telemetry.status === "no-access"
-            ? t("devices.measurementAccessUnavailable")
-            : t("devices.awaitingFirstConfirmedMeasurement")}
-      </p>
-      <p className="muted-text">
-        {t("devices.latestTelemetryIsDeviceScopedThisEndpointCannotProveWhich")}
+          ? t(simulatorSource ? "devices.simulatedReading" : "devices.sourceReading", {
+              time: latest.recordedAt,
+              metric: latest.metric,
+              value: latest.value,
+              unit: latest.unit ?? "",
+            })
+          : latest?.stale
+            ? t("devices.oldSourceReading", { time: latest.recordedAt })
+            : telemetry.status === "no-access"
+              ? t("devices.measurementAccessUnavailable")
+              : t("devices.awaitingFirstConfirmedMeasurement")}
       </p>
       <SectionFeedback
         resource={telemetry}
@@ -159,10 +171,18 @@ export function DeviceActivationSummary({
             {t("devices.openSimulatorControls")}
           </Link>
         </>
+      ) : connectorSchema.safeParse(source.protocol).success ? (
+        !observed && <p>{t("devices.checkProfile")}</p>
       ) : (
         <>
-          <h3>{source.protocol === "MQTT" ? "MQTT sender" : "API sender"}</h3>
-          {source.protocol === "MQTT" ? (
+          <h3>
+            {t(
+              source.protocol === SourceProtocol.Mqtt
+                ? "devices.mqttSenderHeading"
+                : "devices.apiSenderHeading",
+            )}
+          </h3>
+          {source.protocol === SourceProtocol.Mqtt ? (
             <>
               <p>
                 {t("devices.useTheAdministratorProvidedBrokerAndMqttAuthorizationSettingsBroker")}

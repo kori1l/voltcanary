@@ -144,6 +144,51 @@ class PrimaryStrictOutputTest {
     }
 
     @Test
+    void plainWordForAnyJsonValueIsTextButBrokenStructuresAreRejected() throws Exception {
+        var projection = new StrictOutputProjection(
+            mapper,
+            mapper.readTree(
+                """
+                {"type":"object","properties":{"value":{},"arguments":{"type":"object"}},
+                "required":["value"],"additionalProperties":false}
+                """
+            )
+        );
+        var expected = java.util.Map.of(
+            "VEHICLE",
+            "\"VEHICLE\"",
+            "\"VEHICLE\"",
+            "\"VEHICLE\"",
+            "6f49f9b4-a678-4c1c-b89f-cf21de7da259",
+            "\"6f49f9b4-a678-4c1c-b89f-cf21de7da259\"",
+            "12.5",
+            "12.5",
+            "true",
+            "true",
+            "{\"a\":1}",
+            "{\"a\":1}"
+        );
+        for (var entry : expected.entrySet()) assertEquals(
+            mapper.readTree(entry.getValue()),
+            projection.normalize(wire("value", entry.getKey())).path("value")
+        );
+        for (String broken : List.of("", " ", "{\"a\":", "[1", "\"open", "{\"a\":1,\"a\":2}")) assertThrows(
+            ModelRouting.Stop.class,
+            () -> projection.normalize(wire("value", broken)),
+            broken
+        );
+        assertThrows(ModelRouting.Stop.class, () ->
+            projection.normalize(wire("arguments", "VEHICLE"))
+        );
+    }
+
+    private JsonNode wire(String field, String text) {
+        var wire = mapper.createObjectNode();
+        wire.putObject("proposal").put(field, text);
+        return wire;
+    }
+
+    @Test
     void configuredModesAreExplicitAndRefusalTruncationAndMalformedOutputDoNotDowngrade() throws Exception {
         var config = new AiModelConfig();
         config.setModelId("pinned-fixture");

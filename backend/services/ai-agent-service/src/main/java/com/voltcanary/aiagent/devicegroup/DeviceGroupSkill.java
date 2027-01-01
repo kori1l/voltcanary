@@ -168,7 +168,7 @@ public final class DeviceGroupSkill {
             "device-group",
             VERSION,
             INTENT,
-            "Create SEVERAL new devices from a list or table pasted by the user, with optional source connections, in one review. Also corrects, omits or restores rows of that unexecuted list. Use CREATE_DEVICE for one device.",
+            "Create SEVERAL new devices from a pasted list or table, one device per row, with optional source connections, in one review. Also corrects, omits or restores its rows. Use CREATE_DEVICE for one device and for each device named in a sentence.",
             List.of(AssistantProtocol.VERSION),
             INPUT_SCHEMA,
             OUTPUT_SCHEMA,

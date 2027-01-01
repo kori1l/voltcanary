@@ -22,6 +22,7 @@ import com.voltcanary.aiagent.orchestration.contract.ModelOutputMode;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
 import com.voltcanary.aiagent.orchestration.contract.PlannerDecision;
+import com.voltcanary.aiagent.orchestration.contract.ProtocolValidator;
 import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.orchestration.contract.UnknownPriceBehavior;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
@@ -457,9 +458,8 @@ class SkillContextScenarioTest {
                 Set.of()
             )
         );
-        assertEquals(
-            "UNKNOWN_QUESTION_FIELD",
-            assertThrows(IllegalArgumentException.class, () ->
+        assertTrue(
+            assertThrows(ProtocolValidator.RegisteredViolation.class, () ->
                 registry.validateStep(
                     reply,
                     f.mapper.valueToTree(
@@ -476,7 +476,10 @@ class SkillContextScenarioTest {
                     f.skills.authorized(),
                     Set.of()
                 )
-            ).getMessage()
+            )
+                .locations()
+                .toString()
+                .contains("UNKNOWN_QUESTION_FIELD")
         );
         assertEquals(
             LanguageFixtures.text(

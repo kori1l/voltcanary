@@ -37,6 +37,7 @@ class ExplicitDashboardLookupTest {
     }
     private static final String AUTHORIZATION = "Bearer fixture";
     private static final String PLANNER_RESPONSE = "plannerResponse";
+    private static final String NAME = "Night shift";
     private static final String DECISIONS = "/$defs/plannerResponse/properties/decision/enum";
     private final ObjectMapper mapper = new ObjectMapper();
     private final ProtocolValidator validator = new ProtocolValidator(mapper);
@@ -81,14 +82,35 @@ class ExplicitDashboardLookupTest {
     }
 
     @Test
-    void existingDashboardDoesNotBlockTheExistingEditPath() throws Exception {
-        expectRead().andRespond(withSuccess(
-            mapper.writeValueAsString(Map.of("dashboard", Map.of("id", DASHBOARD_ID))),
-            MediaType.APPLICATION_JSON
-        ));
-        assertThat(context.dashboardLookup(MESSAGE, AUTHORIZATION)).isEmpty();
+    void theOwnersPermissionDecidesWhetherAFoundDashboardMayBeEdited() throws Exception {
+        expectRead().andRespond(found(List.of("view", "edit")));
+        expectRead().andRespond(found(List.of("view")));
+        var editable = context.dashboardLookup(MESSAGE, AUTHORIZATION).orElseThrow();
+        var readOnly = context.dashboardLookup(MESSAGE, AUTHORIZATION).orElseThrow();
+
+        assertThat(editable.outcome()).isEqualTo(ExplicitDashboardLookup.Outcome.AVAILABLE);
+        assertThat(editable.name()).isEqualTo(NAME);
+        assertThat(editable.evidence(mapper).properties().path("requiredIntent").asText())
+            .isEqualTo(DashboardSkillContract.UPDATE);
+        assertThat(readOnly.outcome()).isEqualTo(ExplicitDashboardLookup.Outcome.READ_ONLY);
+        assertThat(readOnly.evidence(mapper).properties().has("requiredIntent")).isFalse();
         assertThat(context.dashboardLookup(fixture("withoutId"), AUTHORIZATION)).isEmpty();
         server.verify();
+    }
+
+    private org.springframework.test.web.client.ResponseCreator found(List<String> permissions)
+        throws Exception {
+        return withSuccess(
+            mapper.writeValueAsString(
+                Map.of(
+                    "dashboard",
+                    Map.of("id", DASHBOARD_ID, "name", NAME),
+                    "permissions",
+                    permissions
+                )
+            ),
+            MediaType.APPLICATION_JSON
+        );
     }
 
     private org.springframework.test.web.client.ResponseActions expectRead() {

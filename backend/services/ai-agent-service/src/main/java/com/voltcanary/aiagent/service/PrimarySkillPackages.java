@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.ScopedDomainContextLoaders;
 import com.voltcanary.aiagent.devicegroup.DeviceGroupSkill;
 import com.voltcanary.aiagent.domain.DashboardOperationValues;
+import com.voltcanary.aiagent.domain.ExplicitDashboardLookup;
 import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.orchestration.context.ContextLoaderIds;
 import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
@@ -84,6 +85,10 @@ public final class PrimarySkillPackages {
             boolean dashboard = DashboardSkillContract.supports(id);
             String version = dashboard ? DashboardSkillContract.VERSION : "1";
             var fields = fields(tool);
+            if (id.equals(DashboardSkillContract.UPDATE)) fields.put(
+                ExplicitDashboardLookup.TARGET_FIELD,
+                ExplicitDashboardLookup.TARGET_TYPE
+            );
             if (dashboard && !id.equals(DashboardSkillContract.CREATE)) fields.put(
                 "widgetKeys",
                 "array"

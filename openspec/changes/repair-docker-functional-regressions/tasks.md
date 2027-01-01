@@ -55,11 +55,20 @@ The change is not archived while task 2.3 remains open.
 - [x] 1.10 Pin the UTC SQL timestamp convention in Docker Java processes and Maven test forks; retain all 2400 points across the DST-boundary regression.
 - [x] 1.11 Repair browser-discovered fleet glyph disposal, agenda action visibility, operation-title search and saved-outcome draft guarding; qualify together.
 
+- [x] 1.12 Answer conversation reads in the turn that asked them, rename a dashboard stated by its ID, support an explicitly empty dashboard, restrict question fields to registered parameters and keep the planner request within the model context. Qualify with READ-01, DASH-01, ASK-02 and PLAN-01 on a real model. The [recorded passes](../plan-ai-assistant-intents-with-durable-steps/tasks.md) of 2026-12-31 and 2027-01-01 cover all four cases.
+
 ## 2. Combined qualification
 
 - [x] 2.1 Run affected backend checks and repository/OpenSpec checks after the implementation batch.
 - [x] 2.2 Repeat Docker source/import/simulator, ML lifecycle, identity and enabled AI scenarios; inspect outboxes and runtime errors.
 - [ ] 2.3 Verify desktop/mobile affected UI including real AI-assisted workflows and record query-plan improvement, failures, passes and explicit limitations in the current system report and contracts.
+
+Tasks 4.3, 4.8, 4.11 and 4.12, 2026-12-31: the local parts are implemented.
+DashboardCreationEditScenarioTest runs create, confirm, save and two later edits
+through the composed planner runtime with a scripted provider and owner HTTP.
+PlannerGraphFeedbackTest compares each correction code with graph admission. The
+checkboxes stay open for the real-model repeat, which was not run. Use that repeat
+with desktop and mobile evidence for 2.3.
 
 Task 2.3: query-plan evidence, API regression results and the report are recorded.
 Desktop/mobile ordinary UI acceptance passed through the in-app browser on

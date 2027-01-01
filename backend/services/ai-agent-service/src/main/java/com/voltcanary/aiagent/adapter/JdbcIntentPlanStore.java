@@ -31,6 +31,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -224,19 +225,33 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 now()
             );
         } else state = read(owner, seed.planId());
-        if (state.revision() != expected) throw conflict("REVISION_CHANGED");
+        if (state.revision() != expected) throw conflict(REVISION_CHANGED);
         if (!state.expiresAt().isAfter(clock.instant())) throw new IntentPlans.Rejected(
             HttpStatus.GONE.value(),
             "PLAN_EXPIRED"
         );
         var pending = jdbc.query(
-            "select request_id,lease_until from ai_orchestration_requests where plan_id=? and status=?",
+            "select request_id,lease_until,request_kind from ai_orchestration_requests where plan_id=? and status=?",
             (row, index) ->
-                new Pending(row.getObject(1, UUID.class), row.getTimestamp(2).toInstant()),
+                new Pending(
+                    row.getObject(1, UUID.class),
+                    row.getTimestamp(2).toInstant(),
+                    OrchestrationRequestKind.fromStored(row.getString(3))
+                ),
             seed.planId(),
             OrchestrationRequestStatus.PENDING.name()
         );
+        var parallel = new HashSet<UUID>();
         for (var item : pending) {
+            // Each confirmation owns one reviewed step, so independent steps may execute together.
+            if (
+                kind == OrchestrationRequestKind.CONFIRMATION &&
+                item.kind() == OrchestrationRequestKind.CONFIRMATION &&
+                item.until().isAfter(clock.instant())
+            ) {
+                parallel.add(item.id());
+                continue;
+            }
             if (!interrupt && item.until().isAfter(clock.instant())) throw conflict(
                 "TURN_IN_PROGRESS"
             );
@@ -261,14 +276,13 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 OrchestrationRequestStatus.UNKNOWN.name()
             );
         }
-        if (
-            jdbc.queryForObject(
-                "select count(*) from ai_conversation_requests where conversation_id=? and status=?",
-                Long.class,
-                state.conversationId(),
-                ConversationRequestStatus.PENDING.name()
-            ) > NO_MATCHING_ROWS
-        ) throw conflict("CONVERSATION_BUSY");
+        var busy = jdbc.query(
+            "select request_id from ai_conversation_requests where conversation_id=? and status=?",
+            (row, index) -> row.getObject(1, UUID.class),
+            state.conversationId(),
+            ConversationRequestStatus.PENDING.name()
+        );
+        if (!parallel.containsAll(busy)) throw conflict("CONVERSATION_BUSY");
         var deadline = clock.instant().plus(lease);
         jdbc.update(
             "insert into ai_conversation_requests(conversation_id,request_id,payload_hash,status,plan_id,lease_until) values(?,?,?,?,?,?)",
@@ -399,6 +413,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         boolean terminal
     ) {
         return tx.execute(transaction -> {
+            if (terminal && collaboration != null) activate(token);
             var updated =
                 terminal && collaboration != null
                     ? arbitrateConsultationQuestion(token, state)
@@ -413,6 +428,17 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
                 terminal
             );
         });
+    }
+
+    /** Another parallel confirmation may have written last; questions belong to the finishing one. */
+    private void activate(IntentPlans.Token token) {
+        lockConversation(token.owner(), token.conversationId());
+        jdbc.update(
+            "update ai_orchestrations set active_request_id=? where id=? and revision=?",
+            token.requestId(),
+            token.planId(),
+            token.revision()
+        );
     }
 
     private IntentPlans.State arbitrateConsultationQuestion(
@@ -739,7 +765,7 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
             current.revision() != token.revision() ||
             !state.planId().equals(current.planId()) ||
             !state.conversationId().equals(current.conversationId())
-        ) throw conflict("LATE_OR_STALE_RESULT");
+        ) throw conflict(STALE_REVISION);
         if (
             current.execution() != null &&
             (state.execution() == null ||
@@ -1062,7 +1088,11 @@ public class JdbcIntentPlanStore implements IntentPlanStore {
         );
     }
 
-    private record Pending(UUID id, java.time.Instant until) {}
+    private record Pending(
+        UUID id,
+        java.time.Instant until,
+        OrchestrationRequestKind kind
+    ) {}
 
     public static UUID stable(UUID request, String kind) {
         return IntentPlans.stable(request, kind);

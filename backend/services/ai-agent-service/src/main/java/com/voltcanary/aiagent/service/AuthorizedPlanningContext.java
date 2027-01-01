@@ -33,6 +33,8 @@ public class AuthorizedPlanningContext {
     private static final int MAX_EXISTING_DEVICE_OPTIONS = 5;
     private static final String DEVICE_IDENTITY_LOOKUP_UNAVAILABLE = "DEVICE_IDENTITY_LOOKUP_UNAVAILABLE";
     private static final String DASHBOARD_RESOURCE_PATH = "/dashboards/";
+    /** The owner's wire permission for changing a draft. */
+    private static final String DASHBOARD_EDIT_PERMISSION = "edit";
     private static final List<PlanningResourceKind> SELECTABLE_RESOURCE_KINDS = List.of(
         PlanningResourceKind.DEVICE,
         PlanningResourceKind.LOCATION,
@@ -92,14 +94,23 @@ public class AuthorizedPlanningContext {
                     dashboards, DASHBOARD_RESOURCE_PATH + id, authorization, false
                 );
                 if (dashboard != null && id.toString().equals(dashboard.at("/dashboard/id").asText())) {
-                    return Optional.empty();
+                    boolean editable = java.util.stream.StreamSupport.stream(
+                        dashboard.path("permissions").spliterator(), false
+                    ).anyMatch(permission -> DASHBOARD_EDIT_PERMISSION.equals(permission.asText()));
+                    return Optional.of(new ExplicitDashboardLookup(
+                        id,
+                        editable
+                            ? ExplicitDashboardLookup.Outcome.AVAILABLE
+                            : ExplicitDashboardLookup.Outcome.READ_ONLY,
+                        dashboard.at("/dashboard/name").asText(id.toString())
+                    ));
                 }
-                return Optional.of(new ExplicitDashboardLookup(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
+                return Optional.of(ExplicitDashboardLookup.missing(id, ExplicitDashboardLookup.Outcome.UNVERIFIED));
             } catch (ResponseStatusException failure) {
                 var outcome = failure.getStatusCode() == HttpStatus.NOT_FOUND
                     ? ExplicitDashboardLookup.Outcome.UNAVAILABLE
                     : ExplicitDashboardLookup.Outcome.UNVERIFIED;
-                return Optional.of(new ExplicitDashboardLookup(id, outcome));
+                return Optional.of(ExplicitDashboardLookup.missing(id, outcome));
             }
         });
     }

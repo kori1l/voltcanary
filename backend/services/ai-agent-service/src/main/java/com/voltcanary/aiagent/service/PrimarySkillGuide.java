@@ -6,7 +6,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 /** Versioned package sections selected by registered intent, never by user prose. */
 final class PrimarySkillGuide {
 
-    static final String VERSION = "3";
+    static final String VERSION = "5";
 
     private PrimarySkillGuide() {}
 
@@ -52,7 +52,17 @@ final class PrimarySkillGuide {
             case
                 CREATE_DEVICE,
                 CREATE_DEMO_DEVICE -> AssistantLanguage.PROMPT_CREATE_DEVICE_EXAMPLE.value() +
-                AssistantLanguage.PROMPT_LOCATION_REPLY_EXAMPLE.value();
+                AssistantLanguage.PROMPT_LOCATION_REPLY_EXAMPLE.value() +
+                "A purpose or a broad area, such as 'for the warehouse', does not say what the thing itself is: return QUESTION with missingFields [\"type\"] and ask what exactly it is. " +
+                "A named thing, such as a car or a pump, does say it. " +
+                "Propose a name yourself when the user simply did not mention one. " +
+                "But when the user says that they have not chosen a name yet, are still thinking or want to decide later, the name is their open decision: " +
+                "return QUESTION with missingFields [\"name\"] and prepare no review until they give a name or ask you to choose one. " +
+                "This stays true in every later turn. A side question or a remark does not close the open decision. " +
+                "Answer such a message first, inside the question text: whether the location is required (it is optional), which type was chosen, what is already known. " +
+                "Keep every value the user already gave, including the device type, and never ask for it again. " +
+                "If a needed earlier value is not visible and dialogue completeness is PARTIAL, load conversation.history before asking.\n" +
+                AssistantLanguage.PROMPT_UNDECIDED_NAME_EXAMPLE.value();
             case CREATE_DATA_SOURCE -> AssistantLanguage.PROMPT_CONNECT_SOURCE_EXAMPLE.value() +
                 "A connector missing from that contract -> UNSUPPORTED, never an invented protocol or credential request.\n";
             case OPEN_TELEMETRY_WINDOW -> "Load workflow.context with the exact deviceId in deviceIds when telemetryMetricChoices are absent. " +

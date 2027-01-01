@@ -122,7 +122,7 @@ it("sends a saved name question through the typed answer endpoint", async () => 
               planId: "root",
               revision: answered ? 6 : 4,
               status: answered ? "ACTIVE" : "WAITING_INPUT",
-              pendingQuestion: answered ? null : { questionId: "question" },
+              pendingQuestion: answered ? null : { questionId: "question", question: { choices: [] } },
               steps: [],
             },
           }),
@@ -361,4 +361,56 @@ it("retains the dashboard task after failed preparation so a short name reply ca
   const [url, init] = domain.mock.calls[1];
   expect(url).toBe("http://localhost:8080/ai-agent/plans/saved/clarifications");
   expect(JSON.parse(String(init?.body)).taskId).toBe("failed-task");
+});
+
+it("starts a new request instead of answering the question of an expired plan", async () => {
+  login();
+  const domain = mockAssistantFetch().mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          ...response,
+          planId: "expired-plan",
+          actions: [],
+          planningStatus: "NEEDS_INPUT",
+          executionStatus: "EXPIRED",
+          clarification: null,
+        }),
+      ),
+  );
+  const route = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  const requested: string[] = [];
+  vi.mocked(globalThis.fetch).mockImplementation(async (input, options) => {
+    const url = String(input);
+    requested.push(url);
+    const result = await route(input, options);
+    if ((options?.method ?? "GET") !== "GET" || !url.includes("/ai-agent/conversations/"))
+      return result;
+    const body = await result.clone().json();
+    return body.conversation
+      ? Response.json({
+          ...body,
+          orchestration: {
+            version: "assistant-v2",
+            planId: "expired-plan",
+            revision: 2,
+            status: "EXPIRED",
+            pendingQuestion: null,
+            steps: [],
+          },
+        })
+      : result;
+  });
+  const hook = renderHook(() => useServerConversation());
+  await waitFor(() => expect(hook.result.current.busy).toBe(false));
+  await act(() => hook.result.current.send("Create a device"));
+  await act(() => hook.result.current.reload());
+  expect(hook.result.current.conversation.orchestration?.status).toBe("EXPIRED");
+  await act(() => hook.result.current.send("Pump"));
+  expect(domain).toHaveBeenCalledTimes(2);
+  const [url, options] = domain.mock.calls[1];
+  expect(String(url)).toMatch(/\/ai-agent\/plans$/);
+  expect(JSON.parse(String(options?.body))).not.toHaveProperty("baseReviewId");
+  expect(requested.some((path) => path.includes("/requirements"))).toBe(false);
+  expect(hook.result.current.error).toBeNull();
 });

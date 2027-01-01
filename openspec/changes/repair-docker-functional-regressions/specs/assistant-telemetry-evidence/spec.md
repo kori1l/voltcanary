@@ -35,6 +35,17 @@ show value, unit, time and freshness without a model inventing those fields.
 - **THEN** the read uses the exact review version/digest and the existing graph and receipt path
 - **AND** a mutating review still rejects confirmed=false before dispatch
 
+#### Scenario: A question about stored evidence is answered in the same turn
+- **WHEN** a user turn prepares a conversation read that requires no confirmation
+- **THEN** the server executes that exact review once through the same fences and receipt path and returns its answer
+- **AND** the transcript does not state that the user confirmed anything
+- **AND** if the read cannot start, the turn stays saved and the review keeps its explicit read action
+
+#### Scenario: A speed reading answers whether the vehicle moves
+- **WHEN** the latest reading is a measured speed
+- **THEN** the summary says whether the vehicle stands still or moves
+- **AND** a stale reading is described as the state at its measurement time, and a future one is not interpreted
+
 ### Requirement: Planner facts stay scoped to receipt evidence
 The planner provider schema SHALL admit fact_ref only for exact currently
 offered facts[].factId values and SHALL omit that alternative when none exist.

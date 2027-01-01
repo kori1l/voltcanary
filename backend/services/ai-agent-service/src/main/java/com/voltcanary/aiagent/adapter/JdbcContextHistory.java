@@ -4,6 +4,7 @@ import com.voltcanary.aiagent.conversation.ConversationMessageKind;
 import com.voltcanary.aiagent.conversation.ConversationMessageRole;
 import com.voltcanary.aiagent.orchestration.context.ContextSources;
 import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
+import com.voltcanary.aiagent.orchestration.context.DialogueProjectionLimits;
 import com.voltcanary.aiagent.orchestration.context.HistoryPagePolicy;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.DialogueMessagesItem;
 import com.voltcanary.aiagent.orchestration.contract.DialogueMessageKind;
@@ -97,7 +98,10 @@ public final class JdbcContextHistory implements ContextSources.History {
         int limit
     ) {
         check(session, conversation);
-        limit(limit);
+        if (
+            limit < HistoryPagePolicy.MIN_MESSAGES ||
+            limit > DialogueProjectionLimits.MESSAGE_CANDIDATES
+        ) throw IntentPlans.reject("HISTORY_PAGE_LIMIT");
         return jdbc.query(
             "select * from ai_conversation_messages where conversation_id=? and sequence<=? order by sequence desc limit ?",
             (row, index) -> message(row),

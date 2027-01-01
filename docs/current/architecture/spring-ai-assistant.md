@@ -227,13 +227,16 @@ targets or satisfies user intent; the frozen quality gates remain open.
 
 ### Contract hardening after the 2026-11-02 native diagnosis
 
-`strict-projection-v2` compiles the planner's finite decision conditionals into
+`strict-projection-v3` compiles the planner's finite decision conditionals into
 disjoint nested `anyOf` objects. PLAN/AMEND require steps and null question/target;
 CONTINUE requires a target with empty step/proposal arrays; ASK requires an
 actual question. Array bounds survive lowering. The outer provider schema stays
 an object; unsupported `allOf/if/then` are not sent. This follows the supported
 [OpenAI structured-output subset](https://developers.openai.com/api/docs/guides/structured-outputs);
 configured providers must qualify the subset and never downgrade silently.
+Free JSON values are JSON-encoded strings on this wire. A plain word without JSON
+quotes, such as `VEHICLE`, is read as that text; broken objects, arrays and quoted
+strings are still rejected, and registered validation checks the value itself.
 
 `planner-references-v4` excludes PLAN when typed planSummary already has steps
 and excludes AMEND/CONTINUE for an explicitly empty plan. An empty target ASK
@@ -342,7 +345,8 @@ An unsuccessful attempt stays unsuccessful. `acceptedReview` remains a distinct
 read-only projection of the last accepted immutable review. Recovery evaluation
 reads that projection rather than treating the failed attempt as a new READY
 review. Independent evaluation branches use separate conversations and explicit
-immutable parent reviews; concurrent writes in one conversation still return 409.
+immutable parent reviews; concurrent writes in one conversation still return 409,
+except confirmations of different reviewed steps of the same plan.
 The foreign actor is initialized through the ordinary account API before testing
 cross-account denial. Driver version and source hashes identify these harness
 changes separately from model quality; historical reports are not rescored.

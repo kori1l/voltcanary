@@ -14,32 +14,41 @@ import com.voltcanary.aiagent.dto.PlanResponseExecutionStatus;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.adapter.AiModelResolver;
 import com.voltcanary.aiagent.llm.adapter.AiResolvedModel;
+import com.voltcanary.aiagent.model.AgentTool;
 import com.voltcanary.aiagent.model.PlanningQuestion;
 import com.voltcanary.aiagent.model.PlanningStatus;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.ModelRoutingMode;
 import com.voltcanary.aiagent.orchestration.contract.PlanStatus;
+import com.voltcanary.aiagent.orchestration.contract.StepStatus;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlanStore;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
+import com.voltcanary.aiagent.orchestration.plan.PlanExpiry;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.security.AuthenticatedUser;
 import com.voltcanary.aiagent.trace.AssistantBoundary;
 import com.voltcanary.common.events.JsonIntegerRange;
+import com.voltcanary.common.web.UsageDenied;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Primary HTTP/application bridge. Legacy generation is never a fallback for a v2 error. */
+@Slf4j
 @RequiredArgsConstructor
 public class PrimaryAssistant {
 
     private static final java.time.Duration MIN_SESSION_REMAINING = java.time.Duration.ofMinutes(5);
     private static final int MAX_CONTEXT_CORPUS_REFERENCES = 32;
+    /** Bounds the repeated reads while other steps of the same plan are being confirmed. */
+    private static final int MAX_CONFIRMATION_ATTEMPTS = 20;
     private static final String PRIMARY_POLICY_PREFIX = "primary-";
     private static final java.util.regex.Pattern SOURCE_BINDING_FORMAT =
         java.util.regex.Pattern.compile(
@@ -287,11 +296,12 @@ public class PrimaryAssistant {
             selectedReview = acceptedId == null ? null : UUID.fromString(acceptedId);
         }
         if (selectedReview != null) ports.reviews().getPlan(user, selectedReview, authorization);
+        // The conversation outlives its plans: a new message after expiry starts a new plan.
         if (
             old.isEmpty() &&
             state != null &&
             List.of(PlanStatus.SUCCEEDED, PlanStatus.CANCELLED, PlanStatus.EXPIRED).contains(
-                state.status()
+                PlanExpiry.project(state, Instant.now()).status()
             )
         ) state = null;
         UUID modelId = request.modelConfigId();
@@ -410,7 +420,55 @@ public class PrimaryAssistant {
                 engine.skills(),
                 request.expectedRevision()
             );
+        answerRead(user, session, conversation, authorization);
         return detail(user, conversation, authorization);
+    }
+
+    /** A question about stored evidence is answered in the same turn; nothing there needs approval. */
+    private void answerRead(
+        AuthenticatedUser user,
+        OrchestrationPorts.Session session,
+        UUID conversation,
+        String authorization
+    ) {
+        var state = ports.journal().current(session.owner(), conversation).orElse(null);
+        if (state == null || state.focus().reviewId() == null) return;
+        String focused = state.focus().reviewId();
+        var step = state
+            .steps()
+            .stream()
+            .filter(item -> focused.equals(item.reviewId()))
+            .findFirst()
+            .orElse(null);
+        if (step == null || step.status() != StepStatus.WAITING_CONFIRMATION) return;
+        UUID review = UUID.fromString(focused);
+        var prepared = ports.reviews().getPlan(user, review, authorization);
+        if (
+            prepared.confirmationRequired() ||
+            prepared.actions().isEmpty() ||
+            !prepared
+                .actions()
+                .stream()
+                .allMatch(action -> AgentTool.valueOf(action.tool()).readsForConversation())
+        ) return;
+        try {
+            confirm(
+                session,
+                new PrimaryOrchestrationJournal.Binding(state.planId(), step.stepId()),
+                review,
+                prepared.version(),
+                prepared.payloadDigest(),
+                ports.runtime().actions()::read
+            );
+        } catch (IntentPlans.Rejected | UsageDenied unavailable) {
+            // The accepted turn stays saved and its review keeps the explicit read button.
+            log.info(
+                "Automatic read was not executed: plan={}, step={}, reason={}",
+                state.planId(),
+                step.stepId(),
+                unavailable.getMessage()
+            );
+        }
     }
 
     private AiResolvedModel resolve(AuthenticatedUser user, UUID provider, UUID model) {
@@ -434,6 +492,7 @@ public class PrimaryAssistant {
         var state = ports
             .journal()
             .current(session.owner(), conversation)
+            .map(saved -> PlanExpiry.project(saved, Instant.now()))
             .orElseThrow(() ->
                 new IntentPlans.Rejected(
                     org.springframework.http.HttpStatus.NOT_FOUND.value(),
@@ -490,7 +549,7 @@ public class PrimaryAssistant {
                 value.expiresAt(),
                 value.planningStatus(),
                 value.questions(),
-                value.executionStatus(),
+                reviewStatus(state, value),
                 value.execution(),
                 value.clarification(),
                 history,
@@ -525,13 +584,25 @@ public class PrimaryAssistant {
         );
     }
 
+    /** A review can outlive its plan, but the plan no longer accepts its confirmation. */
+    private static PlanResponseExecutionStatus reviewStatus(
+        IntentPlans.State state,
+        PlanResponse review
+    ) {
+        return state.status() == PlanStatus.EXPIRED &&
+            review.executionStatus() == PlanResponseExecutionStatus.READY
+            ? PlanResponseExecutionStatus.EXPIRED
+            : review.executionStatus();
+    }
+
     private PlanResponse question(IntentPlans.State state) {
-        String text =
-            state.status() == PlanStatus.FAILED
-                ? AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text()
-                : state.pendingQuestion() == null
-                  ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
-                  : state.pendingQuestion().question().text();
+        String text = switch (state.status()) {
+            case FAILED -> AssistantMessages.UNABLE_TO_PREPARE_THE_REQUEST_HISTORY_AND_CONFIRMED_RESULTS.text();
+            case EXPIRED -> AssistantMessages.PLAN_EXPIRED_SEND_A_NEW_REQUEST.text();
+            default -> state.pendingQuestion() == null
+                ? AssistantMessages.CONTINUE_WITH_THE_NEXT_PLAN_STEP.text()
+                : state.pendingQuestion().question().text();
+        };
         var question =
             state.pendingQuestion() == null || state.status() == PlanStatus.FAILED
                 ? null
@@ -591,6 +662,75 @@ public class PrimaryAssistant {
     }
 
     @AssistantBoundary(operation = AssistantBoundary.Operation.EXECUTE)
+    /**
+     * The reviewed version and digest are the user's fence. The plan revision is ours, so another
+     * step's confirmation that moves it only repeats the read.
+     */
+    private void confirm(
+        OrchestrationPorts.Session session,
+        PrimaryOrchestrationJournal.Binding binding,
+        UUID review,
+        Integer version,
+        String digest,
+        Dispatch dispatch
+    ) {
+        UUID requestId = UUID.nameUUIDFromBytes(
+            ("confirm:" + review + ":" + version + ":" + digest).getBytes(StandardCharsets.UTF_8)
+        );
+        for (int attempt = 1; ; attempt++) {
+            var request = new AssistantProtocol.ConfirmationRequest(
+                AssistantProtocol.VERSION,
+                "confirmation.request",
+                requestId.toString(),
+                binding.stepId(),
+                review.toString(),
+                confirmationRevision(session, binding.planId(), requestId),
+                version == null ? -1L : version.longValue(),
+                digest
+            );
+            try {
+                dispatch.send(session, binding.planId(), request);
+                return;
+            } catch (IntentPlans.Rejected changed) {
+                if (
+                    !IntentPlanStore.REVISION_CHANGED.equals(changed.getMessage()) ||
+                    attempt == MAX_CONFIRMATION_ATTEMPTS
+                ) throw changed;
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface Dispatch {
+        IntentPlans.State send(
+            OrchestrationPorts.Session session,
+            UUID plan,
+            AssistantProtocol.ConfirmationRequest request
+        );
+    }
+
+    /** A repeated request keeps its first revision, because its stored payload must not change. */
+    private long confirmationRevision(
+        OrchestrationPorts.Session session,
+        UUID planId,
+        UUID requestId
+    ) {
+        try {
+            return ports
+                .mapper()
+                .readTree(ports.plans().request(session.owner(), planId, requestId))
+                .path("expectedRevision")
+                .asLong();
+        } catch (IntentPlans.Rejected missing) {
+            if (
+                missing.status() != org.springframework.http.HttpStatus.NOT_FOUND.value()
+            ) throw missing;
+            return ports.plans().read(session.owner(), planId).revision();
+        } catch (java.io.IOException invalid) {
+            throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");
+        }
+    }
+
     public ExecutePlanResponse execute(
         AuthenticatedUser user,
         UUID review,
@@ -608,35 +748,14 @@ public class PrimaryAssistant {
             !confirmed &&
             ports.reviews().getPlan(user, review, authorization).confirmationRequired()
         ) throw IntentPlans.conflict("CONFIRMATION_REQUIRED");
-        var state = ports.plans().read(session.owner(), binding.planId());
-        UUID requestId = UUID.nameUUIDFromBytes(
-            ("confirm:" + review + ":" + version + ":" + digest).getBytes(StandardCharsets.UTF_8)
+        confirm(
+            session,
+            binding,
+            review,
+            version,
+            digest,
+            ports.runtime().actions()::confirm
         );
-        long revision = state.revision();
-        try {
-            revision = ports
-                .mapper()
-                .readTree(ports.plans().request(session.owner(), state.planId(), requestId))
-                .path("expectedRevision")
-                .asLong();
-        } catch (IntentPlans.Rejected missing) {
-            if (
-                missing.status() != org.springframework.http.HttpStatus.NOT_FOUND.value()
-            ) throw missing;
-        } catch (java.io.IOException invalid) {
-            throw IntentPlans.reject("SAVED_CONFIRMATION_INVALID");
-        }
-        var request = new AssistantProtocol.ConfirmationRequest(
-            AssistantProtocol.VERSION,
-            "confirmation.request",
-            requestId.toString(),
-            binding.stepId(),
-            review.toString(),
-            revision,
-            version == null ? -1L : version.longValue(),
-            digest
-        );
-        ports.runtime().actions().confirm(session, state.planId(), request);
         var actual = ports.reviews().getPlan(user, review, authorization);
         return actual.execution() == null
             ? new ExecutePlanResponse(review, actual.executionStatus().reviewed(), List.of())

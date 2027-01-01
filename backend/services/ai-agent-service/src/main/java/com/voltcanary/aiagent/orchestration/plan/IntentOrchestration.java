@@ -44,7 +44,8 @@ public final class IntentOrchestration {
         Duration expiry,
         AssistantTraceRecorder traces,
         AgentGraphRunner runner,
-        OrchestrationPorts.Consultation consultation
+        OrchestrationPorts.Consultation consultation,
+        OrchestrationPorts.QuestionChoices choices
     ) {
         public Runtime(
             ObjectMapper mapper,
@@ -61,7 +62,8 @@ public final class IntentOrchestration {
                 expiry,
                 traces,
                 runner,
-                (input, step, session, nameRequested) -> false
+                (input, step, session, nameRequested) -> false,
+                (question, token, step, session) -> question
             );
         }
     }
@@ -878,7 +880,7 @@ public final class IntentOrchestration {
             stable(work.token.requestId(), "REPLY").toString(),
             step,
             work.state.revision() + 1,
-            question
+            runtime.choices().present(question, work.token, step, work.session)
         );
     }
 

@@ -9,6 +9,7 @@ import java.util.UUID;
 public record SourceEvidence(
     UUID deviceId,
     UUID dataSourceId,
+    String configVersion,
     Instant evaluatedAt,
     List<Reading> readings
 ) {
