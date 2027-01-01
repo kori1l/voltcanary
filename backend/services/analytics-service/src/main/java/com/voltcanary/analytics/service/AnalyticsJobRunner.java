@@ -1,6 +1,7 @@
 package com.voltcanary.analytics.service;
 
 import com.voltcanary.analytics.domain.AnalyticsJob;
+import com.voltcanary.common.business.failure.ApplicationFailure;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
@@ -65,7 +66,7 @@ public class AnalyticsJobRunner {
                 "analyticsJobFailed jobId={} deviceId={} reasonCode={}",
                 job.getId(),
                 job.getDeviceId(),
-                exception.getClass().getSimpleName()
+                reasonCode(exception)
             );
             state.finish(job, null, message(exception));
             meterRegistry.counter("analytics.jobs.completed", "status", "failed").increment();
@@ -78,6 +79,12 @@ public class AnalyticsJobRunner {
 
     private String message(Exception exception) {
         // Provider and SQL messages may contain credentials or private response bodies.
-        return "Analytics recalculation failed (" + exception.getClass().getSimpleName() + ")";
+        return "Analytics recalculation failed (" + reasonCode(exception) + ")";
+    }
+
+    private static String reasonCode(Exception exception) {
+        return exception instanceof ApplicationFailure failure
+            ? failure.code().name()
+            : exception.getClass().getSimpleName();
     }
 }

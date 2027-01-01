@@ -157,7 +157,7 @@ Turn each check on when its category is clean, or start with a baseline that can
 
 ## Evidence
 
-Recorded on 2026-12-31 and 2027-01-01 for branch `work/code-quality`, which starts from `ca9bc825`. The container tests use their own databases and brokers under the Docker lease. The shared stack was not touched, and the whole platform has not run with this code yet.
+Recorded on 2026-12-31 and 2027-01-01 for branch `work/code-quality`, which starts from `ca9bc825`. The container tests use their own databases and brokers under the Docker lease. The whole platform also ran once from this branch on its own volumes, while the shared stack was paused.
 
 ### Test runs
 
@@ -172,6 +172,11 @@ Recorded on 2026-12-31 and 2027-01-01 for branch `work/code-quality`, which star
 | Container tests, telemetry, alert, ai-agent | 70, 55 and 30 tests |
 | Container tests, dashboard, identity, ingestion | 13, 3 and 1 tests |
 | Alert rules | Prometheus 2.55.1 loads all 8 rules without an error |
+| Platform run, existing scenarios | identity (68 checks), dashboards, workspaces, alert and assistant trace pass |
+| Platform run, monitoring | 15 of 15 targets are up, no alert fires |
+| Platform run, median time | devices 13 ms, telemetry 15 ms, alerts 17 ms, dashboards 21 ms, panels 28 ms |
+
+The platform run found a defect of this change. `InternalTelemetryFilter` accepted only GET, so telemetry answered 401 to the new batch reads and every analytics recalculation failed. The filter now accepts POST for the two batch reads. The alert scenario passed after telemetry was rebuilt with this fix in the same run. A failed recalculation now records its failure code.
 
 Two of the 418 container tests failed at first: `CommercialPostgresTest` and `NativeImportsPostgresTest` in device expected the wrong type. The code was right; both classes pass with the corrected expectation. Gateway and simulator have no container tests. No other test expectation was changed to fit the new code, except the recorded order of generated prompts and schemas, which was random before.
 
@@ -211,7 +216,9 @@ The two files left under SQL import only `SQLException` to recognise a duplicate
 - **8.1:** `VclException` codes and the status in the VCL descriptions are still text, because typing them changes shared contracts. Many of the other comparisons are SQL type names.
 - **9.4:** the affected tests pass on PostgreSQL, but `OwnerDatabaseClock` and `MlRegistryFence` still have a branch for H2.
 - **11.1–11.3:** these need a database with realistic data and load.
-- **14.2, 16.2, 16.3:** these need an exclusive run of the whole stack with this code.
+- **14.2:** the services still start with `mvn spring-boot:run`.
+- **16.2:** the run through the Gateway on 2027-01-01 passed for device creation, telemetry, dashboard, rule, alert, assistant with a fixture model and deletion that keeps the history. Deletion with the history stops at its last step, because `cfg_source_binding_snapshot` still references the device. `main` fixes this in `79789679`; this branch does not contain that commit yet.
+- **16.3:** times after the change are in the table below; the starting commit was not measured.
 - **12.3:** the five named files are split; six other files are still over 400 lines.
 - **12.4:** 23 list items still use the index as `key`.
 
