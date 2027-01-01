@@ -7,6 +7,7 @@ import com.voltcanary.device.configurable.adapter.JdbcNativeHistoryRows;
 import com.voltcanary.device.configurable.adapter.NativeGenerationRetention;
 import com.voltcanary.device.configurable.adapter.NativeQueryCursor;
 import com.voltcanary.device.configurable.adapter.NativeSqlLayout;
+import com.voltcanary.device.configurable.domain.NativeHistoryLeaseStatus;
 import com.voltcanary.device.configurable.domain.NativeImportStatus;
 import com.voltcanary.vcl.VclException;
 import java.time.Clock;
@@ -97,7 +98,10 @@ class NativeImportsPostgresTest extends NativeImportsContract {
         assertTrue(relationExists(layout.table()));
         assertTrue(relationExists(layout.historyTable()));
 
-        assertEquals("RELEASED", leases.release(account, actor, dataset, lease.id()).status());
+        assertEquals(
+            NativeHistoryLeaseStatus.RELEASED,
+            leases.release(account, actor, dataset, lease.id()).status()
+        );
         retention.reclaimExpired();
         assertFalse(relationExists(layout.table()));
         assertFalse(relationExists(layout.historyTable()));

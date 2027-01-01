@@ -149,7 +149,7 @@ Turn each check on when its category is clean, or start with a baseline that can
 
 ## 16. Final check
 
-- [ ] 16.1 Run the full backend, frontend and ML suites and compare them with task 1.1.
+- [x] 16.1 Run the full backend, frontend and ML suites and compare them with task 1.1.
 - [ ] 16.2 Run the main user flows through the Gateway: device creation, telemetry, dashboard, rule, alert, assistant and device deletion.
 - [ ] 16.3 Compare response time and query count of the changed reads before and after.
 - [x] 16.4 Repeat the scan and record the new counts next to the old ones.
@@ -157,7 +157,7 @@ Turn each check on when its category is clean, or start with a baseline that can
 
 ## Evidence
 
-Recorded on 2026-12-31 for branch `work/code-quality`, which starts from `ca9bc825`. Everything ran without Docker and without the real services, as the owner asked.
+Recorded on 2026-12-31 and 2027-01-01 for branch `work/code-quality`, which starts from `ca9bc825`. The container tests use their own databases and brokers under the Docker lease. The shared stack was not touched, and the whole platform has not run with this code yet.
 
 ### Test runs
 
@@ -167,9 +167,13 @@ Recorded on 2026-12-31 for branch `work/code-quality`, which starts from `ca9bc8
 | device, telemetry, ingestion, identity, simulator, gateway | 278, 182, 184, 77, 51 and 30 tests, no failures |
 | Shared modules | 298 tests in 4 modules, no failures |
 | Frontend | 899 tests in 200 files, lint, types, translations and build pass |
-| ML | 113 tests, 4 skipped, on Python 3.10 with the version check bypassed |
+| ML | 113 tests, 4 skipped, no failures, on Python 3.12 in a container |
+| Container tests, analytics and device | 83 and 163 tests |
+| Container tests, telemetry, alert, ai-agent | 70, 55 and 30 tests |
+| Container tests, dashboard, identity, ingestion | 13, 3 and 1 tests |
+| Alert rules | Prometheus 2.55.1 loads all 8 rules without an error |
 
-Tests with the `docker` tag were only compiled. No test expectation was changed to fit the new code, except the recorded order of generated prompts and schemas, which was random before.
+Two of the 418 container tests failed at first: `CommercialPostgresTest` and `NativeImportsPostgresTest` in device expected the wrong type. The code was right; both classes pass with the corrected expectation. Gateway and simulator have no container tests. No other test expectation was changed to fit the new code, except the recorded order of generated prompts and schemas, which was random before.
 
 ### Counts before and now
 
@@ -197,7 +201,7 @@ The two files left under SQL import only `SQLException` to recognise a duplicate
 
 ### Why tasks are open
 
-- **1.1, 16.1:** Python 3.12 is not installed on this computer, so ML ran on 3.10.
+- **1.1:** the suites of the starting commit ran without containers, and ML on Python 3.10.
 - **1.2:** sibling branches are still open: `ai-verification-wiring`, `ai-plan-recovery`, `ai-regression`, `ai-onboarding`, `console-redesign` and `release-readiness`. They will conflict with the mechanical commits and the moved assistant classes.
 - **1.3, 12.5, 12.6, 14.1:** these need a decision of the owner.
 - **2.13:** the gap is in place and tested; model metrics on real data were not compared.
@@ -205,7 +209,9 @@ The two files left under SQL import only `SQLException` to recognise a duplicate
 - **6.5:** `PrimaryAssistant` has 12 dependencies and `PrimaryTurnRequests` 9. The other places are data records.
 - **7.6:** 88 methods are left. Some are a single switch or transaction; others have too little local coverage for a safe split.
 - **8.1:** `VclException` codes and the status in the VCL descriptions are still text, because typing them changes shared contracts. Many of the other comparisons are SQL type names.
-- **9.4, 11.1–11.3, 14.2, 16.2, 16.3:** these need PostgreSQL, Docker or running services.
+- **9.4:** the affected tests pass on PostgreSQL, but `OwnerDatabaseClock` and `MlRegistryFence` still have a branch for H2.
+- **11.1–11.3:** these need a database with realistic data and load.
+- **14.2, 16.2, 16.3:** these need an exclusive run of the whole stack with this code.
 - **12.3:** the five named files are split; six other files are still over 400 lines.
 - **12.4:** 23 list items still use the index as `key`.
 
