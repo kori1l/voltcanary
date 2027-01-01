@@ -48,6 +48,15 @@ export const cancellableConsultationStatuses: ReadonlySet<ConsultationStatus> = 
   ConsultationStatus.WAITING_CHILD, ConsultationStatus.WAITING_USER,
 ]);
 
+export const QuestionChoiceSchema = z.object({
+  label: z.string().min(1),
+  bindings: z.array(z.object({
+    field: z.string().min(1),
+    binding: z.object({ kind: z.string().min(1), value: z.unknown().optional() }),
+  })),
+});
+export type QuestionChoice = z.infer<typeof QuestionChoiceSchema>;
+
 export const OrchestrationProgressSchema = z.object({
   version: z.literal("assistant-v2"),
   planId: z.string().min(1),
@@ -55,7 +64,7 @@ export const OrchestrationProgressSchema = z.object({
   status: PlanStatusSchema,
   pendingQuestion: z.object({
     questionId: z.string().min(1),
-    question: z.object({ choices: z.array(z.object({ label: z.string().min(1) })) }),
+    question: z.object({ choices: z.array(QuestionChoiceSchema) }),
   }).nullish(),
   steps: z.array(z.object({
     stepId: z.string().min(1),

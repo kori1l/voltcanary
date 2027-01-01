@@ -12,14 +12,19 @@ import static org.mockito.Mockito.when;
 import com.voltcanary.aiagent.adapter.langgraph4j.LangGraphAgentRunner;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.BindingKind;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentOrchestration;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
+import com.voltcanary.aiagent.port.WorkflowContextStore;
+import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DeviceQuestionChoices;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -32,13 +37,35 @@ class DeviceQuestionChoicesTest {
     private static final String DEVICE_FIELD = "deviceId";
     private static final UUID FIRST = UUID.fromString("11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private static final UUID SECOND = UUID.fromString("22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    private static final UUID FIRST_REF = UUID.fromString("33333333-cccc-4ccc-8ccc-cccccccccccc");
+    private static final UUID SECOND_REF = UUID.fromString("44444444-dddd-4ddd-8ddd-dddddddddddd");
     private static final int PROTOCOL_LABEL_LIMIT = 255;
 
     private final IntentScenarioSupport f;
     private final PrimaryDeviceReads devices = mock(PrimaryDeviceReads.class);
+    /** References of the asking turn; the model never sees the device IDs behind them. */
+    private final WorkflowContextStore contexts = mock(WorkflowContextStore.class);
 
     DeviceQuestionChoicesTest() throws Exception {
         f = new IntentScenarioSupport();
+        when(contexts.load(any(), any(), any())).thenReturn(
+            Optional.of(
+                new AuthorizedPlanningContext.Prepared(
+                    f.session.owner(),
+                    Map.of(),
+                    List.of(reference(FIRST_REF, FIRST), reference(SECOND_REF, SECOND))
+                )
+            )
+        );
+    }
+
+    private static AuthorizedPlanningContext.ResourceRef reference(UUID ref, UUID device) {
+        return new AuthorizedPlanningContext.ResourceRef(
+            ref.toString(),
+            PlanningResourceKind.DEVICE,
+            device.toString(),
+            Map.of("name", NAME)
+        );
     }
 
     @Test
@@ -46,7 +73,7 @@ class DeviceQuestionChoicesTest {
         device(FIRST, NAME, "Volvo", null);
         device(SECOND, "River bus", "Volvo", null);
 
-        assertThat(labels(question("Source 1", FIRST, "Source 2", SECOND))).containsExactly(
+        assertThat(labels(question("Source 1", FIRST_REF, "Source 2", SECOND_REF))).containsExactly(
             NAME,
             "River bus"
         );
@@ -62,21 +89,13 @@ class DeviceQuestionChoicesTest {
         location(north, "North depot");
         location(south, "South depot");
 
-        var question = question("Source 1", FIRST, "Source 2", SECOND);
-        var presented = choices().present(question, f.session);
+        var question = question("Source 1", FIRST_REF, "Source 2", SECOND_REF);
+        var presented = present(question);
 
         assertThat(presented.choices())
             .extracting(AssistantProtocol.QuestionChoicesItem::label)
             .containsExactly(NAME + " — North depot", "RING BUS — South depot");
-        assertThat(presented.choices())
-            .extracting(AssistantProtocol.QuestionChoicesItem::bindings)
-            .containsExactlyElementsOf(
-                question
-                    .choices()
-                    .stream()
-                    .map(AssistantProtocol.QuestionChoicesItem::bindings)
-                    .toList()
-            );
+        assertThat(devicesOf(presented)).containsExactly(FIRST.toString(), SECOND.toString());
     }
 
     @Test
@@ -84,7 +103,7 @@ class DeviceQuestionChoicesTest {
         device(FIRST, NAME, null, null);
         device(SECOND, NAME, null, null);
 
-        assertThat(labels(question("Source 1", FIRST, "Source 2", SECOND))).containsExactly(
+        assertThat(labels(question("Source 1", FIRST_REF, "Source 2", SECOND_REF))).containsExactly(
             NAME + " — ID 11111111",
             NAME + " — ID 22222222"
         );
@@ -96,7 +115,7 @@ class DeviceQuestionChoicesTest {
         device(FIRST, name, null, null);
         device(SECOND, name, null, null);
 
-        assertThat(labels(question("Source 1", FIRST, "Source 2", SECOND)))
+        assertThat(labels(question("Source 1", FIRST_REF, "Source 2", SECOND_REF)))
             .allMatch(label -> label.length() == PROTOCOL_LABEL_LIMIT)
             .doesNotHaveDuplicates();
     }
@@ -106,9 +125,13 @@ class DeviceQuestionChoicesTest {
         when(devices.device(any(), any())).thenThrow(
             new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)
         );
-        var question = question("Source 1", FIRST, "Source 2", SECOND);
 
-        assertThat(choices().present(question, f.session)).isEqualTo(question);
+        var presented = present(question("Source 1", FIRST_REF, "Source 2", SECOND_REF));
+
+        assertThat(presented.choices())
+            .extracting(AssistantProtocol.QuestionChoicesItem::label)
+            .containsExactly("Source 1", "Source 2");
+        assertThat(devicesOf(presented)).containsExactly(FIRST.toString(), SECOND.toString());
     }
 
     @Test
@@ -119,8 +142,8 @@ class DeviceQuestionChoicesTest {
             List.of(choice("Pump", "type", "PUMP"))
         );
 
-        assertThat(choices().present(question, f.session)).isSameAs(question);
-        verifyNoInteractions(devices);
+        assertThat(present(question)).isSameAs(question);
+        verifyNoInteractions(devices, contexts);
     }
 
     @Test
@@ -159,6 +182,10 @@ class DeviceQuestionChoicesTest {
         assertThat(stored.question().choices())
             .extracting(AssistantProtocol.QuestionChoicesItem::label)
             .containsExactly(NAME + " — ID 11111111", second);
+        assertThat(devicesOf(stored.question())).containsExactly(
+            FIRST.toString(),
+            SECOND.toString()
+        );
 
         runtime.submit(
             f.session,
@@ -207,7 +234,7 @@ class DeviceQuestionChoicesTest {
                     "step.response",
                     StepOutcome.QUESTION,
                     "Two buses match",
-                    question("Source 1", FIRST, "Source 2", SECOND)
+                    question("Source 1", FIRST_REF, "Source 2", SECOND_REF)
                 );
                 answered.set(input.token().answeredQuestion());
                 return f.prepared(
@@ -221,13 +248,40 @@ class DeviceQuestionChoicesTest {
         };
     }
 
+    private AssistantProtocol.Question present(AssistantProtocol.Question question) {
+        var token = new IntentPlans.Token(
+            f.session.owner(),
+            f.conversation,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            0,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "message",
+            null
+        );
+        return choices().present(question, token, "dashboard", f.session);
+    }
+
+    private static List<String> devicesOf(AssistantProtocol.Question question) {
+        return question
+            .choices()
+            .stream()
+            .map(choice ->
+                ((AssistantProtocol.BindingLiteral) choice.bindings().getFirst().binding())
+                    .value()
+                    .asText()
+            )
+            .toList();
+    }
+
     private DeviceQuestionChoices choices() {
-        return new DeviceQuestionChoices(devices);
+        return new DeviceQuestionChoices(devices, contexts);
     }
 
     private List<String> labels(AssistantProtocol.Question question) {
-        return choices()
-            .present(question, f.session)
+        return present(question)
             .choices()
             .stream()
             .map(AssistantProtocol.QuestionChoicesItem::label)

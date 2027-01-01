@@ -35,6 +35,7 @@ The assistant SHALL interpret user intent and continuation through model decisio
 #### Scenario: Question offers choices
 - **WHEN** the assistant asks a question with a list of possible answers
 - **THEN** the console shows every answer under the question and sends the chosen one as the user's message
+- **AND** a chosen device becomes the selected device of that message and of the following turns
 - **AND** choices for devices with the same name show what differs between them, or a short ID when nothing does
 - **AND** text the user has typed but not sent is kept
 - **AND** an expired, cancelled or failed plan offers no answers

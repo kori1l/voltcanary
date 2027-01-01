@@ -55,7 +55,7 @@ The change is not archived while task 2.3 remains open.
 - [x] 1.10 Pin the UTC SQL timestamp convention in Docker Java processes and Maven test forks; retain all 2400 points across the DST-boundary regression.
 - [x] 1.11 Repair browser-discovered fleet glyph disposal, agenda action visibility, operation-title search and saved-outcome draft guarding; qualify together.
 
-- [ ] 1.12 Answer conversation reads in the turn that asked them, rename a dashboard stated by its ID, support an explicitly empty dashboard, restrict question fields to registered parameters and keep the planner request within the model context. Qualify with READ-01, DASH-01, ASK-02 and PLAN-01 on a real model.
+- [x] 1.12 Answer conversation reads in the turn that asked them, rename a dashboard stated by its ID, support an explicitly empty dashboard, restrict question fields to registered parameters and keep the planner request within the model context. Qualify with READ-01, DASH-01, ASK-02 and PLAN-01 on a real model. The [recorded passes](../plan-ai-assistant-intents-with-durable-steps/tasks.md) of 2026-12-31 and 2027-01-01 cover all four cases.
 
 ## 2. Combined qualification
 

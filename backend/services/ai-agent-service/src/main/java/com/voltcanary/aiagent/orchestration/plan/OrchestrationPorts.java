@@ -47,10 +47,13 @@ public final class OrchestrationPorts {
         );
     }
 
-    /** Gives the offered choices names that the user can tell apart. Bindings never change. */
+    /**
+     * Prepares offered choices for storage: lasting resource identifiers instead of references
+     * that end with the turn, and names that the user can tell apart.
+     */
     @FunctionalInterface
     public interface QuestionChoices {
-        Question present(Question question, Session session);
+        Question present(Question question, IntentPlans.Token token, String stepId, Session session);
     }
 
     public record Prepared(IntentPlans.Review review, List<IntentPlans.Output> outputs) {

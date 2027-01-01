@@ -410,9 +410,9 @@ export function AssistantDrawer() {
             <AssistantQuestionChoices
               plan={conversation.orchestration}
               disabled={locked}
-              onChoose={(label) => {
+              onChoose={(choice) => {
                 autoReply.cancel();
-                void assistant.send(label);
+                void assistant.choose(choice);
               }}
             />
           ) : null}

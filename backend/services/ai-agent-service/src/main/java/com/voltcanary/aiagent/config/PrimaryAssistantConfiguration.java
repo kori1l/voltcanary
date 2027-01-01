@@ -209,6 +209,7 @@ public class PrimaryAssistantConfiguration {
         io.micrometer.observation.ObservationRegistry observations,
         Clock clock,
         com.voltcanary.aiagent.port.PrimaryDeviceReads devices,
+        JdbcTemplate jdbc,
         org.springframework.beans.factory.ObjectProvider<com.voltcanary.aiagent.orchestration.collaboration.PrivateKnowledge> knowledge,
         WidgetEmbeddingProperties embeddings,
         com.voltcanary.aiagent.nativeops.NativeOwnerClient nativeOwner,
@@ -289,7 +290,14 @@ public class PrimaryAssistantConfiguration {
                 authority,
                 observations,
                 clock,
-                new com.voltcanary.aiagent.service.DeviceQuestionChoices(devices)
+                new com.voltcanary.aiagent.service.DeviceQuestionChoices(
+                    devices,
+                    new com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore(
+                        jdbc,
+                        mapper,
+                        validator
+                    )
+                )
             ),
             registry,
             domain,

@@ -17,8 +17,8 @@ required or authorized by them. Full G0–G4 is not a prerequisite for1.9.
 - [x] 1.6 Implement revisioned controls and per-review confirmation, partial success, deleted-resource failure and UNKNOWN receipt reconciliation.
 - [x] 1.7 Preserve request deduplication, restart/cancel/late-response behavior, two-account isolation and read-only recovery without model calls.
 - [x] 1.8 Add multilingual/paraphrase, multi-intent, two-device, optional-field, unknown-intent and no-preconfirmation-mutation regressions.
-- [ ] 1.9 Align conversation/plan APIs and frontend recovery during implementation; run PostgreSQL, frontend and strict repository checks.
-- [ ] 1.10 Plan devices named in a sentence as independent steps, let independent reviewed steps execute together, keep an undecided name open and retain earlier user messages. Qualify with DEVICE-02, PLAN-01 and ASK-03 on a real model.
+- [x] 1.9 Align conversation/plan APIs and frontend recovery during implementation; run PostgreSQL, frontend and strict repository checks.
+- [x] 1.10 Plan devices named in a sentence as independent steps, let independent reviewed steps execute together, keep an undecided name open and retain earlier user messages. Qualify with DEVICE-02, PLAN-01 and ASK-03 on a real model.
 
 ## Evidence - 2026-10-26
 
@@ -82,8 +82,13 @@ the step. If the process stops before the owner claims the review, RETRY keeps t
 UNKNOWN by design. Cancel the plan and prepare the action again.
 
 One full console run passed 874 of 876 tests. Two page tests outside the assistant timed
-out under load and passed when their files ran alone. Task 1.9 stays open for the packaged
-images and a clean full console run.
+out under load and passed when their files ran alone.
+
+2027-01-01: task 1.9 is closed. On the final code of this branch, 832 assistant service tests
+passed, including `PlanRecoveryPostgresTest`, and a full console run passed 882 of 882 tests.
+Typecheck, build, strict OpenSpec, documentation and structure checks passed. Recovery was not
+repeated on packaged images. That run belongs to `standardize-ai-chat-verification` 1.4. The
+next open task is 99.1.
 
 Corpus v6 without HSL-01 and HSL-02 ran once on GPT-6 Luna with embeddings disabled:
 29 turns, 47 calls. DEVICE-01 was repeated because the test driver had not confirmed it,
@@ -107,15 +112,22 @@ In DEVICE-02 and PLAN-01 the two confirmations ran at overlapping times and each
 created once. DASH-01 changed only the name in the owner's draft. A pasted three-row list
 still produced one CREATE_DEVICE_GROUP review.
 
-ASK-02 stays partial: the response offers both matching devices and the chosen one reaches
-the review, but the console shows only the question text, not the offered choices. Each case
-passed once on its final code, so this does not measure reliability. HSL-01 and HSL-02 were
-not run. Tasks 1.10 and 1.12 stay open until these limits are resolved or accepted.
+ASK-02 was partial in these passes: the response offered both matching devices and the chosen
+one reached the review, but the console showed only the question text. Each case passed once on
+its final code, so this does not measure reliability. HSL-01 and HSL-02 were not run.
 
-2027-01-01: the console now lists the offered choices under the question, and the server names
-device choices from the owner's records. `DeviceQuestionChoicesTest` and
-`AssistantQuestionChoices.test.tsx` cover this. ASK-02 has not been repeated on a live model
-with these changes, so its recorded grade stays partial.
+2027-01-01: the console lists the offered choices under the question, and the server names
+device choices from the owner's records. ASK-02 was repeated on GPT-6 Luna in three passes with
+12 recorded model calls. The first corpus pass was partial: the stored choices held references
+that end with the turn, so the two buses were shown as "(1)" and "(2)". Choices now store real
+device IDs, and choosing a device also selects it for the message. On the corrected code, the
+corpus pass met every check of both turns. In the console, both buttons showed different short
+IDs, and choosing the second one produced a CREATE_DASHBOARD review for that bus. Nothing was
+confirmed. `DeviceQuestionChoicesTest` and `AssistantQuestionChoices.test.tsx` cover the change.
+ASK-02 passes, once per path, so this does not measure reliability.
+
+Tasks 1.10 and 1.12 are closed: every case they name has passed on a real model. Runs used
+services built from source. Packaged images belong to `standardize-ai-chat-verification` 1.4.
 
 ## 2. Conversational greetings
 

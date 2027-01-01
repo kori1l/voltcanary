@@ -7,11 +7,14 @@ import { WorkflowDraftProvider } from "../components/WorkflowDraftGuard";
 import { mockAssistantFetch } from "../test/assistantConversationServer";
 import { AssistantDrawer } from "./AssistantDrawer";
 import { AssistantQuestionChoices } from "./AssistantQuestionChoices";
-import { PlanStatus } from "./assistantStates";
+import { PlanStatus, type QuestionChoice } from "./assistantStates";
 import type { OrchestrationProgress } from "./conversationApi";
+import { choiceContext } from "./questionChoice";
 
 const FIRST_BUS = "Ring bus — North depot";
 const SECOND_BUS = "Ring bus — South depot";
+const FIRST_ID = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SECOND_ID = "22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const UNSENT_TEXT = "and call it Night route";
 
 afterEach(() => {
@@ -21,9 +24,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const choice = (label: string, field: string, value: unknown): QuestionChoice => ({
+  label,
+  bindings: [{ field, binding: { kind: "literal", value } }],
+});
+const buses = [
+  choice(FIRST_BUS, "deviceId", FIRST_ID),
+  choice(SECOND_BUS, "deviceId", SECOND_ID),
+];
+
 const plan = (
   status: PlanStatus = PlanStatus.WAITING_INPUT,
-  labels = [FIRST_BUS, SECOND_BUS],
+  choices = buses,
 ): OrchestrationProgress => ({
   version: "assistant-v2",
   planId: "plan",
@@ -31,15 +43,15 @@ const plan = (
   status,
   pendingQuestion: {
     questionId: "question",
-    question: { choices: labels.map((label) => ({ label })) },
+    question: { choices },
   },
   steps: [],
 });
 
-it("offers every distinct choice and nothing when the question has none", () => {
+it("offers every choice and nothing when the question has none", () => {
   const view = render(
     <AssistantQuestionChoices
-      plan={plan(PlanStatus.WAITING_INPUT, [FIRST_BUS, SECOND_BUS, FIRST_BUS])}
+      plan={plan()}
       disabled={false}
       onChoose={vi.fn()}
     />,
@@ -66,11 +78,24 @@ it.each([PlanStatus.EXPIRED, PlanStatus.CANCELLED, PlanStatus.FAILED])(
   },
 );
 
-it("sends the chosen name as the answer and keeps unsent text", async () => {
+it("treats a chosen device as the page selection and leaves it for other answers", () => {
+  const page = { deviceId: FIRST_ID, path: "/devices" };
+  expect(choiceContext(buses[1], page)).toEqual({ deviceId: SECOND_ID, path: "/devices" });
+  expect(choiceContext(choice("Both", "deviceIds", [FIRST_ID, SECOND_ID]), page)).toEqual({
+    deviceIds: [FIRST_ID, SECOND_ID],
+    path: "/devices",
+  });
+  expect(choiceContext(choice("Pump", "type", "PUMP"), page)).toBe(page);
+});
+
+it("sends the chosen device with its name and keeps unsent text", async () => {
   setSession(`${btoa("{}")}.${btoa(JSON.stringify({ sub: "choice-owner" }))}.fixture`, "fixture");
   const sent: string[] = [];
+  const contexts: unknown[] = [];
   mockAssistantFetch().mockImplementation(async (_input, options) => {
-    sent.push(JSON.parse(String(options?.body)).message);
+    const body = JSON.parse(String(options?.body));
+    sent.push(body.message);
+    contexts.push(body.context);
     return Response.json({
       planId: "plan",
       planningStatus: "NEEDS_INPUT",
@@ -117,6 +142,7 @@ it("sends the chosen name as the answer and keeps unsent text", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("list", { name: "Answer choices" })).not.toBeInTheDocument(),
   );
+  expect(contexts).toEqual([{}, { deviceId: SECOND_ID }]);
   expect(screen.getByText(SECOND_BUS)).toBeInTheDocument();
   expect(message).toHaveValue(UNSENT_TEXT);
 });

@@ -440,12 +440,13 @@ preference before entering A2. A4 remains the owner of full bounded history,
 catalogue/context paging and mandatory-context selection.
 
 Questions persist their server ID, exact text/choices, assistant-message reference,
-step and revision. Before saving, `DeviceQuestionChoices` renames every choice that stands
-for one device from the device owner's record. Devices with the same name also show the model
-or location that differs, and a short ID when nothing else does. Bindings stay unchanged, and
-the next model turn reads the same names. If the owner is unavailable, the proposed names stay.
-The console lists `orchestration.pendingQuestion.question.choices[].label` under the question;
-choosing one sends its name as an ordinary message. Receipt-backed facts retain their original input-message links.
+step and revision. Before saving, `DeviceQuestionChoices` replaces the references of the asking
+turn in `deviceId` and `deviceIds` bindings with real device IDs, because the next turn issues
+new references. It also names every choice that stands for one device from the owner's record.
+Devices with the same name show the model or location that differs, and a short ID when nothing
+else does. If the owner is unavailable, the proposed names stay. The console lists
+`orchestration.pendingQuestion.question.choices` under the question. Choosing one sends its name
+as a message; a chosen device also becomes the `context` device, as if selected on the page. Receipt-backed facts retain their original input-message links.
 Completed plans retain resource events and recent focus for new plans. A resource
 ref never grants access: `ConfirmedInputs` reads successful action receipts and
 revalidates current access through `ExistingOrchestrationReceipts`. Proposed,

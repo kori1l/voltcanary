@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { answerablePlanStatuses } from "./assistantStates";
+import { answerablePlanStatuses, type QuestionChoice } from "./assistantStates";
 import type { OrchestrationProgress } from "./conversationApi";
 
-/** The choices the server offered with its question. Choosing one sends its name as the answer. */
+/** The choices the server offered with its question. */
 export function AssistantQuestionChoices({
   plan,
   disabled,
@@ -10,19 +10,17 @@ export function AssistantQuestionChoices({
 }: {
   plan: OrchestrationProgress;
   disabled: boolean;
-  onChoose: (label: string) => void;
+  onChoose: (choice: QuestionChoice) => void;
 }) {
   const { t } = useTranslation();
-  const labels = [
-    ...new Set(plan.pendingQuestion?.question.choices.map((choice) => choice.label)),
-  ];
-  if (!labels.length || !answerablePlanStatuses.has(plan.status)) return null;
+  const choices = plan.pendingQuestion?.question.choices ?? [];
+  if (!choices.length || !answerablePlanStatuses.has(plan.status)) return null;
   return (
     <ul className="assistant-question-choices" aria-label={t("aiAgent.answerChoices")}>
-      {labels.map((label) => (
-        <li key={label}>
-          <button type="button" disabled={disabled} onClick={() => onChoose(label)}>
-            {label}
+      {choices.map((choice, index) => (
+        <li key={`${plan.pendingQuestion?.questionId}:${index}`}>
+          <button type="button" disabled={disabled} onClick={() => onChoose(choice)}>
+            {choice.label}
           </button>
         </li>
       ))}

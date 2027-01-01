@@ -195,7 +195,7 @@ final class PrimaryRuntimeFixture implements AutoCloseable {
                 f.contexts,
                 io.micrometer.observation.ObservationRegistry.NOOP,
                 f.clock,
-                (question, session) -> question
+                (question, token, step, session) -> question
             ),
             registry,
             domain

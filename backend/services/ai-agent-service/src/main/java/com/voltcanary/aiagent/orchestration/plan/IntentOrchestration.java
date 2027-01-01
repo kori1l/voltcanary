@@ -63,7 +63,7 @@ public final class IntentOrchestration {
                 traces,
                 runner,
                 (input, step, session, nameRequested) -> false,
-                (question, session) -> question
+                (question, token, step, session) -> question
             );
         }
     }
@@ -880,7 +880,7 @@ public final class IntentOrchestration {
             stable(work.token.requestId(), "REPLY").toString(),
             step,
             work.state.revision() + 1,
-            runtime.choices().present(question, work.session)
+            runtime.choices().present(question, work.token, step, work.session)
         );
     }
 

@@ -1,12 +1,17 @@
 package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.BindingLiteral;
+import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Input;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.Question;
 import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol.QuestionChoicesItem;
+import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
+import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
+import com.voltcanary.aiagent.port.WorkflowContextStore;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -14,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -21,14 +27,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Names device choices from the owner's current records. The model sees opaque references, so its
- * own labels cannot tell two devices with the same name apart.
+ * Stores device choices with real device IDs and names from the owner's current records. The model
+ * sees opaque references that are replaced on the next turn, so neither its bindings nor its own
+ * labels identify one of several devices with the same name.
  */
 @RequiredArgsConstructor
 public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionChoices {
 
     private static final String DEVICE_FIELD = "deviceId";
     private static final String DEVICES_FIELD = "deviceIds";
+    private static final Set<String> DEVICE_FIELDS = Set.of(DEVICE_FIELD, DEVICES_FIELD);
     private static final int SINGLE_BINDING = 1;
     private static final int SINGLE_DEVICE = 1;
     private static final int UNIQUE_NAME_COUNT = 1;
@@ -40,10 +48,17 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
     private record Device(UUID id, String name, String model, UUID locationId) {}
 
     private final PrimaryDeviceReads devices;
+    private final WorkflowContextStore contexts;
 
     @Override
-    public Question present(Question question, OrchestrationPorts.Session session) {
-        if (question.choices() == null || question.choices().isEmpty()) return question;
+    public Question present(
+        Question proposed,
+        IntentPlans.Token token,
+        String stepId,
+        OrchestrationPorts.Session session
+    ) {
+        if (proposed.choices() == null || proposed.choices().isEmpty()) return proposed;
+        var question = resolved(proposed, token, stepId);
         var targets = question.choices().stream().map(DeviceQuestionChoices::target).toList();
         var ids = targets.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) return question;
@@ -69,6 +84,63 @@ public final class DeviceQuestionChoices implements OrchestrationPorts.QuestionC
             );
         }
         return new Question(question.text(), question.missingFields(), List.copyOf(choices));
+    }
+
+    private Question resolved(Question question, IntentPlans.Token token, String stepId) {
+        boolean devicesOffered = question
+            .choices()
+            .stream()
+            .flatMap(choice -> choice.bindings().stream())
+            .anyMatch(input -> DEVICE_FIELDS.contains(input.field()));
+        // Planner choices were already lowered to real IDs; only a step has its own references.
+        if (stepId == null || !devicesOffered) return question;
+        var references = contexts
+            .load(token.planId(), token.requestId(), stepId)
+            .stream()
+            .flatMap(context -> context.refs().stream())
+            .filter(ref -> ref.kind() == PlanningResourceKind.DEVICE)
+            .collect(
+                Collectors.toMap(
+                    AuthorizedPlanningContext.ResourceRef::ref,
+                    AuthorizedPlanningContext.ResourceRef::resourceId,
+                    (first, repeated) -> first
+                )
+            );
+        var choices = question
+            .choices()
+            .stream()
+            .map(choice ->
+                new QuestionChoicesItem(
+                    choice.label(),
+                    choice
+                        .bindings()
+                        .stream()
+                        .map(input -> resolved(input, references))
+                        .toList()
+                )
+            )
+            .toList();
+        return new Question(question.text(), question.missingFields(), choices);
+    }
+
+    private static Input resolved(Input input, Map<String, String> references) {
+        if (
+            !DEVICE_FIELDS.contains(input.field()) ||
+            !(input.binding() instanceof BindingLiteral literal)
+        ) return input;
+        JsonNode value = literal.value();
+        if (!value.isArray()) return new Input(
+            input.field(),
+            new BindingLiteral(literal.kind(), resolved(value, references))
+        );
+        var values = JsonNodeFactory.instance.arrayNode();
+        value.forEach(item -> values.add(resolved(item, references)));
+        return new Input(input.field(), new BindingLiteral(literal.kind(), values));
+    }
+
+    private static JsonNode resolved(JsonNode value, Map<String, String> references) {
+        String device = references.get(value.asText());
+        return device == null ? value : JsonNodeFactory.instance.textNode(device);
     }
 
     /** The device a choice stands for, or null when it means anything more than one device. */
