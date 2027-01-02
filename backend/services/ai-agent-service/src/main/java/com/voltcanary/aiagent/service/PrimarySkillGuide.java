@@ -75,9 +75,30 @@ final class PrimarySkillGuide {
                 "Execution reads the owner and returns measured value/unit/time/freshness in the conversation. Never put observations in the command or claim readings before execution.\n";
             case CREATE_ALERT_RULE -> "Load workflow.context with the exact deviceId in deviceIds first. Copy metric from telemetryMetricChoices[].name; if that list is empty, use the metric name the user gave. " +
                 "For a limit use ruleType THRESHOLD with ABOVE_THRESHOLD or BELOW_THRESHOLD, the stated threshold and its unit. Never convert units. " +
-                "openingDelaySeconds is 0 for an immediate warning; otherwise it is the time the user stated. autoRecovery=true when the user wants to know that values are normal again. " +
+                "openingDelaySeconds is 0 for an immediate warning; otherwise it is the time the user stated. Set autoRecovery=false only when the user wants to close the warning by hand; otherwise it is true. " +
                 "Choose recipients only from notificationChannelChoices by the names the user gave and put their ids in notificationChannelIds. " +
-                "Set allNotificationChannels=true only when the user asks to notify everyone. When recipients are not named, ask who to notify and list the available names.\n";
+                "Set allNotificationChannels=true only when the user asks to notify everyone. When recipients are not named, ask who to notify and list only the names of channels whose enabled is true.\n";
+            case UPDATE_ALERT_RULE -> "workflow.context lists the rules in alertRuleChoices and the channels in notificationChannelChoices. " +
+                "Find the rule by its name, device or condition in the user's words and the dialogue, and copy its ruleId. When several rules fit, ask which one and name them with their devices; never ask for an ID. " +
+                "Put only the settings that the user wants to change into the command. Omit every other setting; the server keeps it. " +
+                "enabled=false switches a rule off. Deleting a rule is UNSUPPORTED; offer to switch it off instead. Another device needs a new rule, so that is UNSUPPORTED here. " +
+                "Never convert units. Choose recipients only from notificationChannelChoices; notificationChannelIds is the complete new list, so keep the current recipients when the user adds one. " +
+                "If alertRuleChoices is empty, return NO_CHANGE and say that there are no rules to change.\n";
+            case LIST_ALERTS -> "All fields are optional; a question about what is wrong now needs none of them. Omit status for current alerts. " +
+                "Keep a bound deviceId. Without one, set deviceId only when the user asks about one device, not because a device is open in the console. " +
+                "Set severity only when the user names one. from and to are ISO UTC instants that limit the opening time. Resolve relative periods from the request's asOf time. " +
+                "For past alerts use status=ALL or RESOLVED. Execution reads the owner and writes the list; never state an alert or a count yourself.\n";
+            case LIST_ALERT_RULES -> "Keep a bound deviceId. Without one, set deviceId only when the user asks about one device. Leave enabled null unless the user asks only about rules that are on or only about rules that are off. " +
+                "Execution reads the owner and writes the list; never state a rule yourself.\n";
+            case
+                EXPLAIN_ALERT,
+                ACKNOWLEDGE_ALERT,
+                RESOLVE_ALERT -> "workflow.context lists the real alerts in alertChoices with title, device, severity, status and opening time. " +
+                "Find the alert by the user's words and the dialogue, such as 'the second one' after a list, and copy its alertId. An alert selected in the console is context.alertId. " +
+                "Choose at once when only one entry fits. When several fit, ask which one and name each with its device and time; never ask for an ID and never choose one yourself. " +
+                "If moreChoicesExist is true and nothing fits, load workflow.context with the device in deviceIds. " +
+                "If no entry fits, return NO_CHANGE and say that there is no such current alert. " +
+                "For closing, set reason only to what the user said. Never state the cause of an alert yourself.\n";
             case EXPLAIN_TELEMETRY_INTERVAL -> "Load workflow.context with the exact deviceId in deviceIds first, as for a latest reading, and copy metric from telemetryMetricChoices[].name exactly. " +
                 "If the catalogue is empty, omit metric. from and to are ISO UTC instants, with from before to. Resolve relative periods from the request's asOf time. " +
                 "When the user names a clock time without a date or time zone and neither is known, ask for it. Set threshold only to a limit the user stated. " +

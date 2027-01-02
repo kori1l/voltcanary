@@ -1,19 +1,13 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.model.AgentAction;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
-/** Existing alert operations and telemetry links, isolated from new reviewed owner workflows. */
+/** Creates a reviewed rule and tests a rule against stored readings. */
 public final class LegacyAlertOperations {
-
-    /** Shown in the summary of an alert for a value that the alert service did not send. */
-    private static final String UNREPORTED_VALUE = "UNKNOWN";
 
     private final RestClient alertClient;
 
@@ -63,22 +57,6 @@ public final class LegacyAlertOperations {
     }
 
     @SuppressWarnings("unchecked")
-    Map<String, Object> updateAlertRule(AgentAction action, String authorization) {
-        Object ruleId = required(
-            action.parameters().get("ruleId"),
-            "ruleId is required to update an alert rule"
-        );
-        Map<String, Object> response = alertClient
-            .put()
-            .uri("/alert-rules/{ruleId}", ruleId)
-            .header("Authorization", authorization)
-            .body(alertRuleBody(action.parameters()))
-            .retrieve()
-            .body(Map.class);
-        return resultWith("ruleId", response.get("id"), "rule", response);
-    }
-
-    @SuppressWarnings("unchecked")
     Map<String, Object> testAlertRule(AgentAction action, String authorization) {
         Map<String, Object> body = new LinkedHashMap<>();
         putIfPresent(body, "deviceId", action.parameters().get("deviceId"));
@@ -93,58 +71,6 @@ public final class LegacyAlertOperations {
             .retrieve()
             .body(Map.class);
         return Map.of("ruleTest", response);
-    }
-
-    @SuppressWarnings("unchecked")
-    Map<String, Object> explainAlert(AgentAction action, String authorization) {
-        Object alertId = required(
-            action.parameters().get("alertId"),
-            "alertId is required to explain an alert"
-        );
-        Map<String, Object> alert = alertClient
-            .get()
-            .uri("/alerts/{alertId}", alertId)
-            .header("Authorization", authorization)
-            .retrieve()
-            .body(Map.class);
-
-        Map<String, Object> rule = Map.of();
-        Object ruleId = alert.get("ruleId");
-        if (ruleId != null && isUuid(ruleId.toString())) {
-            rule = alertClient
-                .get()
-                .uri("/alert-rules/{ruleId}", ruleId)
-                .header("Authorization", authorization)
-                .retrieve()
-                .body(Map.class);
-        }
-
-        String metric = rule.isEmpty()
-            ? "activePowerW"
-            : stringValue(rule.get("metric"), "activePowerW");
-        Map<String, Object> routeParams = new LinkedHashMap<>();
-        routeParams.put("deviceId", alert.get("deviceId"));
-        routeParams.put("metric", metric);
-        routeParams.put("from", alert.get("calculationWindowStart"));
-        routeParams.put("to", alert.get("calculationWindowEnd"));
-        routeParams.put("alertId", alertId);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("summary", explanationSummary(alert, rule));
-        result.put("alert", alert);
-        result.put("rule", rule);
-        result.put("route", telemetryRoute(routeParams));
-        return result;
-    }
-
-    Map<String, Object> openTelemetryWindow(AgentAction action) {
-        Object deviceId = required(
-            action.parameters().get("deviceId"),
-            "deviceId is required to open telemetry"
-        );
-        Map<String, Object> parameters = new LinkedHashMap<>(action.parameters());
-        parameters.put("deviceId", deviceId);
-        return Map.of("route", telemetryRoute(parameters));
     }
 
     private Map<String, Object> alertRuleBody(Map<String, Object> parameters) {
@@ -174,59 +100,6 @@ public final class LegacyAlertOperations {
         return body;
     }
 
-    private String telemetryRoute(Map<String, Object> parameters) {
-        Object deviceId = required(
-            parameters.get("deviceId"),
-            "deviceId is required to build telemetry route"
-        );
-        StringBuilder route = new StringBuilder("/devices/")
-            .append(encode(deviceId))
-            .append("?tab=telemetry");
-        appendQuery(route, "metric", parameters.get("metric"));
-        appendQuery(route, "from", parameters.get("from"));
-        appendQuery(route, "to", parameters.get("to"));
-        appendQuery(route, "alertId", parameters.get("alertId"));
-        return route.toString();
-    }
-
-    private String explanationSummary(Map<String, Object> alert, Map<String, Object> rule) {
-        String title = stringValue(alert.get("title"), "Alert");
-        String severity = stringValue(alert.get("severity"), UNREPORTED_VALUE);
-        String status = stringValue(alert.get("status"), UNREPORTED_VALUE);
-        String ruleName = rule.isEmpty()
-            ? stringValue(alert.get("ruleId"), "built-in rule")
-            : stringValue(rule.get("name"), "configured rule");
-        return (
-            title +
-            " is a " +
-            severity +
-            " alert in " +
-            status +
-            " status. It was produced by " +
-            ruleName +
-            "."
-        );
-    }
-
-    private void appendQuery(StringBuilder route, String key, Object value) {
-        if (value != null && !value.toString().isBlank()) {
-            route.append('&').append(key).append('=').append(encode(value));
-        }
-    }
-
-    private boolean isUuid(String value) {
-        try {
-            UUID.fromString(value);
-            return true;
-        } catch (IllegalArgumentException ignored) {
-            return false;
-        }
-    }
-
-    private String encode(Object value) {
-        return URLEncoder.encode(value.toString(), StandardCharsets.UTF_8);
-    }
-
     private Map<String, Object> resultWith(
         String idKey,
         Object idValue,
@@ -243,16 +116,5 @@ public final class LegacyAlertOperations {
         if (value != null && !value.toString().isBlank()) {
             body.put(key, value);
         }
-    }
-
-    private Object required(Object value, String message) {
-        if (value == null || value.toString().isBlank()) {
-            throw new IllegalArgumentException(message);
-        }
-        return value;
-    }
-
-    private String stringValue(Object value, String fallback) {
-        return value == null || value.toString().isBlank() ? fallback : value.toString();
     }
 }

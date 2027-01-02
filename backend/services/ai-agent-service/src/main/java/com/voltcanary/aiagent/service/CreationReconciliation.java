@@ -10,7 +10,10 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Only owning APIs with durable, atomic receipts can be replayed after an uncertain response. */
+/**
+ * Only owning APIs with durable, atomic receipts can be replayed after an uncertain response. The
+ * actions on alerts and rules are safe as well: the owner keeps the first state or checks the version.
+ */
 @Component
 @RequiredArgsConstructor
 public class CreationReconciliation {
@@ -23,6 +26,9 @@ public class CreationReconciliation {
             action.tool() == AgentTool.CREATE_DEVICE ||
             action.tool() == AgentTool.CREATE_DEMO_DEVICE ||
             action.tool() == AgentTool.CREATE_ALERT_RULE ||
+            action.tool() == AgentTool.UPDATE_ALERT_RULE ||
+            action.tool() == AgentTool.ACKNOWLEDGE_ALERT ||
+            action.tool() == AgentTool.RESOLVE_ALERT ||
             action.tool() == AgentTool.CREATE_NATIVE_TABLE ||
             action.tool() == AgentTool.APPLY_SOURCE_MAPPING ||
             action.tool() == AgentTool.CREATE_DASHBOARD ||

@@ -3,12 +3,13 @@ package com.voltcanary.aiagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.i18n.AlertMessages;
 import com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked;
 import com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason;
 import com.voltcanary.aiagent.service.AlertRecipients.Recipient;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.HashMap;
 import java.util.List;
@@ -25,6 +26,17 @@ class AlertRuleReviewTest {
     private static final AlertRuleReview.Facts FACTS = facts(
         List.of(Map.of("name", "temperatureC", "unit", "\u00b0C", "displayName", "Temperature"))
     );
+
+    @Test
+    void anUnnamedSeverityIsFixedInTheReviewBecauseTheOwnerRequiresIt() {
+        var proposed = new HashMap<>(
+            rule(Map.of(AlertRuleReview.CHANNEL_IDS, List.of(DAY.id().toString())))
+        );
+        proposed.remove("severity");
+        var reviewed = AlertRuleReview.prepare(proposed, FACTS);
+        assertThat(reviewed.payload()).containsEntry("severity", AlertSeverity.WARNING.name());
+        assertThat(reviewed.text()).contains("Severity: warning");
+    }
 
     @Test
     void reviewNamesEveryFactAndFixesRecipients() {
@@ -65,7 +77,7 @@ class AlertRuleReviewTest {
             "\u00b0C",
             Integer.toString(DELAY_SECONDS),
             "Day shift, Night shift",
-            AssistantMessages.RULE_REVIEW_RECOVERS.text()
+            AlertMessages.RULE_REVIEW_RECOVERS.text()
         );
     }
 
@@ -111,15 +123,27 @@ class AlertRuleReviewTest {
         other.put("metric", "humidity");
         blocked(other, FACTS, Reason.RULE_METRIC_UNAVAILABLE);
         var offline = AlertRuleReview.prepare(rule(everyone), facts(List.of()));
-        assertThat(offline.text()).contains(AssistantMessages.RULE_REVIEW_UNIT_UNCHECKED.text());
+        assertThat(offline.text()).contains(AlertMessages.RULE_REVIEW_UNIT_UNCHECKED.text());
     }
 
     @Test
-    void delayWithoutRecoveryOrLimitIsRefused() {
+    void delayTurnsRecoveryOnAndNeedsALimitOnOneDevice() {
         var values = new HashMap<String, Object>(Map.of(AlertRuleReview.ALL_CHANNELS, true));
         values.put(ThresholdWindowEvent.OPENING_DELAY_SECONDS, DELAY_SECONDS);
         values.put(ThresholdWindowEvent.AUTO_RECOVERY, false);
-        blocked(values, FACTS, Reason.RULE_RECOVERY_UNAVAILABLE);
+        var delayed = AlertRuleReview.prepare(rule(values), FACTS);
+        assertThat(delayed.payload()).containsEntry(
+            "config",
+            Map.of(
+                ThresholdWindowEvent.AUTO_RECOVERY,
+                true,
+                ThresholdWindowEvent.OPENING_DELAY_SECONDS,
+                DELAY_SECONDS
+            )
+        );
+        assertThat(delayed.text()).contains(AlertMessages.RULE_REVIEW_RECOVERS.text());
+        var everyDevice = new AlertRuleReview.Facts(null, List.of(), FACTS.channels());
+        blocked(values, everyDevice, Reason.RULE_RECOVERY_UNAVAILABLE);
         var unlimited = rule(Map.of(AlertRuleReview.ALL_CHANNELS, true));
         unlimited.remove("threshold");
         assertThatThrownBy(() -> AlertRuleReview.prepare(unlimited, FACTS)).isInstanceOfSatisfying(

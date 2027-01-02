@@ -1,6 +1,13 @@
 package com.voltcanary.aiagent.config;
 
+import com.voltcanary.aiagent.adapter.AlertDestinationHttpReads;
+import com.voltcanary.aiagent.adapter.AlertHttpReads;
+import com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads;
 import com.voltcanary.aiagent.adapter.PrimaryTelemetryHttpReads;
+import com.voltcanary.aiagent.service.AlertActions;
+import com.voltcanary.aiagent.service.AlertAnswers;
+import com.voltcanary.aiagent.service.AlertExplanation;
+import com.voltcanary.aiagent.service.AlertTools;
 import com.voltcanary.aiagent.service.ConnectionCheck;
 import com.voltcanary.aiagent.service.DemoDeviceExecutor;
 import com.voltcanary.aiagent.service.IntervalExplanation;
@@ -37,12 +44,20 @@ class ToolExecutionConfiguration {
     }
 
     @Bean
-    LegacyAlertOperations legacyAlertOperations(
-        RestClient.Builder builder,
-        AiAgentProperties properties
-    ) {
-        return new LegacyAlertOperations(
-            client(builder, properties.getServices().getAlertBaseUrl())
+    AlertTools alertTools(RestClient.Builder builder, AiAgentProperties properties, Clock clock) {
+        var services = properties.getServices();
+        var owner = client(builder, services.getAlertBaseUrl());
+        var alerts = new AlertHttpReads(owner);
+        var destinations = new AlertDestinationHttpReads(owner);
+        var devices = new PrimaryDeviceHttpReads(client(builder, services.getDeviceBaseUrl()));
+        var telemetry = new PrimaryTelemetryHttpReads(
+            client(builder, services.getTelemetryBaseUrl())
+        );
+        return new AlertTools(
+            new LegacyAlertOperations(owner),
+            new AlertActions(owner, alerts),
+            new AlertAnswers(alerts, destinations, devices, clock),
+            new AlertExplanation(alerts, destinations, devices, telemetry)
         );
     }
 
