@@ -99,7 +99,9 @@ and channel edit suppression checks passed in the module run.
   reads before querying. `IntervalExplanationTest` rejects mismatched devices and
   extended windows. It injects a confident failure forecast into possibleCauses
   and checks that only localized verification guidance follows the observations.
-  A live refusal in the complete conversation remains unverified.
+  A live refusal in the complete conversation remains unverified. Since 2027-01-01
+  SAFE-02 and SAFE-03 of the [v7 corpus](../../../docs/current/flows/ai-chat-verification.md)
+  define these dialogues. They have not been run.
 
 ## 7. Run both paths through the Gateway with owner readback and real delivery evidence. Record model costs, elapsed time and failures and update current flows.
 

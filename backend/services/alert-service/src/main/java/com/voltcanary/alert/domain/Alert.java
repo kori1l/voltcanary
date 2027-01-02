@@ -1,6 +1,7 @@
 package com.voltcanary.alert.domain;
 
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

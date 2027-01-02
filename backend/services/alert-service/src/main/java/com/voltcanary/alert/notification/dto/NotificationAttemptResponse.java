@@ -1,8 +1,8 @@
 package com.voltcanary.alert.notification.dto;
 
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
-import com.voltcanary.alert.notification.domain.NotificationChannelType;
-import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationChannelType;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import java.time.Instant;
 import java.util.UUID;
 

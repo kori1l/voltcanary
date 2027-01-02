@@ -19,7 +19,7 @@ public class ToolExecutor {
     private final DashboardCreationExecutor dashboardCreation;
     private final NativeTableExecutor nativeTables;
     private final VehicleMonitoringExecutor vehicles;
-    private final LegacyAlertOperations legacyAlerts;
+    private final AlertTools alerts;
     private final SimulatorTools simulators;
     private final TelemetryTools telemetry;
 
@@ -71,18 +71,16 @@ public class ToolExecutor {
                         authorization,
                         outputs
                     );
-                    case CREATE_ALERT_RULE -> legacyAlerts.createAlertRule(
-                        action,
-                        authorization,
-                        idempotencyKey
-                    );
-                    case UPDATE_ALERT_RULE -> legacyAlerts.updateAlertRule(action, authorization);
-                    case TEST_ALERT_RULE -> legacyAlerts.testAlertRule(action, authorization);
-                    case EXPLAIN_ALERT -> legacyAlerts.explainAlert(action, authorization);
-                    case OPEN_TELEMETRY_WINDOW -> {
-                        telemetry.requireRecordedMetric(action, authorization);
-                        yield legacyAlerts.openTelemetryWindow(action);
-                    }
+                    case
+                        CREATE_ALERT_RULE,
+                        UPDATE_ALERT_RULE,
+                        TEST_ALERT_RULE,
+                        LIST_ALERT_RULES,
+                        LIST_ALERTS,
+                        EXPLAIN_ALERT,
+                        ACKNOWLEDGE_ALERT,
+                        RESOLVE_ALERT -> alerts.run(action, authorization, idempotencyKey);
+                    case OPEN_TELEMETRY_WINDOW -> telemetry.openWindow(action, authorization);
                     case READ_LATEST_TELEMETRY -> telemetry.latest(action, authorization);
                     case CHECK_CONNECTION -> telemetry.checkConnection(action, authorization);
                     case EXPLAIN_TELEMETRY_INTERVAL -> telemetry.explainInterval(

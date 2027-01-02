@@ -16,11 +16,11 @@ public final class TelemetryTools {
     private final IntervalExplanation intervals;
 
     /** The chart may open only for a metric that the device has really recorded. */
-    void requireRecordedMetric(AgentAction action, String authorization) {
-        var choices = TelemetryWindowMetrics.choices(
-            telemetry.metrics(device(action), authorization)
-        );
+    Map<String, Object> openWindow(AgentAction action, String authorization) {
+        UUID device = device(action);
+        var choices = TelemetryWindowMetrics.choices(telemetry.metrics(device, authorization));
         TelemetryWindowMetrics.require(action.parameters().get("metric"), choices);
+        return Map.of("route", TelemetryRoute.of(device, action.parameters()));
     }
 
     Map<String, Object> latest(AgentAction action, String authorization) {

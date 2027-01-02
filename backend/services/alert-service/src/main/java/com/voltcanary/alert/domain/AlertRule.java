@@ -1,6 +1,7 @@
 package com.voltcanary.alert.domain;
 
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import jakarta.persistence.Column;

@@ -1,7 +1,7 @@
 package com.voltcanary.alert.observability;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;

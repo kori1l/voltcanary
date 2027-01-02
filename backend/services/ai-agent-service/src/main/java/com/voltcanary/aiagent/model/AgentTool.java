@@ -16,7 +16,11 @@ public enum AgentTool {
     CREATE_ALERT_RULE,
     UPDATE_ALERT_RULE,
     TEST_ALERT_RULE,
+    LIST_ALERT_RULES,
+    LIST_ALERTS,
     EXPLAIN_ALERT,
+    ACKNOWLEDGE_ALERT,
+    RESOLVE_ALERT,
     OPEN_TELEMETRY_WINDOW,
     READ_LATEST_TELEMETRY,
     CHECK_CONNECTION,
@@ -28,7 +32,10 @@ public enum AgentTool {
     private static final Set<AgentTool> CONVERSATION_READS = EnumSet.of(
         READ_LATEST_TELEMETRY,
         CHECK_CONNECTION,
-        EXPLAIN_TELEMETRY_INTERVAL
+        EXPLAIN_TELEMETRY_INTERVAL,
+        LIST_ALERT_RULES,
+        LIST_ALERTS,
+        EXPLAIN_ALERT
     );
 
     /** Answers from stored evidence at once, because nothing changes that needs approval. */

@@ -36,6 +36,11 @@ public final class PrimaryPlannerGuide {
             "OPEN_TELEMETRY_WINDOW returns navigation only. It cannot answer a latest measurement value, timestamp or freshness; do not claim it fetches those observations. " +
             "For a latest measurement/value/time/freshness question select READ_LATEST_TELEMETRY; its domain skill resolves the exact metric and its read-only execution returns actual owner evidence. " +
             "For connection, first-reading or offline-source questions select CHECK_CONNECTION. It is the only proof that a device is connected; created settings are not. " +
+            "For what is wrong now, active alerts or alert history select LIST_ALERTS; for which rules or warnings are set up select LIST_ALERT_RULES. " +
+            "For why an alert opened or who was notified about it select EXPLAIN_ALERT. To take an alert into work or confirm that it was seen select ACKNOWLEDGE_ALERT; to close it select RESOLVE_ALERT. " +
+            "To change a rule, its recipients or delay, or to switch it on or off select UPDATE_ALERT_RULE, never a new CREATE_ALERT_RULE. " +
+            "Alerts and alert rules are never in resourceChoices: dispatch these skills with inputs=[] and do not ASK which alert or rule is meant; each skill reads the real list and asks itself. " +
+            "Bind deviceId for LIST_ALERTS or LIST_ALERT_RULES only when the user asks about that device. " +
             "For what happened or why a metric changed during a period select EXPLAIN_TELEMETRY_INTERVAL. It reports stored values only. Failure predictions are UNSUPPORTED. " +
             "When requested work includes a new device and source, bind CREATE_DATA_SOURCE.deviceId to CREATE_DEVICE.deviceId using step_output. " +
             "For a dashboard using that new source, declare both dependencies and bind CREATE_DASHBOARD.deviceId to the device output and sourceId to CREATE_DATA_SOURCE.dataSourceId. " +

@@ -78,6 +78,10 @@ conversion. Unknown names and numeric/boolean values return 400. Missing create
 scope defaults to `FLEET`; required rule type, condition and severity remain
 required. Update fields omitted or set to null retain their previous behavior.
 
+`PUT /alert-rules/{id}` accepts an optional `expectedVersion`. When it differs from the
+saved `version`, the service returns 409 `ALERT_RULE_CHANGED` and changes nothing. The
+assistant always sends the version the user reviewed.
+
 Rule-type and scope filters accept their owning values or `ALL` (case-insensitive).
 `ALL` selects without narrowing and is not a persisted rule value. Unknown filter
 values and ordinals return 400. Metric identifiers remain extensible text.

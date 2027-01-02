@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.aiagent.i18n.AlertMessages;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.model.AgentAction;
@@ -326,6 +327,12 @@ public final class PrimaryCommandPreparation {
             case READ_LATEST_TELEMETRY -> AssistantMessages.READ_LATEST_MEASUREMENT.text();
             case CHECK_CONNECTION -> AssistantMessages.CONNECTION_TITLE.text();
             case EXPLAIN_TELEMETRY_INTERVAL -> AssistantMessages.INTERVAL_REVIEW_TITLE.text();
+            case LIST_ALERTS -> AlertMessages.ALERT_LIST_TITLE.text();
+            case LIST_ALERT_RULES -> AlertMessages.ALERT_RULES_TITLE.text();
+            case EXPLAIN_ALERT -> AlertMessages.ALERT_EXPLANATION_TITLE.text();
+            case ACKNOWLEDGE_ALERT -> AlertMessages.ALERT_ACKNOWLEDGE_TITLE.text();
+            case RESOLVE_ALERT -> AlertMessages.ALERT_RESOLVE_TITLE.text();
+            case UPDATE_ALERT_RULE -> AlertMessages.ALERT_RULE_CHANGE_TITLE.text();
             default -> intent;
         };
     }

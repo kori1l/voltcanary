@@ -1,9 +1,9 @@
 package com.voltcanary.alert.notification.repository;
 
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
-import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.repository.ManagedRows;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;

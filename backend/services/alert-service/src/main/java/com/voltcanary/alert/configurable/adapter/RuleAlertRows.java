@@ -4,10 +4,10 @@ import static com.voltcanary.alert.configurable.adapter.RuleAlertAuthority.requi
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.voltcanary.alert.domain.AlertEventType;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AlertTypeNames;
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
-import com.voltcanary.alert.notification.domain.NotificationEventType;
+import com.voltcanary.common.events.alert.AlertStatus;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import com.voltcanary.common.security.VclWorkerAssertion;
 import com.voltcanary.vcl.VclCanonical;
 import java.sql.Connection;

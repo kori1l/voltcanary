@@ -33,6 +33,10 @@ const reconcilableTools = [
   AgentTool.CREATE_NATIVE_TABLE,
   ...dashboardTools,
   AgentTool.APPLY_SOURCE_MAPPING,
+  AgentTool.CREATE_ALERT_RULE,
+  AgentTool.UPDATE_ALERT_RULE,
+  AgentTool.ACKNOWLEDGE_ALERT,
+  AgentTool.RESOLVE_ALERT,
 ] as const;
 const recordedStatuses = [ReviewedPlanStatus.FAILED, ...startedPlanStatuses];
 

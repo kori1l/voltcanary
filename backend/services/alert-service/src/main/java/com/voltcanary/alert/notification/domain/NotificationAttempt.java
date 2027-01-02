@@ -1,5 +1,8 @@
 package com.voltcanary.alert.notification.domain;
 
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationChannelType;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

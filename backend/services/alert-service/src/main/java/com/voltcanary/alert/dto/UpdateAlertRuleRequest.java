@@ -1,7 +1,7 @@
 package com.voltcanary.alert.dto;
 
-import com.voltcanary.alert.domain.AlertRuleScopeType;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;
 import java.math.BigDecimal;
@@ -27,5 +27,7 @@ public record UpdateAlertRuleRequest(
     Integer cooldownSeconds,
     Integer deduplicationWindowSeconds,
     List<UUID> notificationChannelIds,
-    Map<String, Object> config
+    Map<String, Object> config,
+    /** The version that the editor reviewed. Without it the current rule is changed. */
+    Integer expectedVersion
 ) {}

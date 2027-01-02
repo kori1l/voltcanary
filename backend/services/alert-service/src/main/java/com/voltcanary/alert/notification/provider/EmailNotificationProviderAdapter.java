@@ -2,8 +2,8 @@ package com.voltcanary.alert.notification.provider;
 
 import com.voltcanary.alert.domain.AlertFailure;
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
-import com.voltcanary.alert.notification.domain.NotificationChannelType;
 import com.voltcanary.common.business.failure.ApplicationFailure;
+import com.voltcanary.common.events.alert.NotificationChannelType;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;

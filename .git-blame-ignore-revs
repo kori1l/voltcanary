@@ -6,3 +6,5 @@
 fe5229f50fc4475409f0cc96aba176b612becf34
 # Add braces to every Java if and loop body
 e02f8a53e07bbc527cd79966e7d13587f578c39b
+# Move the shared alert enums to common-events
+cff0986fa273d8bd7ad296ec9caa0f58b58bed85

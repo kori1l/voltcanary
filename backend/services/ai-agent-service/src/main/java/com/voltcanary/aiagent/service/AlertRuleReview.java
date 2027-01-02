@@ -1,10 +1,11 @@
 package com.voltcanary.aiagent.service;
 
-import com.voltcanary.aiagent.i18n.AssistantMessages;
+import com.voltcanary.aiagent.i18n.AlertMessages;
 import com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked;
 import com.voltcanary.aiagent.orchestration.plan.DeviceReviewBlocked.Reason;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -21,10 +22,13 @@ final class AlertRuleReview {
 
     static final String ALL_CHANNELS = "allNotificationChannels";
     static final String CHANNEL_IDS = "notificationChannelIds";
+    private static final String SEVERITY = "severity";
+    /** The owner requires a severity; a user who named none gets an ordinary warning. */
+    private static final AlertSeverity DEFAULT_SEVERITY = AlertSeverity.WARNING;
     private static final String LINE = "\n";
     private static final String NAME_SEPARATOR = ", ";
     private static final String DEGREE_SIGN = "\u00b0";
-    private static final Set<AlertRuleConditionType> LIMITS = EnumSet.of(
+    static final Set<AlertRuleConditionType> LIMITS = EnumSet.of(
         AlertRuleConditionType.ABOVE_THRESHOLD,
         AlertRuleConditionType.BELOW_THRESHOLD
     );
@@ -58,6 +62,7 @@ final class AlertRuleReview {
                 .map(recipient -> recipient.id().toString())
                 .toList()
         );
+        payload.putIfAbsent(SEVERITY, DEFAULT_SEVERITY.name());
         boolean canRecover =
             limit &&
             facts.deviceName() != null &&
@@ -67,7 +72,8 @@ final class AlertRuleReview {
             payload.remove(ThresholdWindowEvent.OPENING_DELAY_SECONDS) instanceof Number seconds
                 ? seconds.longValue()
                 : 0;
-        boolean recovers = canRecover && !Boolean.FALSE.equals(requestedRecovery);
+        // The owner delays only rules that recover, so a delay brings recovery and the review says so.
+        boolean recovers = canRecover && (delay > 0 || !Boolean.FALSE.equals(requestedRecovery));
         if (!recovers && (delay > 0 || Boolean.TRUE.equals(requestedRecovery))) {
             throw blocked(Reason.RULE_RECOVERY_UNAVAILABLE, "");
         }
@@ -89,7 +95,7 @@ final class AlertRuleReview {
     }
 
     /** A limit is compared with stored values as they are, so its unit must be the metric's own. */
-    private static boolean checkMetric(Map<String, Object> payload, Facts facts, boolean limit) {
+    static boolean checkMetric(Map<String, Object> payload, Facts facts, boolean limit) {
         if (facts.metrics().isEmpty()) {
             return false;
         }
@@ -128,7 +134,7 @@ final class AlertRuleReview {
         return unit.replace(DEGREE_SIGN, "").trim();
     }
 
-    private static List<AlertRecipients.Recipient> recipients(
+    static List<AlertRecipients.Recipient> recipients(
         Map<String, Object> payload,
         List<AlertRecipients.Recipient> channels
     ) {
@@ -170,14 +176,14 @@ final class AlertRuleReview {
         var lines = new ArrayList<String>();
         lines.add(
             facts.deviceName() == null
-                ? AssistantMessages.RULE_REVIEW_ALL_DEVICES.text()
-                : AssistantMessages.RULE_REVIEW_DEVICE.text().formatted(facts.deviceName())
+                ? AlertMessages.RULE_REVIEW_ALL_DEVICES.text()
+                : AlertMessages.RULE_REVIEW_DEVICE.text().formatted(facts.deviceName())
         );
         if (limit) {
             var message =
                 condition == AlertRuleConditionType.ABOVE_THRESHOLD
-                    ? AssistantMessages.RULE_REVIEW_ABOVE
-                    : AssistantMessages.RULE_REVIEW_BELOW;
+                    ? AlertMessages.RULE_REVIEW_ABOVE
+                    : AlertMessages.RULE_REVIEW_BELOW;
             lines.add(
                 message
                     .text()
@@ -188,35 +194,40 @@ final class AlertRuleReview {
                     )
             );
             if (!unitChecked) {
-                lines.add(AssistantMessages.RULE_REVIEW_UNIT_UNCHECKED.text());
+                lines.add(AlertMessages.RULE_REVIEW_UNIT_UNCHECKED.text());
             }
         } else {
             lines.add(
-                AssistantMessages.RULE_REVIEW_CONDITION.text().formatted(
+                AlertMessages.RULE_REVIEW_CONDITION.text().formatted(
                     payload.get("metric"),
                     condition
                 )
             );
         }
         lines.add(
+            AlertMessages.RULE_REVIEW_SEVERITY.text().formatted(
+                AlertWording.severity(AlertSeverity.valueOf(payload.get(SEVERITY).toString()))
+            )
+        );
+        lines.add(
             delay == 0
-                ? AssistantMessages.RULE_REVIEW_NO_DELAY.text()
-                : AssistantMessages.RULE_REVIEW_DELAY.text().formatted(delay)
+                ? AlertMessages.RULE_REVIEW_NO_DELAY.text()
+                : AlertMessages.RULE_REVIEW_DELAY.text().formatted(delay)
         );
         lines.add(
             recovers
-                ? AssistantMessages.RULE_REVIEW_RECOVERS.text()
-                : AssistantMessages.RULE_REVIEW_MANUAL_CLOSE.text()
+                ? AlertMessages.RULE_REVIEW_RECOVERS.text()
+                : AlertMessages.RULE_REVIEW_MANUAL_CLOSE.text()
         );
         lines.add(
             recipients.isEmpty()
-                ? AssistantMessages.RULE_REVIEW_NO_RECIPIENTS.text()
-                : AssistantMessages.RULE_REVIEW_RECIPIENTS.text().formatted(names(recipients))
+                ? AlertMessages.RULE_REVIEW_NO_RECIPIENTS.text()
+                : AlertMessages.RULE_REVIEW_RECIPIENTS.text().formatted(names(recipients))
         );
         return String.join(LINE, lines);
     }
 
-    private static String names(List<AlertRecipients.Recipient> recipients) {
+    static String names(List<AlertRecipients.Recipient> recipients) {
         return String.join(
             NAME_SEPARATOR,
             recipients.stream().map(AlertRecipients.Recipient::name).toList()

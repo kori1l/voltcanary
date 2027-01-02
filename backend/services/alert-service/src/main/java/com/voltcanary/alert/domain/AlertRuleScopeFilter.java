@@ -1,5 +1,6 @@
 package com.voltcanary.alert.domain;
 
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
 import java.util.Locale;
 
 public enum AlertRuleScopeFilter {

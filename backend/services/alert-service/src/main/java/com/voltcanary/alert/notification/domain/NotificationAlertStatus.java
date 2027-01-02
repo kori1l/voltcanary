@@ -1,7 +1,7 @@
 package com.voltcanary.alert.notification.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.voltcanary.alert.domain.AlertStatus;
+import com.voltcanary.common.events.alert.AlertStatus;
 
 /** Notification projection of alert state, including a synthetic delivery test. */
 public enum NotificationAlertStatus {

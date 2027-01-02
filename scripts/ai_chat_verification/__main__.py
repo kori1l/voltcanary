@@ -13,8 +13,8 @@ from scripts.ai_chat_verification.report import markdown
 from scripts.ai_chat_verification.findings import Reason, Severity, execution_overlap, finding
 from scripts.ai_chat_verification.retries import Comparison
 
-CORPUS_PATH = Path(__file__).with_name("corpus-v6.json")
-IMPACT_PATH = Path(__file__).with_name("impact-v6.json")
+CORPUS_PATH = Path(__file__).with_name("corpus-v7.json")
+IMPACT_PATH = Path(__file__).with_name("impact-v7.json")
 CORPUS_VERSION_PATTERN = re.compile(r"voltcanary-ai-chat-(v[0-9]+)")
 TEMPLATE = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
 SNAPSHOT_KEYS = (
@@ -22,7 +22,7 @@ SNAPSHOT_KEYS = (
     "accountScope", "fixtureFingerprint", "runtimeContract",
 )
 BUDGET_KEYS = ("maxCalls", "maxInputTokens", "maxOutputTokens", "maxElapsedSeconds")
-OWNER_OUTPUT_BINDINGS = frozenset(("createdDevice", "createdSource", "createdDashboard"))
+OWNER_OUTPUT_BINDINGS = frozenset(("createdDevice", "createdSource", "createdDashboard", "createdRule"))
 
 
 class Stage(str, Enum):
@@ -38,6 +38,7 @@ class Stage(str, Enum):
     EXECUTE = "execute"
     READBACK = "readback"
     TELEMETRY = "telemetry"
+    DELIVERY = "delivery"
 
 
 class Result(str, Enum):
@@ -203,10 +204,17 @@ def matches(value, wanted):
         if operator == Operator.SAME_ITEMS:
             return (isinstance(value, list) and all(isinstance(item, str) for item in value)
                     and Counter(value) == Counter(wanted["value"]))
-        if type(value) not in (int, float) or value < 0:
+        if not is_number(value) or value < 0:
             return False
         return value >= wanted["value"] if operator == Operator.AT_LEAST else value <= wanted["value"]
+    if is_number(value) and is_number(wanted):
+        # Owner APIs may return the same quantity as 8 or 8.0.
+        return value == wanted
     return type(value) is type(wanted) and value == wanted
+
+
+def is_number(value):
+    return type(value) in (int, float)
 
 
 def grade_turn(spec, sample, bindings):

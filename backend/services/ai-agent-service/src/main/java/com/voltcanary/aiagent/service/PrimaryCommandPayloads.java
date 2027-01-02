@@ -4,15 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.json.StableOrder;
 import com.voltcanary.aiagent.model.AgentTool;
-import com.voltcanary.aiagent.orchestration.contract.AssistantProtocol;
 import com.voltcanary.aiagent.orchestration.contract.PlanningResourceKind;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
-import com.voltcanary.aiagent.orchestration.plan.OrchestrationPorts.Session;
-import com.voltcanary.aiagent.orchestration.plan.StepPreparationFailure;
-import com.voltcanary.aiagent.port.AlertDestinationReads;
 import com.voltcanary.aiagent.port.DeviceIntegration;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
-import com.voltcanary.aiagent.port.PrimaryTelemetryReads;
 import com.voltcanary.common.events.device.DeviceStatus;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,11 +22,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class PrimaryCommandPayloads {
 
-    private final PrimaryTurnInputs turn;
     private final PrimaryDeviceReviewGuard deviceReviewGuard;
     private final PrimaryDeviceReads devices;
-    private final PrimaryTelemetryReads telemetry;
-    private final AlertDestinationReads destinations;
+    private final AlertCommandReviews alerts;
 
     /** Everything a review needs besides the action itself; the target is set for a checked HSL vehicle. */
     record Admitted(
@@ -63,12 +56,12 @@ public final class PrimaryCommandPayloads {
         String text = AssistantMessages.REVIEW_THE_PREPARED_ACTION.text();
         return switch (tool) {
             case CREATE_DEVICE -> device(submission, payload, text);
-            case CREATE_ALERT_RULE, UPDATE_ALERT_RULE, TEST_ALERT_RULE -> alertRule(
-                submission,
-                tool,
-                payload,
-                text
-            );
+            case
+                CREATE_ALERT_RULE,
+                TEST_ALERT_RULE,
+                UPDATE_ALERT_RULE,
+                ACKNOWLEDGE_ALERT,
+                RESOLVE_ALERT -> alerts.admit(submission, tool, payload);
             case CREATE_SIMULATOR_CONFIG -> simulator(submission, payload, text);
             case CREATE_DEMO_DEVICE -> new Admitted(
                 demoPayload(payload),
@@ -97,36 +90,6 @@ public final class PrimaryCommandPayloads {
             submission.session()
         );
         return new Admitted(device, text, context, target);
-    }
-
-    private Admitted alertRule(
-        PrimaryCommandPreparation.Submission submission,
-        AgentTool tool,
-        Map<String, Object> payload,
-        String text
-    ) {
-        var submitted = turn.submitted(submission.input(), submission.session());
-        requireLegacyRuleSourceCompatibility(submitted.path("selection"));
-        if (tool == AgentTool.UPDATE_ALERT_RULE) {
-            requireRuleBinding(
-                submission.input().resolvedInputs().get("ruleId"),
-                submission.command().payload().path("ruleId")
-            );
-        }
-        if (tool == AgentTool.CREATE_ALERT_RULE) {
-            var reviewed = AlertRuleReview.prepare(
-                payload,
-                ruleFacts(payload, submission.session())
-            );
-            payload = reviewed.payload();
-            text = reviewed.text();
-        }
-        return new Admitted(
-            alertRulePayload(tool, payload),
-            text,
-            submission.context(),
-            Optional.empty()
-        );
     }
 
     private Admitted simulator(
@@ -191,19 +154,6 @@ public final class PrimaryCommandPayloads {
         return retainSourceDevice(context, deviceId);
     }
 
-    private AlertRuleReview.Facts ruleFacts(Map<String, Object> payload, Session session) {
-        var channels = AlertRecipients.read(destinations.channels(session.authorization()));
-        if (payload.get("deviceId") == null) {
-            return new AlertRuleReview.Facts(null, List.of(), channels);
-        }
-        var device = UUID.fromString(payload.get("deviceId").toString());
-        return new AlertRuleReview.Facts(
-            devices.device(device, session.authorization()).path("name").asText(),
-            TelemetryWindowMetrics.choices(telemetry.metrics(device, session.authorization())),
-            channels
-        );
-    }
-
     /** The review names the template that will run, so nothing is chosen after approval. */
     static Map<String, Object> demoPayload(Map<String, Object> proposed) {
         var reviewed = StableOrder.copy(proposed);
@@ -227,28 +177,6 @@ public final class PrimaryCommandPayloads {
         reviewed.values().removeIf(Objects::isNull);
         reviewed.put("sourceId", externalId);
         return Map.copyOf(reviewed);
-    }
-
-    static void requireRuleBinding(JsonNode boundRule, JsonNode proposedRule) {
-        if (
-            boundRule != null &&
-            !UUID.fromString(boundRule.asText()).equals(UUID.fromString(proposedRule.asText()))
-        ) {
-            throw IntentPlans.reject("RULE_BINDING_CHANGED");
-        }
-    }
-
-    static Map<String, Object> alertRulePayload(AgentTool tool, Map<String, Object> payload) {
-        var result = new LinkedHashMap<>(payload);
-        result.values().removeIf(Objects::isNull);
-        Object deviceId = payload.get("deviceId");
-        if (deviceId != null) {
-            result.put("scopeType", "DEVICE");
-            result.put("scopeId", deviceId);
-        } else if (tool != AgentTool.UPDATE_ALERT_RULE) {
-            result.put("scopeType", "FLEET");
-        }
-        return Map.copyOf(result);
     }
 
     static String sourceDevice(JsonNode boundDevice, JsonNode proposedDevice) {
@@ -319,21 +247,5 @@ public final class PrimaryCommandPayloads {
             context.context(),
             List.copyOf(refs)
         );
-    }
-
-    static void requireLegacyRuleSourceCompatibility(JsonNode selection) {
-        for (var selected : selection) {
-            if ("sourceBinding".equals(selected.path("field").asText())) {
-                throw new StepPreparationFailure(
-                    new AssistantProtocol.Diagnostic(
-                        "RESOURCE",
-                        "VCL_SOURCE_RULE_EXECUTION_UNAVAILABLE",
-                        AssistantMessages.RULE_EXECUTION_IS_UNAVAILABLE_FOR_THE_SELECTED_VCL_BINDING.text(),
-                        List.of(),
-                        false
-                    )
-                );
-            }
-        }
     }
 }
