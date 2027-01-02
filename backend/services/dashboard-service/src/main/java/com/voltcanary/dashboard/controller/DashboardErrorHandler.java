@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.controller;
 import com.voltcanary.common.web.ApplicationFailureHandler;
 import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.failure.DashboardFailureText;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,10 +40,10 @@ public class DashboardErrorHandler {
         return ResponseEntity.status(ApplicationFailureHandler.status(failure.code().kind())).body(
             new ErrorResponse(
                 failure.code(),
-                failure.getMessage(),
+                DashboardFailureText.of(failure),
                 failure.field() == null
                     ? List.of()
-                    : List.of(new FieldError(failure.field(), failure.getMessage())),
+                    : List.of(new FieldError(failure.field(), DashboardFailureText.of(failure))),
                 request.getRequestURI(),
                 request.getHeader("X-Correlation-Id"),
                 clock.instant()

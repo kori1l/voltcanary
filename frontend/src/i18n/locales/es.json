@@ -4940,5 +4940,14 @@
   "auth.showField": "Mostrar: {{field, lowercase}}",
   "auth.hideField": "Ocultar: {{field, lowercase}}",
   "code.PROVISIONING": "En preparación",
-  "code.RETIRED": "Retirada"
+  "code.RETIRED": "Retirada",
+  "code.NO_DEFAULT": "No hay un panel de control predeterminado",
+  "code.DEFAULT_ARCHIVED": "El panel de control predeterminado está archivado",
+  "code.DEFAULT_UNAVAILABLE": "El panel de control predeterminado no está disponible",
+  "code.OPENAI_COMPATIBLE": "Compatible con OpenAI",
+  "api.serviceUnavailable": "Un servicio de la plataforma no está disponible. Inténtelo más tarde.",
+  "api.tooManyRequests": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
+  "api.signInRequired": "Inicie sesión para continuar.",
+  "api.insufficientPermissions": "No tiene permiso para realizar esta acción.",
+  "api.requestTooLarge": "La solicitud es demasiado grande."
 }

@@ -4932,5 +4932,14 @@
   "auth.showField": "Show {{field, lowercase}}",
   "auth.hideField": "Hide {{field, lowercase}}",
   "code.RETIRED": "Retired",
-  "code.PROVISIONING": "Being prepared"
+  "code.PROVISIONING": "Being prepared",
+  "code.NO_DEFAULT": "No default dashboard",
+  "code.DEFAULT_ARCHIVED": "The default dashboard is archived",
+  "code.DEFAULT_UNAVAILABLE": "The default dashboard is unavailable",
+  "code.OPENAI_COMPATIBLE": "OpenAI-compatible",
+  "api.serviceUnavailable": "A platform service is unavailable. Try again later.",
+  "api.tooManyRequests": "Too many requests. Wait a little and try again.",
+  "api.signInRequired": "Sign in to continue.",
+  "api.insufficientPermissions": "You do not have permission for this action.",
+  "api.requestTooLarge": "The request is too large."
 }

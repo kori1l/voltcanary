@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ModelProviderAuthType } from "./agentToolContract";
+import { codeLabel } from "../shared/codeLabel";
 import {
   deleteModelConfig,
   deleteModelProvider,
@@ -40,7 +41,7 @@ export function ModelProviderDetail({
         <div>
           <h2>{provider.name}</h2>
           <p>
-            {provider.providerType} - {provider.baseUrl}
+            {codeLabel(provider.providerType)} - {provider.baseUrl}
           </p>
         </div>
         <div className="action-row">

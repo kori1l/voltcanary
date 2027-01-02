@@ -4924,5 +4924,14 @@
   "auth.showField": "显示{{field}}",
   "auth.hideField": "隐藏{{field}}",
   "code.PROVISIONING": "准备中",
-  "code.RETIRED": "已停用"
+  "code.RETIRED": "已停用",
+  "code.NO_DEFAULT": "未设置默认仪表板",
+  "code.DEFAULT_ARCHIVED": "默认仪表板已归档",
+  "code.DEFAULT_UNAVAILABLE": "默认仪表板不可用",
+  "code.OPENAI_COMPATIBLE": "兼容 OpenAI",
+  "api.serviceUnavailable": "平台服务不可用。请稍后重试。",
+  "api.tooManyRequests": "请求过多。请稍候再试。",
+  "api.signInRequired": "请登录后继续。",
+  "api.insufficientPermissions": "您无权执行此操作。",
+  "api.requestTooLarge": "请求过大。"
 }

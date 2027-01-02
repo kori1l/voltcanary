@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import type { AgentPlan } from "./aiAgentApi";
+import { codeLabel } from "../shared/codeLabel";
 import { redactAssistantDetails } from "./assistantContext";
 
 /** Safety notes, parameters, and the model that prepared the plan. */
@@ -32,7 +33,9 @@ export function PlanDetails({
         <Trans
           i18nKey="aiAgent.providerFallback"
           values={{
-            value0: plan.providerName ?? plan.providerType ?? t("aiAgent.unavailable"),
+            value0:
+              plan.providerName ??
+              (plan.providerType ? codeLabel(plan.providerType) : t("aiAgent.unavailable")),
             value1:
               plan.fallbackUsed === undefined
                 ? t("aiAgent.unknown")

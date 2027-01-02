@@ -4948,5 +4948,14 @@
   "auth.showField": "Показать: {{field, lowercase}}",
   "auth.hideField": "Скрыть: {{field, lowercase}}",
   "code.RETIRED": "Выведено из работы",
-  "code.PROVISIONING": "Подготавливается"
+  "code.PROVISIONING": "Подготавливается",
+  "code.NO_DEFAULT": "Дашборд по умолчанию не выбран",
+  "code.DEFAULT_ARCHIVED": "Дашборд по умолчанию в архиве",
+  "code.DEFAULT_UNAVAILABLE": "Дашборд по умолчанию недоступен",
+  "code.OPENAI_COMPATIBLE": "Совместимый с OpenAI",
+  "api.serviceUnavailable": "Сервис платформы недоступен. Повторите попытку позже.",
+  "api.tooManyRequests": "Слишком много запросов. Подождите немного и повторите попытку.",
+  "api.signInRequired": "Войдите, чтобы продолжить.",
+  "api.insufficientPermissions": "У вас нет прав на это действие.",
+  "api.requestTooLarge": "Запрос слишком большой."
 }

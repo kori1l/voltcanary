@@ -3,6 +3,7 @@ package com.voltcanary.dashboard.query;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.web.PlatformLanguage;
 import com.voltcanary.dashboard.contract.PanelStatus;
 import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.contract.QueryTypes.Panel;
@@ -143,7 +144,9 @@ public class DashboardWidgetQueries {
                 definition,
                 preparation.runtime(request),
                 context.fingerprint(),
-                request.widgetIds() == null ? List.of() : request.widgetIds()
+                request.widgetIds() == null ? List.of() : request.widgetIds(),
+                // The explanation of a panel without data is written in this language.
+                PlatformLanguage.current()
             )
         );
         Batch hit = cache.find(key, actor, run.asOf(), context.safe(), request.forceRefresh());

@@ -364,7 +364,7 @@ it("lets USER create, preview three-device facts, publish, default, reload and a
   await screen.findByRole("heading", { name: "Dashboards" });
   archivedRender.unmount();
   render(<View entry="/dashboard" />);
-  await screen.findByText(/DEFAULT_ARCHIVED.*Showing system overview/);
+  await screen.findByText(/The default dashboard is archived.*Showing system overview/);
   expect(preferences.defaultDashboardId).toBeNull();
   expect(
     requests.some(

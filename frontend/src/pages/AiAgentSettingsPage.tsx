@@ -13,6 +13,7 @@ import {
   ModelProvider,
   ModelProviderCapability,
 } from "../aiAgent/modelProvidersApi";
+import { codeLabel } from "../shared/codeLabel";
 
 const EMPTY_PROVIDER_FORM: ProviderForm = {
   name: "",
@@ -244,7 +245,7 @@ export function AiAgentSettingsPage() {
               key={provider.id}
               onClick={() => setSelectedProviderId(provider.id)}
             >
-              <span>{provider.providerType}</span>
+              <span>{codeLabel(provider.providerType)}</span>
               <strong>{provider.name}</strong>
               <em>
                 {provider.models.find((model) => model.isDefault)?.modelId ??

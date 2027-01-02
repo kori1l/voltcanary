@@ -1,5 +1,6 @@
 import { usageMessage } from "./usage";
 import { isOneOf } from "../shared/valueMembership";
+import { gatewayFailureMessage } from "./gatewayFailure";
 import { HttpStatus } from "./httpStatus";
 import { activeLanguage, t } from "../i18n";
 import { withSessionRefreshLock } from "./sessionRefreshLock";
@@ -483,7 +484,9 @@ async function errorMessage(response: Response) {
     if (denial) return denial;
     const raw = value as Record<string, unknown>;
     const parsed = {
-      message: typeof raw.message === "string" ? raw.message : undefined,
+      message:
+        gatewayFailureMessage(raw.code) ??
+        (typeof raw.message === "string" ? raw.message : undefined),
       code: typeof raw.code === "string" ? raw.code : undefined,
       error: typeof raw.error === "string" ? raw.error : undefined,
       status: typeof raw.status === "number" ? raw.status : undefined,

@@ -60,6 +60,14 @@ model call, so prompts stay in English and name no language. Names that a person
 devices, dashboards and tables stay as written. The assistant passes the selected
 language on to the owner services.
 
+The dashboard service writes the detail of a failure in English. In the other languages
+`DashboardFailureText` explains the failure code instead. The stream of dashboard panels is
+written after the request thread is released, so its executor keeps the language of the
+request, and the language is part of the key of the query cache.
+
+The gateway answers some errors itself, in English and with a fixed code. The console
+explains these codes in the selected language (`api/gatewayFailure.ts`).
+
 Alert notifications by email and Telegram, and the error texts of the analytics,
 telemetry, alert and simulator services, are in English only.
 

@@ -11,6 +11,7 @@ import com.voltcanary.dashboard.domain.DashboardFailure;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
 import com.voltcanary.dashboard.domain.EvidenceOwner;
 import com.voltcanary.dashboard.domain.WidgetType;
+import com.voltcanary.dashboard.failure.DashboardFailureText;
 import com.voltcanary.dashboard.query.WidgetQueryPreparation.Prepared;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -332,7 +333,7 @@ public class DashboardEvidenceExecution {
             null,
             mapper.createObjectNode().put("readOnly", true),
             failure.code().name(),
-            failure.getMessage()
+            DashboardFailureText.of(failure)
         );
     }
 }

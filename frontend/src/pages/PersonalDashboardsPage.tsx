@@ -22,6 +22,7 @@ import {
   dashboardLayoutHint,
   forgetDashboardLayout,
 } from "../features/dashboards/model/dashboardLayoutCache";
+import { codeLabel } from "../shared/codeLabel";
 import { DashboardPage } from "./DashboardPage";
 import { sessionIdentityRevision, subscribeSession } from "../api/client";
 import "../features/dashboards/dashboard.css";
@@ -136,7 +137,9 @@ export function DashboardDefaultPage() {
           values={{
             value0: resource.error
               ? t("pages.personalDefaultUnavailableValue", { value0: resource.error })
-              : (resource.data?.fallbackReason ?? t("pages.noPersonalDefaultSelected")),
+              : resource.data?.fallbackReason
+                ? codeLabel(resource.data.fallbackReason)
+                : t("pages.noPersonalDefaultSelected"),
           }}
         />
       </p>

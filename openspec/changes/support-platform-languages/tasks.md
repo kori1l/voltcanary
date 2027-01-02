@@ -15,3 +15,4 @@
 - [x] 3.3 Cover the five languages in the recognition patterns.
 - [x] 4.1 Run the console and backend checks and look at each language in a browser on desktop and mobile width.
 - [ ] 4.2 Check the answers of a live model in the five languages. Needs authorization for a paid run.
+- [x] 4.3 Check the five languages against the running services in Docker: account emails, errors, templates, review cards and the console pages.

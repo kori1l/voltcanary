@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.dashboard.contract.QueryTypes.Batch;
 import com.voltcanary.dashboard.domain.DashboardActor;
 import com.voltcanary.dashboard.domain.DashboardFailure;
+import com.voltcanary.dashboard.failure.DashboardFailureText;
 import com.voltcanary.dashboard.query.DashboardWidgetQueries;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -54,7 +55,7 @@ public class DashboardPanelStream {
                 mapper
                     .createObjectNode()
                     .put("errorCode", failure.code().name())
-                    .put("explanation", failure.getMessage())
+                    .put("explanation", DashboardFailureText.of(failure))
             );
         }
     }

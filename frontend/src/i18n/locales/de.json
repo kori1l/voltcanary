@@ -4932,5 +4932,14 @@
   "auth.showField": "{{field}} anzeigen",
   "auth.hideField": "{{field}} ausblenden",
   "code.PROVISIONING": "Wird vorbereitet",
-  "code.RETIRED": "Außer Betrieb"
+  "code.RETIRED": "Außer Betrieb",
+  "code.NO_DEFAULT": "Kein Standard-Dashboard festgelegt",
+  "code.DEFAULT_ARCHIVED": "Das Standard-Dashboard ist archiviert",
+  "code.DEFAULT_UNAVAILABLE": "Das Standard-Dashboard ist nicht verfügbar",
+  "code.OPENAI_COMPATIBLE": "OpenAI-kompatibel",
+  "api.serviceUnavailable": "Ein Dienst der Plattform ist nicht verfügbar. Versuchen Sie es später erneut.",
+  "api.tooManyRequests": "Zu viele Anfragen. Warten Sie kurz und versuchen Sie es erneut.",
+  "api.signInRequired": "Melden Sie sich an, um fortzufahren.",
+  "api.insufficientPermissions": "Sie haben keine Berechtigung für diese Aktion.",
+  "api.requestTooLarge": "Die Anfrage ist zu groß."
 }

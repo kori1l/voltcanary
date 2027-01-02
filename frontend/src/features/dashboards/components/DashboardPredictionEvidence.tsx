@@ -1,12 +1,19 @@
 import { isOneOf } from "../../../shared/valueMembership";
 import { PredictionSort } from "../../../dashboards/dashboardEvidenceContract";
-import { MlInferenceStatus } from "../../../analytics/predictionContract";
+import { MlInferenceStatus, PredictionFallbackReason } from "../../../analytics/predictionContract";
+import { predictionFallbackLabel } from "../../ml-settings/model/predictionPresentation";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import i18n from "../../../i18n";
 import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
+
+/** A reason that is not a known code is text of the model and stays as written. */
+const fallbackText = (reason: unknown) => {
+  const known = Object.values(PredictionFallbackReason).find((code) => code === reason);
+  return known ? predictionFallbackLabel(known) : String(reason);
+};
 
 type Row = Record<string, unknown>;
 const isShare = (value: unknown): value is number =>
@@ -171,7 +178,9 @@ export function DashboardPredictionEvidence({
                           </span>
                         )}
                       </>
-                      {row.fallbackReason ? <small>{String(row.fallbackReason)}</small> : null}
+                      {row.fallbackReason ? (
+                        <small>{fallbackText(row.fallbackReason)}</small>
+                      ) : null}
                     </td>
                     {showModel ? (
                       <td>
