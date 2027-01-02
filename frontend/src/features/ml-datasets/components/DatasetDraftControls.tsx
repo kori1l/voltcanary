@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { Trans, useTranslation } from "react-i18next";
 import { MlTrainingSplitStrategy } from "../../../analytics/mlDatasetContract";
@@ -109,7 +110,7 @@ export function DatasetScopeControls({
             values={{
               value0: draft.deviceIds.length,
               value1: draft.selectedMetrics.length,
-              value2: draft.splitStrategy,
+              value2: codeLabel(draft.splitStrategy),
             }}
           />
         </span>

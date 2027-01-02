@@ -1,3 +1,4 @@
+import { timePresetNames } from "../../../dashboards/dashboardTimeContract";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { SUPPORTED_TEMPLATE_VERSION, type DashboardTemplate } from "../model/dashboardTemplates";
@@ -52,7 +53,7 @@ export function DashboardTemplateCatalog({
                 ))}
               </div>
               <p>
-                {template.task} · {template.persona} · {template.period}
+                {template.task} · {template.persona} · {t(timePresetNames[template.period])}
               </p>
               <p>{template.explanation}</p>
               <button

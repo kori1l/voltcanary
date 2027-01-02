@@ -1,3 +1,4 @@
+import { mapLocale } from "../shared/mapLocale";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { PositionFreshness } from "./positionApi";
 import i18n, { t as translate } from "../i18n";
@@ -67,6 +68,7 @@ export function VehicleMap({
         const point = current.current?.latest.position ??
           currentZones.current[0] ?? { longitude: 20.4612, latitude: 44.8125 };
         const instance = new lib.Map({
+          locale: mapLocale(),
           container: container.current,
           style:
             import.meta.env.VITE_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/bright",

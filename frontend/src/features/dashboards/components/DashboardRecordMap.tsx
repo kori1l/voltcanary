@@ -1,3 +1,4 @@
+import { mapLocale } from "../../../shared/mapLocale";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -22,6 +23,7 @@ export function DashboardRecordMap({ points }: { points: RecordPoint[] }) {
         lib.setWorkerUrl(workerUrl);
         const first = points[0];
         const instance = new lib.Map({
+          locale: mapLocale(),
           container: container.current,
           style:
             import.meta.env.VITE_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/bright",

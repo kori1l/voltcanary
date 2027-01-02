@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import i18n, { Language } from "../../i18n";
+import i18n, { languages } from "../../i18n";
+import { TestLanguage } from "../../test/languages";
 import { VariableHistory } from "./VariableHistory";
 
 const mocks = vi.hoisted(() => ({
@@ -114,7 +115,7 @@ it("shows denied descriptor access and disables rule actions", async () => {
   expect(mocks.read).not.toHaveBeenCalled();
 });
 
-it.each(Object.values(Language))("sends the published condition code in %s", async (language) => {
+it.each(languages)("sends the published condition code in %s", async (language) => {
   await act(() => i18n.changeLanguage(language));
   try {
     render(
@@ -138,6 +139,6 @@ it.each(Object.values(Language))("sends the published condition code in %s", asy
       "BELOW_THRESHOLD",
     );
   } finally {
-    await act(() => i18n.changeLanguage(Language.English));
+    await act(() => i18n.changeLanguage(TestLanguage.English));
   }
 });

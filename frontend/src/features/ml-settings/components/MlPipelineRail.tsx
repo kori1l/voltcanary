@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { DatasetPipelineStepStatus } from "../../ml-datasets/model/datasetWorkbench.types";
 import { isOneOf } from "../../../shared/valueMembership";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
@@ -49,7 +50,7 @@ export function WorkflowPipelineRail(props: {
           {props.steps.map((step) => (
             <li className={`ml-pipeline-step ml-pipeline-step-${step.status}`} key={step.id}>
               <strong>{step.label}</strong>
-              <span>{step.status}</span>
+              <span>{codeLabel(step.status)}</span>
               <small>{step.detail}</small>
               <button type="button" className="ghost-button" onClick={() => props.onStep(step.id)}>
                 {isOneOf(step.status, [

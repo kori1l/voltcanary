@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import type { FailureRiskDriver } from "../../../analytics/predictionContract";
 import {
   MlModelFamily,
@@ -9,7 +10,7 @@ import {
   generateFeatureSnapshot,
   type MlFeatureSnapshotResponse,
 } from "../../../analytics/mlFeatureSnapshotsApi";
-import { t } from "../../../i18n";
+import i18n, { t } from "../../../i18n";
 import { PredictionResponse } from "../../../analytics/analyticsApi";
 import { Device } from "../../../devices/devicesApi";
 import { DatasetWorkbenchModelFamily } from "../../ml-datasets/model/datasetWorkbench.types";
@@ -120,13 +121,13 @@ export const labelOptions: MlLabelType[] = [
 ];
 
 export function deviceLabel(device: Device) {
-  return `${device.name} / ${device.type} / ${device.status}`;
+  return `${device.name} / ${codeLabel(device.type)} / ${codeLabel(device.status)}`;
 }
 
 export function snapshotLabel(snapshot: MlFeatureSnapshotResponse) {
   const family = snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION;
   const horizon = snapshot.horizonDays ? ` / h${snapshot.horizonDays}` : "";
-  return `${family}${horizon} / ${snapshot.rowCount} rows / ${snapshot.featureSchemaHash} / ${snapshot.id}`;
+  return `${codeLabel(family)}${horizon} / ${i18n.t("features.snapshotRows", { count: snapshot.rowCount })} / ${snapshot.featureSchemaHash} / ${snapshot.id}`;
 }
 
 export function toInstant(value: string) {

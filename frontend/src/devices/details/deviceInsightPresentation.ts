@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import {
   MetricStatus,
   TelemetryOverviewResponse,
@@ -14,7 +15,6 @@ import {
 import { formatMetricValue as formatTelemetryMetricValue } from "../../features/telemetry/model/telemetry.utils";
 import { DeviceDetailsTab } from "./DeviceTabs";
 import { ChartTimeRange } from "./deviceTelemetryModel";
-import { formatEnum } from "./deviceDetailsFormatting";
 export function normalizeDeviceTab(value: string | null): DeviceDetailsTab {
   if (
     value === "telemetry" ||
@@ -45,8 +45,8 @@ export function buildIncidentSummary(
     overview.metrics.find((metric) => metric.definition.key === "activePowerW") ??
     overview.metrics[0];
   const riskLabel = riskLevel
-    ? t("devices.valueRisk", { value0: formatEnum(riskLevel) })
-    : t("devices.valueHealth", { value0: overview.health.status.replace("_", " ") });
+    ? t("devices.valueRisk", { value0: codeLabel(riskLevel) })
+    : t("devices.valueHealth", { value0: codeLabel(overview.health.status) });
   const currentValue = problemMetric
     ? formatTelemetryMetricValue(problemMetric.statistics.latest, problemMetric.definition.unit)
     : t("vehicles.noData");
@@ -56,7 +56,10 @@ export function buildIncidentSummary(
   const title = problemMetric
     ? problemMetric.status === MetricStatus.NORMAL
       ? t("devices.valueStable", { value0: problemMetric.definition.name })
-      : `${problemMetric.definition.name} ${problemMetric.status.replace("_", " ")}`
+      : t("devices.metricWithStatus", {
+          metric: problemMetric.definition.name,
+          status: codeLabel(problemMetric.status),
+        })
     : t("devices.noTelemetryData");
   return {
     riskLabel,
@@ -218,10 +221,10 @@ export function buildPredictionInsight(
     tone,
     title,
     summary: t("devices.backendPredictionValueHasValueConfidence", {
-      value0: prediction.predictionStatus,
+      value0: codeLabel(prediction.predictionStatus),
       value1: Math.round(confidence * 100),
     }),
-    confidence: `${Math.round(confidence * 100)}% confidence`,
+    confidence: t("devices.confidencePercent", { percent: Math.round(confidence * 100) }),
     anomalyScore: `${Math.round(anomalyScore * 100)} / 100`,
     degradationScore: `${Math.round(degradationScore * 100)} / 100`,
     primarySignal: primary?.name ?? t("devices.noSignal"),
@@ -236,7 +239,11 @@ export function buildPredictionInsight(
         value1: analytics.criticalCount,
       }),
       primary
-        ? `${primary.name}: latest ${primary.latest}, peak ${primary.peak}.`
+        ? t("devices.signalLatestAndPeak", {
+            name: primary.name,
+            latest: primary.latest,
+            peak: primary.peak,
+          })
         : t("devices.noMetricSamplesAreAvailable"),
     ].slice(0, 5),
     nextCheck:
@@ -271,7 +278,7 @@ export function getRiskInsight(
     };
   }
 
-  const level = formatEnum(risk.level);
+  const level = codeLabel(risk.level);
   const topAnomaly = anomalies[0];
   const topRecommendation = recommendations[0];
   const reasons =
@@ -281,7 +288,7 @@ export function getRiskInsight(
         ? anomalies.slice(0, 3).map((anomaly) => formatInsightText(anomaly.type))
         : [t("devices.noCurrentAnomalyExplanationWasReturnedByAnalytics")];
   const title = topAnomaly
-    ? `${level} risk - ${formatInsightText(topAnomaly.type)}`
+    ? `${t("devices.valueRisk", { value0: level })} - ${formatInsightText(topAnomaly.type)}`
     : t("devices.valueRiskDetected", { value0: level });
   const description = topAnomaly
     ? t("devices.valueIfThisRepeatsCheckTheDeviceLoadPower", { value0: topAnomaly.description })
@@ -299,9 +306,5 @@ export function getRiskInsight(
 }
 
 export function formatInsightText(value: string) {
-  return formatEnum(value)
-    .replace("P90", t("devices.typicalRange2"))
-    .replace("Ml", "ML")
-    .replace(t("devices.powerSpike2"), t("devices.powerSpike"))
-    .replace(t("devices.consumptionGrowth2"), t("devices.consumptionGrowth"));
+  return codeLabel(value).replace("P90", t("devices.typicalRange2")).replace("Ml", "ML");
 }

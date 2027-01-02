@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlTrainingRun } from "../../../analytics/mlTrainingApi";
 
@@ -38,7 +39,7 @@ export function MatchingTrainingRuns({
           <button type="button" key={run.id} onClick={() => onSelect(run)}>
             <Trans
               i18nKey="features.useMatchingTrainingRun2"
-              values={{ value0: run.id, value1: run.status }}
+              values={{ value0: run.id, value1: codeLabel(run.status) }}
             />
           </button>
         ))}

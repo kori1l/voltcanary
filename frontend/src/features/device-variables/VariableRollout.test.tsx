@@ -49,7 +49,7 @@ it("changes only explicitly selected sources and exposes resumable partial failu
     [{ deviceId: "two", sourceId: "source-two" }],
     { x: "raw" },
   );
-  expect(await screen.findByText(/FAILED · Binding changed/)).toBeInTheDocument();
+  expect(await screen.findByText(/Failed · Binding changed/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Resume target" }));
   expect(mocks.resume).toHaveBeenCalledWith("FRIDGE", "variable", "target");
 });

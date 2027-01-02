@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { PositionFreshness } from "./positionFreshnessContract";
 import i18n from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
@@ -309,8 +310,8 @@ export function VehicleHistory({
           .map((event) => (
             <li key={`${event.recordedAt}:${event.type}:${event.zoneId ?? ""}`}>
               <button type="button" className="ghost-button" onClick={() => seek(event.pointIndex)}>
-                {new Date(event.recordedAt).toLocaleString(i18n.resolvedLanguage)} · {event.type} ·{" "}
-                {event.label}
+                {new Date(event.recordedAt).toLocaleString(i18n.resolvedLanguage)} ·{" "}
+                {codeLabel(event.type)} · {event.label}
               </button>
             </li>
           ))}

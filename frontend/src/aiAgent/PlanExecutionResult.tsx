@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { isOneOf } from "../shared/valueMembership";
@@ -27,7 +28,7 @@ export function PlanExecutionResult({
   return (
     <section aria-label={t("aiAgent.planExecution")}>
       <h3>
-        <Trans i18nKey="aiAgent.result2" values={{ value0: execution.status }} />
+        <Trans i18nKey="aiAgent.result2" values={{ value0: codeLabel(execution.status) }} />
       </h3>
       {execution.status === ReviewedPlanStatus.UNKNOWN ? (
         <p>{t("aiAgent.theResponseIsUncertainCheckTaskStatusBeforeAnyFurther")}</p>
@@ -37,7 +38,7 @@ export function PlanExecutionResult({
           <div>
             <strong>
               {plan.actions.find((step) => step.id === action.actionId)?.title ?? action.tool} ·{" "}
-              {action.status}
+              {codeLabel(action.status)}
             </strong>
             {typeof action.result?.summary === "string" && !conversational ? (
               <p className="assistant-result-text">{action.result.summary}</p>

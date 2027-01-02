@@ -34,7 +34,7 @@ export function PasswordField({
           <button
             type="button"
             className="ghost-button"
-            aria-label={`${visible ? t("auth.hide") : t("auth.show")} ${label.toLowerCase()}`}
+            aria-label={t(visible ? "auth.hideField" : "auth.showField", { field: label })}
             aria-pressed={visible}
             onClick={() => setVisible((current) => !current)}
             disabled={disabled}

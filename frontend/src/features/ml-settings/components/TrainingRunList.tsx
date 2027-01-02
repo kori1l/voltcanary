@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import type { MlArchiveOrDelete } from "../../../analytics/mlLifecycleActionContract";
 import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
@@ -65,10 +66,10 @@ export function TrainingRunList(props: {
           return (
             <div className="ml-readout" key={run.id}>
               <strong>
-                {run.modelFamily} / {run.algorithm}
+                {codeLabel(run.modelFamily)} / {run.algorithm}
               </strong>
               <span>
-                {run.status} /{" "}
+                {codeLabel(run.status)} /{" "}
                 {run.logSummary ?? run.failureReason ?? t("features.waitingForWorker")}
               </span>
               <div className="action-row action-row-start">

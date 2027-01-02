@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import {
   PredictionMode,
   MlSettingsSource,
@@ -45,8 +46,11 @@ export function SettingsTab(props: {
             <p>{t("features.accountDefaultsOrAPerDeviceOverride")}</p>
           </div>
           <span className="status-badge">
-            {props.effective?.source ??
-              (props.busy ? t("features.loading2") : t("features.unavailable4"))}
+            {props.effective
+              ? codeLabel(props.effective.source)
+              : props.busy
+                ? t("features.loading2")
+                : t("features.unavailable4")}
           </span>
         </div>
         <div className="action-row action-row-start">

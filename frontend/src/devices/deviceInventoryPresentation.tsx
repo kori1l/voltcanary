@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { activeLanguage, t } from "../i18n";
 import i18n from "../i18n";
 import { Location } from "./devicesApi";
 export function DeviceIcon({ type }: { type: string }) {
@@ -112,15 +112,6 @@ export function getDeviceTone(type: string) {
   return "neutral";
 }
 
-export function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
 export function formatNumber(value: number) {
   return Number.isInteger(value)
     ? value.toLocaleString(i18n.resolvedLanguage)
@@ -140,7 +131,7 @@ export function formatRelativeTime(value: string) {
   if (diffHours < 24) {
     return t("devices.valueHrAgo", { value0: diffHours });
   }
-  return new Date(value).toLocaleString([], {
+  return new Date(value).toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "numeric",

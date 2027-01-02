@@ -3,7 +3,8 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DashboardDefinition } from "../../../dashboards/dashboardsApi";
-import i18n, { Language } from "../../../i18n";
+import i18n, { languages } from "../../../i18n";
+import { TestLanguage } from "../../../test/languages";
 import { blankDashboard } from "../model/dashboardLayout";
 import { dashboardScreens, screenDefinition } from "../model/dashboardScreens";
 import { DashboardScreenNavigation } from "./DashboardScreenNavigation";
@@ -61,7 +62,7 @@ it("creates three task screens, switches through an accessible screen selector a
   expect(new Set(current.screens!.flatMap((screen) => screen.widgetIds)).size).toBe(total);
 });
 
-it.each(Object.values(Language))("adds the widgets of the chosen task in %s", async (language) => {
+it.each(languages)("adds the widgets of the chosen task in %s", async (language) => {
   await act(() => i18n.changeLanguage(language));
   try {
     const onEdit = vi.fn<(definition: DashboardDefinition) => void>();
@@ -85,6 +86,6 @@ it.each(Object.values(Language))("adds the widgets of the chosen task in %s", as
     );
     expect(onEdit.mock.calls[0][0].widgets.length).toBeGreaterThan(0);
   } finally {
-    await act(() => i18n.changeLanguage(Language.English));
+    await act(() => i18n.changeLanguage(TestLanguage.English));
   }
 });

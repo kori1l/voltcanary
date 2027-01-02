@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import { TelemetryAggregationMode } from "../../../telemetry/telemetryEvidenceContract";
 import { Trans, useTranslation } from "react-i18next";
@@ -99,7 +100,7 @@ export function TelemetryOverviewPage({
             <Trans
               i18nKey="features.intervalEvidence2"
               values={{
-                value0: overview.health.status.replace("_", " "),
+                value0: codeLabel(overview.health.status),
                 value1: overview.health.reason,
               }}
             />

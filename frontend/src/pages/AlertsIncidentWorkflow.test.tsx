@@ -199,7 +199,7 @@ describe("ML alert incident UI workflows", () => {
     await userEvent.click(screen.getByRole("button", { name: /Review delivery attempts/ }));
     expect(await screen.findByText(mlAlert.sourceEventId)).toBeInTheDocument();
     expect(screen.getByText(mlAlert.calculationInputHash)).toBeInTheDocument();
-    expect(screen.getByText("Http")).toBeInTheDocument();
+    expect(screen.getByText("HTTP")).toBeInTheDocument();
     expect(screen.getByText("Pending")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Acknowledge / }));

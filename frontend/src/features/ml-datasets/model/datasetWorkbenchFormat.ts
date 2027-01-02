@@ -1,10 +1,11 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import {
   MlWorkbenchGateStatus,
   type MlDatasetMetricCoverage,
   MlWorkbenchStatus,
 } from "../../../analytics/mlDatasetPreviewContract";
-import i18n, { t } from "../../../i18n";
+import i18n, { activeLanguage, t } from "../../../i18n";
 import type { DatasetWorkbenchModelFamily } from "./datasetWorkbench.types";
 
 const SECONDS_PER_HOUR = 3600;
@@ -44,7 +45,7 @@ export function formatDateTime(value: string) {
   if (!Number.isFinite(date.getTime())) {
     return value;
   }
-  return date.toLocaleString([], {
+  return date.toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -53,10 +54,7 @@ export function formatDateTime(value: string) {
 }
 
 export function statusLabel(value: string) {
-  return value
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .replace(/^./, (match) => match.toUpperCase());
+  return codeLabel(value);
 }
 
 export function workbenchStatusClass(status: string) {

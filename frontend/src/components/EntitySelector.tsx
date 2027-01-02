@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ResourceStatus } from "./useSectionResource";
 import { isOneOf } from "../shared/valueMembership";
 import { Trans, useTranslation } from "react-i18next";
@@ -60,7 +61,7 @@ export function EntitySelector({
       : filtered;
   return (
     <div className="entity-selector">
-      <Field label={t("components.searchValue", { value0: label.toLowerCase() })}>
+      <Field label={t("components.searchValue", { value0: label })}>
         {(props) => (
           <input
             {...props}
@@ -105,7 +106,7 @@ export function EntitySelector({
             }
           >
             <option value="">
-              <Trans i18nKey="components.select2" values={{ value0: label.toLowerCase() }} />
+              <Trans i18nKey="components.select2" values={{ value0: label }} />
             </option>
             {value && !selected ? (
               <option value={value} disabled>
@@ -115,7 +116,7 @@ export function EntitySelector({
             {visible.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
-                {option.status ? ` · ${option.status}` : ""}
+                {option.status ? ` · ${codeLabel(option.status)}` : ""}
               </option>
             ))}
           </select>

@@ -2,12 +2,13 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DashboardView } from "../../../dashboards/dashboardsApi";
-import i18n, { Language } from "../../../i18n";
+import i18n, { languages } from "../../../i18n";
+import { TestLanguage } from "../../../test/languages";
 import { DashboardViewerSettings } from "./DashboardViewerSettings";
 
-afterEach(() => act(() => i18n.changeLanguage(Language.English)));
+afterEach(() => act(() => i18n.changeLanguage(TestLanguage.English)));
 
-it.each(Object.values(Language))("opens with the data section in %s", async (language) => {
+it.each(languages)("opens with the data section in %s", async (language) => {
   await act(() => i18n.changeLanguage(language));
   render(
     <MemoryRouter>

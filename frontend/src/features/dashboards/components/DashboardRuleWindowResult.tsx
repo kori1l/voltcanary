@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { Literal } from "../../native-data/nativeDataApi";
 import { displayLiteral } from "../../native-data/nativeDocuments";
@@ -24,7 +25,7 @@ export function DashboardRuleWindowResult({ value }: { value: unknown }) {
         <time dateTime={result.until}>{result.until}</time>
       </p>
       <p role="status">
-        {result.status}
+        {codeLabel(result.status)}
         {result.reason ? ` · ${result.reason}` : ""}
       </p>
       {result.literal ? <p>{displayLiteral(result.literal)}</p> : null}

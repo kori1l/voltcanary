@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
 import {
@@ -38,7 +39,7 @@ export function MlPoliciesPanel({
           `policy:${policy.id}:${action}`,
           policy.id,
           action,
-          t("pages.policyRecord", { value0: policy.scope }),
+          t("pages.policyRecord", { value0: codeLabel(policy.scope) }),
           () => previewDeploymentPolicyLifecycle(policy.id, action),
           (reason) =>
             action === MlLifecycleAction.DISABLE

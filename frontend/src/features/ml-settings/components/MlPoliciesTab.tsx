@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import {
   BASELINE_POLICY_SOURCE,
@@ -189,7 +190,7 @@ export function MlPoliciesTab(props: {
               >
                 <Trans
                   i18nKey="features.useMatchingPolicy2"
-                  values={{ value0: policy.id, value1: policy.mode }}
+                  values={{ value0: policy.id, value1: codeLabel(policy.mode) }}
                 />
               </button>
             ))}
@@ -259,7 +260,7 @@ export function MlPoliciesTab(props: {
                 <option value="">{t("features.selectDeviceType")}</option>
                 {props.deviceTypes.map((type) => (
                   <option key={type.code} value={type.code}>
-                    {type.displayName} / {type.code}
+                    {codeLabel(type.code, type.displayName)} / {type.code}
                   </option>
                 ))}
               </select>
@@ -299,8 +300,8 @@ export function MlPoliciesTab(props: {
         </div>
         {resolved && (
           <div className="success-message">
-            {resolved.policySource ?? BASELINE_POLICY_SOURCE} / {resolved.mode} /{" "}
-            {predictionFallbackLabel(resolved.fallbackReason)}
+            {codeLabel(resolved.policySource ?? BASELINE_POLICY_SOURCE)} /{" "}
+            {codeLabel(resolved.mode)} / {predictionFallbackLabel(resolved.fallbackReason)}
           </div>
         )}
       </form>
@@ -323,7 +324,7 @@ export function MlPoliciesTab(props: {
           props.policies.map((policy) => (
             <div className="ml-readout" key={policy.id}>
               <strong>
-                {policy.scope} / {policy.mode}
+                {codeLabel(policy.scope)} / {codeLabel(policy.mode)}
               </strong>
               <span>
                 <Trans
@@ -338,7 +339,7 @@ export function MlPoliciesTab(props: {
                 {policy.mode !== MlDeploymentMode.DISABLED && (
                   <button
                     aria-label={t("features.disablePolicyValueValue", {
-                      value0: policy.scope,
+                      value0: codeLabel(policy.scope),
                       value1: policy.id,
                     })}
                     className="ghost-button"
@@ -352,7 +353,7 @@ export function MlPoliciesTab(props: {
                 {policy.mode === MlDeploymentMode.DISABLED && (
                   <button
                     aria-label={t("features.deletePolicyValueValue", {
-                      value0: policy.scope,
+                      value0: codeLabel(policy.scope),
                       value1: policy.id,
                     })}
                     className="ghost-button"
@@ -373,5 +374,5 @@ export function MlPoliciesTab(props: {
 }
 
 function deviceLabel(device: Device) {
-  return `${device.name} / ${device.type} / ${device.status}`;
+  return `${device.name} / ${codeLabel(device.type)} / ${codeLabel(device.status)}`;
 }

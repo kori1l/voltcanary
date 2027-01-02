@@ -1,5 +1,5 @@
 import { positionFreshnessLabel } from "./positionFreshnessPresentation";
-import i18n from "../i18n";
+import i18n, { activeLanguage } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useId } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -110,12 +110,15 @@ export function DashboardFleetMap({
                     ) : null}
                     <td className="fleet-time">
                       {item.latest.position
-                        ? new Date(item.latest.position.recordedAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                            hour12: false,
-                          })
+                        ? new Date(item.latest.position.recordedAt).toLocaleTimeString(
+                            activeLanguage(),
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                              hour12: false,
+                            },
+                          )
                         : "—"}
                     </td>
                   </tr>

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import { MlHorizonLabelGenerationStatus } from "../../../analytics/mlLabelsApi";
@@ -91,7 +92,7 @@ export function HorizonLabelGeneration({
         <dl className="ml-quality-grid">
           <div>
             <dt>{t("devices.status")}</dt>
-            <dd>{generationJob.status}</dd>
+            <dd>{codeLabel(generationJob.status)}</dd>
           </div>
           <div>
             <dt>{t("devices.job")}</dt>

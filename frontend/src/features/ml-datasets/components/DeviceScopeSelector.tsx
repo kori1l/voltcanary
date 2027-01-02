@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { ALL_FILTER } from "../../../shared/filterValues";
 import { DeviceStatus, type Device } from "../../../devices/devicesApi";
 import { Trans, useTranslation } from "react-i18next";
@@ -63,7 +64,7 @@ export function DeviceScopeSelector({
             <option value={ALL_FILTER}>{t("features.allTypes")}</option>
             {deviceTypes.map((type) => (
               <option key={type} value={type}>
-                {type}
+                {codeLabel(type)}
               </option>
             ))}
           </select>
@@ -121,7 +122,7 @@ export function DeviceScopeSelector({
                   <span className="workbench-device-main">
                     <strong>{device.name}</strong>
                     <small>
-                      {device.type} / {statusLabel(device.status)}
+                      {codeLabel(device.type)} / {statusLabel(device.status)}
                       {device.locationId ? ` / ${device.locationId}` : ""}
                     </small>
                   </span>

@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
 import { DataSourceType, DataSourceProtocol } from "./deviceContract";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
@@ -118,7 +119,11 @@ export function DeviceActivationSummary({
       <p>
         <Trans
           i18nKey="devices.registeredSourceConfiguredRegistrationDoesNotEstablishConnectivity"
-          values={{ value0: device.status, value1: source.externalId, value2: source.protocol }}
+          values={{
+            value0: codeLabel(device.status),
+            value1: source.externalId,
+            value2: source.protocol,
+          }}
         />
       </p>
       <p role="status">

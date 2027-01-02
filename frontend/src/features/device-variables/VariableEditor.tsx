@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import {
   VariableRevisionState,
   VariableEvaluationStatus,
@@ -208,7 +209,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
     <div className="form-stack">
       <section className="panel">
         <h2>
-          <Trans i18nKey="features.variablesFor2" values={{ value0: device.type }} />
+          <Trans i18nKey="features.variablesFor2" values={{ value0: codeLabel(device.type) }} />
         </h2>
         <p>{t("features.definitionsAreSharedByThisAccountSDeviceTypeChoose")}</p>
         {message ? <p role="status">{message}</p> : null}
@@ -423,7 +424,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
               <strong>
                 {preview.result.status === VariableEvaluationStatus.OK
                   ? `${preview.result.value} ${preview.result.unit}`
-                  : preview.result.status}
+                  : codeLabel(preview.result.status)}
               </strong>
               <p>{preview.result.steps.map((step) => `${step.value} ${step.unit}`).join(" → ")}</p>
             </div>
@@ -459,7 +460,7 @@ export function VariableEditor({ device, sources }: { device: Device; sources: D
                           outcomes
                             .map(
                               (item) =>
-                                `${item.deviceId}: ${item.status}${item.diagnostic ? ` — ${item.diagnostic}` : ""}`,
+                                `${item.deviceId}: ${codeLabel(item.status)}${item.diagnostic ? ` — ${item.diagnostic}` : ""}`,
                             )
                             .join("; ") ||
                           t("features.existingBindingsRemainPinnedFutureEligibleSourcesInheritThe"),

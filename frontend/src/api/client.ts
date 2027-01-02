@@ -1,8 +1,7 @@
 import { usageMessage } from "./usage";
 import { isOneOf } from "../shared/valueMembership";
 import { HttpStatus } from "./httpStatus";
-import { t } from "../i18n";
-import i18n from "../i18n";
+import { activeLanguage, t } from "../i18n";
 import { withSessionRefreshLock } from "./sessionRefreshLock";
 import { RequestDeadlineError, withRequestDeadline } from "./requestDeadline";
 
@@ -260,7 +259,7 @@ async function performRequestWithAuth<TResponse>(
     headers.set(ORGANIZATION_HEADER, workspace);
   }
   if (!headers.has("Accept-Language")) {
-    headers.set("Accept-Language", i18n.resolvedLanguage ?? "en");
+    headers.set("Accept-Language", activeLanguage());
   }
   if (
     options.body !== undefined &&
@@ -398,7 +397,7 @@ async function refreshAccessToken() {
             credentials: "include",
             method: "POST",
             headers: {
-              "Accept-Language": i18n.resolvedLanguage ?? "en",
+              "Accept-Language": activeLanguage(),
               "Content-Type": "application/json",
             },
             body: "{}",

@@ -60,7 +60,7 @@ export function OrganizationSwitcher({ actor }: { actor: string }) {
         </select>
       </label>
       {failed && <span role="alert">{t("organization.switchFailed")}</span>}
-      <Link to="/workspaces">{t("app.workspaces")}</Link>
+      <Link to="/workspaces">{t("features.workspaces")}</Link>
     </div>
   );
 }

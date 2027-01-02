@@ -1,6 +1,7 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { DeviceMetricCard as Metric } from "./DeviceMetricCard";
-import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
+import { formatShortDateTime } from "./deviceDetailsFormatting";
 import { useDeviceInsights } from "./useDeviceInsights";
 
 export function DeviceAnalyticsEvidence({
@@ -44,7 +45,7 @@ export function DeviceAnalyticsEvidence({
                   onClick={() => onSelectMetric(metric.key)}
                 >
                   <span>{metric.name}</span>
-                  <span>{formatEnum(metric.status)}</span>
+                  <span>{codeLabel(metric.status)}</span>
                   <span>{metric.latest}</span>
                   <span>{metric.peak}</span>
                   <span>{metric.events}</span>
@@ -84,7 +85,7 @@ export function DeviceAnalyticsEvidence({
                 <li key={event.id}>
                   <strong>{event.title}</strong>
                   <span>
-                    {formatEnum(event.severity)} - {formatShortDateTime(event.timestamp)}
+                    {codeLabel(event.severity)} - {formatShortDateTime(event.timestamp)}
                   </span>
                 </li>
               ))}

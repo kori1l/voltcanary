@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import {
   EventSeverity,
   TelemetryEventType,
@@ -419,7 +420,10 @@ function statusReason(metric: TelemetryMetricOverview) {
     return t("features.valueTelemetryIsStale", { value0: metric.definition.name });
   if (metric.status === MetricStatus.NO_DATA)
     return t("features.valueHasNoDataInTheSelectedRange", { value0: metric.definition.name });
-  return t("features.valueIsValue", { value0: metric.definition.name, value1: metric.status });
+  return t("features.valueIsValue", {
+    value0: metric.definition.name,
+    value1: codeLabel(metric.status),
+  });
 }
 
 function trendAroundEvent(

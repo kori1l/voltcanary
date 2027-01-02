@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { apiRequest } from "../api/client";
-import i18n, { Language } from "../i18n";
+import i18n from "../i18n";
+import { TestLanguage } from "../test/languages";
 import { mlModelFixture } from "../test/fixtures/mlModel";
 import { modelOriginLabel } from "../features/ml-settings/model/mlConsolePresentation";
 import { listMlModels, approveMlModel } from "./mlModelsApi";
@@ -11,7 +12,7 @@ import ru from "../i18n/locales/ru.json";
 vi.mock("../api/client", () => ({ apiRequest: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(async () => {
-  await i18n.changeLanguage(Language.English);
+  await i18n.changeLanguage(TestLanguage.English);
 });
 
 it.each([
@@ -46,8 +47,8 @@ it("rejects a lifecycle response for a different model", async () => {
 
 it("localizes provenance and malformed metadata errors in both languages", async () => {
   for (const [language, messages] of [
-    [Language.English, en],
-    [Language.Russian, ru],
+    [TestLanguage.English, en],
+    [TestLanguage.Russian, ru],
   ] as const) {
     await i18n.changeLanguage(language);
     expect(

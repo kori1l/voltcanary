@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { UNKNOWN_ACCOUNT_ID } from "../../../components/scopedDrafts";
 import {
   MlLifecycleAction,
@@ -98,7 +99,7 @@ export function DatasetsTab(props: {
               <dl className="detail-list">
                 <div>
                   <dt>{t("devices.status")}</dt>
-                  <dd>{detail.dataset.status}</dd>
+                  <dd>{codeLabel(detail.dataset.status)}</dd>
                 </div>
                 <div>
                   <dt>{t("features.versionId")}</dt>
@@ -106,7 +107,7 @@ export function DatasetsTab(props: {
                 </div>
                 <div>
                   <dt>{t("features.split")}</dt>
-                  <dd>{detail.dataset.splitStrategy}</dd>
+                  <dd>{codeLabel(detail.dataset.splitStrategy)}</dd>
                 </div>
                 <div>
                   <dt>{t("features.featureConfig")}</dt>

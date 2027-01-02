@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import {
   AlertRuleConditionType,
@@ -199,7 +200,9 @@ export function AlertRuleFields({
           />
           <datalist id="rule-device-types">
             {Array.from(new Set(devices.map((device) => device.type))).map((type) => (
-              <option key={type}>{type}</option>
+              <option key={type} value={type}>
+                {codeLabel(type)}
+              </option>
             ))}
           </datalist>
         </label>

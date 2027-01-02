@@ -33,7 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { z } from "zod";
-import { t } from "./src/i18n";
+import { languageReady, t } from "./src/i18n";
 import { appRouteElements } from "./src/app/App";
 import { DevicesPage } from "./src/pages/DevicesPage";
 import { DeviceStatus } from "./src/devices/devicesApi";
@@ -951,7 +951,7 @@ function Lab() {
   );
 }
 const app = createRoot(document.getElementById("root")!);
-app.render(<Root />);
+void languageReady.then(() => app.render(<Root />));
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     app.unmount();

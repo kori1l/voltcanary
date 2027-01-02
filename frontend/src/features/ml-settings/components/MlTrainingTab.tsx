@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import type { DatasetWorkbenchModelFamily } from "../../ml-datasets/model/datasetWorkbench.types";
 import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
@@ -286,7 +287,7 @@ export function TrainingTab(props: {
               />
             </strong>
             <span>
-              {selectedDataset.sourceType} / {selectedDataset.splitStrategy} /{" "}
+              {codeLabel(selectedDataset.sourceType)} / {codeLabel(selectedDataset.splitStrategy)} /{" "}
               {selectedDataset.immutableRowReference
                 ? t("features.immutableRowsReady")
                 : t("features.artifactBacked")}

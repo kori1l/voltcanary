@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { ResourceStatus, useSectionResource } from "../../../components/useSectionResource";
 import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import i18n, { t as translate } from "../../../i18n";
@@ -169,7 +170,7 @@ export function TelemetryValuesTable({
                         <td>{new Date(point.timestamp).toLocaleString(i18n.resolvedLanguage)}</td>
                         <td>{formatMetricValue(point.value, unit)}</td>
                         <td>{point.sourceId ?? t("aiAgent.unknown")}</td>
-                        <td>{point.quality ?? t("aiAgent.unknown")}</td>
+                        <td>{point.quality ? codeLabel(point.quality) : t("aiAgent.unknown")}</td>
                       </tr>
                     ))}
                   </tbody>

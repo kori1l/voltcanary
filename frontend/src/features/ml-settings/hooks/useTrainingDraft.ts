@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import type { DatasetWorkbenchModelFamily } from "../../ml-datasets/model/datasetWorkbench.types";
 import { isOneOf } from "../../../shared/valueMembership";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
@@ -80,8 +81,8 @@ export function trainingBlockReason(
   }
   if (selectedSnapshot.modelFamily && selectedSnapshot.modelFamily !== modelFamily) {
     return t("features.featureSnapshotFamilyValueMustMatchTrainingFamilyValue", {
-      value0: selectedSnapshot.modelFamily,
-      value1: modelFamily,
+      value0: codeLabel(selectedSnapshot.modelFamily),
+      value1: codeLabel(modelFamily),
     });
   }
   if (

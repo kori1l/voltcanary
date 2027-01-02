@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ResourceStatus } from "../components/useSectionResource";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -5,7 +6,6 @@ import { Device } from "./devicesApi";
 import { LatestTelemetry } from "../telemetry/telemetryApi";
 import { RiskResponse } from "../analytics/analyticsApi";
 import { TimeDisplay } from "../components/TimeDisplay";
-import { formatEnum } from "./details/deviceDetailsFormatting";
 import { SectionFeedback } from "../components/SectionFeedback";
 import type { useInventoryEvidence } from "./useInventoryEvidence";
 export function DeviceInventoryTable({
@@ -55,9 +55,9 @@ export function DeviceInventoryTable({
                   {locationById.get(device.locationId ?? "") ?? t("devices.unassigned")}
                 </td>
                 <td data-label={t("devices.type")}>
-                  {typeByCode.get(device.type) ?? formatEnum(device.type)}
+                  {codeLabel(device.type, typeByCode.get(device.type))}
                 </td>
-                <td data-label={t("devices.registration")}>{formatEnum(device.status)}</td>
+                <td data-label={t("devices.registration")}>{codeLabel(device.status)}</td>
                 <td data-label={t("devices.lastTelemetry")}>
                   {latest ? (
                     <TimeDisplay value={latest.timestamp} />
@@ -80,7 +80,7 @@ export function DeviceInventoryTable({
                 </td>
                 <td data-label={t("devices.risk2")}>
                   {risk
-                    ? `${formatEnum(risk.level)} · ${risk.score} / 100`
+                    ? `${codeLabel(risk.level)} · ${risk.score} / 100`
                     : !evidence.risk[device.id] ||
                         evidence.risk[device.id].status === ResourceStatus.LOADING
                       ? t("devices.pendingRisk")

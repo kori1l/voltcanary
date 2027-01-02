@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import {
   DEFAULT_FEATURE_TEMPLATE_ID,
   DEFAULT_FEATURE_TEMPLATE_VERSION,
@@ -195,7 +196,7 @@ function FeatureSnapshotSummary({ snapshot }: { snapshot: MlFeatureSnapshotRespo
         </div>
         <div>
           <dt>{t("features.family")}</dt>
-          <dd>{snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION}</dd>
+          <dd>{codeLabel(snapshot.modelFamily ?? MlModelFamily.ANOMALY_DETECTION)}</dd>
         </div>
         <div>
           <dt>{t("features.horizon")}</dt>

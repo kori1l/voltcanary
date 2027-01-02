@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Device } from "../devicesApi";
@@ -26,7 +27,7 @@ export function DeviceOverview({
       <dl className="metadata-list">
         <div>
           <dt>{t("devices.registration")}</dt>
-          <dd>{device.status}</dd>
+          <dd>{codeLabel(device.status)}</dd>
         </div>
         <div>
           <dt>{t("devices.telemetryFreshness")}</dt>
@@ -45,7 +46,9 @@ export function DeviceOverview({
         <div>
           <dt>{t("devices.inferredRisk")}</dt>
           <dd>
-            {risk ? `${risk.level} · ${risk.score} / 100` : t("devices.unavailableNoRiskEvidence")}
+            {risk
+              ? `${codeLabel(risk.level)} · ${risk.score} / 100`
+              : t("devices.unavailableNoRiskEvidence")}
           </dd>
         </div>
       </dl>

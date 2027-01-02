@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { DeviceStatus, listDataSources, listDevices } from "../../devices/devicesApi";
 import { VariableRolloutStatus } from "./variableContract";
 import { Trans, useTranslation } from "react-i18next";
@@ -140,7 +141,7 @@ export function VariableRollout({
               <li key={result.id}>
                 {targets.find((target) => target.sourceId === result.sourceId)?.label ??
                   result.sourceId}
-                : {result.status}
+                : {codeLabel(result.status)}
                 {result.diagnostic ? ` · ${result.diagnostic}` : ""}
                 {result.status === VariableRolloutStatus.FAILED ||
                 result.status === VariableRolloutStatus.PENDING ? (

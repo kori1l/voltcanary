@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
 import { lifecycleCommandLabel } from "../model/mlLifecycleActions";
 import { ApprovalGateStatus } from "../../../analytics/approvalGateContract";
@@ -133,8 +134,8 @@ export function MlModelsTab(props: {
               <div className="ml-model-body">
                 <strong>{modelLabel}</strong>
                 <span>
-                  {model.family} / {humanizeAlgorithm(model.algorithm)} / {model.status} /{" "}
-                  {modelOriginLabel(model)}
+                  {codeLabel(model.family)} / {humanizeAlgorithm(model.algorithm)} /{" "}
+                  {codeLabel(model.status)} / {modelOriginLabel(model)}
                 </span>
                 {model.family === MlModelFamily.FAILURE_PREDICTION ? (
                   <FailureModelCard gates={gates} model={model} />

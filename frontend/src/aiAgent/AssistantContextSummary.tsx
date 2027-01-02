@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { MlModelFamily } from "../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -48,8 +49,10 @@ export function AssistantContextSummary({
             values={{
               value0: context.names.dataset ?? t("aiAgent.datasetDetailsUnavailable"),
               value1: context.searchParams.tab ?? t("app.settings"),
-              value2: context.searchParams.scope ?? t("aiAgent.account"),
-              value3: context.searchParams.family ?? MlModelFamily.ANOMALY_DETECTION,
+              value2: context.searchParams.scope
+                ? codeLabel(context.searchParams.scope)
+                : t("aiAgent.account"),
+              value3: codeLabel(context.searchParams.family ?? MlModelFamily.ANOMALY_DETECTION),
               value4: context.searchParams.horizonDays
                 ? ` · ${t("common.dayCount", { count: Number(context.searchParams.horizonDays) })}`
                 : "",
@@ -83,7 +86,9 @@ export function AssistantContextSummary({
                 context.names.location ??
                 context.searchParams.locationId ??
                 t("aiAgent.allLocations"),
-              value2: context.searchParams.status ?? t("aiAgent.allStatuses"),
+              value2: context.searchParams.status
+                ? codeLabel(context.searchParams.status)
+                : t("aiAgent.allStatuses"),
             }}
           />
         </p>

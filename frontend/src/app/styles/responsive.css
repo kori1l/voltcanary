@@ -694,7 +694,8 @@
 }
 .device-inventory-controls > label {
   margin: 0;
-  flex: 0 1 160px;
+  flex: 0 1 auto;
+  min-width: 160px;
 }
 .device-inventory-controls select,
 .device-inventory-controls > input,

@@ -24,7 +24,7 @@ export function CompactEntityFilter({
   const id = `compact-${label.toLowerCase().replace(/\s+/g, "-")}`;
   const name =
     options.find((item) => item.id === value)?.name ??
-    (value ? t("components.selectedValue", { value0: label.toLowerCase() }) : allLabel);
+    (value ? t("components.selectedValue", { value0: label }) : allLabel);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {

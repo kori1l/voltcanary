@@ -1,7 +1,7 @@
+import { codeLabel } from "../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { DeviceSourceMode } from "./createDeviceFlow";
 import { LocationChoice } from "./deviceContract";
-import { formatEnum } from "./deviceInventoryPresentation";
 import type { useDeviceCreation } from "./useDeviceCreation";
 
 /** Wizard step that summarizes the device before it is created. */
@@ -29,7 +29,7 @@ export function DeviceWizardReview({
         <div>
           <dt>{t("devices.device")}</dt>
           <dd>
-            {name || t("devices.unnamedDevice")} - {typeByCode.get(type) ?? formatEnum(type)}
+            {name || t("devices.unnamedDevice")} - {codeLabel(type, typeByCode.get(type))}
           </dd>
         </div>
         <div>

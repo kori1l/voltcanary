@@ -1,3 +1,4 @@
+import { mapLocale } from "../shared/mapLocale";
 import { positionFreshnessLabel } from "./positionFreshnessPresentation";
 import { PositionFreshness } from "./positionFreshnessContract";
 import { useTranslation } from "react-i18next";
@@ -90,6 +91,7 @@ export function FleetMap({
         lib.setWorkerUrl(workerUrl);
         const first = current.current.find((item) => item.latest.position)?.latest.position;
         const instance = new lib.Map({
+          locale: mapLocale(),
           container: container.current,
           style:
             import.meta.env.VITE_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/bright",

@@ -1,9 +1,10 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { ALL_FILTER, UNRESOLVED_FILTER } from "../../shared/filterValues";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDeviceAlertsWorkspace } from "./useDeviceAlertsWorkspace";
-import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
+import { formatShortDateTime } from "./deviceDetailsFormatting";
 
 export function DeviceAlertsPanel({
   alerts,
@@ -93,14 +94,14 @@ export function DeviceAlertsPanel({
             >
               <span>{formatShortDateTime(alert.createdAt)}</span>
               <div>
-                <strong>{alert.title || formatEnum(alert.alertType)}</strong>
+                <strong>{alert.title || codeLabel(alert.alertType)}</strong>
                 <small>
                   {alert.description ||
                     t("devices.theDeviceBehaviorMovedOutsideItsRecentNormalRange")}
                 </small>
               </div>
-              <span>{formatEnum(alert.severity)}</span>
-              <span>{formatEnum(alert.status)}</span>
+              <span>{codeLabel(alert.severity)}</span>
+              <span>{codeLabel(alert.status)}</span>
               <div className="action-row">
                 {alert.status === AlertResponseStatus.OPEN ? (
                   <button

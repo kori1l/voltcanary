@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { DeviceType } from "./devicesApi";
 export function DeviceWizardBasics({
@@ -39,7 +40,7 @@ export function DeviceWizardBasics({
           <select value={type} onChange={(event) => setType(event.target.value)}>
             {deviceTypes.map((deviceType) => (
               <option value={deviceType.code} key={deviceType.code}>
-                {deviceType.displayName}
+                {codeLabel(deviceType.code, deviceType.displayName)}
               </option>
             ))}
           </select>

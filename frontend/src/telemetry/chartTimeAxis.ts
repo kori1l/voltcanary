@@ -1,3 +1,4 @@
+import { activeLanguage } from "../i18n";
 import { formatShortTime } from "../shared/shortTime";
 
 export interface ChartTimeRange {
@@ -37,7 +38,7 @@ export function timeTickLabel(range: ChartTimeRange | null | undefined, timestam
   if (!span || span.to - span.from < TWO_LINE_LABEL_SPAN_MS) return [formatShortTime(timestamp)];
   const value = new Date(timestamp);
   return [
-    value.toLocaleDateString([], { month: "short", day: "numeric" }),
-    value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    value.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric" }),
+    value.toLocaleTimeString(activeLanguage(), { hour: "numeric", minute: "2-digit" }),
   ];
 }

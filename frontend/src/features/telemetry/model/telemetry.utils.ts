@@ -1,4 +1,4 @@
-import { t } from "../../../i18n";
+import { activeLanguage, t } from "../../../i18n";
 import i18n from "../../../i18n";
 import { DEFAULT_METRIC_DEFINITIONS } from "./telemetry.constants";
 import { MetricDefinition } from "./telemetry.types";
@@ -51,7 +51,7 @@ export function formatCompactNumber(value: number) {
 }
 
 export function formatShortDateTime(value: string) {
-  return new Date(value).toLocaleString([], {
+  return new Date(value).toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "numeric",

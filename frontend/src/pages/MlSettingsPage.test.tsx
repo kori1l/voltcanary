@@ -556,13 +556,13 @@ describe("MlSettingsPage", () => {
 
     render(<MlSettingsPage />);
     await loadDevice();
-    expect(await screen.findByText("INHERITED")).toBeInTheDocument();
+    expect(await screen.findByText("Inherited")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText(/Allowed prediction mode/i), "MODEL_ONLY");
     await userEvent.selectOptions(screen.getByLabelText(/Maintenance exclusions/i), "SUPPRESS_ML");
     await userEvent.click(screen.getByRole("button", { name: /Save settings/i }));
 
-    expect(await screen.findByText("DEVICE_OVERRIDE")).toBeInTheDocument();
+    expect(await screen.findByText("Device override")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Clear override/i }));
     await userEvent.click(
       within(await screen.findByRole("dialog", { name: "Clear device override" })).getByRole(
@@ -1468,7 +1468,9 @@ describe("MlSettingsPage", () => {
       await userEvent.clear(screen.getByLabelText(/Snapshot horizon days/i));
       await userEvent.type(screen.getByLabelText(/Snapshot horizon days/i), "30");
       await userEvent.click(screen.getByRole("button", { name: /Generate feature snapshot/i }));
-      expect(await screen.findByText("FAILURE_PREDICTION")).toBeInTheDocument();
+      expect(
+        await screen.findByText("Failure prediction", { selector: ".success-message dd" }),
+      ).toBeInTheDocument();
 
       await selectMlTab("Training");
       const failureTrainingButtons = screen.getAllByRole("button", { name: /Failure prediction/i });

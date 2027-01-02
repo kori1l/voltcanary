@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ALL_FILTER } from "../shared/filterValues";
 import { DeviceStatus } from "./devicesApi";
 import { useTranslation } from "react-i18next";
@@ -54,7 +55,7 @@ export function DeviceInventoryControls(props: Props) {
           <option value={ALL_FILTER}>{t("devices.allStatuses")}</option>
           {Object.values(DeviceStatus).map((status) => (
             <option key={status} value={status}>
-              {status.charAt(0) + status.slice(1).toLowerCase()}
+              {codeLabel(status)}
             </option>
           ))}
         </select>

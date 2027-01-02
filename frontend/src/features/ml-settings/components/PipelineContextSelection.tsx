@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { MlModelFamily } from "../../../analytics/mlModelContract";
 import { Trans, useTranslation } from "react-i18next";
 import type { PipelineContext, PipelineEvidence } from "../model/pipelineContext";
@@ -36,7 +37,11 @@ export function PipelineContextSelection({
               <option key={item.datasetVersionId} value={item.datasetVersionId}>
                 <Trans
                   i18nKey="features.v9"
-                  values={{ value0: item.name, value1: item.version, value2: item.status }}
+                  values={{
+                    value0: item.name,
+                    value1: item.version,
+                    value2: codeLabel(item.status),
+                  }}
                 />
               </option>
             ))}
@@ -70,7 +75,9 @@ export function PipelineContextSelection({
                   i18nKey="features.days2"
                   values={{
                     value0: item.id,
-                    value1: item.modelFamily ?? t("features.unknownFamily"),
+                    value1: item.modelFamily
+                      ? codeLabel(item.modelFamily)
+                      : t("features.unknownFamily"),
                     value2: item.horizonDays ?? t("features.no"),
                   }}
                 />
@@ -87,7 +94,7 @@ export function PipelineContextSelection({
             <option value="">{t("features.selectTrainingRun")}</option>
             {evidence.runs.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.id} · {item.modelFamily} · {item.status}
+                {item.id} · {codeLabel(item.modelFamily)} · {codeLabel(item.status)}
               </option>
             ))}
           </select>
@@ -103,7 +110,11 @@ export function PipelineContextSelection({
               <option key={item.id} value={item.id}>
                 <Trans
                   i18nKey="features.v9"
-                  values={{ value0: item.modelKey, value1: item.version, value2: item.status }}
+                  values={{
+                    value0: item.modelKey,
+                    value1: item.version,
+                    value2: codeLabel(item.status),
+                  }}
                 />
               </option>
             ))}
@@ -118,7 +129,7 @@ export function PipelineContextSelection({
             <option value="">{t("features.selectDeploymentPolicy")}</option>
             {evidence.policies.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.scope} · {item.mode} · {item.id}
+                {codeLabel(item.scope)} · {codeLabel(item.mode)} · {item.id}
               </option>
             ))}
           </select>

@@ -1,9 +1,9 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { NewNotificationChannel } from "./NewNotificationChannel";
 import { CommandPhase, useEntityCommands } from "../../components/useEntityCommands";
 import {
   defaultChannelName,
   createNotificationChannelRequestFromDraft,
-  formatEnum,
   NotificationChannelDraft,
   NotificationChannelType,
 } from "./notificationChannelForm";
@@ -169,7 +169,7 @@ export function NotificationChannelSettings() {
           {matchingRecords.map((record) => (
             <div key={record.id}>
               <span>
-                {record.name} · {record.channelType} · {record.id}
+                {record.name} · {codeLabel(record.channelType)} · {record.id}
               </span>
               <button
                 type="button"
@@ -216,7 +216,7 @@ export function NotificationChannelSettings() {
                 <div>
                   <strong>{channel.name}</strong>
                   <span>
-                    {formatEnum(channel.channelType)} -{" "}
+                    {codeLabel(channel.channelType)} -{" "}
                     {channel.enabled ? t("devices.enabled") : t("features.disabled")}
                   </span>
                 </div>

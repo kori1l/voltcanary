@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
@@ -111,7 +112,7 @@ export function NativeHistoryPane({ id, shared }: { id: string; shared?: SharedT
                       value0: item.schemaRevision,
                       value1: item.firstDataVersion,
                       value2: item.lastDataVersion,
-                      value3: item.status.toLowerCase(),
+                      value3: codeLabel(item.status),
                     }}
                   />
                 </option>

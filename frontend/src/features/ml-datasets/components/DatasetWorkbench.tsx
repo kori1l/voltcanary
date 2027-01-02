@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { ALL_FILTER } from "../../../shared/filterValues";
 import {
   DatasetWorkbenchPreviewStatus,
@@ -19,6 +20,8 @@ import { t } from "../../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { type FormEvent, useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { CommandFeedback } from "../../../components/CommandFeedback";
+import { ApiError } from "../../../api/client";
+import { HttpStatus } from "../../../api/httpStatus";
 import type { Device } from "../../../devices/devicesApi";
 import { CandidateWindowList } from "./CandidateWindowList";
 import { DatasetReadinessPanel } from "./DatasetReadinessPanel";
@@ -353,8 +356,8 @@ export function DatasetWorkbench({
           aria-live="polite"
         >
           {previewState.status === DatasetWorkbenchPreviewStatus.READY && previewState.preview
-            ? previewState.preview.status
-            : previewState.status}
+            ? codeLabel(previewState.preview.status)
+            : codeLabel(previewState.status)}
         </span>
       </div>
       {localError && <div className="error-message">{localError}</div>}
@@ -450,7 +453,7 @@ export function DatasetWorkbench({
 
 function readableError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {
-    if (/service unavailable|503|temporarily unavailable/i.test(error.message)) {
+    if (error instanceof ApiError && error.status === HttpStatus.SERVICE_UNAVAILABLE) {
       return t("features.datasetPreviewIsTemporarilyUnavailableIfTheSelectedRange", {
         value0: maxPreviewRangeDays,
       });

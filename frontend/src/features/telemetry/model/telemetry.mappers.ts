@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import {
   MetricStatus,
   EventSeverity,
@@ -78,7 +79,7 @@ export function mapTelemetryOverview({
           type: "spike_detected",
           severity: normalizeSeverity(anomaly.severity),
           metricKey,
-          title: anomaly.type.replace(/_/g, " "),
+          title: codeLabel(anomaly.type),
           description: anomaly.description,
           value: undefined,
           threshold: threshold?.spikeThreshold,
@@ -161,7 +162,7 @@ export function mapTelemetryOverview({
           metricKey: "activePowerW",
           type: "custom",
           severity: normalizeSeverity(anomaly.severity),
-          title: anomaly.type.replace(/_/g, " "),
+          title: codeLabel(anomaly.type),
           description: anomaly.description,
         })),
       ...metrics.flatMap((metric) =>

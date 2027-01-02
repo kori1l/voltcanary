@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { apiRequest } from "../api/client";
-import i18n, { Language } from "../i18n";
+import i18n from "../i18n";
+import { TestLanguage } from "../test/languages";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { getLatestPrediction, type PredictionResponse } from "./analyticsApi";
@@ -27,7 +28,7 @@ import {
 vi.mock("../api/client", () => ({ apiRequest: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(async () => {
-  await i18n.changeLanguage(Language.English);
+  await i18n.changeLanguage(TestLanguage.English);
 });
 
 const deviceId = "00000000-0000-0000-0000-000000000001";
@@ -156,8 +157,8 @@ it("keeps policy resolution reasons narrower than prediction fallback reasons", 
 
 it("translates stable decision codes at render time in both languages", async () => {
   for (const [language, messages] of [
-    [Language.English, en],
-    [Language.Russian, ru],
+    [TestLanguage.English, en],
+    [TestLanguage.Russian, ru],
   ] as const) {
     await i18n.changeLanguage(language);
     expect(predictionFallbackLabel(PredictionFallbackReason.MAINTENANCE_SUPPRESSED)).toBe(

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
 import { MlLifecycleAction } from "../../../analytics/mlLifecycleActionContract";
 import {
@@ -43,7 +44,7 @@ export function MlTrainingPanel({
           `run:${run.id}:${action}`,
           run.id,
           action,
-          t("pages.trainingRunRecord", { value0: run.modelFamily }),
+          t("pages.trainingRunRecord", { value0: codeLabel(run.modelFamily) }),
           () => previewTrainingRunLifecycle(run.id, action),
           (reason) =>
             action === MlLifecycleAction.ARCHIVE

@@ -6,16 +6,17 @@ import type {
 } from "../../../dashboards/dashboardQueriesApi";
 import { WidgetPresentationSettings } from "./WidgetPresentationSettings";
 import { WidgetAppearanceSettings } from "./WidgetAppearanceSettings";
-import i18n, { Language } from "../../../i18n";
+import i18n from "../../../i18n";
+import { TestLanguage } from "../../../test/languages";
 import ruFixtures from "../../../test/fixtures/ru.json";
 
 afterEach(async () => {
   cleanup();
-  await i18n.changeLanguage(Language.English);
+  await i18n.changeLanguage(TestLanguage.English);
 });
 
 it("translates explicit catalogue keys on language change and preserves extension labels and values", async () => {
-  await i18n.changeLanguage(Language.English);
+  await i18n.changeLanguage(TestLanguage.English);
   const change = vi.fn();
   render(
     <WidgetPresentationSettings
@@ -62,7 +63,7 @@ it("translates explicit catalogue keys on language change and preserves extensio
   );
   expect(screen.getByRole("combobox", { name: "Value card layout" })).toHaveValue("true");
   await act(async () => {
-    await i18n.changeLanguage(Language.Russian);
+    await i18n.changeLanguage(TestLanguage.Russian);
   });
   const select = screen.getByRole("combobox", {
     name: ruFixtures["WidgetPresentationSettings.valueCardLabel"],

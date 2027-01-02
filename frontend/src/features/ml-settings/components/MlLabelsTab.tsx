@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CommandPhase, useEntityCommands } from "../../../components/useEntityCommands";
 import { MlDatasetStatus, type MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import {
@@ -250,7 +251,7 @@ export function LabelsTab(props: {
             <select value={label} onChange={(event) => setLabel(event.target.value as MlLabelType)}>
               {labelOptions.map((value) => (
                 <option key={value} value={value}>
-                  {value.replace(/_/g, " ")}
+                  {codeLabel(value)}
                 </option>
               ))}
             </select>

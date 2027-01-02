@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from "lucide-react";
-import "./src/i18n";
+import { languageReady } from "./src/i18n";
 import "./src/app/styles.css";
 import "./src/app/console.css";
 import "./src/features/dashboards/dashboard.css";
@@ -365,4 +365,4 @@ document.addEventListener(
   true,
 );
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<Preview />);
+if (root) void languageReady.then(() => createRoot(root).render(<Preview />));

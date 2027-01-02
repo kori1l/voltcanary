@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { BASELINE_POLICY_SOURCE, MlDeploymentMode } from "../../../analytics/mlDeploymentContract";
 import {
   failureRiskBandLabel,
@@ -77,19 +78,21 @@ export function MlStatus({
         <div>
           <dt>{t("features.familyType")}</dt>
           <dd>
-            {prediction.modelFamily ?? t("aiAgent.unknown")} /{" "}
+            {prediction.modelFamily ? codeLabel(prediction.modelFamily) : t("aiAgent.unknown")} /{" "}
             {predictionModelTypeLabel(prediction.modelType)}
           </dd>
         </div>
         <div>
           <dt>{t("features.modelStatus")}</dt>
-          <dd>{prediction.modelStatus ?? t("aiAgent.unknown")}</dd>
+          <dd>
+            {prediction.modelStatus ? codeLabel(prediction.modelStatus) : t("aiAgent.unknown")}
+          </dd>
         </div>
         <div>
           <dt>{t("features.policy")}</dt>
           <dd>
-            {prediction.policySource ?? BASELINE_POLICY_SOURCE} /{" "}
-            {prediction.deploymentMode ?? MlDeploymentMode.DISABLED}
+            {codeLabel(prediction.policySource ?? BASELINE_POLICY_SOURCE)} /{" "}
+            {codeLabel(prediction.deploymentMode ?? MlDeploymentMode.DISABLED)}
           </dd>
         </div>
         <div>
@@ -98,7 +101,11 @@ export function MlStatus({
         </div>
         <div>
           <dt>{t("devices.deviceType")}</dt>
-          <dd>{prediction.resolvedDeviceType || t("aiAgent.unknown")}</dd>
+          <dd>
+            {prediction.resolvedDeviceType
+              ? codeLabel(prediction.resolvedDeviceType)
+              : t("aiAgent.unknown")}
+          </dd>
         </div>
         <div>
           <dt>{t("components.canary")}</dt>

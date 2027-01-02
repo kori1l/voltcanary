@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { DeviceStatusAction, DeviceStatus } from "../devicesApi";
 import { ResourceStatus } from "../../components/useSectionResource";
 import { formatShortTime } from "../../shared/shortTime";
@@ -6,7 +7,6 @@ import { AnalyticsJobStatus } from "../../analytics/analyticsApi";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { DeviceDeletionAction } from "./DeviceDeletionAction";
-import { formatEnum } from "./deviceDetailsFormatting";
 import { useDeviceDetailsData } from "./useDeviceDetailsData";
 import { useDeviceAnalyticsWorkspace } from "./useDeviceAnalyticsWorkspace";
 import { useDeviceTelemetryWorkspace } from "./useDeviceTelemetryWorkspace";
@@ -69,7 +69,7 @@ export function DeviceDetailsHeader({
           {device
             ? t("devices.valueValueLastTelemetryValue", {
                 value0: locationName,
-                value1: formatEnum(device.status),
+                value1: codeLabel(device.status),
                 value2: lastTelemetry,
               })
             : details.resource.status === ResourceStatus.ERROR
@@ -135,7 +135,7 @@ export function DeviceDetailsHeader({
         ) : null}
         {analyticsJob ? (
           <span className={`status-pill status-pill-${analyticsJob.status.toLowerCase()}`}>
-            <Trans i18nKey="devices.job2" values={{ value0: formatEnum(analyticsJob.status) }} />
+            <Trans i18nKey="devices.job2" values={{ value0: codeLabel(analyticsJob.status) }} />
           </span>
         ) : null}
       </div>

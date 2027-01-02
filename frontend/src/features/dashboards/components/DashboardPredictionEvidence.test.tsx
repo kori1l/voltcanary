@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it } from "vitest";
-import i18n, { Language } from "../../../i18n";
+import i18n, { languages } from "../../../i18n";
+import { TestLanguage } from "../../../test/languages";
 import { DashboardPredictionEvidence } from "./DashboardPredictionEvidence";
 import type { DashboardWidget } from "../../../dashboards/dashboardsApi";
 const widget = {
@@ -125,23 +126,20 @@ it("sorts the bounded page, discloses pagination and honors optional columns inc
   expect(screen.getByRole("columnheader", { name: "Calculated" })).toBeVisible();
 });
 
-it.each(Object.values(Language))(
-  "does not draw an invalid risk as a score in %s",
-  async (language) => {
-    await act(() => i18n.changeLanguage(language));
-    try {
-      render(
-        <MemoryRouter>
-          <DashboardPredictionEvidence
-            widget={widget}
-            data={{ rows: [{ ...trained, failureRiskScore: 7 }] }}
-          />
-        </MemoryRouter>,
-      );
-      expect(screen.getByRole("table")).toBeInTheDocument();
-      expect(screen.queryByRole("meter")).not.toBeInTheDocument();
-    } finally {
-      await act(() => i18n.changeLanguage(Language.English));
-    }
-  },
-);
+it.each(languages)("does not draw an invalid risk as a score in %s", async (language) => {
+  await act(() => i18n.changeLanguage(language));
+  try {
+    render(
+      <MemoryRouter>
+        <DashboardPredictionEvidence
+          widget={widget}
+          data={{ rows: [{ ...trained, failureRiskScore: 7 }] }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+  } finally {
+    await act(() => i18n.changeLanguage(TestLanguage.English));
+  }
+});

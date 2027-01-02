@@ -1,5 +1,5 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { useTranslation } from "react-i18next";
-import { formatEnum } from "./deviceDetailsFormatting";
 import { useDeviceInsights } from "./useDeviceInsights";
 import { useDeviceAnalyticsWorkspace } from "./useDeviceAnalyticsWorkspace";
 
@@ -66,8 +66,8 @@ export function DeviceAnalyticsSummary({
             </strong>
             <span>
               {risk
-                ? formatEnum(risk.level)
-                : t("devices.valueHealth", { value0: formatEnum(analyticsSummary.healthStatus) })}
+                ? codeLabel(risk.level)
+                : t("devices.valueHealth", { value0: codeLabel(analyticsSummary.healthStatus) })}
             </span>
           </div>
           <div className="analytics-score-reasons">

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../../api/client";
@@ -73,7 +74,7 @@ export function RuleMeasurePicker({
                     value0: item.node,
                     value1: item.from,
                     value2: item.until,
-                    value3: item.status,
+                    value3: codeLabel(item.status),
                   }}
                 />
               </option>

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import {
   AlertRuleConditionType,
   AlertRuleScopeType,
@@ -206,7 +207,10 @@ export function VariableHistory({
       </p>
       {outcome?.status && outcome.status !== VariableEvaluationStatus.OK ? (
         <p>
-          <Trans i18nKey="features.latestCalculation2" values={{ value0: outcome.status }} />
+          <Trans
+            i18nKey="features.latestCalculation2"
+            values={{ value0: codeLabel(outcome.status) }}
+          />
         </p>
       ) : null}
       <p>

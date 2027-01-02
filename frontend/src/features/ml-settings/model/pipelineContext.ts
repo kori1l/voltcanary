@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import {
   DatasetPipelineStepStatus,
   type DatasetPipelineStep,
@@ -162,7 +163,7 @@ export function selectedPipelineSteps(
     : !snapshot.modelFamily
       ? t("features.legacySnapshotFamilyIsUnknown")
       : snapshot.modelFamily !== context.family
-        ? t("features.familyMismatchValue", { value0: snapshot.modelFamily })
+        ? t("features.familyMismatchValue", { value0: codeLabel(snapshot.modelFamily) })
         : failure && snapshot.horizonDays !== context.horizonDays
           ? t("features.horizonMismatchSnapshotValueDaysSelectedValueDays", {
               value0: snapshot.horizonDays ?? t("devices.unknown"),
@@ -199,7 +200,7 @@ export function selectedPipelineSteps(
         ? t("features.selectADatasetVersion")
         : !datasetCompatible
           ? t("features.datasetAccountOrDeviceLineageIsIncompatibleOrUnknown")
-          : t("features.valueSelectedVersion", { value0: dataset.status }),
+          : t("features.valueSelectedVersion", { value0: codeLabel(dataset.status) }),
     ),
     step(
       "labels",
@@ -254,7 +255,7 @@ export function selectedPipelineSteps(
         ? t("features.selectATrainingRun")
         : !runCompatible
           ? t("features.trainingLineageDoesNotMatchTheSelectedSnapshotDataset")
-          : `${run.status}${run.status === MlTrainingRunStatus.SUCCEEDED && (!run.artifactUri || !run.completedAt) ? ` · ${t("features.completionArtifactMetadataUnknown")}` : ` · ${t("features.selectedRun")}`}`,
+          : `${codeLabel(run.status)}${run.status === MlTrainingRunStatus.SUCCEEDED && (!run.artifactUri || !run.completedAt) ? ` · ${t("features.completionArtifactMetadataUnknown")}` : ` · ${t("features.selectedRun")}`}`,
     ),
     step(
       "model",
@@ -274,7 +275,7 @@ export function selectedPipelineSteps(
           : !modelCompatible
             ? t("features.modelTrainingLineageFamilyOrScopeIsIncompatibleOr")
             : t("features.valueServerApprovalValue", {
-                value0: model.status,
+                value0: codeLabel(model.status),
                 value1: model.approvedAt ? t("features.recorded") : t("features.notRecorded"),
               }),
     ),
@@ -289,9 +290,9 @@ export function selectedPipelineSteps(
         : !policyCompatible
           ? t("features.policyModelOrDeploymentScopeDoesNotMatchSelected")
           : policy.mode === MlDeploymentMode.DISABLED
-            ? t("features.valueConfigurationDeploymentDisabled", { value0: policy.mode })
+            ? t("features.valueConfigurationDeploymentDisabled", { value0: codeLabel(policy.mode) })
             : t("features.valueConfigurationRuntimeInferenceRemainsIndependent", {
-                value0: policy.mode,
+                value0: codeLabel(policy.mode),
               }),
     ),
     step(

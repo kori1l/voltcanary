@@ -1,9 +1,10 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import type { AlertRule } from "../../alerts/alertRulesApi";
 import { PageNavigation } from "../../components/PageNavigation";
-import { formatEnum, formatRuleScope } from "./AlertInbox";
+import { formatRuleScope } from "./AlertInbox";
 import { AlertRuleEditor } from "./AlertRuleEditor";
 import type { useAlertConsoleData } from "./useAlertConsoleData";
 
@@ -73,8 +74,8 @@ export function AlertRulesPanel({
             <div>
               <strong>{rule.name}</strong>
               <span>
-                {formatEnum(rule.ruleType)} - {formatEnum(rule.metric)} - {formatRuleScope(rule)} -{" "}
-                {formatEnum(rule.severity)} -{" "}
+                {codeLabel(rule.ruleType)} - {codeLabel(rule.metric)} - {formatRuleScope(rule)} -{" "}
+                {codeLabel(rule.severity)} -{" "}
                 {rule.enabled ? t("devices.enabled") : t("features.disabled")}
               </span>
             </div>

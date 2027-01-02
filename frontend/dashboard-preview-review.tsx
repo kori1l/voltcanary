@@ -4,7 +4,7 @@
  */
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
-import "./src/i18n";
+import { languageReady } from "./src/i18n";
 import "./src/app/styles.css";
 import "./src/features/dashboards/dashboard.css";
 import "./src/aiAgent/assistant.css";
@@ -13,8 +13,10 @@ import { DashboardDefinitionPreview } from "./src/features/dashboards/components
 import { answerPreview, previewDefinition } from "./src/test/dashboardPreviewFixtures";
 
 window.fetch = answerPreview;
-createRoot(document.getElementById("root")!).render(
-  <MemoryRouter>
-    <DashboardDefinitionPreview definition={previewDefinition} />
-  </MemoryRouter>,
-);
+void languageReady.then(() => {
+  createRoot(document.getElementById("root")!).render(
+    <MemoryRouter>
+      <DashboardDefinitionPreview definition={previewDefinition} />
+    </MemoryRouter>,
+  );
+});

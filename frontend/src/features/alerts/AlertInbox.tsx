@@ -1,7 +1,8 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { AlertAction, AlertResponseStatus, AlertResponse } from "../../alerts/alertsApi";
 import { isOneOf } from "../../shared/valueMembership";
 import { AlertRuleScopeType } from "../../alerts/alertRuleContract";
-import { t } from "../../i18n";
+import { activeLanguage, t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertRule } from "../../alerts/alertRulesApi";
@@ -77,10 +78,10 @@ export function AlertInbox({
                   <span
                     className={`status-pill severity-pill severity-${alert.severity.toLowerCase()}`}
                   >
-                    {formatEnum(alert.severity)}
+                    {codeLabel(alert.severity)}
                   </span>
                   <span className={`status-pill alert-status-${alert.status.toLowerCase()}`}>
-                    {formatEnum(alert.status)}
+                    {codeLabel(alert.status)}
                   </span>
                   <div className="alert-inbox-main">
                     <strong>{formatAlertTitle(alert)}</strong>
@@ -93,7 +94,7 @@ export function AlertInbox({
                   <div className="alert-inbox-main">
                     <strong>{rule?.name ?? formatRuleLabel(alert.ruleId)}</strong>
                     <span>
-                      {rule ? formatEnum(rule.ruleType) : t("features.ruleDetailsUnavailable")}
+                      {rule ? codeLabel(rule.ruleType) : t("features.ruleDetailsUnavailable")}
                     </span>
                   </div>
                   <span>{formatRelativeAge(alert.createdAt)}</span>
@@ -236,8 +237,8 @@ function NotificationAttempts({
       />
       {resource.data?.map((attempt) => (
         <div className="notification-attempt-row" key={attempt.id}>
-          <span>{formatEnum(attempt.channelType)}</span>
-          <strong>{formatEnum(attempt.status)}</strong>
+          <span>{codeLabel(attempt.channelType)}</span>
+          <strong>{codeLabel(attempt.status)}</strong>
           <span>
             {attempt.lastErrorCode ||
               attempt.providerResponseSummary ||
@@ -250,7 +251,7 @@ function NotificationAttempts({
 }
 
 function formatAlertTitle(alert: AlertResponse) {
-  return alert.title || formatEnum(alert.alertType);
+  return alert.title || codeLabel(alert.alertType);
 }
 
 function formatAlertDescription(alert: AlertResponse) {
@@ -285,24 +286,15 @@ function formatRuleLabel(ruleId?: string | null) {
 
 export function formatRuleScope(rule: AlertRule) {
   if (rule.scopeType === AlertRuleScopeType.DEVICE_TYPE && rule.deviceType) {
-    return t("features.deviceTypeValue", { value0: formatEnum(rule.deviceType) });
+    return t("features.deviceTypeValue", { value0: codeLabel(rule.deviceType) });
   }
   if (
     isOneOf(rule.scopeType, [AlertRuleScopeType.LOCATION, AlertRuleScopeType.DEVICE]) &&
     rule.scopeId
   ) {
-    return `${formatEnum(rule.scopeType)} ${shortId(rule.scopeId)}`;
+    return `${codeLabel(rule.scopeType)} ${shortId(rule.scopeId)}`;
   }
-  return formatEnum(rule.scopeType);
-}
-
-export function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return codeLabel(rule.scopeType);
 }
 
 export function fixKnownTypos(value: string) {
@@ -310,7 +302,7 @@ export function fixKnownTypos(value: string) {
 }
 
 export function formatShortDateTime(value: string) {
-  return new Date(value).toLocaleString([], {
+  return new Date(value).toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "numeric",

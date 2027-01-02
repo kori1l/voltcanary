@@ -65,7 +65,7 @@ it("shows the exact mapping and sends only the confirmed review identity", async
   await userEvent.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and execute plan" }),
   );
-  expect(await screen.findByText("Result: SUCCESS")).toBeInTheDocument();
+  expect(await screen.findByText("Result: Success")).toBeInTheDocument();
   expect(fetch).toHaveBeenCalledOnce();
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
     confirmed: true,

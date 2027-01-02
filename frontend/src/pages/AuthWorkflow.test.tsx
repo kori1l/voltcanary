@@ -19,10 +19,13 @@ describe("account recovery and security", () => {
   it("accepts an incoming reset token, removes it from the displayed URL and submits the canonical payload", async () => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(JSON.stringify({ message: "Token expired" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({ code: "authentication_failed", message: "Token de restablecimiento" }),
+          {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
     );
     vi.stubGlobal("fetch", fetch);
     render(
@@ -38,7 +41,7 @@ describe("account recovery and security", () => {
       token: "reset-fixture",
       newPassword: "fixture-password",
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent("expired");
+    expect(await screen.findByRole("alert")).toHaveTextContent("invalid or has already been used");
     expect(screen.getByRole("link", { name: "Request a new token" })).toBeInTheDocument();
   });
   it("does not display server-provided account-existence hints during recovery", async () => {

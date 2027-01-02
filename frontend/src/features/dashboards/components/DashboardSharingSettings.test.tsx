@@ -2,7 +2,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import i18n, { Language } from "../../../i18n";
+import i18n from "../../../i18n";
+import { TestLanguage } from "../../../test/languages";
 import { DashboardSharingSettings } from "./DashboardSharingSettings";
 import { dashboardAudience } from "../model/dashboardSharingApi";
 import { getDashboard } from "../../../dashboards/dashboardsApi";
@@ -12,7 +13,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([Language.English, Language.Russian])(
+it.each([TestLanguage.English, TestLanguage.Russian])(
   "submits reviewed sharing values independently from %s labels",
   async (language) => {
     await i18n.changeLanguage(language);

@@ -1,5 +1,5 @@
 import { type MaintenanceStatus, maintenanceCalendarPolicy } from "./maintenanceContract";
-import { t } from "../i18n";
+import { activeLanguage, t } from "../i18n";
 import { Location } from "../devices/devicesApi";
 import type { MaintenanceOperation } from "./maintenanceApi";
 
@@ -113,7 +113,7 @@ export function buildDailySlots(start: Date, end: Date) {
       start: cursor,
       end: addDays(cursor, 1),
       label: weekdayShort(cursor),
-      subLabel: cursor.toLocaleDateString([], { month: "short", day: "numeric" }),
+      subLabel: cursor.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric" }),
     });
     cursor = addDays(cursor, 1);
   }
@@ -124,7 +124,7 @@ export function buildDailySlots(start: Date, end: Date) {
           start: startOfDay(start),
           end: addDays(startOfDay(start), 1),
           label: weekdayShort(start),
-          subLabel: start.toLocaleDateString([], { month: "short", day: "numeric" }),
+          subLabel: start.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric" }),
         },
       ];
 }
@@ -159,7 +159,7 @@ export function buildMonthlySlots(start: Date, end: Date) {
     slots.push({
       start: cursor,
       end: next,
-      label: cursor.toLocaleDateString([], { month: "short", year: "numeric" }),
+      label: cursor.toLocaleDateString(activeLanguage(), { month: "short", year: "numeric" }),
       subLabel: `${cursor.getDate()}-${addDays(next, -1).getDate()}`,
     });
     cursor = next;
@@ -174,7 +174,7 @@ export function columnMinWidth(slotCount: number) {
 }
 
 export function formatCompactDate(date: Date) {
-  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return date.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric" });
 }
 
 export function parseDateInput(value: string) {
@@ -199,11 +199,11 @@ export function toInstant(value: string) {
 }
 
 export function formatDateRange(start: Date, end: Date) {
-  return `${start.toLocaleDateString([], { month: "short", day: "numeric" })} - ${end.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`;
+  return `${start.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric" })} - ${end.toLocaleDateString(activeLanguage(), { month: "short", day: "numeric", year: "numeric" })}`;
 }
 
 export function formatShortDateTime(value: string) {
-  return new Date(value).toLocaleString([], {
+  return new Date(value).toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -212,19 +212,11 @@ export function formatShortDateTime(value: string) {
 }
 
 export function formatTimeRange(start: Date, end: Date) {
-  return `${start.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} - ${end.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+  return `${start.toLocaleString(activeLanguage(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} - ${end.toLocaleString(activeLanguage(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
 }
 
 export function weekdayShort(date: Date) {
-  return date.toLocaleDateString([], { weekday: "short" });
-}
-
-export function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return date.toLocaleDateString(activeLanguage(), { weekday: "short" });
 }
 
 export function locationLabel(location: Location) {

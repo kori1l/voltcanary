@@ -1,3 +1,5 @@
+import { codeLabel } from "../../shared/codeLabel";
+import { activeLanguage } from "../../i18n";
 import { LoadFailure } from "../../components/LoadFailure";
 import {
   NativeAccessAction,
@@ -39,9 +41,9 @@ const SharingCommand = { PREPARE: "prepare", APPLY: "apply", REVOKE: "revoke" } 
 type SharingCommand = (typeof SharingCommand)[keyof typeof SharingCommand];
 
 export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const actionList = (actions: readonly AccessAction[]) =>
-    new Intl.ListFormat(i18n.language).format(
+    new Intl.ListFormat(activeLanguage()).format(
       actions.map((action) => t(nativeAccessActionLabels[action])),
     );
   const [params, setParams] = useSearchParams();
@@ -199,8 +201,8 @@ export function NativeSharingPane({ dataset, onClose }: { dataset: Dataset; onCl
         <ul>
           {grants.map((grant) => (
             <li key={grant.grantId}>
-              {grant.subjectKind} {grant.subjectId} · {grant.policy.actions.join(", ")} ·{" "}
-              {t("nativeSharing.readableFields", { count: grant.policy.readFieldIds.length })}{" "}
+              {codeLabel(grant.subjectKind)} {grant.subjectId} · {actionList(grant.policy.actions)}{" "}
+              · {t("nativeSharing.readableFields", { count: grant.policy.readFieldIds.length })}{" "}
               <button
                 type="button"
                 className="ghost-button"

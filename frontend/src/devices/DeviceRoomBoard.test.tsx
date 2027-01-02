@@ -1,12 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it } from "vitest";
-import i18n, { Language } from "../i18n";
+import i18n from "../i18n";
+import { TestLanguage } from "../test/languages";
 import { DeviceRoomBoard } from "./DeviceRoomBoard";
 import type { Device } from "./devicesApi";
 import type { useInventoryEvidence } from "./useInventoryEvidence";
 
-afterEach(() => act(() => i18n.changeLanguage(Language.English)));
+afterEach(() => act(() => i18n.changeLanguage(TestLanguage.English)));
 
 const device = (id: string, locationId: string | null) =>
   ({ id, name: id, type: "FRIDGE", status: "ACTIVE", locationId }) as Device;
@@ -34,7 +35,7 @@ it("translates the names of groups without a known room when the language change
   const names = () => screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent);
   const english = names();
   expect(new Set(english)).toEqual(new Set(["No location", "Unknown location"]));
-  await act(() => i18n.changeLanguage(Language.Russian));
+  await act(() => i18n.changeLanguage(TestLanguage.Russian));
   expect(new Set(names())).toEqual(
     new Set([i18n.t("features.noLocation"), i18n.t("maintenance.unknownLocation")]),
   );

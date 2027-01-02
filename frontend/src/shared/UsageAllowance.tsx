@@ -1,3 +1,4 @@
+import { activeLanguage } from "../i18n";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
@@ -5,7 +6,7 @@ import { apiRequest } from "../api/client";
 import { allowance, meter, usageMessage } from "../api/usage";
 
 export function UsageAllowance() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [data, setData] = useState<z.infer<typeof allowance>>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ export function UsageAllowance() {
       setBusy(false);
     }
   }
-  const date = (value: string) => new Date(value).toLocaleString(i18n.language);
+  const date = (value: string) => new Date(value).toLocaleString(activeLanguage());
   return (
     <details
       onToggle={(event) => {
@@ -53,7 +54,7 @@ export function UsageAllowance() {
                   data.remaining[key] !== undefined && (
                     <div key={key} className="page-header-row">
                       <dt>{t(`usage.${key}`)}</dt>
-                      <dd>{data.remaining[key]?.toLocaleString(i18n.language)}</dd>
+                      <dd>{data.remaining[key]?.toLocaleString(activeLanguage())}</dd>
                     </div>
                   ),
               )}

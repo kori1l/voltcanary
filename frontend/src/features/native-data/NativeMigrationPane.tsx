@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { NATIVE_LANGUAGE_VERSION, NativeDocumentKind } from "./nativeDocumentContract";
 import { isOneOf } from "../../shared/valueMembership";
 import { NativeReviewStatus } from "./nativeReviewContract";
@@ -257,7 +258,7 @@ export function NativeMigrationPane({
       ) : null}
       {visible ? (
         <p role="status">
-          {visible.status}
+          {codeLabel(visible.status)}
           {visible.outcomeCode ? " · " + visible.outcomeCode : ""}
         </p>
       ) : null}

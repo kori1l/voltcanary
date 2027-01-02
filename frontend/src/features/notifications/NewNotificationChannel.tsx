@@ -1,8 +1,8 @@
+import { codeLabel } from "../../shared/codeLabel";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   defaultChannelName,
-  formatEnum,
   NotificationChannelType,
   type NotificationChannelDraft,
 } from "./notificationChannelForm";
@@ -51,7 +51,7 @@ export function NewNotificationChannel({
         >
           {channelTypes.map((channelType) => (
             <option key={channelType} value={channelType}>
-              {formatEnum(channelType)}
+              {codeLabel(channelType)}
             </option>
           ))}
         </select>

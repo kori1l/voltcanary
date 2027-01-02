@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlDatasetSummary } from "../../../analytics/mlDatasetContract";
 import type { MlLifecycleStatusFilter } from "../../../analytics/mlLifecycleContract";
@@ -58,7 +59,7 @@ export function DatasetVersionList({
                 values={{
                   value0: dataset.name,
                   value1: dataset.sourceType,
-                  value2: dataset.status,
+                  value2: codeLabel(dataset.status),
                   value3: dataset.version,
                 }}
                 components={{

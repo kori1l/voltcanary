@@ -155,11 +155,7 @@ export function DashboardPlacementDialog({
         </div>
         <p>
           {anchor
-            ? t("features.valueValueOfValueOnlyCollidingNeighboursMoveDown", {
-                value0: intent.mode === "add" ? t("features.add") : t("features.move"),
-                value1: direction,
-                value2: anchorTitle,
-              })
+            ? t(`features.placement.${direction}`, { title: anchorTitle })
             : t("features.startAtTheTopLeftOfThisScreenExistingNeighbours")}
         </p>
         {reason ? <p role="alert">{reason}</p> : null}

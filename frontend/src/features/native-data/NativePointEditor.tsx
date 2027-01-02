@@ -1,3 +1,4 @@
+import { mapLocale } from "../../shared/mapLocale";
 import { nativePointInputSchema } from "./nativeCellDraft";
 import { nativeLiteralLimits } from "./nativeLiteralContract";
 import { useTranslation } from "react-i18next";
@@ -101,6 +102,7 @@ function PointMap({
         if (!active || !container.current) return;
         lib.setWorkerUrl(workerUrl);
         instance = new lib.Map({
+          locale: mapLocale(),
           container: container.current,
           style: import.meta.env.VITE_MAP_STYLE_URL || DEFAULT_MAP_STYLE_URL,
           center: initialPoint.current ?? WORLD_CENTER,

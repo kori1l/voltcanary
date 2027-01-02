@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { t } from "../../i18n";
 import {
   NotificationChannelType,
@@ -110,14 +111,5 @@ function containsSecretKey(value: unknown): boolean {
 }
 
 export function defaultChannelName(channelType: NotificationChannelType) {
-  return t("features.valueChannel", { value0: formatEnum(channelType) });
-}
-
-export function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return t("features.valueChannel", { value0: codeLabel(channelType) });
 }

@@ -1,7 +1,8 @@
+import { codeLabel } from "../shared/codeLabel";
 import { formatMaintenanceStatus } from "./calendarPresentation";
 import { MaintenanceOperationStatus } from "./maintenanceApi";
 import i18n from "../i18n";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import {
   KeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -13,7 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import { Device } from "../devices/devicesApi";
 import { MaintenanceOperation } from "./maintenanceApi";
-import { columnMinWidth, formatTimeRange, formatEnum, TimelineSlot } from "./calendarPresentation";
+import { columnMinWidth, formatTimeRange, TimelineSlot } from "./calendarPresentation";
 
 export function MaintenanceTimelineGrid({
   devices,
@@ -105,7 +106,7 @@ export function MaintenanceTimelineGrid({
           <div className="maintenance-grid-row" key={device.id}>
             <Link className="maintenance-device-cell" to={`/devices/${device.id}?tab=maintenance`}>
               <strong>{device.name}</strong>
-              <span>{typeByCode.get(device.type) ?? formatEnum(device.type)}</span>
+              <span>{codeLabel(device.type, typeByCode.get(device.type))}</span>
               <small>
                 {device.locationId
                   ? (locationById.get(device.locationId) ?? t("maintenance.unknownLocation"))
@@ -273,15 +274,7 @@ function MaintenanceOperationBlock({
       <div className="maintenance-operation-content">
         <strong>{operation.title}</strong>
         <span>{formatTimeRange(start, end)}</span>
-        <span>
-          <Trans
-            i18nKey="maintenance.device2"
-            values={{
-              value0: operation.devices.length,
-              value1: operation.devices.length === 1 ? "" : "s",
-            }}
-          />
-        </span>
+        <span>{t("maintenance.deviceCount", { count: operation.devices.length })}</span>
       </div>
       <div className="maintenance-operation-actions">
         <span className={`status-pill status-pill-${operation.status.toLowerCase()}`}>

@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ResourceStatus } from "../components/useSectionResource";
 import { AlertSeverity } from "../alerts/alertRuleContract";
 import { isOneOf } from "../shared/valueMembership";
@@ -92,9 +93,10 @@ export function DashboardPage() {
               key={alert.id}
               className={`alert-card severity-${alert.severity.toLowerCase()}`}
             >
-              <strong>{alert.title || alert.alertType.replace(/_/g, " ")}</strong>
+              <strong>{alert.title || codeLabel(alert.alertType)}</strong>
               <p>
-                {alert.severity} · {alert.status} · <TimeDisplay value={alert.createdAt} />
+                {codeLabel(alert.severity)} · {codeLabel(alert.status)} ·{" "}
+                <TimeDisplay value={alert.createdAt} />
               </p>
               <p>{alert.description}</p>
               <Link
@@ -136,7 +138,10 @@ export function DashboardPage() {
                       : t("features.noLocation")}
                   </span>
                   <small>
-                    <Trans i18nKey="pages.registered2" values={{ value0: device.status }} />
+                    <Trans
+                      i18nKey="pages.registered2"
+                      values={{ value0: codeLabel(device.status) }}
+                    />
                   </small>
                 </div>
                 <div className="dashboard-signal-values">

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import type { Dispatch, SetStateAction } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlFeatureSnapshotResponse } from "../../../analytics/mlFeatureSnapshotsApi";
@@ -81,8 +82,8 @@ export function FailurePredictionSettings({
       )}
       {snapshot?.modelFamily && snapshot.modelFamily !== modelFamily && (
         <div className="warning-message">
-          {t("features.featureSnapshotFamily")} {snapshot.modelFamily}{" "}
-          {t("features.differsFromTrainingFamily")} {modelFamily}.
+          {t("features.featureSnapshotFamily")} {codeLabel(snapshot.modelFamily)}{" "}
+          {t("features.differsFromTrainingFamily")} {codeLabel(modelFamily)}.
         </div>
       )}
       <div className="ml-readout">

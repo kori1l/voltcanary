@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { ResourceStatus, useSectionResource } from "../../components/useSectionResource";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import { useTranslation } from "react-i18next";
@@ -200,7 +201,7 @@ export function NotificationPreferenceSettings() {
                   change({ severities: toggled(severities, severity, event.target.checked) })
                 }
               />
-              <span>{formatEnum(severity)}</span>
+              <span>{codeLabel(severity)}</span>
             </label>
           ))}
         </fieldset>
@@ -215,7 +216,7 @@ export function NotificationPreferenceSettings() {
                   change({ channelTypes: toggled(channelTypes, channelType, event.target.checked) })
                 }
               />
-              <span>{formatEnum(channelType)}</span>
+              <span>{codeLabel(channelType)}</span>
               <small>
                 {!deliverableChannelTypes.includes(channelType)
                   ? t("features.noCurrentDeliveryAdapter")
@@ -302,13 +303,4 @@ export function NotificationPreferenceSettings() {
 
 function toggled(current: string[], value: string, selected: boolean) {
   return selected ? [...new Set([...current, value])] : current.filter((item) => item !== value);
-}
-
-function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }

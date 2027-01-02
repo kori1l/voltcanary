@@ -29,7 +29,7 @@ it("loads one authorized values page on demand and follows tied timestamp source
   );
   expect(getTelemetryExportPage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Inspect raw values" }));
-  await screen.findByText("BACKFILL");
+  await screen.findByText("Historical import");
   expect(screen.getByText("0 C")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next values page" }));
   await screen.findByText("-20 C");

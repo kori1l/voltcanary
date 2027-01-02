@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ResourceStatus, useSectionResource } from "../components/useSectionResource";
 import { UserRole } from "../auth/identityStates";
 import { UsageAllowance } from "../shared/UsageAllowance";
@@ -83,7 +84,7 @@ export function SettingsPage() {
               <h2>{t("devices.profile")}</h2>
               <p>
                 {profile
-                  ? `${profile.email} / ${profile.role}`
+                  ? `${profile.email} / ${codeLabel(profile.role)}`
                   : profileSection.status === ResourceStatus.LOADING
                     ? t("pages.loadingProfile")
                     : t("pages.profileUnavailable")}
@@ -97,11 +98,11 @@ export function SettingsPage() {
             </div>
             <div>
               <dt>{t("features.role")}</dt>
-              <dd>{profile?.role ?? t("devices.unknown")}</dd>
+              <dd>{profile ? codeLabel(profile.role) : t("devices.unknown")}</dd>
             </div>
             <div>
               <dt>{t("devices.status")}</dt>
-              <dd>{profile?.status ?? t("devices.unknown")}</dd>
+              <dd>{profile ? codeLabel(profile.status) : t("devices.unknown")}</dd>
             </div>
             <div>
               <dt>{t("pages.emailVerification")}</dt>

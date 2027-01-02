@@ -1,9 +1,10 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { SimulationProfile, SimulationProtocol } from "../../simulation/simulationContract";
 import { SimulationRunStatus } from "../../simulation/simulationApi";
 import { Trans, useTranslation } from "react-i18next";
 import { SimulatorStatusIcon } from "../../simulation/SimulatorStatusIcon";
 import { VehicleRouteEditor } from "../../vehicles/VehicleRouteEditor";
-import { formatEnum, formatShortDateTime } from "./deviceDetailsFormatting";
+import { formatShortDateTime } from "./deviceDetailsFormatting";
 import { SimulationSettingsForm } from "./SimulationSettingsForm";
 import { DeviceMetricCard as Metric } from "./DeviceMetricCard";
 import { useDeviceSimulationWorkspace } from "./useDeviceSimulationWorkspace";
@@ -49,7 +50,7 @@ export function DeviceSimulationPanel({
               : simulationConfig
                 ? t("devices.saved")
                 : t("aiAgent.unavailable"),
-            value1: simulationStatus ? formatEnum(simulationStatus.status) : t("aiAgent.unknown"),
+            value1: simulationStatus ? codeLabel(simulationStatus.status) : t("aiAgent.unknown"),
           }}
         />
       </p>
@@ -91,8 +92,8 @@ export function DeviceSimulationPanel({
           <p>
             {simulationConfig
               ? t("devices.valueValueVersionValue", {
-                  value0: formatEnum(simulationConfig.profile),
-                  value1: formatEnum(simulationConfig.status),
+                  value0: codeLabel(simulationConfig.profile),
+                  value1: codeLabel(simulationConfig.status),
                   value2: simulationConfig.yamlVersion,
                 })
               : t("devices.noSimulationConfigExistsForThisDevice")}
@@ -163,7 +164,7 @@ export function DeviceSimulationPanel({
             <Metric
               label={t("devices.status")}
               valueText={
-                simulationStatus ? formatEnum(simulationStatus.status) : t("aiAgent.unknown")
+                simulationStatus ? codeLabel(simulationStatus.status) : t("aiAgent.unknown")
               }
             />
             <Metric label={t("devices.protocol")} valueText={simulationConfig.protocol} />
@@ -200,7 +201,7 @@ export function DeviceSimulationPanel({
                     ]
                 ).map((profile) => (
                   <option value={profile} key={profile}>
-                    {formatEnum(profile)}
+                    {codeLabel(profile)}
                   </option>
                 ))}
               </select>
@@ -271,7 +272,7 @@ export function DeviceSimulationPanel({
               <ul className="plain-list compact-list">
                 {simulationRuns.map((run) => (
                   <li key={run.runId ?? `${run.startedAt}-${run.status}`}>
-                    <strong>{formatEnum(run.status)}</strong>
+                    <strong>{codeLabel(run.status)}</strong>
                     <span>
                       <Trans
                         i18nKey="devices.points2"

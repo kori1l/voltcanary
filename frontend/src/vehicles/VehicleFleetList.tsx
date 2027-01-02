@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { DataSource, Device } from "../devices/devicesApi";
 import i18n from "../i18n";
@@ -67,7 +68,9 @@ export function VehicleFleetList({
               MovementState.NO_DATA,
               MovementState.UNKNOWN,
             ].map((state) => (
-              <option key={state}>{state}</option>
+              <option key={state} value={state}>
+                {codeLabel(state)}
+              </option>
             ))}
           </select>
         </label>
@@ -91,7 +94,7 @@ export function VehicleFleetList({
               >
                 <span className="vehicle-fleet-item-heading">
                   <strong>{item.device.name}</strong>
-                  <span className="vehicle-fleet-status">{movementState(point)}</span>
+                  <span className="vehicle-fleet-status">{codeLabel(movementState(point))}</span>
                 </span>
                 {point?.position ? (
                   <small>

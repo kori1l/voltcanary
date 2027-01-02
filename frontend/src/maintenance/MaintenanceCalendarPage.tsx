@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ALL_FILTER } from "../shared/filterValues";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import {
@@ -292,7 +293,7 @@ function MaintenanceCalendarScreen() {
           loadLocations={locationOptions}
           onLocation={(id) => query.update({ locationId: id || null, offset: null })}
           type={typeFilter}
-          types={deviceTypes.map((t) => ({ id: t.code, name: t.displayName }))}
+          types={deviceTypes.map((t) => ({ id: t.code, name: codeLabel(t.code, t.displayName) }))}
           onType={(value) =>
             query.update({ deviceType: value === ALL_FILTER ? null : value, offset: null })
           }

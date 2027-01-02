@@ -1,10 +1,10 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { CUSTOM_TIME_RANGE } from "../../shared/filterValues";
 import { Trans, useTranslation } from "react-i18next";
 import { formatMetricValue as formatTelemetryMetricValue } from "../../features/telemetry/model/telemetry.utils";
 import { DeviceMetricChart as MetricChart } from "./DeviceMetricChart";
 import { DeviceMetricCard as Metric } from "./DeviceMetricCard";
 import { CHART_DENSITY_LIMITS, CHART_TIME_RANGES } from "./deviceTelemetryModel";
-import { formatEnum } from "./deviceDetailsFormatting";
 import { useDeviceInsights } from "./useDeviceInsights";
 import { useDeviceAnalyticsWorkspace } from "./useDeviceAnalyticsWorkspace";
 import { useDeviceTelemetryWorkspace } from "./useDeviceTelemetryWorkspace";
@@ -70,7 +70,7 @@ export function DeviceAnalyticsChart({
         <div className="analytics-chart-actions">
           {analyticsJob ? (
             <span className={`status-pill status-pill-${analyticsJob.status.toLowerCase()}`}>
-              <Trans i18nKey="devices.job2" values={{ value0: formatEnum(analyticsJob.status) }} />
+              <Trans i18nKey="devices.job2" values={{ value0: codeLabel(analyticsJob.status) }} />
             </span>
           ) : null}
           <button

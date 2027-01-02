@@ -2,7 +2,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import i18n, { Language } from "../../i18n";
+import i18n from "../../i18n";
+import { TestLanguage } from "../../test/languages";
 import { WorkspaceManagement } from "./WorkspaceManagement";
 
 afterEach(() => {
@@ -10,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([Language.English, Language.Russian])(
+it.each([TestLanguage.English, TestLanguage.Russian])(
   "submits stable reviewed membership and resource values in %s",
   async (language) => {
     await i18n.changeLanguage(language);

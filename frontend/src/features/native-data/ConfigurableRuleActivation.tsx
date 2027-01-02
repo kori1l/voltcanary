@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { isOneOf } from "../../shared/valueMembership";
 import { RuleDeploymentState } from "./ruleDeploymentContract";
 import { Trans, useTranslation } from "react-i18next";
@@ -263,7 +264,7 @@ export function ConfigurableRuleActivation({
           current={compilation}
           title={t("features.changesFromDeploymentValueValue", {
             value0: baseline.epoch,
-            value1: baseline.state,
+            value1: codeLabel(baseline.state),
           })}
           open
         />

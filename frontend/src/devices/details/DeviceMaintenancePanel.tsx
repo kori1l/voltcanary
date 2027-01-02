@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { isOneOf } from "../../shared/valueMembership";
 import { MaintenanceStatus } from "../../maintenance/maintenanceContract";
 import { MaintenanceWindowStatus } from "../devicesApi";
@@ -76,7 +77,7 @@ export function DeviceMaintenancePanel({
           <article className="registry-row" key={window.id}>
             <div>
               <strong>{window.title}</strong>
-              <span>{window.status}</span>
+              <span>{codeLabel(window.status)}</span>
               <TimeDisplay value={window.startAt} /> – <TimeDisplay value={window.endAt} />
               <p>
                 <Trans

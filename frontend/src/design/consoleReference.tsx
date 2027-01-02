@@ -1,4 +1,4 @@
-import "../i18n";
+import { languageReady } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -81,7 +81,7 @@ function ConsoleReference() {
         ) : state === "Empty" ? (
           <section className="panel empty-state">
             <strong>
-              <Trans i18nKey="design.noYet" values={{ value0: screen.toLowerCase() }} />
+              <Trans i18nKey="design.noYet" values={{ value0: screen }} />
             </strong>
             <span>{t("design.chooseAScopeOrCreateTheFirstItem")}</span>
           </section>
@@ -208,4 +208,6 @@ function ConsoleReference() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<ConsoleReference />);
+void languageReady.then(() => {
+  createRoot(document.getElementById("root")!).render(<ConsoleReference />);
+});

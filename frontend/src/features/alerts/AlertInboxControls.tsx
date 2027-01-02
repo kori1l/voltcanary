@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { AlertResponseStatus } from "../../alerts/alertsApi";
 import { ALL_FILTER, UNRESOLVED_FILTER } from "../../shared/filterValues";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,6 @@ import { ReadRefresh } from "../../components/ReadRefresh";
 import { loadDeviceOptions } from "../../devices/fleetEntityOptions";
 import type { Device } from "../../devices/devicesApi";
 import type { AlertRule } from "../../alerts/alertRulesApi";
-import { formatEnum } from "./AlertInbox";
 
 interface Props {
   view: string;
@@ -71,7 +71,7 @@ export function AlertInboxControls(p: Props) {
                 <option value={ALL_FILTER}>{t("features.allSeverities")}</option>
                 {p.severities.map((s) => (
                   <option key={s} value={s}>
-                    {formatEnum(s)}
+                    {codeLabel(s)}
                   </option>
                 ))}
               </select>

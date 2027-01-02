@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { ResourceStatus, useSectionResource } from "../../components/useSectionResource";
 import { UserStatus, UserRole } from "../../auth/identityStates";
 import { Trans, useTranslation } from "react-i18next";
@@ -57,7 +58,7 @@ export function AdminWorkspace() {
           <p>
             <Trans
               i18nKey="features.yourRoleIsUserAdministrationRequiresAdminAccess"
-              values={{ value0: profile.data.role }}
+              values={{ value0: codeLabel(profile.data.role) }}
             />
           </p>
         </section>
@@ -243,8 +244,8 @@ function AdminUserRow({
               value0: user.emailVerified
                 ? t("features.emailVerified")
                 : t("features.emailNotVerified"),
-              value1: user.role,
-              value2: user.status,
+              value1: codeLabel(user.role),
+              value2: codeLabel(user.status),
             }}
           />
         </p>
@@ -262,7 +263,9 @@ function AdminUserRow({
             disabled={busy}
           >
             {roles.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {codeLabel(value)}
+              </option>
             ))}
           </select>
         </label>
@@ -284,10 +287,12 @@ function AdminUserRow({
             disabled={busy}
           >
             {!statuses.includes(user.status) ? (
-              <option value={user.status}>{user.status}</option>
+              <option value={user.status}>{codeLabel(user.status)}</option>
             ) : null}
             {statuses.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {codeLabel(value)}
+              </option>
             ))}
           </select>
         </label>

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { CommandPhase, useEntityCommands } from "../../components/useEntityCommands";
 import {
   AlertRuleScopeType,
@@ -236,7 +237,7 @@ export function AlertRuleEditor({
                 })
               }
             />
-            {channel.name} · {channel.channelType} ·{" "}
+            {channel.name} · {codeLabel(channel.channelType)} ·{" "}
             {channel.enabled ? t("devices.enabled") : t("features.disabled")}
           </label>
         ))}
@@ -258,7 +259,7 @@ export function AlertRuleEditor({
                   ? t("alerts.minimumSampleCount", { value: draft.minPoints ?? "?" })
                   : "",
             value3: t(`alerts.severity.${draft.severity}`),
-            value4: draft.scopeType.toLowerCase(),
+            value4: codeLabel(draft.scopeType),
             value5: draft.notificationChannelIds?.length ?? 0,
           }}
         />

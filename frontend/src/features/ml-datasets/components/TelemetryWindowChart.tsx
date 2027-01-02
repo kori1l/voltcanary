@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { CUSTOM_TIME_RANGE } from "../../../shared/filterValues";
 import {
   MlWorkbenchStatus,
@@ -216,7 +217,7 @@ export function TelemetryWindowChart({
               return (
                 <g
                   aria-label={t("features.useValueCandidateFromValueToValue", {
-                    value0: candidate.kind,
+                    value0: codeLabel(candidate.kind),
                     value1: formatDateTime(candidate.from),
                     value2: formatDateTime(candidate.to),
                   })}

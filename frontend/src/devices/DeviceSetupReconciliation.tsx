@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { useTriggeredEffect } from "../components/useTriggeredEffect";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useEffectEvent } from "react";
@@ -68,7 +69,7 @@ export function DeviceSetupReconciliation({
             ? [
                 {
                   id: run.runId,
-                  label: t("devices.simulatorRunValue", { value0: run.status }),
+                  label: t("devices.simulatorRunValue", { value0: codeLabel(run.status) }),
                   accept: () => {
                     progress.simulationRun = run;
                   },

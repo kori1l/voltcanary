@@ -20,7 +20,7 @@ export const DashboardTimePreset = {
 } as const;
 export type DashboardTimePreset = (typeof DashboardTimePreset)[keyof typeof DashboardTimePreset];
 
-/** Presets that end now, or cover the current calendar period. */
+/** The message with the name of each preset. */
 export const timePresetNames = {
   LAST_1_HOUR: "aiAgent.lastHour",
   LAST_6_HOURS: "aiAgent.last6Hours",
@@ -30,7 +30,10 @@ export const timePresetNames = {
   TODAY: "maintenance.today",
   WEEK_TO_DATE: "features.weekToDate",
   MONTH_TO_DATE: "features.monthToDate",
-} as const;
+  NEXT_7_DAYS: "features.next7Days",
+  NEXT_30_DAYS: "features.next30Days",
+} as const satisfies Record<DashboardTimePreset, string>;
+/** Presets that end now, or cover the current calendar period. */
 export const observedTimePresets = [
   DashboardTimePreset.LAST_1_HOUR,
   DashboardTimePreset.LAST_6_HOURS,

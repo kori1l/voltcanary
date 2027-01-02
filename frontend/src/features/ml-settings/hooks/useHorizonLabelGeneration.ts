@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { useTriggeredEffect } from "../../../components/useTriggeredEffect";
 import { isOneOf } from "../../../shared/valueMembership";
 import {
@@ -9,6 +10,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { t as translate, t } from "../../../i18n";
 import { useRef, useState, useEffectEvent } from "react";
+import { ApiError } from "../../../api/client";
+import { HttpStatus } from "../../../api/httpStatus";
 import { safeMlError } from "../../../analytics/mlSettingsApi";
 import {
   draftScope,
@@ -189,7 +192,7 @@ export function useHorizonLabelGeneration({
 }
 
 function isGatewayTimeout(error: unknown) {
-  return error instanceof Error && /gateway timeout|504|timeout/i.test(error.message);
+  return error instanceof ApiError && error.status === HttpStatus.GATEWAY_TIMEOUT;
 }
 
 function isActiveHorizonJob(job: MlHorizonLabelGenerationResponse | null) {
@@ -232,12 +235,7 @@ function horizonJobStatusMessage(job: MlHorizonLabelGenerationResponse) {
       : t("features.generationFailedundefined");
   }
   return t("features.valueHorizonLabelGenerationValue", {
-    value0: humanizeKey(job.status),
+    value0: codeLabel(job.status),
     value1: job.progress !== null ? ` (${job.progress}%)` : "",
   });
-}
-
-function humanizeKey(value: string) {
-  const text = value.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-  return text.replace(/^./, (match) => match.toUpperCase());
 }

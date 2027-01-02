@@ -24,7 +24,7 @@ export function VerifyEmailPage() {
       const response = await confirmEmailVerification(token);
       setMessage(response.message);
     } catch (requestError) {
-      setError(tokenErrorMessage(requestError, t("pages.verifyYourEmail")));
+      setError(tokenErrorMessage(requestError));
     } finally {
       setIsSubmitting(false);
     }

@@ -40,7 +40,7 @@ export interface DashboardTemplate {
   segments: string[];
   available: boolean;
   explanation: string;
-  period: string;
+  period: DashboardTimePreset;
   seriesHours: number;
   slots: string[];
   panels: TemplatePanel[];
@@ -87,7 +87,7 @@ export function instantiateTemplate(
       };
   const time = {
     mode: DashboardTimeMode.RELATIVE,
-    preset: template.period as DashboardTimePreset,
+    preset: template.period,
     timezone: "UTC",
   };
   const widgets: DashboardWidget[] = [];

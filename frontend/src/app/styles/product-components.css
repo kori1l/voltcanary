@@ -500,12 +500,13 @@ code {
 }
 .device-card-signals {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
 }
 .device-card-signals .status-pill {
-  max-width: 94px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

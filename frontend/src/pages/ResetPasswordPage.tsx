@@ -24,7 +24,7 @@ export function ResetPasswordPage() {
       await resetPassword(token, newPassword);
       navigate("/login", { replace: true });
     } catch (requestError) {
-      setError(tokenErrorMessage(requestError, t("pages.resetYourPassword")));
+      setError(tokenErrorMessage(requestError));
     } finally {
       setIsSubmitting(false);
     }

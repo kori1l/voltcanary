@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import type { MlLabel, MlLabelAudit, MlLabelType } from "../../../analytics/mlLabelsApi";
 import type { useEntityCommands } from "../../../components/useEntityCommands";
@@ -57,13 +58,13 @@ export function DatasetLabelList(props: {
           <div className="ml-model-row" key={item.id}>
             <div>
               <strong>
-                {item.label.replace(/_/g, " ")} / {item.metricName ?? t("features.metric")}
+                {codeLabel(item.label)} / {item.metricName ?? t("features.metric")}
               </strong>
               <span>
                 {props.devices.find((device) => device.id === item.deviceId)?.name ??
                   item.externalDeviceKey ??
                   t("features.deviceContextUnavailable")}{" "}
-                / {item.source} / {item.reason ?? t("features.noReason")}
+                / {codeLabel(item.source)} / {item.reason ?? t("features.noReason")}
               </span>
               <small>
                 {new Date(item.labelStartAt).toLocaleString(i18n.resolvedLanguage)} -{" "}
@@ -91,7 +92,7 @@ export function DatasetLabelList(props: {
               >
                 {labelOptions.map((value) => (
                   <option key={value} value={value}>
-                    {value}
+                    {codeLabel(value)}
                   </option>
                 ))}
               </select>

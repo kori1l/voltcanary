@@ -1,3 +1,4 @@
+import { activeLanguage } from "../i18n";
 import { Trans, useTranslation } from "react-i18next";
 export function TimeDisplay({ value }: { value: string | null | undefined }) {
   const { t } = useTranslation();
@@ -5,9 +6,10 @@ export function TimeDisplay({ value }: { value: string | null | undefined }) {
   if (!parsed || Number.isNaN(parsed.getTime())) return <span>{t("components.unknownTime")}</span>;
   return (
     <time dateTime={parsed.toISOString()} title={parsed.toISOString()}>
-      {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-        parsed,
-      )}
+      {new Intl.DateTimeFormat(activeLanguage(), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(parsed)}
     </time>
   );
 }

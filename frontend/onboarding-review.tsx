@@ -25,7 +25,7 @@ import {
   ArrowRight,
   Trash2,
 } from "lucide-react";
-import "./src/i18n";
+import { languageReady } from "./src/i18n";
 import { BrandLogo } from "./src/components/BrandLogo";
 import "./onboarding-review.css";
 
@@ -2038,4 +2038,5 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const app = createRoot(document.getElementById("root")!);
+void languageReady.then(() => app.render(<App />));

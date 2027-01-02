@@ -1,9 +1,9 @@
+import { codeLabel } from "../shared/codeLabel";
 import { ALL_FILTER } from "../shared/filterValues";
 import {
   formatMaintenanceStatus,
   toDateTimeLocalValue,
   formatShortDateTime,
-  formatEnum,
   locationLabel,
   rangesOverlap,
 } from "./calendarPresentation";
@@ -101,7 +101,7 @@ export function MaintenanceOperationDetailsDrawer({
               <span>
                 <b>{device.deviceName}</b>
                 <small>
-                  {device.deviceType ? formatEnum(device.deviceType) : t("maintenance.unknownType")}{" "}
+                  {device.deviceType ? codeLabel(device.deviceType) : t("maintenance.unknownType")}{" "}
                   - {device.locationName ?? t("features.noLocation")}
                 </small>
               </span>
@@ -376,7 +376,7 @@ export function MaintenanceOperationDrawer({
                 <span>
                   <strong>{device.name}</strong>
                   <small>
-                    {typeByCode.get(device.type) ?? formatEnum(device.type)} -{" "}
+                    {codeLabel(device.type, typeByCode.get(device.type))} -{" "}
                     {device.locationId
                       ? (locationById.get(device.locationId) ?? t("maintenance.unknownLocation"))
                       : t("features.noLocation")}
@@ -388,12 +388,7 @@ export function MaintenanceOperationDrawer({
         </div>
         {conflicts.length > 0 ? (
           <div className="maintenance-conflict-warning">
-            <strong>
-              <Trans
-                i18nKey="maintenance.overlappingOperation2"
-                values={{ value0: conflicts.length, value1: conflicts.length === 1 ? "" : "s" }}
-              />
-            </strong>
+            <strong>{t("maintenance.overlappingOperations", { count: conflicts.length })}</strong>
             <span>
               {conflicts
                 .slice(0, 3)

@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { CommandPhase, useEntityCommands } from "../../components/useEntityCommands";
 import { useTriggeredEffect } from "../../components/useTriggeredEffect";
 import {
@@ -8,12 +9,11 @@ import {
   NotificationChannelResponse,
   testNotificationChannel,
 } from "../../alerts/notificationsApi";
-import { t } from "../../i18n";
+import { activeLanguage, t } from "../../i18n";
 import { Trans, useTranslation } from "react-i18next";
 import { useState, useEffectEvent } from "react";
 import { CommandFeedback } from "../../components/CommandFeedback";
 import { sanitizeApiMessage } from "../../api/client";
-import { formatEnum } from "./notificationChannelForm";
 
 interface NotificationChannelOperationsProps {
   channel: NotificationChannelResponse;
@@ -136,7 +136,7 @@ export function NotificationChannelOperations({
           <strong>
             <Trans
               i18nKey="features.lastTest2"
-              values={{ value0: formatEnum(currentAttemptStatus) }}
+              values={{ value0: codeLabel(currentAttemptStatus) }}
             />
           </strong>
           {attempt?.retryExhausted || diagnostics?.lastTestRetryExhausted ? (
@@ -225,7 +225,7 @@ function lastActivity(diagnostics: NotificationChannelDiagnosticsResponse | null
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",

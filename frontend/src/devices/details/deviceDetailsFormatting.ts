@@ -1,15 +1,6 @@
-import { t } from "../../i18n";
+import { activeLanguage, t } from "../../i18n";
 import i18n from "../../i18n";
 import { Location } from "../devicesApi";
-
-export function formatEnum(value: string) {
-  return value
-    .toLowerCase()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
 
 export function formatNumber(value: number) {
   return Number.isInteger(value)
@@ -28,7 +19,7 @@ export function formatMetricValue(value: unknown, unit: string) {
 }
 
 export function formatShortDateTime(value: string) {
-  return new Date(value).toLocaleString([], {
+  return new Date(value).toLocaleString(activeLanguage(), {
     month: "short",
     day: "numeric",
     hour: "numeric",

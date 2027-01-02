@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { OperationalFactCompleteness, OperationalFactKind } from "../model/operationalFactContract";
 import { Trans, useTranslation } from "react-i18next";
 import { t as translate } from "../../../i18n";
@@ -197,7 +198,7 @@ export function OperationalFactsSetup({
               <option key={f.eventId} value={f.eventId ?? ""}>
                 <Trans
                   i18nKey="features.v5"
-                  values={{ value0: f.kind, value1: f.startAt, value2: f.version }}
+                  values={{ value0: codeLabel(f.kind), value1: f.startAt, value2: f.version }}
                 />
               </option>
             ))}
@@ -227,7 +228,9 @@ export function OperationalFactsSetup({
           {t("features.fact")}{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             {Object.values(OperationalFactKind).map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>
+                {codeLabel(k)}
+              </option>
             ))}
           </select>
         </label>
@@ -235,7 +238,9 @@ export function OperationalFactsSetup({
           {t("features.completeness")}{" "}
           <select value={completeness} onChange={(e) => setCompleteness(e.target.value)}>
             {Object.values(OperationalFactCompleteness).map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>
+                {codeLabel(k)}
+              </option>
             ))}
           </select>
         </label>

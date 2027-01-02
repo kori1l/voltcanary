@@ -17,7 +17,7 @@ import {
   Clock3,
   Trash2,
 } from "lucide-react";
-import "./src/i18n";
+import { languageReady } from "./src/i18n";
 import { BrandLogo } from "./src/components/BrandLogo";
 import r from "./pump-review.ru.json";
 import "./onboarding-review.css";
@@ -884,4 +884,5 @@ function FleetDemo({ start }: { start: View }) {
 }
 const start =
   starts.find((s) => s === new URLSearchParams(location.search).get("scene")) ?? View.First;
-createRoot(document.getElementById("root")!).render(<FleetDemo start={start} />);
+const app = createRoot(document.getElementById("root")!);
+void languageReady.then(() => app.render(<FleetDemo start={start} />));

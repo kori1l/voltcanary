@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../shared/codeLabel";
 import { MetricStatus, TelemetryOverviewResponse } from "../model/telemetry.types";
 import { isOneOf } from "../../../shared/valueMembership";
 import i18n from "../../../i18n";
@@ -19,7 +20,7 @@ export function HealthSummaryCards({ overview }: { overview: TelemetryOverviewRe
     <div className="telemetry-summary-grid">
       <article>
         <span>{t("features.health")}</span>
-        <strong>{overview.health.status.replace("_", " ")}</strong>
+        <strong>{codeLabel(overview.health.status)}</strong>
         <p>{overview.health.reason}</p>
       </article>
       <article>

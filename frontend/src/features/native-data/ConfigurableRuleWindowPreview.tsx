@@ -1,3 +1,4 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { previewRuleSession, previewRuleWindow, type RuleCompilation } from "./configurableRuleApi";
@@ -139,7 +140,7 @@ export function ConfigurableRuleWindowPreview({
       {result && verdict ? (
         <div role="status">
           <p>
-            {verdict.status}
+            {codeLabel(verdict.status)}
             {verdict.reason ? ` · ${verdict.reason}` : ""}
           </p>
           {verdict.literal == null ? null : <pre>{JSON.stringify(verdict.literal, null, 2)}</pre>}

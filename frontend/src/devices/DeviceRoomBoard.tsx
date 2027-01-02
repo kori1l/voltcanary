@@ -1,3 +1,4 @@
+import { codeLabel } from "../shared/codeLabel";
 import { useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -5,7 +6,6 @@ import { SectionFeedback } from "../components/SectionFeedback";
 import { ResourceStatus } from "../components/useSectionResource";
 import {
   DeviceIcon,
-  formatEnum,
   formatNumber,
   formatRelativeTime,
   getDeviceTone,
@@ -85,15 +85,15 @@ export function DeviceRoomBoard({
                     </span>
                     <strong>{device.name}</strong>
                     <span className="device-card-type">
-                      {typeByCode.get(device.type) ?? formatEnum(device.type)}
+                      {codeLabel(device.type, typeByCode.get(device.type))}
                     </span>
-                    <span className="device-card-status">{formatEnum(device.status)}</span>
+                    <span className="device-card-status">{codeLabel(device.status)}</span>
                     <div className="device-card-signals">
                       <span
                         className={`status-pill status-pill-${risk?.level.toLowerCase() ?? "neutral"}`}
                       >
                         {risk
-                          ? formatEnum(risk.level)
+                          ? codeLabel(risk.level)
                           : !evidence.risk[device.id] ||
                               evidence.risk[device.id].status === ResourceStatus.LOADING
                             ? t("pages.riskPending")

@@ -3,6 +3,7 @@ import {
   DashboardTimeMode,
   DashboardTimePreset,
   pastTimePresets,
+  timePresetNames,
   upcomingTimePresets,
 } from "../../../dashboards/dashboardTimeContract";
 import { IncidentMode, type WidgetManifest } from "../../../dashboards/dashboardQueriesApi";
@@ -127,7 +128,9 @@ export function WidgetCalculationSettings({
                 ? upcomingTimePresets
                 : []),
             ].map((preset) => (
-              <option key={preset}>{preset}</option>
+              <option key={preset} value={preset}>
+                {t(timePresetNames[preset])}
+              </option>
             ))}
           </select>
         </label>

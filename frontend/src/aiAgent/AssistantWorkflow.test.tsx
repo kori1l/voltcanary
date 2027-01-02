@@ -303,7 +303,7 @@ it("shows a newer recorded execution that arrives for the same reviewed plan", (
       <PlanReview plan={reviewed} />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("heading", { name: /RUNNING/ })).toBeVisible();
+  expect(screen.getByRole("heading", { name: /Running/ })).toBeVisible();
   view.rerender(
     <MemoryRouter>
       <PlanReview
@@ -315,6 +315,6 @@ it("shows a newer recorded execution that arrives for the same reviewed plan", (
       />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("heading", { name: /SUCCESS/ })).toBeVisible();
-  expect(screen.queryByRole("heading", { name: /RUNNING/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /Success/ })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: /Running/ })).not.toBeInTheDocument();
 });

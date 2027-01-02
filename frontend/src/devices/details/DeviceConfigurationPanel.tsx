@@ -1,9 +1,9 @@
+import { codeLabel } from "../../shared/codeLabel";
 import { ConnectorSetup } from "./ConnectorSetup";
 import { connectorSchema, sourceKindSchema, sourceProtocolSchema } from "../sourceConnection";
 import { DataSourceProtocol, DataSourceType } from "../deviceContract";
 import { useTranslation } from "react-i18next";
 import { TelemetryTemplatePanel } from "./TelemetryTemplatePanel";
-import { formatEnum } from "./deviceDetailsFormatting";
 import { Link } from "react-router-dom";
 import { activationRoute } from "../DeviceActivationSummary";
 import { CsvImportPreview, inspectImportCsv } from "../CsvImportPreview";
@@ -129,7 +129,7 @@ export function DeviceConfigurationPanel({
               >
                 {sourceTypes.map((value) => (
                   <option value={value} key={value}>
-                    {formatEnum(value)}
+                    {codeLabel(value)}
                   </option>
                 ))}
               </select>
@@ -144,7 +144,7 @@ export function DeviceConfigurationPanel({
               >
                 {sourceProtocols.map((value) => (
                   <option value={value} key={value}>
-                    {formatEnum(value)}
+                    {codeLabel(value)}
                   </option>
                 ))}
               </select>
@@ -174,7 +174,7 @@ export function DeviceConfigurationPanel({
               <div>
                 <strong>{source.externalId}</strong>
                 <span>
-                  {formatEnum(source.sourceType)} - {formatEnum(source.protocol)}
+                  {codeLabel(source.sourceType)} - {codeLabel(source.protocol)}
                 </span>
                 {connectorSchema.safeParse(source.protocol).success && (
                   <ConnectorSetup
@@ -339,7 +339,7 @@ export function DeviceConfigurationPanel({
               <div>
                 <strong>{sensor.name}</strong>
                 <span>
-                  {sensor.type} - {sensor.metricMapping ?? t("devices.noMetric")}{" "}
+                  {codeLabel(sensor.type)} - {sensor.metricMapping ?? t("devices.noMetric")}{" "}
                   {sensor.unit ? `(${sensor.unit})` : ""}
                 </span>
               </div>

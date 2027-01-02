@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Language, languages } from ".";
+import { activeLanguage, languageNames, languages } from ".";
 
 export function LanguagePicker() {
   const { t, i18n } = useTranslation();
@@ -7,7 +7,7 @@ export function LanguagePicker() {
     <label className="language-picker">
       <span>{t("common.language")}</span>
       <select
-        value={i18n.resolvedLanguage ?? Language.English}
+        value={activeLanguage()}
         onChange={(event) => {
           const language = languages.find((value) => value === event.target.value);
           if (language) void i18n.changeLanguage(language);
@@ -15,7 +15,7 @@ export function LanguagePicker() {
       >
         {languages.map((language) => (
           <option key={language} value={language} lang={language}>
-            {t(`common.languageName.${language}`)}
+            {languageNames[language]}
           </option>
         ))}
       </select>
