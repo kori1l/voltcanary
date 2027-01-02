@@ -116,7 +116,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setUpdatedAt(clock.instant());
         refreshTokenService.revokeAllForUser(user.getId());
-        return new AuthMessageResponse("password changed");
+        return new AuthMessageResponse(IdentityMessages.PASSWORD_CHANGED.text());
     }
 
     public AuthMessageResponse forgotPassword(ForgotPasswordRequest request) {

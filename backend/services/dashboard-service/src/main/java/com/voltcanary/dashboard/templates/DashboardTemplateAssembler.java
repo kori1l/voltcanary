@@ -166,6 +166,41 @@ public class DashboardTemplateAssembler {
         }
     }
 
+    /**
+     * Identifies the reviewed panels and bindings. The texts of the template are left out: they
+     * follow the language of the request, which may change between the review and the creation.
+     */
+    String templateDigest(DashboardDefinition definition) {
+        return digest(
+            new DashboardDefinition(
+                definition.schemaVersion(),
+                definition.name(),
+                null,
+                definition.defaultContext(),
+                definition.sections(),
+                definition
+                    .widgets()
+                    .stream()
+                    .map(widget ->
+                        new Widget(
+                            widget.id(),
+                            widget.type(),
+                            widget.typeVersion(),
+                            null,
+                            widget.binding(),
+                            widget.query(),
+                            widget.presentation(),
+                            widget.navigation(),
+                            widget.payload()
+                        )
+                    )
+                    .toList(),
+                definition.layouts(),
+                definition.screens()
+            )
+        );
+    }
+
     public String digest(DashboardDefinition definition) {
         try {
             byte[] body = mapper.writeValueAsBytes(canonical(mapper.valueToTree(definition)));

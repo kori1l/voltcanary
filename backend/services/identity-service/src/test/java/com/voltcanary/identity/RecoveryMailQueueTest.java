@@ -3,7 +3,9 @@ package com.voltcanary.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.web.PlatformLanguage;
 import com.voltcanary.identity.config.IdentityAuthProperties;
+import com.voltcanary.identity.domain.RecoveryPurpose;
 import com.voltcanary.identity.repository.RecoveryMailRepository;
 import com.voltcanary.identity.service.RecoveryMail;
 import com.voltcanary.identity.service.RecoveryMailCipher;
@@ -100,8 +102,9 @@ class RecoveryMailQueueTest {
     void deliveryIsEncryptedAndCommittedWithItsOwningTransaction() {
         var message = new RecoveryMail.Message(
             "private@example.test",
-            "password reset",
-            "private-code"
+            RecoveryPurpose.PASSWORD_RESET,
+            "private-code",
+            PlatformLanguage.SPANISH
         );
         UUID id = transactions.execute(status ->
             queue.enqueue(message, Instant.now().plusSeconds(600))
@@ -126,7 +129,12 @@ class RecoveryMailQueueTest {
     void aRestartedWorkerRecoversTheLeaseAndRejectsOldCompletionAndFailure() {
         UUID id = transactions.execute(status ->
             queue.enqueue(
-                new RecoveryMail.Message("user@example.test", "password reset", "code"),
+                new RecoveryMail.Message(
+                    "user@example.test",
+                    RecoveryPurpose.PASSWORD_RESET,
+                    "code",
+                    PlatformLanguage.ENGLISH
+                ),
                 Instant.now().plusSeconds(600)
             )
         );
@@ -177,7 +185,12 @@ class RecoveryMailQueueTest {
     void aFailedDeliveryIsRetriedAndExpiredCodesAreDiscarded() {
         UUID id = transactions.execute(status ->
             queue.enqueue(
-                new RecoveryMail.Message("user@example.test", "password reset", "code"),
+                new RecoveryMail.Message(
+                    "user@example.test",
+                    RecoveryPurpose.PASSWORD_RESET,
+                    "code",
+                    PlatformLanguage.ENGLISH
+                ),
                 Instant.now().plusSeconds(600)
             )
         );

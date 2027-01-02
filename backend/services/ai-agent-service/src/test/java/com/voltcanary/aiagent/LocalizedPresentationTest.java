@@ -27,7 +27,7 @@ class LocalizedPresentationTest {
             assertThat(AssistantLanguage.PATTERN_LAST_DAY.value()).isEqualTo(pattern);
 
             Locale.setDefault(Locale.forLanguageTag("ru"));
-            LocaleContextHolder.setLocale(Locale.GERMAN);
+            LocaleContextHolder.setLocale(Locale.FRENCH);
             assertThat(AssistantMessages.CLARIFICATION_REQUIRED.text()).isEqualTo(
                 "Clarification required"
             );

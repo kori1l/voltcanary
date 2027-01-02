@@ -14,7 +14,7 @@ import java.util.List;
 /** Focused, versioned skill instructions. Examples are complete responses validated in offline tests. */
 public final class DashboardSkillGuide {
 
-    public static final String VERSION = "dashboard-skills-v20";
+    public static final String VERSION = "dashboard-skills-v21";
 
     private DashboardSkillGuide() {}
 
@@ -33,7 +33,7 @@ public final class DashboardSkillGuide {
             ? "No widgetKey field is allowed in this creation response. show_map/show_current/show_history create widgets from supplied dataRef. " +
               "The server assigns persistent widget keys. id names an operation only, not a widget. " +
               "Later operations reference its result as @id; references must point backward to an earlier show/add operation. " +
-              "rename_widget uses target=@id. Include one rename_dashboard: exact supplied name or a short name in the user's language (80 characters max). " +
+              "rename_widget uses target=@id. Include one rename_dashboard: exact supplied name or a short name in the answer language (80 characters max). " +
               "Choose every requested current/history/map role and semantic order in this same response; server packing owns coordinates. " +
               "Use leave_empty, with rename_dashboard alone, only for an explicitly requested empty dashboard. " +
               "Do not emit existing-widget edits, remove, keep or restore in initial creation."

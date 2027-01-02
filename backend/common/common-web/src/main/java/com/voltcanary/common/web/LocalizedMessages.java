@@ -1,10 +1,7 @@
 package com.voltcanary.common.web;
 
 import java.util.Locale;
-import java.util.Optional;
 import java.util.ResourceBundle;
-import org.springframework.context.i18n.LocaleContext;
-import org.springframework.context.i18n.LocaleContextHolder;
 
 /** UTF-8 presentation resources, with bundle defaults rather than host-locale fallback. */
 public final class LocalizedMessages {
@@ -15,10 +12,12 @@ public final class LocalizedMessages {
     private LocalizedMessages() {}
 
     public static String text(String bundle, String key) {
-        Locale locale = Optional.ofNullable(LocaleContextHolder.getLocaleContext())
-            .map(LocaleContext::getLocale)
-            .orElse(Locale.ENGLISH);
-        return ResourceBundle.getBundle(bundle, locale, NO_HOST_FALLBACK).getString(key);
+        return text(bundle, key, PlatformLanguage.current());
+    }
+
+    /** For work that runs after the request, such as delivery of a message. */
+    public static String text(String bundle, String key, PlatformLanguage language) {
+        return ResourceBundle.getBundle(bundle, language.locale(), NO_HOST_FALLBACK).getString(key);
     }
 
     /** Recognition patterns and model examples are invariant data, never translated at runtime. */

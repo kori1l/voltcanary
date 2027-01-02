@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.voltcanary.common.web.PlatformLanguage;
 import com.voltcanary.dashboard.application.*;
 import com.voltcanary.dashboard.domain.*;
 import com.voltcanary.dashboard.domain.DashboardFailureCode;
+import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.port.*;
 import com.voltcanary.dashboard.query.*;
 import com.voltcanary.dashboard.templates.*;
@@ -16,6 +18,9 @@ import java.util.*;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 class DashboardTemplatePreparationTest {
 
@@ -110,10 +115,39 @@ class DashboardTemplatePreparationTest {
         assertThat(
             prepared.definition().defaultContext().path("time").path("preset").asText()
         ).isEqualTo("LAST_7_DAYS");
-        assertThat(prepared.digest()).isEqualTo(assembler.digest(prepared.definition()));
         assertThat(
             service().prepare(actor, "Bearer current", "refrigeration", request).digest()
         ).isEqualTo(prepared.digest());
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlatformLanguage.class)
+    void reviewStaysValidWhenTheReaderChangesTheLanguage(PlatformLanguage language) {
+        var device = device("Kitchen fridge");
+        var reviewed = service().prepare(
+            actor,
+            "Bearer current",
+            "refrigeration",
+            request(List.of(device.id()))
+        );
+        LocaleContextHolder.setLocale(Locale.forLanguageTag(language.code()));
+        try {
+            var current = service().prepare(
+                actor,
+                "Bearer current",
+                "refrigeration",
+                request(List.of(device.id()))
+            );
+            assertThat(current.digest()).isEqualTo(reviewed.digest());
+            assertThat(current.definition().description()).isEqualTo(
+                DashboardMessages.TEMPLATE_REFRIGERATION_TASK.text()
+            );
+            assertThat(current.definition().widgets().getFirst().title()).isEqualTo(
+                DashboardMessages.TEMPLATE_PANEL_LATEST_TEMPERATURE.text() + " · Kitchen fridge"
+            );
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     @Test
@@ -344,7 +378,7 @@ class DashboardTemplatePreparationTest {
             definition.layouts()
         );
         assertThat(new DashboardTemplateAssembler(new ObjectMapper()).digest(same)).isEqualTo(
-            prepared.digest()
+            assembler.digest(definition)
         );
     }
 }

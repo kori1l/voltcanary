@@ -430,13 +430,7 @@ class DashboardSkillContractTest {
             assertEquals("vehicle-value", widgets.get(0).path("type").asText());
             if (widgets.size() > 1) {
                 assertEquals(3, widgets.size());
-                assertEquals(
-                    LanguageFixtures.text(
-                        "ai-agent-service-ru-fixtures",
-                        "DashboardSkillContractTest.sample4"
-                    ),
-                    widgets.get(0).path("title").asText()
-                );
+                assertEquals("Current speed", widgets.get(0).path("title").asText());
                 assertEquals("vehicle-map", widgets.get(1).path("type").asText());
                 assertEquals("vehicle-timeline", widgets.get(2).path("type").asText());
                 assertEquals("line", widgets.get(2).path("visualization").asText());

@@ -3,7 +3,7 @@ package com.voltcanary.aiagent.service;
 /** Routing/graph instructions, separate from domain operation generation. */
 public final class PrimaryPlannerGuide {
 
-    public static final String VERSION = "planner-routing-v20";
+    public static final String VERSION = "planner-routing-v21";
 
     private PrimaryPlannerGuide() {}
 
@@ -22,7 +22,7 @@ public final class PrimaryPlannerGuide {
             "The dashboard step will ask for the name. Do not disguise the name as a missing target or attach a device choice to a name question. " +
             "For a standalone greeting or social check-in, use GREETING. In explanation, greet the user, answer their social question if present, and explicitly offer to create a device or a dashboard when those intents are in the catalogue. Ask what they would like to do. Set question and targetStepId to null and all step and goal arrays to empty. If a greeting accompanies an operational request, route that request as usual. " +
             "UNSUPPORTED means no registered workflow supports the operation, not a missing domain parameter or a WAITING_CONFIRMATION step. " +
-            "Write explanation/question in the user's language. " +
+            "Write explanation/question in the answer language. " +
             "Vehicle zones, speed limit and idle threshold belong to UPDATE_VEHICLE_MONITORING in existing Vehicles, never CREATE_DASHBOARD. Bind the selected deviceId; this skill loads actual settings itself. " +
             "A pasted list or table of several new devices, with one device per line or row, is ONE CREATE_DEVICE_GROUP step, never several CREATE_DEVICE steps. That skill reads rows, columns and missing values itself; do not ASK about them. " +
             "Devices named inside an ordinary sentence are not a list: use one CREATE_DEVICE step per device, each with its own goal and dependsOn=[]. Never use CREATE_DEVICE_GROUP for them. " +

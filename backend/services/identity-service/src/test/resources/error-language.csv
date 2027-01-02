@@ -1,6 +1,8 @@
 en | /auth/login           | 401 | authentication_failed  | Invalid email or password
 ru | /auth/login           | 401 | authentication_failed  | Неверный email или пароль.
-de | /auth/login           | 401 | authentication_failed  | Invalid email or password
+es | /auth/login           | 401 | authentication_failed  | El correo electrónico o la contraseña no son correctos.
+fr | /auth/login           | 401 | authentication_failed  | Invalid email or password
+zh | /auth/login           | 401 | authentication_failed  | 邮箱或密码错误。
 en | /auth/browser/6f1c1c1e-6a53-4d0c-9d3b-0f6b5f2f4a11/refresh | 403 | downstream_unavailable | Browser session origin is not allowed
 ru | /auth/browser/6f1c1c1e-6a53-4d0c-9d3b-0f6b5f2f4a11/refresh | 403 | downstream_unavailable | Сессия браузера с этого адреса не разрешена.
 en | /auth/register        | 400 | validation_failed      | password: password must contain uppercase, lowercase, digit, and special character

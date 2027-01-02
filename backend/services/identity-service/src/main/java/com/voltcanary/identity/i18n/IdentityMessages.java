@@ -1,6 +1,8 @@
 package com.voltcanary.identity.i18n;
 
 import com.voltcanary.common.web.LocalizedMessages;
+import com.voltcanary.common.web.PlatformLanguage;
+import java.text.MessageFormat;
 
 /** Texts of this service for people. The resource files hold one line for each constant. */
 public enum IdentityMessages {
@@ -34,13 +36,27 @@ public enum IdentityMessages {
     METHOD_NOT_SUPPORTED,
     RESOURCE_NOT_FOUND,
     REQUEST_FAILED,
-    INTERNAL_SERVER_ERROR;
+    INTERNAL_SERVER_ERROR,
+    PASSWORD_RESET_REQUESTED,
+    PASSWORD_RESET_COMPLETE,
+    PASSWORD_CHANGED,
+    EMAIL_VERIFICATION_REQUESTED,
+    EMAIL_VERIFIED,
+    MAIL_PASSWORD_RESET_SUBJECT,
+    MAIL_PASSWORD_RESET_BODY,
+    MAIL_EMAIL_VERIFICATION_SUBJECT,
+    MAIL_EMAIL_VERIFICATION_BODY;
 
     private static final String BUNDLE = "identity-messages";
 
     /** @return the text in the language of the current request */
     public String text() {
         return LocalizedMessages.text(BUNDLE, name());
+    }
+
+    /** @return the text in the given language, for work that runs after the request */
+    public String text(PlatformLanguage language, Object... arguments) {
+        return MessageFormat.format(LocalizedMessages.text(BUNDLE, name(), language), arguments);
     }
 
     /** @return the English text for exceptions and logs, whatever the language of the request */

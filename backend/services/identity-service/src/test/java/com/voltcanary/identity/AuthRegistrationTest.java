@@ -8,6 +8,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.common.security.JwtAccessTokenService;
 import com.voltcanary.common.security.UserRole;
+import com.voltcanary.identity.domain.RecoveryPurpose;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.dto.AdminUserResponse;
 import com.voltcanary.identity.dto.AuthTokenResponse;
@@ -117,7 +118,7 @@ class AuthRegistrationTest {
     @MockitoBean
     private RecoveryMail recoveryMail;
 
-    private String deliveredCode(String email, String purpose) {
+    private String deliveredCode(String email, RecoveryPurpose purpose) {
         var code = ArgumentCaptor.forClass(String.class);
         Mockito.verify(recoveryMail).queue(
             ArgumentMatchers.eq(email),
@@ -1034,7 +1035,7 @@ class AuthRegistrationTest {
             Map.of("email", "reset@example.com"),
             String.class
         );
-        String resetToken = deliveredCode("reset@example.com", "password reset");
+        String resetToken = deliveredCode("reset@example.com", RecoveryPurpose.PASSWORD_RESET);
         assertThat(resetRequest.getBody()).doesNotContain(resetToken);
 
         ResponseEntity<String> reset = restTemplate.postForEntity(
@@ -1078,7 +1079,10 @@ class AuthRegistrationTest {
             Map.of("email", "verify@example.com"),
             String.class
         );
-        String verificationToken = deliveredCode("verify@example.com", "email verification");
+        String verificationToken = deliveredCode(
+            "verify@example.com",
+            RecoveryPurpose.EMAIL_VERIFICATION
+        );
         assertThat(verificationRequest.getBody()).doesNotContain(verificationToken);
 
         ResponseEntity<String> verified = restTemplate.postForEntity(

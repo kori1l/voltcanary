@@ -46,13 +46,7 @@ final class DashboardTaskName {
         if (!match.matches()) {
             return null;
         }
-        String name = match.group(1).trim();
-        if (
-            (name.startsWith("«") && name.endsWith("»")) ||
-            (name.startsWith("\"") && name.endsWith("\""))
-        ) {
-            name = name.substring(1, name.length() - 1).trim();
-        }
+        String name = QuotedText.unquote(match.group(1));
         return !name.isBlank() && name.length() <= 80 ? name : null;
     }
 
@@ -79,8 +73,7 @@ final class DashboardTaskName {
         String folded = message.toLowerCase(Locale.ROOT);
         String value = name.toLowerCase(Locale.ROOT);
         return (
-            folded.contains("«" + value + "»") ||
-            folded.contains("\"" + value + "\"") ||
+            QuotedText.contains(folded, value) ||
             Pattern.compile(AssistantLanguage.PATTERN_NAMING_PREFIX.value() + Pattern.quote(name))
                 .matcher(message)
                 .find()

@@ -245,7 +245,7 @@ public final class DashboardCompositionCompiler {
         return new AgentAction(
             proposed.id(),
             proposed.tool(),
-            AssistantMessages.CREATE_DASHBOARD.text() + request.get("name") + "»",
+            AssistantMessages.CREATE_DASHBOARD.text().formatted(request.get("name")),
             AssistantMessages.REVIEW_THE_SELECTED_WIDGETS_LAYOUT_AND_DATA_A_PRIVATE.text(),
             true,
             parameters

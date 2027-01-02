@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.domain.AiModelConfig;
 import com.voltcanary.aiagent.domain.AiModelProvider;
 import com.voltcanary.aiagent.domain.AiModelProviderType;
+import com.voltcanary.aiagent.i18n.AnswerLanguage;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.LlmActionDraft;
 import com.voltcanary.aiagent.llm.LlmPlanDraft;
@@ -130,7 +131,7 @@ public class OpenAiPlanProvider implements LlmPlanProvider {
             try {
                 var result = new SpringAiExchange(objectMapper).call(
                     selected,
-                    SYSTEM_PROMPT,
+                    AnswerLanguage.require(SYSTEM_PROMPT),
                     objectMapper.writeValueAsString(Map.of("message", message, "context", context)),
                     null,
                     false,

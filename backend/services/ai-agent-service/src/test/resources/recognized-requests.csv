@@ -1,0 +1,27 @@
+en | DASHBOARD    | Show this device on a dashboard for the last 24 hours | LAST_24_HOURS
+ru | DASHBOARD    | Покажи дашборд за последние 24 часа                   | LAST_24_HOURS
+es | DASHBOARD    | Crea un panel de control de las últimas 24 horas      | LAST_24_HOURS
+de | DASHBOARD    | Erstelle ein Dashboard für die letzten 24 Stunden     | LAST_24_HOURS
+zh | DASHBOARD    | 创建最近24小时的仪表板                                 | LAST_24_HOURS
+es | PERIOD       | últimas 6 horas                                       | LAST_6_HOURS
+de | PERIOD       | in der letzten Stunde                                 | LAST_1_HOUR
+zh | PERIOD       | 过去7天                                                | LAST_7_DAYS
+es | PERIOD       | últimos 30 días                                       | LAST_30_DAYS
+de | PERIOD       | in der letzten Woche                                  | LAST_7_DAYS
+en | DEVICE       | Create a new fridge for the kitchen                   |
+ru | DEVICE       | Добавь новый холодильник                              |
+es | DEVICE       | Añade un frigorífico en la cocina                     |
+de | DEVICE       | Erstelle ein neues Gerät                              |
+zh | DEVICE       | 添加一个新设备                                         |
+es | NOT_DEVICE   | Crea una regla para este dispositivo                  |
+de | NOT_DEVICE   | Erstelle für dieses Gerät ein Dashboard               |
+zh | NOT_DEVICE   | 为这个设备创建仪表板                                   |
+es | DEVICE_NAME  | Nombre: Frigorífico norte                             | Frigorífico norte
+de | DEVICE_NAME  | Nenne es „Kühlschrank Nord“                           | Kühlschrank Nord
+zh | DEVICE_NAME  | 命名为“北区冰箱”                                       | 北区冰箱
+es | DASHBOARD_NAME | Llámalo “Ruta norte”                                | Ruta norte
+de | DASHBOARD_NAME | Nenne es „Route Nord“                               | Route Nord
+zh | DASHBOARD_NAME | 名称：北线                                           | 北线
+es | DASHBOARD_ID | Cambia el panel de control 7d1c0f5e-9b1f-4c55-8a51-0d6c1f0e2a11 | 7d1c0f5e-9b1f-4c55-8a51-0d6c1f0e2a11
+zh | DASHBOARD_ID | 把仪表板7d1c0f5e-9b1f-4c55-8a51-0d6c1f0e2a11改名       | 7d1c0f5e-9b1f-4c55-8a51-0d6c1f0e2a11
+es | DASHBOARD_NAME | llámelo “Mi autobús”                                | Mi autobús

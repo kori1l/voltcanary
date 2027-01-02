@@ -1,7 +1,9 @@
 package com.voltcanary.identity.service;
 
+import com.voltcanary.common.web.PlatformLanguage;
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.domain.IdentityFailure;
+import com.voltcanary.identity.domain.RecoveryPurpose;
 import com.voltcanary.identity.i18n.IdentityMessages;
 import java.time.Clock;
 import java.util.UUID;
@@ -21,7 +23,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Slf4j
 public class RecoveryMail {
 
-    public record Message(String email, String purpose, String code) {
+    public record Message(
+        String email,
+        RecoveryPurpose purpose,
+        String code,
+        PlatformLanguage language
+    ) {
         @Override
         public String toString() {
             return "RecoveryMessage[purpose=" + purpose + "]";
@@ -73,14 +80,14 @@ public class RecoveryMail {
         cipher.requireConfigured();
     }
 
-    public void queue(String email, String purpose, String code) {
+    /** The message keeps the language of this request, because a worker sends it later. */
+    public void queue(String email, RecoveryPurpose purpose, String code) {
         long ttl = switch (purpose) {
-            case "password reset" -> properties.getPasswordResetTokenTtlSeconds();
-            case "email verification" -> properties.getEmailVerificationTokenTtlSeconds();
-            default -> throw new IllegalArgumentException("Unsupported recovery purpose");
+            case PASSWORD_RESET -> properties.getPasswordResetTokenTtlSeconds();
+            case EMAIL_VERIFICATION -> properties.getEmailVerificationTokenTtlSeconds();
         };
         UUID id = queue.enqueue(
-            new Message(email, purpose, code),
+            new Message(email, purpose, code, PlatformLanguage.current()),
             clock.instant().plusSeconds(ttl)
         );
         events.publishEvent(new Queued(id));

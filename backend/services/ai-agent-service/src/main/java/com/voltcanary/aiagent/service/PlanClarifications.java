@@ -120,9 +120,9 @@ public class PlanClarifications {
                 : saved.plan().userMessage();
         String message =
             originalRequest +
-            AssistantMessages.USER_ANSWER_TO_THE_PREVIOUS_ASSISTANT_QUESTION.text() +
-            answer.trim() +
-            "»";
+            AssistantMessages.USER_ANSWER_TO_THE_PREVIOUS_ASSISTANT_QUESTION.text().formatted(
+                answer.trim()
+            );
         var answers = new ArrayList<String>();
         if (state.get("answers") instanceof List<?> previous) {
             for (Object value : previous) {

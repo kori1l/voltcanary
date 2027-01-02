@@ -156,8 +156,7 @@ final class DashboardTaskContext {
             candidate.length() <= DashboardTaskLimits.MAX_NAME_CHARACTERS &&
             (candidate.equals(rawMessage.strip()) ||
                 candidate.equals(DashboardTaskName.explicit(rawMessage, Map.of())) ||
-                rawMessage.contains("«" + candidate + "»") ||
-                rawMessage.contains("\"" + candidate + "\""))
+                QuotedText.contains(rawMessage, candidate))
         );
     }
 

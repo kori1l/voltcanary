@@ -67,7 +67,7 @@ final class DashboardSourceChoiceRequired extends RuntimeException {
     AgentPlan question(AgentPlan plan) {
         String options = descriptions
             .stream()
-            .map(label -> "«" + label + "»")
+            .map(AssistantMessages.QUOTED_NAME.text()::formatted)
             .collect(Collectors.joining(", "));
         var question = new PlanningQuestion(
             List.of("sourceId"),

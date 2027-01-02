@@ -63,7 +63,7 @@ final class DeviceTaskContext {
             ("name".equals(input.get("devicePendingField")) ||
                 question.matches(AssistantLanguage.PATTERN_DEVICE_NAME_REPLY.value()))
         ) {
-            String literal = unquote(latest);
+            String literal = QuotedText.unquote(latest);
             if (
                 !literal.isBlank() &&
                 literal.length() <= 255 &&
@@ -81,13 +81,13 @@ final class DeviceTaskContext {
         ).matcher(latest);
         while (field.find()) {
             String word = field.group(1).toLowerCase(Locale.ROOT);
-            values.put(fieldKey(word), unquote(field.group(2)));
+            values.put(fieldKey(word), QuotedText.unquote(field.group(2)));
         }
         if (
             input.get("priorAssistantQuestion") instanceof String question &&
             question.matches(AssistantLanguage.PATTERN_DEVICE_TYPE_QUESTION.value())
         ) {
-            String literal = unquote(latest);
+            String literal = QuotedText.unquote(latest);
             if (!literal.isBlank() && literal.length() <= 100 && !literal.contains("\n")) {
                 values.put("type", literal);
             }
@@ -99,17 +99,13 @@ final class DeviceTaskContext {
         var named = NAME.matcher(message);
         String name = null;
         while (named.find()) {
-            name = unquote(named.group(1));
+            name = QuotedText.unquote(named.group(1));
         }
         if (name != null) {
             return name;
         }
         var quoted = QUOTED.matcher(message);
         return quoted.find() ? quoted.group(1).strip() : null;
-    }
-
-    private static String unquote(String value) {
-        return value.strip().replaceAll("^[«\"']|[»\"']$", "").strip();
     }
 
     private static String fieldKey(String word) {

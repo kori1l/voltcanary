@@ -276,7 +276,7 @@ final class DashboardTemplateCompiler {
         return new AgentAction(
             proposed.id(),
             AgentTool.CREATE_DASHBOARD,
-            AssistantMessages.CREATE_PRIVATE_DRAFT.text() + request.get("name") + "»",
+            AssistantMessages.CREATE_PRIVATE_DRAFT.text().formatted(request.get("name")),
             AssistantMessages.TEMPLATE.text() +
                 template.summary().get("name") +
                 " v" +

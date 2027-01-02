@@ -4,6 +4,7 @@ import com.voltcanary.common.events.identity.UserStatus;
 import com.voltcanary.identity.config.IdentityAuthProperties;
 import com.voltcanary.identity.domain.EmailVerificationToken;
 import com.voltcanary.identity.domain.PasswordResetToken;
+import com.voltcanary.identity.domain.RecoveryPurpose;
 import com.voltcanary.identity.domain.User;
 import com.voltcanary.identity.dto.AuthMessageResponse;
 import com.voltcanary.identity.dto.EmailVerificationConfirmRequest;
@@ -53,7 +54,7 @@ public class AccountRecoveryService {
         String email = normalizeEmail(request.email());
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
-            return new AuthMessageResponse("password reset requested");
+            return new AuthMessageResponse(IdentityMessages.PASSWORD_RESET_REQUESTED.text());
         }
 
         String token = randomToken();
@@ -65,8 +66,8 @@ public class AccountRecoveryService {
         resetToken.setCreatedAt(now);
         resetToken.setExpiresAt(now.plusSeconds(properties.getPasswordResetTokenTtlSeconds()));
         passwordResetTokenRepository.save(resetToken);
-        recoveryMail.queue(user.getEmail(), "password reset", token);
-        return new AuthMessageResponse("password reset requested");
+        recoveryMail.queue(user.getEmail(), RecoveryPurpose.PASSWORD_RESET, token);
+        return new AuthMessageResponse(IdentityMessages.PASSWORD_RESET_REQUESTED.text());
     }
 
     @Transactional
@@ -87,7 +88,7 @@ public class AccountRecoveryService {
         user.setUpdatedAt(now);
         resetToken.setUsedAt(now);
         refreshTokenService.revokeAllForUser(user.getId());
-        return new AuthMessageResponse("password reset complete");
+        return new AuthMessageResponse(IdentityMessages.PASSWORD_RESET_COMPLETE.text());
     }
 
     @Transactional
@@ -96,7 +97,7 @@ public class AccountRecoveryService {
         String email = normalizeEmail(request.email());
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null || user.isEmailVerified()) {
-            return new AuthMessageResponse("email verification requested");
+            return new AuthMessageResponse(IdentityMessages.EMAIL_VERIFICATION_REQUESTED.text());
         }
 
         String token = randomToken();
@@ -110,8 +111,8 @@ public class AccountRecoveryService {
             now.plusSeconds(properties.getEmailVerificationTokenTtlSeconds())
         );
         emailVerificationTokenRepository.save(verificationToken);
-        recoveryMail.queue(user.getEmail(), "email verification", token);
-        return new AuthMessageResponse("email verification requested");
+        recoveryMail.queue(user.getEmail(), RecoveryPurpose.EMAIL_VERIFICATION, token);
+        return new AuthMessageResponse(IdentityMessages.EMAIL_VERIFICATION_REQUESTED.text());
     }
 
     @Transactional
@@ -134,7 +135,7 @@ public class AccountRecoveryService {
         user.setEmailVerified(true);
         user.setUpdatedAt(now);
         verificationToken.setUsedAt(now);
-        return new AuthMessageResponse("email verified");
+        return new AuthMessageResponse(IdentityMessages.EMAIL_VERIFIED.text());
     }
 
     private String normalizeEmail(String email) {

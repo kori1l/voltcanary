@@ -1,8 +1,18 @@
 package com.voltcanary.dashboard.templates;
 
+import static com.voltcanary.dashboard.templates.TemplateSegment.CAFE;
+import static com.voltcanary.dashboard.templates.TemplateSegment.HOME;
+import static com.voltcanary.dashboard.templates.TemplateSegment.IT;
+import static com.voltcanary.dashboard.templates.TemplateSegment.LAUNDRY;
+import static com.voltcanary.dashboard.templates.TemplateSegment.PROPERTY;
+import static com.voltcanary.dashboard.templates.TemplateSegment.SERVICE;
+import static com.voltcanary.dashboard.templates.TemplateSegment.STORE;
+import static com.voltcanary.dashboard.templates.TemplateSegment.WORKSHOP;
+
 import com.voltcanary.dashboard.contract.QueryTypes.CompareMode;
 import com.voltcanary.dashboard.domain.CapabilityPeriod;
 import com.voltcanary.dashboard.domain.WidgetType;
+import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.query.WidgetManifests;
 import java.util.Arrays;
 import java.util.List;
@@ -64,10 +74,10 @@ public class DashboardTaskTemplates {
     private Template shift() {
         return template(
             TaskTemplateId.SHIFT,
-            "Shift overview",
-            "Start a shift and review current incidents",
+            DashboardMessages.TEMPLATE_SHIFT_TITLE.text(),
+            DashboardMessages.TEMPLATE_SHIFT_TASK.text(),
             TemplatePersona.MANAGER,
-            List.of("Café", "Store", "Laundry", "Property"),
+            TemplateSegment.titles(CAFE, STORE, LAUNDRY, PROPERTY),
             CapabilityPeriod.LAST_24_HOURS,
             SHIFT_HOURS,
             List.of(
@@ -83,14 +93,19 @@ public class DashboardTaskTemplates {
     private Template myDevices() {
         return template(
             TaskTemplateId.MY_DEVICES,
-            "My devices",
-            "Check measurements and recorded problems",
+            DashboardMessages.TEMPLATE_MY_DEVICES_TITLE.text(),
+            DashboardMessages.TEMPLATE_MY_DEVICES_TASK.text(),
             TemplatePersona.OWNER,
-            List.of("Home", "Workshop", "IT"),
+            TemplateSegment.titles(HOME, WORKSHOP, IT),
             CapabilityPeriod.LAST_24_HOURS,
             HOURS_PER_DAY,
             List.of(
-                TemplatePanels.latest("power", "Latest power", "activePowerW", "W"),
+                TemplatePanels.latest(
+                    "power",
+                    DashboardMessages.TEMPLATE_PANEL_LATEST_POWER.text(),
+                    "activePowerW",
+                    "W"
+                ),
                 TemplatePanels.incidents(),
                 TemplatePanels.power(),
                 TemplatePanels.quality()
@@ -101,18 +116,23 @@ public class DashboardTaskTemplates {
     private Template refrigeration() {
         return template(
             TaskTemplateId.REFRIGERATION,
-            "Refrigeration",
-            "Review recorded temperature and power separately",
+            DashboardMessages.TEMPLATE_REFRIGERATION_TITLE.text(),
+            DashboardMessages.TEMPLATE_REFRIGERATION_TASK.text(),
             TemplatePersona.MANAGER,
-            List.of("Café", "Store", "Home"),
+            TemplateSegment.titles(CAFE, STORE, HOME),
             CapabilityPeriod.LAST_24_HOURS,
             HOURS_PER_DAY,
             List.of(
-                TemplatePanels.latest("temperature", "Latest temperature", "temperatureC", "C"),
+                TemplatePanels.latest(
+                    "temperature",
+                    DashboardMessages.TEMPLATE_PANEL_LATEST_TEMPERATURE.text(),
+                    "temperatureC",
+                    "C"
+                ),
                 TemplatePanels.panel(
                     "temperature-series",
                     WidgetType.TIME_SERIES,
-                    "Temperature history",
+                    DashboardMessages.TEMPLATE_PANEL_TEMPERATURE_HISTORY.text(),
                     TemplateSlot.PRIMARY,
                     "temperatureC",
                     "C",
@@ -130,10 +150,10 @@ public class DashboardTaskTemplates {
     private Template technician() {
         return template(
             TaskTemplateId.TECHNICIAN,
-            "Technician",
-            "Review recorded risk, incidents and upcoming maintenance",
+            DashboardMessages.TEMPLATE_TECHNICIAN_TITLE.text(),
+            DashboardMessages.TEMPLATE_TECHNICIAN_TASK.text(),
             TemplatePersona.TECHNICIAN,
-            List.of("Service", "Property", "Workshop", "IT"),
+            TemplateSegment.titles(SERVICE, PROPERTY, WORKSHOP, IT),
             CapabilityPeriod.LAST_24_HOURS,
             HOURS_PER_DAY,
             List.of(
@@ -144,7 +164,7 @@ public class DashboardTaskTemplates {
                 TemplatePanels.panel(
                     "note",
                     WidgetType.CONTEXT_NOTE,
-                    "Task context",
+                    DashboardMessages.TEMPLATE_PANEL_TASK_CONTEXT.text(),
                     null,
                     null,
                     null,
@@ -159,15 +179,15 @@ public class DashboardTaskTemplates {
         return new Template(
             TaskTemplateId.ENERGY.wireValue(),
             TEMPLATE_VERSION,
-            "Energy",
-            "Compare verified energy periods",
+            DashboardMessages.TEMPLATE_ENERGY_TITLE.text(),
+            DashboardMessages.TEMPLATE_ENERGY_TASK.text(),
             TemplatePersona.OWNER.title(),
-            List.of("Café", "Store", "Laundry", "Property", "Workshop", "IT", "Service", "Home"),
+            TemplateSegment.titles(CAFE, STORE, LAUNDRY, PROPERTY, WORKSHOP, IT, SERVICE, HOME),
             manifests
                 .find(WidgetType.ENERGY_PERIOD.wireValue(), WIDGET_MANIFEST_VERSION)
                 .map(item -> item.supported())
                 .orElse(false),
-            "Uses saved physical meters, covered energy and recorded equipment peaks. Tariff cost and confirmed cycles are separate capabilities.",
+            DashboardMessages.TEMPLATE_ENERGY_EXPLANATION.text(),
             CapabilityPeriod.LAST_7_DAYS.name(),
             HOURS_PER_DAY,
             slots(TemplateSlot.PRIMARY, TemplateSlot.EQUIPMENT),
@@ -175,7 +195,7 @@ public class DashboardTaskTemplates {
                 TemplatePanels.panel(
                     "energy",
                     WidgetType.ENERGY_PERIOD,
-                    "Covered energy consumption",
+                    DashboardMessages.TEMPLATE_PANEL_COVERED_ENERGY_CONSUMPTION.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -185,7 +205,7 @@ public class DashboardTaskTemplates {
                 TemplatePanels.panel(
                     "peak",
                     WidgetType.PEAK_AND_RANKING,
-                    "Recorded peak and ranking",
+                    DashboardMessages.TEMPLATE_PANEL_RECORDED_PEAK_AND_RANKING.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -195,7 +215,7 @@ public class DashboardTaskTemplates {
                 TemplatePanels.panel(
                     "cost",
                     WidgetType.ESTIMATED_COST,
-                    "Estimated energy cost",
+                    DashboardMessages.TEMPLATE_PANEL_ESTIMATED_ENERGY_COST.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -211,17 +231,17 @@ public class DashboardTaskTemplates {
     private Template workspaceMatrix() {
         return template(
             TaskTemplateId.WORKSPACE_MATRIX,
-            "Workspace equipment matrix",
-            "Review the intersection of current resource grants",
+            DashboardMessages.TEMPLATE_WORKSPACE_MATRIX_TITLE.text(),
+            DashboardMessages.TEMPLATE_WORKSPACE_MATRIX_TASK.text(),
             TemplatePersona.MANAGER,
-            List.of("Service", "Property"),
+            TemplateSegment.titles(SERVICE, PROPERTY),
             CapabilityPeriod.LAST_24_HOURS,
             HOURS_PER_DAY,
             List.of(
                 TemplatePanels.panel(
                     "matrix",
                     WidgetType.LOCATION_MATRIX,
-                    "Authorized equipment matrix",
+                    DashboardMessages.TEMPLATE_PANEL_AUTHORIZED_EQUIPMENT_MATRIX.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -237,10 +257,10 @@ public class DashboardTaskTemplates {
     private Template authorizedCohort() {
         return template(
             TaskTemplateId.AUTHORIZED_COHORT,
-            "Authorized cohort",
-            "Compare only currently authorized equipment",
+            DashboardMessages.TEMPLATE_AUTHORIZED_COHORT_TITLE.text(),
+            DashboardMessages.TEMPLATE_AUTHORIZED_COHORT_TASK.text(),
             TemplatePersona.ANALYST,
-            List.of("Workshop", "IT"),
+            TemplateSegment.titles(WORKSHOP, IT),
             CapabilityPeriod.LAST_7_DAYS,
             HOURS_PER_DAY,
             List.of(TemplatePanels.count(), TemplatePanels.power(), TemplatePanels.quality())
@@ -250,17 +270,17 @@ public class DashboardTaskTemplates {
     private Template confirmedProduction() {
         return template(
             TaskTemplateId.LAUNDRY_WORKSHOP,
-            "Confirmed production periods",
-            "Review confirmed cycles, observed downtime and energy per cycle",
+            DashboardMessages.TEMPLATE_LAUNDRY_WORKSHOP_TITLE.text(),
+            DashboardMessages.TEMPLATE_LAUNDRY_WORKSHOP_TASK.text(),
             TemplatePersona.OPERATOR,
-            List.of("Laundry", "Workshop"),
+            TemplateSegment.titles(LAUNDRY, WORKSHOP),
             CapabilityPeriod.LAST_7_DAYS,
             HOURS_PER_DAY,
             List.of(
                 TemplatePanels.panel(
                     "operations",
                     WidgetType.UPTIME_OR_CYCLE,
-                    "Confirmed cycles and observation",
+                    DashboardMessages.TEMPLATE_PANEL_CONFIRMED_CYCLES.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -270,7 +290,7 @@ public class DashboardTaskTemplates {
                 TemplatePanels.panel(
                     "energy",
                     WidgetType.ENERGY_PERIOD,
-                    "Covered energy",
+                    DashboardMessages.TEMPLATE_PANEL_COVERED_ENERGY.text(),
                     TemplateSlot.EQUIPMENT,
                     null,
                     null,
@@ -301,7 +321,7 @@ public class DashboardTaskTemplates {
             persona.title(),
             segments,
             true,
-            "Bind authorized equipment before preview. Missing measurements remain unavailable; persona labels do not grant rights.",
+            DashboardMessages.TEMPLATE_EXPLANATION.text(),
             period.name(),
             hours,
             slots(TemplateSlot.values()),

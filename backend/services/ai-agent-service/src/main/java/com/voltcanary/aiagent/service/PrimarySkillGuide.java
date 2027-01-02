@@ -6,7 +6,7 @@ import com.voltcanary.aiagent.model.AgentTool;
 /** Versioned package sections selected by registered intent, never by user prose. */
 final class PrimarySkillGuide {
 
-    static final String VERSION = "5";
+    static final String VERSION = "6";
 
     private PrimarySkillGuide() {}
 
@@ -81,7 +81,7 @@ final class PrimarySkillGuide {
             case EXPLAIN_TELEMETRY_INTERVAL -> "Load workflow.context with the exact deviceId in deviceIds first, as for a latest reading, and copy metric from telemetryMetricChoices[].name exactly. " +
                 "If the catalogue is empty, omit metric. from and to are ISO UTC instants, with from before to. Resolve relative periods from the request's asOf time. " +
                 "When the user names a clock time without a date or time zone and neither is known, ask for it. Set threshold only to a limit the user stated. " +
-                "possibleCauses is optional: at most three short checks in the user's language for the operator to verify. Never state a diagnosis, a failure prediction or an observed value in it. " +
+                "possibleCauses is optional: at most three short checks in the answer language for the operator to verify. Never state a diagnosis, a failure prediction or an observed value in it. " +
                 "A request to predict a failure or to read another company's device is UNSUPPORTED.\n";
             default -> "Examples: a request within this registered purpose uses the current authorized resource and command parameters. " +
                 "A short answer binds only the exact pending field; unavailable evidence uses NEED_CONTEXT, never invented IDs or readings.\n";

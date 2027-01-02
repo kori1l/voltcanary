@@ -267,7 +267,7 @@ final class DashboardIntentEdits {
         Map<?, ?> edit
     ) {
         if (edit.containsKey("title")) {
-            notes.add("«" + title + AssistantMessages.RENAMED_TO.text() + edit.get("title") + "».");
+            notes.add(AssistantMessages.RENAMED_TO.text().formatted(title, edit.get("title")));
         }
         if (edit.containsKey("height")) {
             if (
@@ -275,49 +275,46 @@ final class DashboardIntentEdits {
                 Integer.valueOf(1).equals(edit.get("height"))
             ) {
                 notes.add(
-                    "«" + title + AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text()
+                    AssistantMessages.ALREADY_AT_THE_MINIMUM_HEIGHT_OF_1_ROW.text().formatted(title)
                 );
             } else {
                 notes.add(
-                    AssistantMessages.HEIGHT_OF.text() +
-                        title +
-                        "»: " +
-                        prior.get("height") +
-                        " → " +
-                        edit.get("height") +
-                        AssistantMessages.ROWS.text()
+                    AssistantMessages.HEIGHT_OF.text().formatted(
+                        title,
+                        prior.get("height"),
+                        edit.get("height")
+                    )
                 );
             }
         }
         if (edit.containsKey("showMapNotices")) {
             notes.add(
-                "«" +
-                    title +
-                    "»: " +
-                    (Boolean.TRUE.equals(edit.get("showMapNotices"))
+                AssistantMessages.WIDGET_CHANGE.text().formatted(
+                    title,
+                    Boolean.TRUE.equals(edit.get("showMapNotices"))
                         ? AssistantMessages.MAP_CAPTIONS_SHOWN.text()
-                        : AssistantMessages.MAP_CAPTIONS_HIDDEN.text())
+                        : AssistantMessages.MAP_CAPTIONS_HIDDEN.text()
+                )
             );
         }
         if (edit.containsKey("settings")) {
-            notes.add(AssistantMessages.PRESENTATION_SETTINGS_CHANGED_FOR.text() + title + "».");
+            notes.add(AssistantMessages.PRESENTATION_SETTINGS_CHANGED_FOR.text().formatted(title));
         }
         if (edit.containsKey("compact")) {
             notes.add(
-                "«" +
-                    title +
-                    "»: " +
-                    (Boolean.TRUE.equals(edit.get("compact"))
+                AssistantMessages.WIDGET_CHANGE.text().formatted(
+                    title,
+                    Boolean.TRUE.equals(edit.get("compact"))
                         ? AssistantMessages.COMPACT_VIEW.text()
-                        : AssistantMessages.FULL_VIEW.text())
+                        : AssistantMessages.FULL_VIEW.text()
+                )
             );
         }
         if (edit.containsKey("width")) {
             String width = String.valueOf(edit.get("width"));
             notes.add(
-                AssistantMessages.WIDTH_OF.text() +
-                    title +
-                    "»: " +
+                AssistantMessages.WIDTH_OF.text().formatted(
+                    title,
                     Map.of(
                         "FULL",
                         AssistantMessages.FULL_ROW.text(),
@@ -325,8 +322,8 @@ final class DashboardIntentEdits {
                         AssistantMessages.HALF_ROW.text(),
                         "THIRD",
                         AssistantMessages.ONE_THIRD_OF_A_ROW.text()
-                    ).getOrDefault(width, width) +
-                    "."
+                    ).getOrDefault(width, width)
+                )
             );
         }
     }
@@ -355,7 +352,7 @@ final class DashboardIntentEdits {
                 .orElse(Map.of());
             String title = String.valueOf(prior.get("title"));
             if (Boolean.TRUE.equals(edit.get("remove"))) {
-                notes.add(AssistantMessages.REMOVED_WIDGET.text() + title + "».");
+                notes.add(AssistantMessages.REMOVED_WIDGET.text().formatted(title));
             } else {
                 describeChange(notes, title, prior, edit);
             }
@@ -364,7 +361,7 @@ final class DashboardIntentEdits {
             notes.add(AssistantMessages.SELECTED_WIDGETS_ADDED.text());
         }
         if (edits.containsKey("name")) {
-            notes.add(AssistantMessages.DASHBOARD_NAME.text() + edits.get("name") + "».");
+            notes.add(AssistantMessages.DASHBOARD_NAME.text().formatted(edits.get("name")));
         }
         if (edits.containsKey("period")) {
             notes.add(AssistantMessages.DASHBOARD_PERIOD_CHANGED.text());

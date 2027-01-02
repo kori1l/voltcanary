@@ -187,7 +187,7 @@ public class DeviceCreationCompiler {
         AgentAction compiled = new AgentAction(
             proposed.id(),
             AgentTool.CREATE_DEVICE,
-            AssistantMessages.CREATE.text() + intent.name().trim() + "»",
+            AssistantMessages.CREATE.text().formatted(intent.name().trim()),
             description(type, location, parameters, connection),
             true,
             Map.copyOf(parameters)
@@ -268,11 +268,7 @@ public class DeviceCreationCompiler {
         }
         String folded = message.toLowerCase(Locale.ROOT);
         String value = name.toLowerCase(Locale.ROOT);
-        if (
-            folded.contains("«" + value + "»") ||
-            folded.contains("\"" + value + "\"") ||
-            folded.contains("'" + value + "'")
-        ) {
+        if (QuotedText.contains(folded, value) || folded.contains("'" + value + "'")) {
             return true;
         }
         var marker = Pattern.compile(

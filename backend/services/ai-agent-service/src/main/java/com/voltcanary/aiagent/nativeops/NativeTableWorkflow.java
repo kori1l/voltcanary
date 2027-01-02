@@ -389,10 +389,8 @@ public class NativeTableWorkflow {
         return new AgentAction(
             UUID.randomUUID(),
             AgentTool.CREATE_NATIVE_TABLE,
-            AssistantMessages.CREATE_TABLE.text() + draft.value().path("label").asText() + "»",
-            AssistantMessages.TABLE_WITH.text() +
-                draft.fieldKeys().size() +
-                AssistantMessages.FIELDS.text(),
+            AssistantMessages.CREATE_TABLE.text().formatted(draft.value().path("label").asText()),
+            AssistantMessages.TABLE_WITH.text().formatted(draft.fieldKeys().size()),
             true,
             values
         );

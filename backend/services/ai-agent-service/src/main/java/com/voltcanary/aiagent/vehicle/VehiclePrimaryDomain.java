@@ -380,9 +380,9 @@ public final class VehiclePrimaryDomain implements PrimaryDomain {
         return new AgentAction(
             UUID.randomUUID(),
             AgentTool.UPDATE_VEHICLE_MONITORING,
-            AssistantMessages.CONFIGURE_MONITORING_FOR.text() +
-                context.path("vehicle").path("name").asText() +
-                "»",
+            AssistantMessages.CONFIGURE_MONITORING_FOR.text().formatted(
+                context.path("vehicle").path("name").asText()
+            ),
             AssistantMessages.GEOZONE_AND_THRESHOLD_CHANGES_IN_THE_EXISTING_VEHICLES_TAB.text(),
             true,
             parameters

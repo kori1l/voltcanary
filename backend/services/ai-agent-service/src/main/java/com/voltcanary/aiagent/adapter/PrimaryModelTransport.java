@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.voltcanary.aiagent.domain.ModelRunStatus;
+import com.voltcanary.aiagent.i18n.AnswerLanguage;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
 import com.voltcanary.aiagent.llm.adapter.AiAgentModelRunRecorder;
 import com.voltcanary.aiagent.llm.springai.DashboardProposalTools;
@@ -301,7 +302,7 @@ public final class PrimaryModelTransport implements RoutedModelCalls.WireAdapter
         var body = PrimaryExchangeBody.of(
             mapper,
             model.modelConfig(),
-            instructions,
+            AnswerLanguage.require(instructions),
             input,
             schema,
             outputMode,

@@ -5,6 +5,7 @@ import com.voltcanary.dashboard.contract.QueryTypes.Preset;
 import com.voltcanary.dashboard.contract.QueryTypes.Reducer;
 import com.voltcanary.dashboard.contract.QueryTypes.TimeMode;
 import com.voltcanary.dashboard.domain.WidgetType;
+import com.voltcanary.dashboard.i18n.DashboardMessages;
 import com.voltcanary.dashboard.templates.DashboardTaskTemplates.Panel;
 import java.util.Map;
 
@@ -19,7 +20,7 @@ final class TemplatePanels {
         return panel(
             "fleet",
             WidgetType.FLEET_COUNT,
-            "Registered equipment and freshness",
+            DashboardMessages.TEMPLATE_PANEL_EQUIPMENT_AND_FRESHNESS.text(),
             TemplateSlot.EQUIPMENT,
             null,
             null,
@@ -32,7 +33,7 @@ final class TemplatePanels {
         return panel(
             "incidents",
             WidgetType.INCIDENT_LIST,
-            "Current active incidents",
+            DashboardMessages.TEMPLATE_PANEL_ACTIVE_INCIDENTS.text(),
             TemplateSlot.EQUIPMENT,
             null,
             null,
@@ -45,7 +46,7 @@ final class TemplatePanels {
         return panel(
             "maintenance",
             WidgetType.MAINTENANCE_AGENDA,
-            "Next seven days of maintenance",
+            DashboardMessages.TEMPLATE_PANEL_NEXT_MAINTENANCE.text(),
             TemplateSlot.EQUIPMENT,
             null,
             null,
@@ -70,7 +71,7 @@ final class TemplatePanels {
         return panel(
             "quality",
             WidgetType.QUALITY_AND_FRESHNESS,
-            "Measurement quality and age",
+            DashboardMessages.TEMPLATE_PANEL_MEASUREMENT_QUALITY.text(),
             TemplateSlot.EQUIPMENT,
             null,
             null,
@@ -83,7 +84,7 @@ final class TemplatePanels {
         return panel(
             "risk",
             WidgetType.RISK_LIST,
-            "Recorded high or unknown risk",
+            DashboardMessages.TEMPLATE_PANEL_RECORDED_RISK.text(),
             TemplateSlot.EQUIPMENT,
             null,
             null,
@@ -96,7 +97,7 @@ final class TemplatePanels {
         return panel(
             "power-history",
             WidgetType.TIME_SERIES,
-            "Measured power history",
+            DashboardMessages.TEMPLATE_PANEL_POWER_HISTORY.text(),
             TemplateSlot.PRIMARY,
             "activePowerW",
             "W",

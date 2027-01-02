@@ -1,6 +1,8 @@
 package com.voltcanary.identity.service;
 
 import com.voltcanary.identity.config.IdentityAuthProperties;
+import com.voltcanary.identity.domain.RecoveryPurpose;
+import com.voltcanary.identity.i18n.IdentityMessages;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.SimpleMailMessage;
@@ -46,14 +48,8 @@ public class RecoveryMailDelivery {
                 var message = new SimpleMailMessage();
                 message.setFrom(from);
                 message.setTo(payload.email());
-                message.setSubject("VoltCanary " + payload.purpose());
-                message.setText(
-                    "Your " +
-                        payload.purpose() +
-                        " code is:\n\n" +
-                        payload.code() +
-                        "\n\nIf you did not request this code, ignore this email."
-                );
+                message.setSubject(subject(payload.purpose()).text(payload.language()));
+                message.setText(body(payload.purpose()).text(payload.language(), payload.code()));
                 senders.getObject().send(message);
                 queue.delivered(claim);
             } catch (RuntimeException unavailable) {
@@ -65,5 +61,19 @@ public class RecoveryMailDelivery {
                 );
             }
         }
+    }
+
+    private static IdentityMessages subject(RecoveryPurpose purpose) {
+        return switch (purpose) {
+            case PASSWORD_RESET -> IdentityMessages.MAIL_PASSWORD_RESET_SUBJECT;
+            case EMAIL_VERIFICATION -> IdentityMessages.MAIL_EMAIL_VERIFICATION_SUBJECT;
+        };
+    }
+
+    private static IdentityMessages body(RecoveryPurpose purpose) {
+        return switch (purpose) {
+            case PASSWORD_RESET -> IdentityMessages.MAIL_PASSWORD_RESET_BODY;
+            case EMAIL_VERIFICATION -> IdentityMessages.MAIL_EMAIL_VERIFICATION_BODY;
+        };
     }
 }

@@ -126,7 +126,7 @@ public class DashboardTemplatePreparation {
             PreparationStatus.READY,
             template.id(),
             template.version(),
-            assembler.digest(definition),
+            assembler.templateDigest(definition),
             definition,
             List.of(
                 DashboardMessages.PRIVATE_DRAFT_PUBLICATION_PERMISSIONS_AND_THE_DEFAULT_DASHBOARD_WILL.text()

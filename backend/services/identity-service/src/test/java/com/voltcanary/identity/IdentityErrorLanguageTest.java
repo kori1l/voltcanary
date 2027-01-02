@@ -48,7 +48,7 @@ class IdentityErrorLanguageTest {
         Locale.setDefault(Locale.forLanguageTag("ru"));
         try {
             expect(
-                "de",
+                "fr",
                 "/auth/register",
                 400,
                 "validation_failed",

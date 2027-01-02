@@ -4,6 +4,7 @@ import com.voltcanary.common.web.LocalizedMessages;
 
 /** Prompts sent to a model and patterns that recognize user input; neither follows the user's locale. */
 public enum AssistantLanguage {
+    PROMPT_ANSWER_LANGUAGE,
     PATTERN_DEVICE_PRONOUN,
     PROMPT_PLANNER_SYSTEM,
     PATTERN_LAST_DAY,

@@ -1,6 +1,7 @@
 package com.voltcanary.aiagent.service;
 
 import com.voltcanary.aiagent.domain.ModelRunStatus;
+import com.voltcanary.aiagent.i18n.AnswerLanguage;
 import com.voltcanary.aiagent.i18n.AssistantLanguage;
 import com.voltcanary.aiagent.i18n.AssistantMessages;
 import com.voltcanary.aiagent.llm.AiResolvedModel;
@@ -82,7 +83,7 @@ public class ActionPlanner {
                     context,
                     model.get(),
                     modelMessage(message, context),
-                    systemPrompt(context),
+                    AnswerLanguage.require(systemPrompt(context)),
                     fallback
                 )
             );
