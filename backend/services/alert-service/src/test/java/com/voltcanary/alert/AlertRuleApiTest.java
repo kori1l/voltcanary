@@ -355,6 +355,58 @@ class AlertRuleApiTest extends SignedUserTest {
     }
 
     @Test
+    void aReviewedVersionProtectsTheEditOfAnotherUser() {
+        var created = restTemplate
+            .exchange(
+                "/alert-rules",
+                HttpMethod.POST,
+                entity(ACCOUNT_ID, ruleRequest("Reviewed " + UUID.randomUUID())),
+                AlertRuleResponse.class
+            )
+            .getBody();
+        Map<String, Object> renamed = Map.of(
+            "name",
+            "First " + created.id(),
+            "expectedVersion",
+            created.version()
+        );
+        Map<String, Object> late = Map.of(
+            "name",
+            "Second " + created.id(),
+            "expectedVersion",
+            created.version()
+        );
+
+        var first = update(created.id(), renamed);
+        var second = update(created.id(), late);
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(
+            restTemplate
+                .exchange(
+                    "/alert-rules/{id}",
+                    HttpMethod.GET,
+                    entity(ACCOUNT_ID, null),
+                    AlertRuleResponse.class,
+                    created.id()
+                )
+                .getBody()
+                .name()
+        ).isEqualTo("First " + created.id());
+    }
+
+    private ResponseEntity<String> update(UUID rule, Map<String, Object> body) {
+        return restTemplate.exchange(
+            "/alert-rules/{id}",
+            HttpMethod.PUT,
+            entity(ACCOUNT_ID, body),
+            String.class,
+            rule
+        );
+    }
+
+    @Test
     void repeatedCreationReturnsTheSameRuleAndDelayNeedsRecovery() {
         String key = UUID.randomUUID().toString();
         var request = new HashMap<>(deviceRuleRequest("Repeated " + key, DEVICE_ID));
