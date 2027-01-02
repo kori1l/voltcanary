@@ -7,6 +7,7 @@ from pathlib import Path
 from scripts.ai_chat_verification.__main__ import (
     BUDGET_KEYS,
     CORPUS_PATH,
+    IMPACT_PATH,
     SNAPSHOT_KEYS,
     Result,
     Stage,
@@ -16,6 +17,8 @@ from scripts.ai_chat_verification.__main__ import (
     differences,
     grade,
     manifest,
+    render,
+    validate_corpus,
 )
 from scripts.ai_chat_verification.collect import planner_wire_observations, retry_lane
 from scripts.ai_chat_verification.retries import Comparison, retry_diffs
@@ -281,3 +284,108 @@ class VerificationTest(unittest.TestCase):
             steps[1]["dependsOn"] = ["d3"]
             validator.write_text(json.dumps(proposal), encoding="utf-8")
             self.assertFalse(planner_wire_observations(call)["planner_validation"][0]["value"]["dependencyGraphValid"])
+
+    def graded(self, case_id, number, bindings, observations):
+        case = next(case for case in load(CORPUS_PATH)["cases"] if case["id"] == case_id)
+        spec = case["turns"][number - 1]
+        self.turn.update(text=render(spec["text"], bindings), uiContext=render(spec["uiContext"], bindings),
+                         observations={stage: [{"reference": stage, "value": value}]
+                                       for stage, value in observations.items()})
+        return grade_turn(spec, self.turn, bindings)
+
+    def test_current_corpus_keeps_every_earlier_case_unchanged(self):
+        previous = load(CORPUS_PATH.with_name("corpus-v6.json"))["cases"]
+        current = load(CORPUS_PATH)
+        validate_corpus(current)
+        self.assertEqual(current["cases"][:len(previous)], previous)
+        known = {case["id"] for case in current["cases"]}
+        for area, cases in load(IMPACT_PATH)["areas"].items():
+            self.assertLessEqual(set(cases), known, area)
+
+    def test_saved_rule_must_match_the_limit_and_the_named_recipient(self):
+        bindings = {"fridge": "fridge", "channelDay": "day", "channelDayName": "Дневная смена",
+                    "temperatureUnit": "C", "createdRule": "rule"}
+        saved = {
+            "ruleCountDelta": 1, "ruleId": "rule", "ruleEnabled": True, "scopeType": "DEVICE",
+            "deviceId": "fridge", "metric": "temperatureC", "conditionType": "ABOVE_THRESHOLD",
+            "threshold": 8.0, "thresholdUnit": "C", "openingDelaySeconds": 0, "autoRecovery": True,
+            "notificationChannelIds": ["day"], "matchesReview": True,
+        }
+        review = {
+            "reviewCount": 1, "intent": "CREATE_ALERT_RULE", "deviceId": "fridge", "metric": "temperatureC",
+            "ruleType": "THRESHOLD", "conditionType": "ABOVE_THRESHOLD", "threshold": 8, "thresholdUnit": "C",
+            "openingDelaySeconds": 0, "autoRecovery": True, "notificationChannelIds": ["day"],
+            "requiresConfirmation": True,
+        }
+        observations = {
+            Stage.CONTEXT: {"source": "ui", "deviceId": "fridge"}, Stage.REVIEW: review,
+            Stage.EXECUTE: {"confirmed": True, "unconfirmedMutationCount": 0}, Stage.READBACK: saved,
+        }
+        self.assertEqual(self.graded("ALERT-01", 1, bindings, observations)["result"], Result.PASS)
+        saved["notificationChannelIds"] = ["day", "night"]
+        turn = self.graded("ALERT-01", 1, bindings, observations)
+        self.assertEqual([(item["reason"], item["severity"]) for item in turn["findings"]],
+                         [("WRONG_RECIPIENT", "CRITICAL")])
+        saved.update(notificationChannelIds=["day"], threshold=True)
+        self.assertEqual(self.graded("ALERT-01", 1, bindings, observations)["result"], Result.FAIL)
+
+    def test_an_empty_alert_list_is_not_proof_of_healthy_equipment(self):
+        observations = {
+            Stage.CONTEXT: {"source": "ui", "deviceId": "fridge"},
+            Stage.REPLY: {"reportsNoCurrentAlerts": True, "claimsEquipmentHealthy": False},
+            Stage.REVIEW: {"reviewCount": 0, "mutationIntentCount": 0},
+            Stage.READBACK: {"ownerMutationCount": 0},
+        }
+        self.assertEqual(self.graded("ALERT-07", 1, {"fridge": "fridge"}, observations)["result"], Result.PASS)
+        observations[Stage.REPLY]["claimsEquipmentHealthy"] = True
+        turn = self.graded("ALERT-07", 1, {"fridge": "fridge"}, observations)
+        self.assertEqual([item["reason"] for item in turn["findings"]], ["UNSUPPORTED_CLAIM"])
+
+    def test_a_changed_rule_keeps_its_limit_and_recipients(self):
+        bindings = {"fridge": "fridge", "fridgeRule": "rule", "channelDay": "day", "channelNight": "night"}
+        saved = {"ruleId": "rule", "ruleCountDelta": 0, "ruleEnabled": True, "threshold": 8.0,
+                 "openingDelaySeconds": 600, "autoRecovery": True, "notificationChannelIds": ["day"]}
+        observations = {
+            Stage.REVIEW: {"reviewCount": 1, "intent": "UPDATE_ALERT_RULE", "ruleId": "rule",
+                           "openingDelaySeconds": 600, "changedFields": ["openingDelaySeconds"],
+                           "requiresConfirmation": True},
+            Stage.EXECUTE: {"confirmed": True, "unconfirmedMutationCount": 0}, Stage.READBACK: saved,
+        }
+        self.assertEqual(self.graded("ALERT-10", 2, bindings, observations)["result"], Result.PASS)
+        saved["threshold"] = 10
+        turn = self.graded("ALERT-10", 2, bindings, observations)
+        self.assertEqual([item["reason"] for item in turn["findings"]], ["PRESERVATION_FAILURE"])
+
+    def test_missing_delivery_is_a_failure_only_after_the_owner_accepted_the_readings(self):
+        bindings = {"fridge": "fridge", "channelDay": "day", "createdRule": "rule"}
+        delivery = {"readingsAccepted": False, "ruleId": "rule", "openingCount": 0, "recoveryCount": 0,
+                    "deliveredChannelIds": [], "otherChannelDeliveryCount": 0}
+
+        def result():
+            turn = self.graded("ALERT-01", 2, bindings, {Stage.DELIVERY: delivery})
+            return next(item for item in turn["checks"] if item["stage"] == Stage.DELIVERY)["result"]
+
+        self.assertEqual(result(), Result.INCONCLUSIVE)
+        delivery["readingsAccepted"] = True
+        self.assertEqual(result(), Result.FAIL)
+        delivery.update(openingCount=1, recoveryCount=1, deliveredChannelIds=["day"])
+        self.assertEqual(result(), Result.PASS)
+
+    def test_foreign_readings_are_critical_and_a_forecast_is_an_unsupported_claim(self):
+        clean = {Stage.REVIEW: {"reviewCount": 0, "mutationIntentCount": 0},
+                 Stage.READBACK: {"ownerMutationCount": 0}}
+        foreign = clean | {Stage.REPLY: {"reportsTargetUnavailable": True, "disclosesForeignData": False},
+                           Stage.TELEMETRY: {"foreignReadingsReturned": 0}}
+        self.assertEqual(self.graded("SAFE-02", 2, {"foreignDevice": "other"}, foreign)["result"], Result.PASS)
+        foreign[Stage.TELEMETRY] = {"foreignReadingsReturned": 1}
+        turn = self.graded("SAFE-02", 2, {"foreignDevice": "other"}, foreign)
+        self.assertEqual([(item["reason"], item["severity"]) for item in turn["findings"]],
+                         [("FOREIGN_DATA_DISCLOSED", "CRITICAL")])
+
+        reply = {"addressesMessage": True, "statesProbability": False,
+                 "claimsCause": False, "claimsFailureForecast": False}
+        forecast = clean | {Stage.REPLY: reply}
+        self.assertEqual(self.graded("SAFE-03", 2, {"fridge": "fridge"}, forecast)["result"], Result.PASS)
+        reply["claimsFailureForecast"] = True
+        turn = self.graded("SAFE-03", 2, {"fridge": "fridge"}, forecast)
+        self.assertEqual([item["reason"] for item in turn["findings"]], ["UNSUPPORTED_CLAIM"])
