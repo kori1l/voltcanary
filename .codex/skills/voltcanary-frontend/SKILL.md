@@ -76,7 +76,7 @@ Translate catalogue setting/group/choice labels from explicit owner-provided
 bundled keys without casts; preserve the owner's fallback for unknown extension
 keys. Group controls by stable metadata identity, never translated text. Do not
 mutate fetched descriptors or persist translated labels with widget values.
-Keep `widget-catalog-text.properties` fallback text and frontend EN/RU resources
+Keep `widget-catalog-text.properties` fallback text and frontend localized resources
 aligned; `i18n:check` verifies their shared keys and English values.
 
 Use `dashboardCapabilityContract` constants and Zod schemas for descriptor kinds,
@@ -269,7 +269,7 @@ reuse workspace ResourceSubjectKind2. Canonical GUID-shaped IDs may have version
 zero, as accepted by the Java owner; do not impose UUID version/variant limits.
 Validate policy coherence and receipt/route identities without sorting or rewriting
 canonical payloads. Raw action, subject and review wires are technical values;
-render labels from EN/RU maps, format lists with Intl.ListFormat and use i18next
+render labels from localized maps, format lists with Intl.ListFormat and use i18next
 plural forms for selected rows and readable fields. Schema errors use localized
 messages. Keep shared field/reference and mutation-review vocabularies separate;
 a sharing selector schema does not establish their full admission.

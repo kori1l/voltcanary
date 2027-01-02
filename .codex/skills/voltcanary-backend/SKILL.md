@@ -407,7 +407,7 @@ metadata for UI translation. Keep fallback English and settings-schema prose
 independent of request locale; never call locale-sensitive translation while
 building model or review contracts. AI model projections omit UI translation
 keys from copied setting contracts but preserve full owner metadata for access
-revalidation. Update matching frontend EN/RU keys together; i18n checks enforce
+revalidation. Update matching frontend keys in every language together; i18n checks enforce
 catalogue fallback parity. Extension labels without known keys remain text.
 
 Keep shared `WidgetDataKind` (four descriptor kinds) distinct from

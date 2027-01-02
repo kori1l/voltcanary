@@ -190,7 +190,7 @@ Model origin is the closed `TRAINED` / `DEMO` / `SYSTEM_HEURISTIC` category,
 independent of family and lifecycle status. Inventory and model lifecycle replies
 are validated by the console before use; lifecycle replies must identify the
 requested model. System models may have a null account ID. The demo category
-takes precedence when both provenance flags are true. Origin labels use EN/RU
+takes precedence when both provenance flags are true. Origin labels use localized
 translation resources; malformed metadata is reported as unavailable.
 
 ML dataset, training, model and deployment-policy inventory endpoints accept
@@ -201,7 +201,7 @@ services are invoked. The default dataset view selects latest current versions;
 training `failed` includes failed/canceled runs, model `failed` selects rejected
 models, and policy `failed`/`archived` selects disabled policies. Dataset page
 size is bounded by 100; training page size is bounded by 200. The console uses
-the same closed filter set with translated EN/RU option labels.
+the same closed filter set with translated option labels.
 
 Prediction trace metadata uses separate closed sets for execution path and
 fallback reason. Paths are `SHADOW`, `ACTIVE`, `CANARY`, `DISABLED` and `FALLBACK`.

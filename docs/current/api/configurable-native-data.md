@@ -28,7 +28,7 @@ Action codes are QUERY, INSERT, UPDATE, DELETE, MIGRATE, SHARE, DASHBOARD,
 IMPORT, HISTORY and TEMPORAL_QUERY. They are independent of sharing READ/HISTORY
 and mutation-operation vocabularies. `unavailableReasons` maps those action keys
 to presentation strings; an available action has no unavailable reason. Native
-owner reasons for missing import keys, history and interval fields use EN/RU
+owner reasons for missing import keys, history and interval fields use localized
 message bundles selected by `Accept-Language`. Codes remain unchanged.
 
 The workbench matches capability identity, revision and generation to the
@@ -676,7 +676,7 @@ coordinate bounds and interval endpoint order are checked without rounding exact
 numbers or microsecond comparisons through JavaScript Number/Date. Declared
 field limits and enum choices are also checked while authoring a cell value.
 Editor UNCHANGED/VALUE/NULL modes have their own schema. Labels and typed value
-presentation use EN/RU resources while submitted wires remain stable.
+presentation use localized resources while submitted wires remain stable.
 These response-shape checks do not establish field projection compatibility,
 owner authority or reviewed effect acceptance. New tests compile and await the
 combined functional campaign.

@@ -146,7 +146,7 @@ locking and resource-subset filtering remain required. Fingerprints retain
 the original dotted action representation and sorted device IDs.
 
 The console validates grant vocabularies on API reads and DOM selection. Role,
-recipient, scope and capability option values are independent of EN/RU labels;
+recipient, scope and capability option values are independent of localized labels;
 changing the language does not change submitted authorization values.
 
 ## Team dashboard publication
@@ -173,7 +173,7 @@ eight sharing capabilities and additionally exposes `delete` only to the persona
 owner, plus `restore` when an archived dashboard permits archive management.
 These owner/lifecycle view permissions cannot be granted through sharing. Output
 capability ordering remains lexical; the console validates both vocabularies
-separately and uses EN/RU labels without changing request values.
+separately and uses localized labels without changing request values.
 
 Sharing admits at most100 recipients, previews at most50 users, discovers at
 most100 team-dashboard candidates and reads at most100 audit entries. These

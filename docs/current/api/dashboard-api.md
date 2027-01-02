@@ -156,7 +156,7 @@ and50 location tags; metadata keys are bounded to100 characters. Device decision
 size remains an authorization policy. Widget manifests expose the same typed
 scope vocabulary. The console validates manifest modes, saved/draft definition
 scopes and DOM selections, preserves nullable defaults and independent time
-modes, and renders scope labels through EN/RU resources.
+modes, and renders scope labels through localized resources.
 
 Query fields are metric, unit, reducer, time, compare, rows, offset,
 freshnessPolicy, cadenceSeconds, incidentMode, series[{deviceId,metric}] and

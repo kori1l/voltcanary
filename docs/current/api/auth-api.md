@@ -107,7 +107,8 @@ uses the same complexity policy as registration. `POST
 /auth/email-verification/confirm` accepts `token`.
 
 Recovery request responses contain only the generic `password reset requested`
-or `email verification requested` message, including for unknown addresses.
+or `email verification requested` message in the language of the request, including for
+unknown addresses. The mail uses the same language.
 They never contain a usable code. Configure `SPRING_MAIL_HOST`,
 `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and
 `APP_AUTH_MAIL_FROM` (Compose: `AUTH_MAIL_FROM`) to deliver codes to the stored

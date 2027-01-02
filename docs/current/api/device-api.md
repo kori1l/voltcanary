@@ -465,7 +465,7 @@ and case-independent normalization at the HTTP binder. Missing/blank/`ALL`
 filters do not narrow status. `includeCancelled` on the operation list still
 controls cancellation inclusion independently. Unknown and numeric filter names
 return 400. The console validates operation/window states and child summary
-states, and uses EN/RU labels separately from their stable wire names.
+states, and uses localized labels separately from their stable wire names.
 
 `GET /maintenance-operations` retains its array contract, filters by account,
 range, cancellation/status and device/location membership before pagination,

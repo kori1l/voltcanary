@@ -85,7 +85,7 @@ values and ordinals return 400. Metric identifiers remain extensible text.
 Rule previews return `EVALUATED`, `NO_DATA`, `NOT_SUPPORTED`, `INSUFFICIENT_DATA`
 or `VALID_NOT_EVALUATED` in `evaluationStatus`; a match is expressed separately
 by `matched` and `matchCount`. The console validates rule and preview enum fields
-and uses translated EN/RU labels while keeping machine values unchanged.
+and uses translated labels while keeping machine values unchanged.
 
 ## Alert Statuses
 

@@ -1,11 +1,19 @@
 # Localization and domain values
 
+The console and the services speak English, Russian, Spanish, German and Simplified
+Chinese. `frontend/src/i18n/languages.json` maps each language code to the name that the
+language picker shows; `PlatformLanguage` in common-web lists the same codes for the
+services. `npm run i18n:check` fails when the two lists differ.
+
 The console uses i18next, react-i18next and the browser language detector.
-`frontend/src/i18n/locales/{en,ru}.json` own presentation text. English is the
-fallback; a saved `voltcanary.language` preference takes precedence over browser
+`frontend/src/i18n/locales/<code>.json` own presentation text. English is the
+fallback and part of the main bundle; the other languages are loaded when they are
+selected, and a page renders after `languageReady`. A saved `voltcanary.language`
+preference takes precedence over browser
 language. The picker is available on authentication screens and in desktop/mobile
 navigation. Changing language preserves forms and active work. The document
-language, date/number formatting and API `Accept-Language` follow the selection.
+language, date/number formatting and API `Accept-Language` follow the selection;
+pass `activeLanguage()` to `Intl` and `toLocale*String`, never the browser default.
 
 Use `useTranslation()` in React components and `Trans` for complete sentences
 containing markup. Use named interpolation and i18next plural forms rather than
@@ -15,19 +23,45 @@ Module-level labels resolve at use time, so a language switch cannot freeze them
 in the startup language. User names, entered data and retained chat messages are
 not translated retrospectively.
 
+Show a status, severity, type or other platform code with `codeLabel(code)`. It reads the
+`code.<CODE>` texts; a code without a text is shown in a readable form, so give every new
+enum value a text. Do not choose behavior by comparing the text of a server message:
+it depends on the language, unlike the HTTP status and the error code.
+
+To add a language:
+
+1. Add its code and own name to `languages.json`, and the code to `PlatformLanguage`.
+2. Add `locales/<code>.json` and a `*-messages_<code>.properties` file next to every
+   `*-messages.properties` file of the services.
+3. Run `npm run i18n:check`. It names the missing keys, plural forms and inserted values.
+4. Optionally add phrases of the language to `ai-agent-input-patterns.properties` with
+   examples in `recognized-requests.csv`. Without them the assistant still works: the
+   patterns only save a question when a name or a period is written in a known form.
+
 Server-owned messages in ai-agent-service, dashboard-service, device-service and
 identity-service
-use typed message enums and UTF-8 `*-messages.properties` / `*-messages_ru.properties`.
+use typed message enums and UTF-8 `*-messages.properties` / `*-messages_<code>.properties`.
 `LocalizedMessages` uses Spring's request locale with the bundle's English fallback,
 independent of the host's fallback locale. These services set `spring.web.locale: en`,
 so a request without `Accept-Language` is answered in English. An error response is
 translated when it is written; the exception and the log keep the English text.
+Account emails are written in the language of the request that caused them. Write a
+message as one whole sentence with inserted values, because word order and quotation
+marks differ between languages.
 Recognition patterns and model examples
 live in the invariant bundles `ai-agent-input-patterns.properties` and
 `ai-agent-prompts.properties`. They are multilingual
 input data and must never vary with the current presentation locale. Model-generated
 content and existing persisted messages retain their own language; selecting a
 console language does not translate their history.
+
+The assistant answers in the selected language. `AnswerLanguage` adds this rule to every
+model call, so prompts stay in English and name no language. Names that a person gives to
+devices, dashboards and tables stay as written. The assistant passes the selected
+language on to the owner services.
+
+Alert notifications by email and Telegram, and the error texts of the analytics,
+telemetry, alert and simulator services, are in English only.
 
 Closed business sets use domain enums or const objects with derived TypeScript
 types, rather than display labels. Assistant plan/step/control/consultation states
@@ -48,8 +82,8 @@ retain their existing wire values. Conversation titles are initialized from the
 first input event, without comparing translated placeholder text.
 
 Run `cd frontend; npm run i18n:check; npm run typecheck; npm run lint; npm run test; npm run build`.
-The localization check covers catalog parity, language-specific plurals,
-interpolation/component parity, visible JSX text and Cyrillic in Java, Python and
+The localization check covers the keys of every language in the console and the services,
+language-specific plurals, inserted values and components, visible JSX text and Cyrillic in Java, Python and
 TypeScript source. Multilingual test inputs live in JSON/properties fixtures.
 Run backend tests for message loading, notification persistence and conversation
 title behavior; resource changes are executable behavior and need verification.
@@ -323,7 +357,7 @@ persisted values, and the actual controller binder applies their parser.
 Rule admission limits, metadata deadlines and configured-rule evaluation defaults
 have named policies. The console uses a shared Zod rule contract for API reads,
 form selections and draft recovery; type casts do not validate stored drafts.
-Rule labels and preview outcome labels are EN/RU resources, independent of the
+Rule labels and preview outcome labels are localized resources, independent of the
 wire names. Wider anomaly-type/severity storage remains its own contract.
 
 Account, identity-user and device lifecycle vocabularies are independent shared
@@ -381,7 +415,7 @@ pagination and preserves the independent operation cancellation flag.
 audit action identifiers. Maintenance policy names text, list and initial-revision
 limits. The console shares one const-derived status contract for windows,
 operations, nested child summaries, filters and Zod reads; calendar page/roster
-sizes, breakpoint/week/selection defaults have names. Status labels are EN/RU
+sizes, breakpoint/week/selection defaults have names. Status labels are localized
 resources, with generic catalog-type formatting kept separate.
 
 Maintenance outcomes share distinct `MaintenanceOutcomeType`,
@@ -391,7 +425,7 @@ classification. Enum fields use string persistence and strict textual JSON
 creators. Outcome severity is independent of alert severity. Named outcome
 policy supplies text bounds, finite confidence range/default, downtime minimum,
 change-page limits and initial revision. The console validates outcome response
-states and DOM selections with Zod; outcome and severity labels use EN/RU
+states and DOM selections with Zod; outcome and severity labels use localized
 resources. Optional severity and source/confidence defaults remain explicit.
 
 The workspace role vocabulary (`OWNER`, `MANAGER`, `MEMBER`) now lives in pure
@@ -405,7 +439,7 @@ digest retains the same role name and canonical envelope.
 Workspace membership SQL binds `WorkspaceMemberStatus` and `UserStatus`
 independently, and revision increments have an owner policy name. The console
 validates role/status responses with Zod, restricts assignable roles, and keeps
-explicit role option values independent of translated EN/RU labels. Resource
+explicit role option values independent of translated labels. Resource
 grant subject/scope/action contracts remain a separate vocabulary.
 
 Workspace resource actions use pure `common-security.ResourceAction` through
@@ -441,7 +475,7 @@ sharing capabilities. The projection preserves wire names and lexical grant
 ordering; grant JSON creators reject numeric ordinals and unknown/foreign names.
 Frontend API reads validate sharing matrices and view permissions independently
 with Zod. Components retain derived types, parse recipient selections and render
-EN/RU labels with explicit machine option values.
+localized labels with explicit machine option values.
 
 Resource scope selection uses pure `common-business-contracts`'
 `DashboardScopeMode` in the device owner, dashboard query records, widget
@@ -457,7 +491,7 @@ conversion. Source options keep their independent read cap.
 
 The frontend uses one const-derived scope contract and Zod for API/DOM values.
 Definition validation preserves the original definition, nullable modes and
-unrelated fields. Widget scope labels use EN/RU resources instead of a local
+unrelated fields. Widget scope labels use localized resources instead of a local
 English dictionary or type assertion. Evidence projection reuses the real query
 scope decoder instead of testing a raw JSON string.
 
@@ -583,7 +617,7 @@ Display groups and labels remain independent text rather than domain selectors.
 
 The nineteen standard setting labels, thirteen group headings and five choice
 labels now use `WidgetCatalogText` with an invariant English resource bundle.
-Descriptors emit explicit `labelKey`/`groupKey` fields for the frontend's EN/RU
+Descriptors emit explicit `labelKey`/`groupKey` fields for the frontend's localized
 resources. Rendering resolves known keys through i18next and preserves extension
 fallback text when a key is absent or unknown. Group identity remains stable
 while the displayed language changes; selected values and saved presentation
@@ -673,7 +707,7 @@ Decimals remain strings and points remain coordinate objects. Shared presentatio
 helpers translate type labels and coordinate values; vehicle primitive rendering
 does not stringify point objects. Template selectors enumerate the owner types
 with explicit wire values and schema-validated DOM selection, so translated
-labels never become stored type codes. EN/RU resources own the new labels.
+labels never become stored type codes. Localized resources own the new labels.
 
 Source-binding definitions and captured observations retain six admitted types
 through `VclSourceFieldType`: BOOLEAN, TEXT, DECIMAL, POINT, REF and INSTANT.
@@ -836,7 +870,7 @@ actual own/shared/history query and temporal API responses. Its status/row/reaso
 snapshot identity and page metadata guards reject unsupported combinations while
 retaining exact record versions and decimal strings. The temporal pane validates
 POINT/SPLIT DOM selection without casts and translates every as-of reason through
-EN/RU locale keys. Protocol/schema tests are added and compiled; SQL, HTTP, browser
+localized locale keys. Protocol/schema tests are added and compiled; SQL, HTTP, browser
 and canonical replay execution remains part of the deferred qualification.
 
 Graph IR retains the twelve `VclGraphMethod` operations and six
@@ -917,7 +951,7 @@ It retains owner capability subsets and row budgets, rejects foreign states or
 conversion names, and parses DOM choices without casts. Existing conversion
 configuration and technical JSON remain intact. Saved mapping summaries, empty
 policies, delimiters, expired review labels and malformed-mapping guidance use
-EN/RU keys; translated labels never select modes or serialized values. The two
+localized keys; translated labels never select modes or serialized values. The two
 locale bundles now contain 4,276 messages. Compile/type/i18n/architecture checks
 pass; functional import, API, rendering and locale qualification remains deferred.
 
@@ -1030,7 +1064,7 @@ corresponding Russian plural forms bring the English catalogue to 4,264 entries.
 
 New actual API tests cover malformed/foreign selections, UUID shape, restricted
 scopes, route/receipt mismatches, invalid keys, field caps and unchanged request
-ordering. UI tests cover EN/RU saved summaries, row plurals and TEAM/action wire
+ordering. UI tests cover localized saved summaries, row plurals and TEAM/action wire
 values under Russian labels. Type/i18n/static checks qualify source consistency;
 Vitest, browser rendering and the combined runtime campaign remain deferred.
 
@@ -1071,9 +1105,9 @@ English suffix concatenation. Empty/unavailable literal presentation is localize
 field authoring defaults, schema revision and review-clock cadence are named.
 The collection builder accepts only the reservation properties it reads, keeping
 synthetic canonical authoring parity independent of unused lifecycle metadata.
-Twelve added EN/RU keys bring the current English catalogue to 4,276 messages.
+Twelve added localized keys bring the current English catalogue to 4,276 messages.
 New API and UI tests cover foreign selectors/structures, exact integer text,
-EN/RU presentation and inspect-only unknown outcomes; execution is deferred.
+localized presentation and inspect-only unknown outcomes; execution is deferred.
 
 JDBC metadata selection now uses Spring Boot DatabaseDriver in twenty-two
 classes across shared helpers, identity/device/telemetry/analytics/alert/assistant
@@ -1127,7 +1161,7 @@ The console uses nativeReferenceContract for the same target and resource
 vocabularies. Draft SELF stays outside wire targets. Form selection uses JSON
 and Zod admission instead of prefix lengths; registry extraction retains the
 advertised subset and order. Resource pickers retain their independent supported
-subsets. Resource and field labels and dataset-reference preview text use EN/RU
+subsets. Resource and field labels and dataset-reference preview text use localized
 resources. Collection preview display admission now uses Zod instead of a manual
 guard and unchecked cast. Shared description responses validate reference targets
 at their actual API boundary. Complete row literal value admission and query/action capability matrices
@@ -1158,7 +1192,7 @@ functional execution remains deferred with the combined campaign.
 
 Native table capabilities retain NativeDatasetAction through owner decisions
 and DTO action/reason-map keys. Human-readable unavailable reasons use
-DeviceMessages EN/RU bundles. NativeQueryProfile supplies the eleven SQL methods,
+DeviceMessages localized bundles. NativeQueryProfile supplies the eleven SQL methods,
 six ordered predicate kinds and three equality-only kinds to both metadata and
 SQL admission, independently of the complete VCL scalar registry. Unsupported
 methods still fail; enum membership alone establishes no runtime qualification.
@@ -1168,7 +1202,7 @@ nativeCapabilityContract at actual API boundaries. Single-field filters have
 their own seven-method schema and translated labels. The capability hook
 refreshes localized reasons separately on language changes, retaining row drafts
 and row pages. Capability/head pins are also checked while enabling controls.
-New signed API locale, metadata, API rejection and EN/RU editor/filter tests
+New signed API locale, metadata, API rejection and localized editor/filter tests
 compile; functional execution remains deferred.
 
 Native literal admission now uses nativeLiteralContract's exact twelve variants
@@ -1188,7 +1222,7 @@ expected uppercase response admission; that expectation is corrected without
 weakening the shared primitive guard.
 
 Editor accessibility labels, row/deletion captions and typed boolean/duration/
-point/interval presentation use EN/RU resources. Point UI bounds/zoom/style and
+point/interval presentation use localized resources. Point UI bounds/zoom/style and
 circle editor revision/radius limits are named. Circle API geometry/dependency
 admission remains a separate audit. New boundary/precision/editor tests compile;
 runtime, browser and SQL qualification remains deferred.
@@ -1205,7 +1239,7 @@ use BigInt-scaled decimal comparison and review normalization, preserving values
 one trillionth of a metre apart at the maximum. Requests reject blank/invalid
 coordinates; replies require canonical geometry, GUIDs and digest shapes. Page
 continuation, ID/revision pins and dependency tuples are checked. Review commands
-and kind/state presentation use typed values and EN/RU resources. UI digest-shape
+and kind/state presentation use typed values and localized resources. UI digest-shape
 checks do not verify cryptographic authority. Added canonical digest/bounds,
 H2/Postgres discovery, actual API and locale/lost-response tests compile; all
 functional execution remains deferred.
