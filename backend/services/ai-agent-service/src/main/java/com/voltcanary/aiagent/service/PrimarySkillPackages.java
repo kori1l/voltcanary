@@ -24,8 +24,10 @@ import com.voltcanary.aiagent.orchestration.contract.SkillRegistry;
 import com.voltcanary.aiagent.vehicle.VehicleMonitoringSkill;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
+import com.voltcanary.common.events.alert.AlertSeverity;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -210,8 +212,24 @@ public final class PrimarySkillPackages {
         }
         if (field.equals("conditionType")) {
             var values = schema.putArray("enum");
-            for (var conditionType : AlertRuleConditionType.values()) {
+            var supported =
+                tool == AgentTool.UPDATE_ALERT_RULE
+                    ? AlertRuleReview.LIMITS
+                    : EnumSet.allOf(AlertRuleConditionType.class);
+            for (var conditionType : supported) {
                 values.add(conditionType.name());
+            }
+        }
+        if (field.equals("severity")) {
+            var values = schema.putArray("enum");
+            for (var severity : AlertSeverity.values()) {
+                values.add(severity.name());
+            }
+        }
+        if (tool == AgentTool.LIST_ALERTS && field.equals("status")) {
+            var values = schema.putArray("enum");
+            for (var selection : AlertSelection.values()) {
+                values.add(selection.name());
             }
         }
     }
@@ -451,9 +469,13 @@ public final class PrimarySkillPackages {
             case CREATE_SIMULATOR_CONFIG -> "Prepare simulator configuration for a specified existing device and source.";
             case VALIDATE_SIMULATOR_YAML -> "Validate user-provided simulator YAML without starting a simulation.";
             case CREATE_ALERT_RULE -> "Create a new alert rule with a supported ruleType, conditionType, metric, limit, delay, recovery, named recipients and optional severity/device scope. One rule covers one device; use a separate step for each further device.";
-            case UPDATE_ALERT_RULE -> "Change a specified existing alert rule; retain its actual identity.";
+            case UPDATE_ALERT_RULE -> "Change an existing alert rule: name, metric, limit, severity, delay, automatic recovery, recipients, or switch it on or off. This step finds the rule by name, device or meaning itself. It cannot delete a rule or move it to another device.";
+            case LIST_ALERT_RULES -> "List existing alert rules of the account or of one device with condition, delay, severity, recipients and whether each is on. Use it for questions about which rules or warnings are set up. No data mutation.";
+            case LIST_ALERTS -> "List alerts: by default the current ones that are open or acknowledged, otherwise by state, severity, device or period. Use it for questions about what is wrong now, active alerts or alert history. No data mutation.";
+            case ACKNOWLEDGE_ALERT -> "Mark one current alert as seen and taken into work. It stays active. This step finds the alert itself. Use a separate step for each alert.";
+            case RESOLVE_ALERT -> "Close one current alert by hand, optionally with the reason that the user gave. This step finds the alert itself. Use a separate step for each alert.";
             case TEST_ALERT_RULE -> "Test an alert rule against a telemetry interval without creating a new rule.";
-            case EXPLAIN_ALERT -> "Explain a specified existing alert using authorized alert evidence.";
+            case EXPLAIN_ALERT -> "Explain why one alert opened: its rule, stored reading, state and who was notified with which outcome. This step finds the alert itself. It never confirms a cause or predicts a failure. No data mutation.";
             case OPEN_TELEMETRY_WINDOW -> "Open a read-only telemetry window for a specified existing device, metric and interval.";
             case READ_LATEST_TELEMETRY -> "Read the latest persisted measurement of a requested numeric metric for an existing device. Return exact owner value, unit, observation/as-of time and freshness in the conversation. Use this for latest-reading questions; OPEN_TELEMETRY_WINDOW is navigation only. No data mutation.";
             case CHECK_CONNECTION -> "Check whether an existing device's own sources deliver readings: settings required, waiting for the first reading, receiving, stale or simulated. Use it for questions about connection, first data or an offline source. Readings of another device or source never confirm it. No data mutation.";
@@ -477,8 +499,8 @@ public final class PrimarySkillPackages {
                 CHECK_CONNECTION -> List.of("deviceId");
             case EXPLAIN_TELEMETRY_INTERVAL -> List.of("deviceId", "from", "to");
             case VALIDATE_SIMULATOR_YAML -> List.of("yamlConfig");
-            case EXPLAIN_ALERT -> List.of("alertId");
-            case UPDATE_ALERT_RULE -> List.of("ruleId");
+            case EXPLAIN_ALERT, ACKNOWLEDGE_ALERT, RESOLVE_ALERT -> List.of(AlertChoices.ALERT_ID);
+            case UPDATE_ALERT_RULE -> List.of(AlertChoices.RULE_ID);
             case CREATE_ALERT_RULE, TEST_ALERT_RULE -> List.of(
                 "name",
                 "metric",
@@ -541,17 +563,21 @@ public final class PrimarySkillPackages {
                 AlertRuleReview.ALL_CHANNELS,
             };
             case UPDATE_ALERT_RULE -> new String[] {
-                "ruleId",
-                "deviceId",
+                AlertChoices.RULE_ID,
                 "name",
                 "metric",
-                "ruleType",
                 "conditionType",
                 "threshold",
                 "thresholdUnit",
                 "severity",
                 "enabled",
+                ThresholdWindowEvent.OPENING_DELAY_SECONDS,
+                ThresholdWindowEvent.AUTO_RECOVERY,
+                AlertRuleReview.CHANNEL_IDS,
+                AlertRuleReview.ALL_CHANNELS,
             };
+            case LIST_ALERT_RULES -> new String[] { "deviceId", "enabled" };
+            case LIST_ALERTS -> new String[] { "deviceId", "status", "severity", "from", "to" };
             case TEST_ALERT_RULE -> new String[] {
                 "deviceId",
                 "name",
@@ -564,7 +590,8 @@ public final class PrimarySkillPackages {
                 "from",
                 "to",
             };
-            case EXPLAIN_ALERT -> new String[] { "alertId" };
+            case EXPLAIN_ALERT, ACKNOWLEDGE_ALERT -> new String[] { AlertChoices.ALERT_ID };
+            case RESOLVE_ALERT -> new String[] { AlertChoices.ALERT_ID, AlertActions.REASON };
             case OPEN_TELEMETRY_WINDOW -> new String[] { "deviceId", "metric", "from", "to" };
             case READ_LATEST_TELEMETRY -> new String[] { "deviceId", "metric" };
             case CHECK_CONNECTION -> new String[] { "deviceId" };

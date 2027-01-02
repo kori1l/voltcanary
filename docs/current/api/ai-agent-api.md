@@ -252,7 +252,9 @@ dialogue/capability context):
 | CREATE_DASHBOARD and EDIT_DASHBOARD, movement/resize/settings/data/undo | DashboardCreationCompiler, DashboardOperationCompiler; DashboardIntentFixtureTest, DashboardExecutorBoundaryTest, operation/compiler fixtures |
 | CREATE_DATA_SOURCE | ActionPlanner/ToolExecutor ordinary source review and execution |
 | CREATE_SIMULATOR_CONFIG, VALIDATE_SIMULATOR_YAML | ActionPlanner/ToolExecutor; existing simulator YAML validation and review |
-| CREATE_ALERT_RULE, UPDATE_ALERT_RULE, TEST_ALERT_RULE, EXPLAIN_ALERT | ActionPlanner/ToolExecutor; existing rule access, testing and execution fixtures |
+| CREATE_ALERT_RULE, UPDATE_ALERT_RULE, TEST_ALERT_RULE | AlertCommandReviews, AlertTools; rule review, versioned change and execution fixtures |
+| LIST_ALERTS, LIST_ALERT_RULES, EXPLAIN_ALERT | AlertAnswers, AlertExplanation; conversation reads from the alert owner |
+| ACKNOWLEDGE_ALERT, RESOLVE_ALERT | AlertCommandReviews, AlertActions; confirmed changes with owner readback |
 | OPEN_TELEMETRY_WINDOW | ActionPlanner/ToolExecutor; read-only scoped window |
 | READ_LATEST_TELEMETRY | Registered read-only owner measurement and freshness evidence |
 | CREATE_DEMO_DEVICE, START_SIMULATION, STOP_SIMULATION | ActionPlanner/ToolExecutor; existing reviewed demo/simulation commands |
@@ -271,7 +273,8 @@ persisted in the execution reply. Receipt replay retains the original evidence
 and `asOf`; it does not remeasure or call a model. This action is read-only and
 does not require mutation confirmation.
 
-`READ_LATEST_TELEMETRY`, `CHECK_CONNECTION` and `EXPLAIN_TELEMETRY_INTERVAL` are
+`READ_LATEST_TELEMETRY`, `CHECK_CONNECTION`, `EXPLAIN_TELEMETRY_INTERVAL`, `LIST_ALERTS`,
+`LIST_ALERT_RULES` and `EXPLAIN_ALERT` are
 answered by the message request itself. After the turn is saved, the server executes
 the prepared review once through the same version, digest, ownership and receipt
 checks, so the response already contains `plan.execution`. The transcript records an
@@ -1938,7 +1941,21 @@ change needs its own confirmation. See the
 | `CREATE_DEMO_DEVICE` | Creates a temporary simulated device from a named template. The review states that it expires and that nothing is sent outside. |
 | `CHECK_CONNECTION` | Reads the evidence of each source of one device. No confirmation. |
 | `EXPLAIN_TELEMETRY_INTERVAL` | Describes stored values for a stated period. No confirmation. |
-| `CREATE_ALERT_RULE` | Shows device, metric, limit, unit, delay, recovery and named recipients before approval. |
+| `CREATE_ALERT_RULE` | Shows device, metric, limit, unit, severity, delay, recovery and named recipients before approval. An unnamed severity is a warning, and a delay includes automatic recovery. |
+| `LIST_ALERTS` | Lists up to 10 alerts with device, severity and state, the full count and the time of the check. Without a filter it shows open and acknowledged alerts. No confirmation. |
+| `LIST_ALERT_RULES` | Lists rules with state, scope, condition, delay and recipients. For one device it includes wider rules and the device's own disabled rules. No confirmation. |
+| `EXPLAIN_ALERT` | Describes one alert: its rule, the reading at the opening, its state and each notification. It names missing facts and gives no physical cause. No confirmation. |
+| `ACKNOWLEDGE_ALERT` | Marks one open alert as taken into work. The alert stays active. |
+| `RESOLVE_ALERT` | Closes one alert with the reason the user gave. Recipients are not notified. |
+| `UPDATE_ALERT_RULE` | Shows old and new values of the changed settings only and sends them with the reviewed rule version. |
+
+**Alert choices.** The server supplies the alerts, rules and channels of the account
+to the step that needs them, and accepts only an identifier from that list. An alert
+that is already in the requested state, or a request that fits several alerts, leads
+to a question. When an alert closes before the confirmation, the reply says so and
+nothing changes. When a rule was edited after the review, the owner returns 409, the
+step fails and the other edit stays. An unclear response is checked against the saved
+rule before anything is repeated.
 
 **Group results.** A rejected row does not stop later rows. A row with an
 unknown outcome stops further writes. A retry first reads the device creation

@@ -1,7 +1,7 @@
 package com.voltcanary.alert.observability;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;

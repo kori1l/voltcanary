@@ -2,6 +2,7 @@ package com.voltcanary.aiagent.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.adapter.AlertDestinationHttpReads;
+import com.voltcanary.aiagent.adapter.AlertHttpReads;
 import com.voltcanary.aiagent.adapter.JdbcWorkflowContextStore;
 import com.voltcanary.aiagent.adapter.PrimaryDeviceHttpReads;
 import com.voltcanary.aiagent.adapter.PrimaryOrchestrationJournal;
@@ -22,6 +23,8 @@ import com.voltcanary.aiagent.port.PlanStore;
 import com.voltcanary.aiagent.port.PrimaryDeviceReads;
 import com.voltcanary.aiagent.repository.AiModelConfigRepository;
 import com.voltcanary.aiagent.service.AiAgentOrchestrator;
+import com.voltcanary.aiagent.service.AlertChoices;
+import com.voltcanary.aiagent.service.AlertCommandReviews;
 import com.voltcanary.aiagent.service.AuthorizedPlanningContext;
 import com.voltcanary.aiagent.service.DashboardCompositionCompiler;
 import com.voltcanary.aiagent.service.DashboardDraftTarget;
@@ -152,9 +155,9 @@ public class PrimaryAssistantConfiguration {
         var telemetry = new PrimaryTelemetryHttpReads(
             builder.clone().baseUrl(properties.getServices().getTelemetryBaseUrl()).build()
         );
-        var destinations = new AlertDestinationHttpReads(
-            builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build()
-        );
+        var alertClient = alertClient(properties, builder);
+        var destinations = new AlertDestinationHttpReads(alertClient);
+        var alerts = new AlertHttpReads(alertClient);
         var turn = new PrimaryTurnInputs(
             validator,
             plans,
@@ -163,11 +166,9 @@ public class PrimaryAssistantConfiguration {
             authority
         );
         var payloads = new PrimaryCommandPayloads(
-            turn,
             new PrimaryDeviceReviewGuard(authority, reviews),
             devices,
-            telemetry,
-            destinations
+            new AlertCommandReviews(turn, devices, telemetry, destinations, alerts)
         );
         var compositions = new DashboardCompositionCompiler(properties, builder, mapper);
         return new PrimaryDomainPreparation(
@@ -184,7 +185,8 @@ public class PrimaryAssistantConfiguration {
                 drafts,
                 telemetry,
                 destinations,
-                devices
+                devices,
+                new AlertChoices(alerts, destinations, devices)
             ),
             new PrimaryProposalCheck(mapper, validator, turn),
             new PrimaryCommandPreparation(
@@ -206,6 +208,13 @@ public class PrimaryAssistantConfiguration {
             ),
             clock
         );
+    }
+
+    private static RestClient alertClient(
+        AiAgentProperties properties,
+        RestClient.Builder builder
+    ) {
+        return builder.clone().baseUrl(properties.getServices().getAlertBaseUrl()).build();
     }
 
     @Bean

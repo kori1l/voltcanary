@@ -2,8 +2,8 @@ package com.voltcanary.alert.notification.port;
 
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.notification.domain.NotificationAlertStatus;
-import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.domain.NotificationTextLimits;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;

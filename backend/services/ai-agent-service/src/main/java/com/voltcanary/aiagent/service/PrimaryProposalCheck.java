@@ -1,5 +1,6 @@
 package com.voltcanary.aiagent.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.voltcanary.aiagent.model.AgentTool;
@@ -8,6 +9,7 @@ import com.voltcanary.aiagent.orchestration.contract.StepOutcome;
 import com.voltcanary.aiagent.orchestration.plan.IntentPlans;
 import com.voltcanary.aiagent.orchestration.routing.ModelProposalRejected;
 import com.voltcanary.aiagent.orchestration.routing.ModelRouting;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,10 +57,36 @@ public final class PrimaryProposalCheck {
             requireMetrics(input, response, TelemetryWindowMetrics::requirePrepared);
         } else if (LATEST_TELEMETRY_INTENTS.contains(intent)) {
             requireMetrics(input, response, TelemetryWindowMetrics::requireLatestPrepared);
+        } else if (choosesAlertOrRule(intent)) {
+            requireAlertChoice(input, AgentTool.valueOf(intent), response);
         } else if (AgentTool.CREATE_DATA_SOURCE.name().equals(intent)) {
             requireSourceDevice(input, response);
         } else if (DashboardSkillContract.supports(intent)) {
             requireDashboard(input, intent, response);
+        }
+    }
+
+    /** Some intents, such as a device list, are not tools. */
+    private static boolean choosesAlertOrRule(String intent) {
+        return Arrays.stream(AgentTool.values())
+            .filter(AlertChoices::needed)
+            .anyMatch(tool -> tool.name().equals(intent));
+    }
+
+    private void requireAlertChoice(
+        IntentPlans.ModelInput input,
+        AgentTool tool,
+        JsonNode response
+    ) {
+        var payload = mapper.convertValue(
+            response.at("/command/payload"),
+            new TypeReference<Map<String, Object>>() {}
+        );
+        var context = turn.cached(input);
+        try {
+            AlertChoices.require(tool, payload, context == null ? Map.of() : context.context());
+        } catch (IllegalArgumentException invalid) {
+            throw new ModelProposalRejected(response, invalid.getMessage());
         }
     }
 

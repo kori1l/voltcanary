@@ -29,7 +29,7 @@ public final class ToolExecutorFixture {
             mock(DashboardCreationExecutor.class),
             mock(NativeTableExecutor.class),
             mock(VehicleMonitoringExecutor.class),
-            configuration.legacyAlertOperations(builder, properties),
+            configuration.alertTools(builder, properties, Clock.systemUTC()),
             configuration.simulatorTools(builder, properties),
             configuration.telemetryTools(builder, properties, Clock.systemUTC())
         );

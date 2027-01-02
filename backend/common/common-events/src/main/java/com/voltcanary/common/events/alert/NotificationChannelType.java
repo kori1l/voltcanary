@@ -1,4 +1,4 @@
-package com.voltcanary.alert.notification.domain;
+package com.voltcanary.common.events.alert;
 
 import java.util.Locale;
 import java.util.Optional;

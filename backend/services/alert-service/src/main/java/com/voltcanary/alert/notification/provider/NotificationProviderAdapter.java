@@ -1,6 +1,6 @@
 package com.voltcanary.alert.notification.provider;
 
-import com.voltcanary.alert.notification.domain.NotificationChannelType;
+import com.voltcanary.common.events.alert.NotificationChannelType;
 import java.util.Map;
 
 public interface NotificationProviderAdapter {

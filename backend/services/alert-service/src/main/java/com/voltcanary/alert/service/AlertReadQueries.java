@@ -2,7 +2,6 @@ package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertFailure;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertListFilters;
 import com.voltcanary.alert.dto.AlertPageResponse;
 import com.voltcanary.alert.dto.AlertResponse;
@@ -10,6 +9,7 @@ import com.voltcanary.alert.dto.AlertSummaryResponse;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

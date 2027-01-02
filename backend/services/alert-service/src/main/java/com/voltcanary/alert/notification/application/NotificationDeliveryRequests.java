@@ -1,13 +1,13 @@
 package com.voltcanary.alert.notification.application;
 
 import com.voltcanary.alert.domain.Alert;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.domain.AlertTypeNames;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
 import com.voltcanary.alert.notification.domain.NotificationChannel;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.notification.provider.NotificationDeliveryCommand;
 import com.voltcanary.alert.repository.AlertRepository;
+import com.voltcanary.common.events.alert.AlertStatus;
 import java.time.Clock;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

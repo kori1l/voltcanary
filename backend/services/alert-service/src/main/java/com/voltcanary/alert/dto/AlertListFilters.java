@@ -1,8 +1,8 @@
 package com.voltcanary.alert.dto;
 
 import com.voltcanary.alert.domain.AlertReadLimits;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import java.time.Instant;
 import java.util.UUID;
 

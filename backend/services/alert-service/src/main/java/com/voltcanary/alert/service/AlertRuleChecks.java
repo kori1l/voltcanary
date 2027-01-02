@@ -31,8 +31,18 @@ class AlertRuleChecks {
         variableRules.validate(rule, userId, expectedVersion);
     }
 
-    /** An editor of a variable rule must name the version that it changes. */
+    /** A named version must be current. An editor of a variable rule must always name one. */
     void requireExpectedVersion(AlertRule rule, UpdateAlertRuleRequest request) {
+        if (
+            request != null &&
+            request.expectedVersion() != null &&
+            request.expectedVersion() != rule.getVersion()
+        ) {
+            throw new ApplicationFailure(
+                AlertFailure.ALERT_RULE_CHANGED,
+                "Alert rule changed; reload"
+            );
+        }
         if (!usesVariable(rule)) {
             return;
         }

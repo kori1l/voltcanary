@@ -1,15 +1,15 @@
 package com.voltcanary.alert.service;
 
 import com.voltcanary.alert.domain.AlertEventType;
-import com.voltcanary.alert.domain.AlertRuleScopeType;
-import com.voltcanary.alert.domain.AlertStatus;
-import com.voltcanary.alert.notification.domain.NotificationEventType;
 import com.voltcanary.alert.notification.port.AlertNotificationPort;
 import com.voltcanary.alert.notification.port.AlertNotificationRequest;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.alert.repository.AlertRuleRepository;
 import com.voltcanary.alert.repository.ThresholdObservationRepository;
 import com.voltcanary.alert.repository.ThresholdObservationRepository.Cursor;
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
+import com.voltcanary.common.events.alert.AlertStatus;
+import com.voltcanary.common.events.alert.NotificationEventType;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

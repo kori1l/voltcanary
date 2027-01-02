@@ -1,7 +1,7 @@
 package com.voltcanary.alert.repository;
 
 import com.voltcanary.alert.domain.AlertAnalyticsEventInboxStatus;
-import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
 import com.voltcanary.common.web.JdbcDeviceFence;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;

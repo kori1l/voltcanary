@@ -2,8 +2,8 @@ package com.voltcanary.alert.repository;
 
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertEventType;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;

@@ -18,12 +18,14 @@ import com.voltcanary.aiagent.port.TraceStatus;
 import com.voltcanary.aiagent.trace.AssistantTrace;
 import com.voltcanary.common.business.failure.ApplicationFailure;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 /** Builds the authorized context of one step from the selection, the resolved inputs and the base review. */
@@ -37,6 +39,11 @@ public final class PrimaryWorkflowContexts {
         AgentTool.EXPLAIN_TELEMETRY_INTERVAL.name()
     );
 
+    private static final Set<String> ALERT_INTENTS = Arrays.stream(AgentTool.values())
+        .filter(AlertChoices::needed)
+        .map(AgentTool::name)
+        .collect(Collectors.toUnmodifiableSet());
+
     private final ObjectMapper mapper;
     private final ProtocolValidator validator;
     private final PrimaryTurnInputs turn;
@@ -46,6 +53,7 @@ public final class PrimaryWorkflowContexts {
     private final PrimaryTelemetryReads telemetry;
     private final AlertDestinationReads destinations;
     private final PrimaryDeviceReads devices;
+    private final AlertChoices alerts;
 
     AuthorizedPlanningContext.Prepared build(
         IntentPlans.ModelInput input,
@@ -66,7 +74,9 @@ public final class PrimaryWorkflowContexts {
             if (item.field().equals("deviceId")) {
                 selected.add(UUID.fromString(item.ref()).toString());
             } else if (
-                List.of("locationId", "alertId", "sourceId", "name").contains(item.field())
+                List.of("locationId", AlertChoices.ALERT_ID, "sourceId", "name").contains(
+                    item.field()
+                )
             ) {
                 values.put(item.field(), item.ref());
             }
@@ -96,7 +106,7 @@ public final class PrimaryWorkflowContexts {
         if (DashboardSkillContract.supports(intent)) {
             return dashboardContext(input, session, arguments, intent, base, values);
         }
-        return ownerContext(input, session, intent, values, selected);
+        return ownerContext(input, session, arguments, intent, values, selected);
     }
 
     private static void retainPreviousIntent(
@@ -297,6 +307,7 @@ public final class PrimaryWorkflowContexts {
     private AuthorizedPlanningContext.Prepared ownerContext(
         IntentPlans.ModelInput input,
         Session session,
+        JsonNode arguments,
         String intent,
         Map<String, Object> values,
         List<String> selected
@@ -324,6 +335,18 @@ public final class PrimaryWorkflowContexts {
             if (selected.size() == 1) {
                 context.put(METRIC_CHOICES, metricChoices(selected.getFirst(), session));
             }
+        } else if (ALERT_INTENTS.contains(intent)) {
+            var tool = AgentTool.valueOf(intent);
+            context.putAll(
+                alerts.load(
+                    tool,
+                    arguments.has("deviceIds")
+                        ? selected.stream().map(UUID::fromString).distinct().toList()
+                        : List.of(),
+                    values.get(AlertChoices.selection(tool)),
+                    session.authorization()
+                )
+            );
         } else {
             return prepared;
         }

@@ -371,6 +371,10 @@ public class LlmPlanSanitizer {
             case UPDATE_ALERT_RULE -> "Update alert rule";
             case TEST_ALERT_RULE -> "Test alert rule";
             case EXPLAIN_ALERT -> "Explain alert";
+            case LIST_ALERTS -> "List alerts";
+            case LIST_ALERT_RULES -> "List alert rules";
+            case ACKNOWLEDGE_ALERT -> "Acknowledge alert";
+            case RESOLVE_ALERT -> "Close alert";
             case OPEN_TELEMETRY_WINDOW -> "Open telemetry window";
             case READ_LATEST_TELEMETRY -> "Read latest telemetry measurement";
             case CHECK_CONNECTION -> "Check source connection";
@@ -396,6 +400,10 @@ public class LlmPlanSanitizer {
             case UPDATE_ALERT_RULE -> "Update an existing alert rule through alert-service.";
             case TEST_ALERT_RULE -> "Test an alert rule against recent telemetry without saving it.";
             case EXPLAIN_ALERT -> "Load alert and rule details and return an operator-focused explanation.";
+            case LIST_ALERTS -> "Return alerts of the account without changing data.";
+            case LIST_ALERT_RULES -> "Return alert rules of the account without changing data.";
+            case ACKNOWLEDGE_ALERT -> "Mark an alert as taken into work through alert-service.";
+            case RESOLVE_ALERT -> "Close an alert through alert-service.";
             case OPEN_TELEMETRY_WINDOW -> "Return a route to the relevant device telemetry window.";
             case READ_LATEST_TELEMETRY -> "Return the latest actual owner metric value, unit, time and freshness without changing data.";
             case CHECK_CONNECTION -> "Return stored readings of each exact source without changing data.";
@@ -412,6 +420,8 @@ public class LlmPlanSanitizer {
                 VALIDATE_SIMULATOR_YAML,
                 TEST_ALERT_RULE,
                 EXPLAIN_ALERT,
+                LIST_ALERTS,
+                LIST_ALERT_RULES,
                 OPEN_TELEMETRY_WINDOW,
                 READ_LATEST_TELEMETRY,
                 CHECK_CONNECTION,
