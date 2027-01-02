@@ -2,9 +2,9 @@ package com.voltcanary.alert.deduplication;
 
 import com.voltcanary.alert.domain.Alert;
 import com.voltcanary.alert.domain.AlertRuleReference;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.repository.AlertRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import java.time.Clock;
 import java.time.Instant;

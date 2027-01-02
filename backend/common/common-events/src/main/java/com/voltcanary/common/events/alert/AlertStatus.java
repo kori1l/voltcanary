@@ -1,4 +1,4 @@
-package com.voltcanary.alert.domain;
+package com.voltcanary.common.events.alert;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 

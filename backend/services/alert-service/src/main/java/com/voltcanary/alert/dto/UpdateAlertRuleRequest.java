@@ -1,6 +1,6 @@
 package com.voltcanary.alert.dto;
 
-import com.voltcanary.alert.domain.AlertRuleScopeType;
+import com.voltcanary.common.events.alert.AlertRuleScopeType;
 import com.voltcanary.common.events.alert.AlertRuleConditionType;
 import com.voltcanary.common.events.alert.AlertRuleType;
 import com.voltcanary.common.events.alert.AlertSeverity;

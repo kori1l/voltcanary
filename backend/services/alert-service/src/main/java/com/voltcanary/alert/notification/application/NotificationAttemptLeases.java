@@ -2,10 +2,10 @@ package com.voltcanary.alert.notification.application;
 
 import com.voltcanary.alert.notification.config.AlertNotificationProperties;
 import com.voltcanary.alert.notification.domain.NotificationAttempt;
-import com.voltcanary.alert.notification.domain.NotificationAttemptStatus;
 import com.voltcanary.alert.notification.domain.NotificationRetryLimits;
 import com.voltcanary.alert.notification.domain.NotificationTextLimits;
 import com.voltcanary.alert.notification.repository.NotificationAttemptRepository;
+import com.voltcanary.common.events.alert.NotificationAttemptStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

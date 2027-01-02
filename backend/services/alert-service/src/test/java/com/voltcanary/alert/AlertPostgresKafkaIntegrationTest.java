@@ -3,11 +3,11 @@ package com.voltcanary.alert;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.voltcanary.alert.access.AlertAccessService;
-import com.voltcanary.alert.domain.AlertStatus;
 import com.voltcanary.alert.dto.AlertResponse;
 import com.voltcanary.alert.dto.AlertRuleResponse;
 import com.voltcanary.alert.repository.DashboardIncidentRepository;
 import com.voltcanary.common.events.alert.AlertSeverity;
+import com.voltcanary.common.events.alert.AlertStatus;
 import com.voltcanary.common.events.analytics.AnomalyDetectedEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent;
 import com.voltcanary.common.events.analytics.ThresholdWindowEvent.Observation;
